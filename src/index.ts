@@ -1,3 +1,6 @@
+import { concat, join3, join4, join5, join6 } from "./text.js";
+import { move, type origins, type uint32 } from "./platform/core.js";
+import { appendRow, createList, editRow, item, rowCount } from "./platform/rows.js";
 import type { CheckedProgram } from "@tsonic/host";
 import { Body } from "./body.js";
 import { planLocations } from "./locations.js";
@@ -8,48 +11,67 @@ import { identifier, quote } from "./text.js";
 export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "./platform/defaults.js";
 export type { JavaScriptArgument, JavaScriptResult, JavaScriptDiagnostic, JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, TargetCode } from "./project.js";
 
-export function emitJavaScript(program: CheckedProgram, options: NodeESM): JavaScriptEmission {
-    const plan = new Plan(program, options);
+export function emitJavaScript(CheckedProgram: CheckedProgram, options: NodeESM): origins<JavaScriptEmission, CheckedProgram> {
+    let plan = new Plan(CheckedProgram, options);
     plan.roots();
     if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
     planLocations(plan);
     if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
-    for (const proc of plan.entries) {
-        const text = new Body(plan, proc).render();
+    for (let i: uint32 = 0; i < rowCount(plan.entries); i += 1) {
+        const proc = item(plan.entries, i);
+        const module = proc.module;
+        let body = new Body(plan, proc);
+        const text = body.render();
         if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
-        proc.module.definitions.push(text);
+        appendRow(editRow(plan.modules, module).definitions, text);
     }
-    const exports: JavaScriptExport[] = [];
-    for (const publication of plan.publications) {
-        const { module, proc, name } = publication;
-        const parameters = proc.homes.map((slot): JavaScriptArgument => {
-            const home = plan.homes.at(slot);
-            return !home.indirect ? "Direct" : home.dynamic || home.selector === null ? "Location" : "Cell";
-        });
-        exports.push(new JavaScriptExport(proc.ref, module.path, name, parameters,
+    let exports = createList<JavaScriptExport>();
+    for (let i: uint32 = 0; i < rowCount(plan.publications); i += 1) {
+        const publication = item(plan.publications, i);
+        const path = item(plan.modules, publication.module).path;
+        const name = publication.name;
+        const proc = item(plan.entries, publication.proc);
+        let parameters = createList<JavaScriptArgument>();
+        for (let k: uint32 = 0; k < rowCount(proc.homes); k += 1) {
+            const home = plan.homes.at(item(proc.homes, k));
+            const mode: JavaScriptArgument = !home.indirect ? "Direct" : home.dynamic || home.selector === null ? "Location" : "Cell";
+            appendRow<JavaScriptArgument>(parameters, mode);
+        }
+        appendRow(exports, new JavaScriptExport(proc.ref, path, name, move(parameters),
             plan.homes.at(proc.result).indirect ? "Location" : "Direct"));
-        const local = module === proc.module ? proc.name : proc.linkName();
-        const alias = name === local ? "" : " as " + (identifier(name) ? name : quote(name));
-        const from = module === proc.module ? "" : " from " + quote("./" + proc.module.path);
-        module.definitions.push("export { " + local + alias + " }" + from + ";");
+        const own = publication.module === proc.module;
+        const local = own ? proc.name : plan.linkName(proc);
+        const alias = name === local ? "" : concat(" as ", (identifier(name) ? name : quote(name)));
+        const from = own ? "" : concat(" from ", quote(concat("./", item(plan.modules, proc.module).path)));
+        appendRow(editRow(plan.modules, publication.module).definitions, join6("export { ", local, alias, " }", from, ";"));
     }
-    for (const proc of plan.entries) {
+    for (let i: uint32 = 0; i < rowCount(plan.entries); i += 1) {
+        const proc = item(plan.entries, i);
         if (proc.linked && !proc.publishesOwnName) {
-            const alias = proc.linkName() === proc.name ? "" : " as " + proc.linkName();
-            proc.module.definitions.push("export { " + proc.name + alias + " };");
+            const link = plan.linkName(proc);
+            const alias = link === proc.name ? "" : concat(" as ", link);
+            appendRow(editRow(plan.modules, proc.module).definitions, join4("export { ", proc.name, alias, " };"));
         }
     }
-    const files: JavaScriptFile[] = [];
-    for (const module of plan.modules) files.push(new JavaScriptFile(module.path, module.render(), module.source.key()));
-    let launcher: string | null = null;
-    if (plan.main !== null) {
-        launcher = "start.mjs";
-        const head = "import { " + plan.main.entry.name() + " as run } from " + quote("./" + plan.main.module.path) + ";";
-        const start = options.worker
-            ? 'import { isMainThread, Worker } from "node:worker_threads";\n'
-                + 'if (isMainThread) new Worker(new URL(import.meta.url));\nelse run();\n'
-            : "run();\n";
-        files.push(new JavaScriptFile(launcher, head + "\n" + start, null));
+    let files = createList<JavaScriptFile>();
+    const sources = CheckedProgram.modules();
+    for (let i: uint32 = 0; i < rowCount(plan.modules); i += 1) {
+        const module = item(plan.modules, i);
+        const key = CheckedProgram.source(sources.at(module.unit)).value().key();
+        appendRow(files, new JavaScriptFile(module.path, module.render(), key));
     }
-    return new JavaScriptEmission(new JavaScriptProject(files, exports, launcher, plan.bindings), null);
+    let launcher: string | null = null;
+    const main = plan.main;
+    if (main !== null) {
+        launcher = "start.mjs";
+        const proc = item(plan.entries, main);
+        const path = item(plan.modules, proc.module).path;
+        const head = join5("import { ", proc.entry.value().name(), " as run } from ", quote(concat("./", path)), ";");
+        const start = options.worker
+            ? concat("import { isMainThread, Worker } from \"node:worker_threads\";\n",
+                "if (isMainThread) new Worker(new URL(import.meta.url));\nelse run();\n")
+            : "run();\n";
+        appendRow(files, new JavaScriptFile(launcher, join3(head, "\n", start), null));
+    }
+    return new JavaScriptEmission(new JavaScriptProject(move(files), move(exports), launcher, move(plan.bindings)), null);
 }

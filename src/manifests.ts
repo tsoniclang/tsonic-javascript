@@ -1,8 +1,13 @@
 import { readFile, stat } from "node:fs/promises";
 import { ExternalModule, ExternalOperation, ExternalParameter, type CheckedProgram,
     type DeclarationRef, type ModuleKey } from "@tsonic/host";
-import { read } from "./plan.js";
+import type { Read } from "@tsonic/host";
 import { JavaScriptBinding, LoadingEvidence } from "./platform/defaults.js";
+
+function read<Value>(result: Read<Value>): Value {
+    if (!result.ok()) throw new Error("Inconsistent checked reference " + result.issue().code());
+    return result.value();
+}
 
 type Key = (path: string) => ModuleKey;
 

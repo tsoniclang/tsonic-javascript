@@ -154,3 +154,17 @@ function intrinsic(text: string): boolean {
 export function bindingName(source: string, prefix: string, slot: uint32): string {
     return identifier(source) && !intrinsic(source) ? source : concat(prefix, concat("binding", decimal(slot)));
 }
+
+// ECMAScript WhiteSpace and LineTerminator, used for provider labels.
+export function nonblank(text: string): boolean {
+    const length = unitLength(text);
+    for (let i: uint32 = 0; i < length; i += 1) {
+        const code = scalarAt(text, i);
+        if (code === null) return true;
+        if ((code >= 9 && code <= 13) || code === 32 || code === 160 || code === 0x1680
+            || (code >= 0x2000 && code <= 0x200a) || code === 0x2028 || code === 0x2029
+            || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff) continue;
+        return true;
+    }
+    return false;
+}

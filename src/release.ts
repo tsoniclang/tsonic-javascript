@@ -1,129 +1,158 @@
-import type { NodeRef, TypeRef } from "@tsonic/host";
+import { concat, join3, join4 } from "./text.js";
+import type { CheckedProgram, NodeRef, TypeRef } from "@tsonic/host";
+import type { OutputModule } from "./procedure.js";
 import type { Plan, Procedure } from "./plan.js";
-import { decimal, quote } from "./text.js";
+import { move, type mut, type origins, type uint32 } from "./platform/core.js";
+import { appendRow, createList, editRow, item, rowCount, popRow, type List } from "./platform/rows.js";
+import { decimal, join, quote } from "./text.js";
 
 class Release {
-    readonly ref: TypeRef;
+    readonly ref: origins<TypeRef, TypeRef>;
     readonly key: string;
-    readonly children: Release[] = [];
+    children: List<uint32>;
     symbol: string | null;
-    body: string | null = null;
-    emitted = false;
+    body: string | null;
+    emitted: boolean;
 
-    constructor(ref: TypeRef, key: string, prefix: string) {
-        this.ref = ref;
+    constructor(TypeRef: TypeRef, key: string, prefix: string) {
+        this.ref = TypeRef;
         this.key = key;
-        this.symbol = prefix + key;
+        this.symbol = concat(prefix, key);
+        this.children = createList<uint32>();
+        this.body = null;
+        this.emitted = false;
     }
 }
 
-// Each module shares cleanup routines by concrete storage identity. An absent
-// symbol means release has no observable runtime operation for this storage.
 export class Releases {
-    private readonly rows: Release[] = [];
+    rows: List<Release>;
 
-    // Discover selected drop entries during location planning, including those
-    // in recursive storage. Only the generated call sites need definitions.
-    prepare(plan: Plan, proc: Procedure, site: NodeRef, ref: TypeRef): boolean {
-        const row = this.resolve(plan, proc, site, ref, 0);
-        return row !== null && row.symbol !== null;
+    constructor() {
+        this.rows = createList<Release>();
     }
+}
 
-    symbol(plan: Plan, proc: Procedure, site: NodeRef, ref: TypeRef): string | null {
-        const root = this.resolve(plan, proc, site, ref, 0);
-        if (root === null || root.symbol === null) return null;
-        if (root.emitted || root.body === null) return root.symbol;
-        const pending = [root];
-        while (pending.length > 0) {
-            const row = pending.pop();
-            if (row === undefined || row.emitted || row.body === null) continue;
-            row.emitted = true;
-            proc.module.helpers.define(row.key, "value", row.body);
-            for (const child of row.children) if (!child.emitted) pending.push(child);
+function symbolAt(plan: Plan, proc: Procedure, index: uint32): string | null {
+    return item(item(plan.modules, proc.module).releases.rows, index).symbol;
+}
+
+// Resolve hooks during discovery. Only used helpers require definitions.
+export function prepare(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef): boolean {
+    const index = resolve(program, plan, proc, site, ref, 0);
+    return index !== null && symbolAt(plan, proc, index) !== null;
+}
+
+export function symbol(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef): string | null {
+    const root = resolve(program, plan, proc, site, ref, 0);
+    if (root === null) return null;
+    const name = symbolAt(plan, proc, root);
+    if (name === null) return null;
+    let module: mut<OutputModule> = plan.output(proc);
+    if (item(module.releases.rows, root).emitted || item(module.releases.rows, root).body === null) return name;
+    let pending = createList<uint32>();
+    appendRow(pending, root);
+    while (rowCount(pending) !== 0) {
+        const index = popRow(pending);
+        const body = item(module.releases.rows, index).body;
+        if (body === null || item(module.releases.rows, index).emitted) continue;
+        editRow(module.releases.rows, index).emitted = true;
+        const row = item(module.releases.rows, index);
+        module.helpers.define(row.key, "value", body);
+        for (let i: uint32 = 0; i < rowCount(row.children); i += 1) {
+            const child = item(row.children, i);
+            if (!item(module.releases.rows, child).emitted) appendRow(pending, child);
         }
-        return root.symbol;
     }
+    return name;
+}
 
-    private component(plan: Plan, proc: Procedure, site: NodeRef, ref: TypeRef, parent: Release, depth: number): string | null {
-        const child = this.resolve(plan, proc, site, ref, depth + 1);
-        if (child === null || child.symbol === null) return null;
-        parent.children.push(child);
-        return child.symbol;
-    }
+function component(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef,
+    parent: uint32, depth: uint32): string | null {
+    const child = resolve(program, plan, proc, site, ref, depth + 1);
+    if (child === null) return null;
+    const name = symbolAt(plan, proc, child);
+    if (name !== null) appendRow(editRow(plan.output(proc).releases.rows, parent).children, child);
+    return name;
+}
 
-    private resolve(plan: Plan, proc: Procedure, site: NodeRef, ref: TypeRef, depth: number): Release | null {
-        const known = this.rows.find(row => row.ref.same(ref));
-        if (known !== undefined) return known;
-        if (depth >= 256) {
-            plan.refuse("JS_LIMIT", "Nested storage exceeds the release planning limit", proc, site);
-            return null;
-        }
-        const key = "release" + decimal(this.rows.length);
-        const row = new Release(ref, key, plan.prefix);
-        this.rows.push(row);
-        const type = plan.type(ref);
-        const kind = type.kind();
-        const actions: string[] = [];
-        if (kind === "Nominal") {
-            const hook = type.dropEntry();
-            const call = hook === null ? null : plan.call(proc, hook);
-            for (let i = type.fieldCount(); i > 0; i -= 1) {
-                const field = plan.declaration(type.fieldAt(i - 1));
-                if (field.fieldAccess() !== "Value") continue;
-                const storage = type.fieldType(i - 1);
-                if (storage === null) {
-                    plan.refuse("JS_OPERATION", "Unresolved field storage during release", proc, site);
-                    return null;
-                }
-                const release = this.component(plan, proc, site, storage, row, depth);
-                const value = "value[" + quote(field.name()) + "]";
-                if (release !== null) actions.push("if (" + value + " !== void 0) " + release + "(" + value + ");");
-            }
-            if (actions.length === 0) {
-                row.symbol = call;
-                return row;
-            }
-            if (call !== null) actions.unshift(call + "(value);");
-        } else if (kind === "FixedArray") {
-            if (plan.type(type.typeArgument(1)).staticLow() !== 0) {
-                const release = this.component(plan, proc, site, type.typeArgument(0), row, depth);
-                if (release !== null) {
-                    actions.push("for (let i = value.length; i > 0; i -= 1) {");
-                    actions.push("    if (value[i - 1] !== void 0) " + release + "(value[i - 1]);");
-                    actions.push("}");
-                }
-            }
-        } else if (kind === "Union") {
-            const tagged = plan.unions.tagged(plan.program, ref);
-            for (let i = 0; i < type.alternativeCount(); i += 1) {
-                const arm = type.alternative(i);
-                const release = this.component(plan, proc, site, arm, row, depth);
-                if (release === null) continue;
-                const test = plan.unions.check(plan.program, arm, tagged, "value");
-                actions.push("if (" + test + ") " + release + "(" + (tagged ? "value.value" : "value") + ");");
-            }
-        } else if (kind === "Callable") {
-            actions.push('if (Object.hasOwn(value, "release")) value.release();');
-        } else if (kind === "Interface") {
-            actions.push("if (value.drop !== null) value.drop(value.value);");
-        } else if (kind === "Shared") {
-            const child = this.component(plan, proc, site, type.typeArgument(0), row, depth);
-            actions.push("value.owners -= 1n;", "if (value.owners !== 0n) return;");
-            if (child !== null) actions.push("const payload = value.value;");
-            actions.push("value.value = void 0;");
-            if (child !== null) actions.push(child + "(payload);");
-        } else if (kind === "Sequence") {
-            actions.push("value.return();");
-        } else if (kind === "Task") {
-            actions.push("value.close();");
-        } else if (kind === "Mutex" || kind === "Guard") {
-            const payload = type.typeArgument(0);
-            const action = kind === "Guard" ? plan.mutex(proc, site, payload, "unlock", "value")
-                : plan.mutex(proc, site, payload, "dispose", this.component(plan, proc, site, payload, row, depth) ?? "");
-            if (action) actions.push(action + ";");
-        }
-        if (actions.length === 0) row.symbol = null;
-        else row.body = "    " + actions.join("\n    ");
-        return row;
+function resolve(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef, depth: uint32): uint32 | null {
+    const row = rowCount(item(plan.modules, proc.module).releases.rows);
+    for (let i: uint32 = 0; i < row; i += 1) {
+        if (item(item(plan.modules, proc.module).releases.rows, i).ref.same(ref)) return i;
     }
+    if (depth >= 256) {
+        plan.refuse("JS_LIMIT", "Nested storage exceeds the release planning limit", proc, site);
+        return null;
+    }
+    const key = concat("release", decimal(row));
+    const release = new Release(ref, key, plan.prefix);
+    appendRow(plan.output(proc).releases.rows, move(release));
+    const checked = program.type(ref);
+    const type = checked.value();
+    const kind = type.kind();
+    let actions = createList<string>();
+    let first = "";
+    if (kind === "Nominal") {
+        const hook = type.dropEntry();
+        const call = hook === null ? null : plan.call(proc, hook);
+        for (let i = type.fieldCount(); i > 0; i -= 1) {
+            const declaration = program.declaration(type.fieldAt(i - 1));
+            const field = declaration.value();
+            if (field.fieldAccess() !== "Value") continue;
+            const storage = type.fieldType(i - 1);
+            if (storage === null) {
+                plan.refuse("JS_OPERATION", "Unresolved field storage during release", proc, site);
+                return null;
+            }
+            const release = component(program, plan, proc, site, storage, row, depth);
+            const value = join3("value[", quote(field.name()), "]");
+            if (release !== null) appendRow(actions, concat(join3("if (", value, " !== void 0) "), join4(release, "(", value, ");")));
+        }
+        if (rowCount(actions) === 0) {
+            editRow(plan.output(proc).releases.rows, row).symbol = call;
+            return row;
+        }
+        if (call !== null) first = concat(call, "(value);\n    ");
+    } else if (kind === "FixedArray") {
+        if (program.type(type.typeArgument(1)).value().staticLow() !== 0) {
+            const release = component(program, plan, proc, site, type.typeArgument(0), row, depth);
+            if (release !== null) {
+                appendRow(actions, "for (let i = value.length; i > 0; i -= 1) {");
+                appendRow(actions, join3("    if (value[i - 1] !== void 0) ", release, "(value[i - 1]);"));
+                appendRow(actions, "}");
+            }
+        }
+    } else if (kind === "Union") {
+        const tagged = plan.unions.tagged(program, ref);
+        for (let i: uint32 = 0; i < type.alternativeCount(); i += 1) {
+            const arm = type.alternative(i);
+            const release = component(program, plan, proc, site, arm, row, depth);
+            if (release === null) continue;
+            const test = plan.unions.check(program, arm, tagged, "value");
+            appendRow(actions, concat(join3("if (", test, ") "), join4(release, "(", (tagged ? "value.value" : "value"), ");")));
+        }
+    } else if (kind === "Callable") {
+        appendRow(actions, 'if (Object.hasOwn(value, "release")) value.release();');
+    } else if (kind === "Interface") {
+        appendRow(actions, "if (value.drop !== null) value.drop(value.value);");
+    } else if (kind === "Shared") {
+        const child = component(program, plan, proc, site, type.typeArgument(0), row, depth);
+        appendRow(actions, "value.owners -= 1n;");
+        appendRow(actions, "if (value.owners !== 0n) return;");
+        if (child !== null) appendRow(actions, "const payload = value.value;");
+        appendRow(actions, "value.value = void 0;");
+        if (child !== null) appendRow(actions, concat(child, "(payload);"));
+    } else if (kind === "Sequence") {
+        appendRow(actions, "value.return();");
+    } else if (kind === "Task") {
+        appendRow(actions, "value.close();");
+    } else if (kind === "Mutex" || kind === "Guard") {
+        const payload = type.typeArgument(0);
+        const cleanup = kind === "Guard" ? "value" : component(program, plan, proc, site, payload, row, depth) ?? "";
+        const action = plan.mutex(proc, site, payload, kind === "Guard" ? "unlock" : "dispose", cleanup);
+        if (action !== "") appendRow(actions, concat(action, ";"));
+    }
+    if (rowCount(actions) === 0) editRow(plan.output(proc).releases.rows, row).symbol = null;
+    else editRow(plan.output(proc).releases.rows, row).body = join3("    ", first, join(actions, "\n    "));
+    return row;
 }

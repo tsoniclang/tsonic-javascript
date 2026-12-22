@@ -1,3 +1,4 @@
+import { prepare, symbol } from "./release.js";
 import { Temporaries } from "./unions.js";
 import { item } from "./platform/rows.js";
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
@@ -73,12 +74,12 @@ export class Body {
         this.proc = proc;
         this.scratch = new Temporaries(plan.prefix);
         this.receiver = plan.prefix + "self";
-        this.returnType = proc.entry.resultType();
+        this.returnType = proc.entry.value().resultType();
         this.returnHome = proc.result;
-        this.ownedResult = proc.signature.resultAccess() === "Value";
+        this.ownedResult = proc.signature.value().resultAccess() === "Value";
     }
 
-    private use(site: NodeRef): CheckedUse { return this.plan.use(this.proc, site); }
+    private use(site: NodeRef): CheckedUse { return this.plan.use(this.proc, site).value(); }
 
     private fail(site: NodeRef, reason: string): string {
         this.plan.refuse("JS_OPERATION", reason, this.proc, site);
@@ -90,9 +91,9 @@ export class Body {
     }
 
     private local(site: NodeRef): string {
-        const node = this.proc.node(site);
-        const name = this.proc.node(node.children().at(0)).name();
-        if (this.proc.module.shadows(name)) return this.plan.prefix + "local" + decimal(node.span().start());
+        const node = this.proc.node(site).value();
+        const name = this.proc.node(node.children().at(0)).value().name();
+        if (this.plan.output(this.proc).shadows(name)) return this.plan.prefix + "local" + decimal(node.span().start());
         return bindingName(name, this.plan.prefix + "local", node.span().start());
     }
 
@@ -110,9 +111,9 @@ export class Body {
         }
         if (role === "ParameterRead" || role === "ParameterPlace" || role === "ParameterCopy") {
             const position = parameter(use);
-            const name = input(this.proc, position);
+            const name = input(this.plan, this.proc, position);
             if (this.plan.homes.at(item(this.proc.homes, position)).indirect) return new Place(name, this.selector(position), "");
-            return new Place(name, this.proc.boxedParameters.has(position) ? "0" : null, "");
+            return new Place(name, this.proc.boxedParameter(position) ? "0" : null, "");
         }
         const binding = use.local();
         for (const alias of this.aliases) if (alias.binding.same(binding)) return alias.place;
@@ -120,17 +121,17 @@ export class Body {
     }
 
     private address(site: NodeRef, repeat: boolean, payload = false): Place {
-        const use = ungroup(this.plan, this.proc, site);
+        const use = ungroup(this.plan, this.proc, site).value();
         if (payload && taggedPayload(this.plan, use)) {
             const container = this.address(site, false);
             if (!repeat) return new Place(container.read(), quote("value"), container.setup);
             const temp = this.temp();
             return new Place(temp, quote("value"), container.setup + temp + " = " + container.read() + ", ");
         }
-        const captured = this.proc.captured(this.plan, this.captures, site);
+        const captured = this.proc.captured(this.plan.program, this.captures, site);
         if (captured !== null) return new Place(captured.name, captured.boxed ? "0" : null, "");
         const role = use.kind();
-        const children = this.proc.node(use.node()).children();
+        const children = this.proc.node(use.node()).value().children();
         if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
             const result = resultHome(this.plan, use);
             const home = result === null ? null : this.plan.homes.at(result);
@@ -159,7 +160,7 @@ export class Body {
         }
         if (role === "FieldRead" || role === "FieldPlace" || role === "FieldCopy") {
             const base = this.expression(children.at(0), null, true);
-            const field = this.plan.declaration(use.declaration()).name();
+            const field = this.plan.declaration(use.declaration()).value().name();
             const key = quote(field);
             if (use.fieldAccess() === "Mut" && (role !== "FieldPlace" || use.fieldInstallation() === "Value")) {
                 const grant = this.plan.homes.at(this.plan.grant(use.declaration()));
@@ -189,7 +190,7 @@ export class Body {
             const offset = this.temp();
             let checked = index;
             if (dynamic) {
-                const verify = this.proc.module.helpers.define("index", "array, index",
+                const verify = this.plan.output(this.proc).helpers.define("index", "array, index",
                     "    if (!(index >= 0 && index < array.length)) throw new RangeError(\"Bounds\");\n    return index;");
                 checked = verify + "(" + holder + ", " + index + ")";
             }
@@ -215,16 +216,16 @@ export class Body {
         if (kind === "Fin") return decimal(value.index());
         if (kind === "FixedArray") {
             const values: string[] = [];
-            const element = this.plan.type(value.type()).typeArgument(0);
+            const element = this.plan.type(value.type()).value().typeArgument(0);
             for (let i = 0; i < value.count(); i += 1) values.push(this.constant(site, value.at(i), element));
             return this.array(site, value.type(), values);
         }
         if (kind === "Nominal") {
-            const layout = this.plan.type(value.type());
+            const layout = this.plan.type(value.type()).value();
             if (layout.fieldCount() !== value.count()) return this.fail(site, "Inconsistent constant layout");
             const fields: string[] = [];
             for (let i = 0; i < layout.fieldCount(); i += 1) {
-                const key = quote(this.plan.declaration(layout.fieldAt(i)).name());
+                const key = quote(this.plan.declaration(layout.fieldAt(i)).value().name());
                 const field = layout.fieldType(i);
                 if (field === null) return this.fail(site, "Unresolved constant field");
                 fields.push("[" + key + "]: " + this.constant(site, value.at(i), field));
@@ -235,19 +236,19 @@ export class Body {
     }
 
     private array(site: NodeRef, ref: TypeRef, values: string[] | null): string {
-        const type = this.plan.type(ref);
-        const element = this.plan.type(type.typeArgument(0)).kind();
-        const count = this.plan.type(type.typeArgument(1)).staticLow();
+        const type = this.plan.type(ref).value();
+        const element = this.plan.type(type.typeArgument(0)).value().kind();
+        const count = this.plan.type(type.typeArgument(1)).value().staticLow();
         const domain = numeric(element);
         const length = decimal(count);
         if (domain !== null) return "new " + arrayClass(domain) + "(" + (values === null ? length : "[" + values.join(", ") + "]") + ")";
         if (values !== null) return "[" + values.join(", ") + "]";
         if (element === "Boolean") return "new Array(" + length + ").fill(false)";
         if (element === "Absence" || element === "Union") {
-            const storage = this.plan.type(type.typeArgument(0));
+            const storage = this.plan.type(type.typeArgument(0)).value();
             if (element === "Absence") return "new Array(" + length + ").fill(null)";
             for (let i = 0; i < storage.alternativeCount(); i += 1) {
-                if (this.plan.type(storage.alternative(i)).kind() === "Absence") return "new Array(" + length + ").fill(null)";
+                if (this.plan.type(storage.alternative(i)).value().kind() === "Absence") return "new Array(" + length + ").fill(null)";
             }
         }
         if (count === 0) return "[]";
@@ -269,7 +270,7 @@ export class Body {
     private argument(site: NodeRef, type: TypeRef, owned: boolean, later: boolean, transfers: string[]): string {
         const value = this.expression(site, type, !owned);
         if (!owned || !later) return value;
-        const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, type);
+        const drop = symbol(this.plan.program, this.plan, this.proc, site, type);
         return drop === null ? value : this.acquire(value, drop, transfers);
     }
 
@@ -305,7 +306,7 @@ export class Body {
             args.push(holder + ".value");
         } else {
             if (role === "Construct" && use.initializer() === null) return "({})";
-            callee = this.plan.require(use.entry());
+            callee = item(this.plan.entries, this.plan.require(use.entry()));
             target = this.plan.call(this.proc, callee.ref);
             if (role === "MethodCall") {
                 const receiver = use.receiver();
@@ -321,7 +322,7 @@ export class Body {
         for (let index = 0; index < use.argumentCount(); index += 1) {
             const actual = use.argumentAt(index);
             if (use.argumentAccess(index) !== "MutArgument") {
-                const signature = callee === null ? this.plan.type(use.callableType()) : callee.signature;
+                const signature = callee === null ? this.plan.type(use.callableType()).value() : callee.signature.value();
                 args.push(this.argument(actual, signature.parameterType(index), use.argumentAccess(index) === "OwnedArgument",
                     index + 1 !== use.argumentCount(), transfers));
                 continue;
@@ -356,7 +357,7 @@ export class Body {
             const captured = nested.captures;
             if (captured === null) return this.fail(use.node(), "Missing closure environment");
             for (let i = 0; i < use.captureCount(); i += 1) {
-                const release = this.proc.module.releases.symbol(this.plan, this.proc, use.node(), use.captureStorage(i));
+                const release = symbol(this.plan.program, this.plan, this.proc, use.node(), use.captureStorage(i));
                 const place = this.address(use.captureSite(i), release !== null);
                 const slot = this.proc.environments.slot(captured, i);
                 const value = release === null ? place.withSetup(place.read()) : this.take(place);
@@ -365,11 +366,11 @@ export class Body {
                 if (release !== null) releases.push("if (" + slot.read() + " !== void 0) " + release + "(" + slot.read() + ");");
             }
         }
-        const signature = this.plan.type(use.type());
+        const signature = this.plan.type(use.type()).value();
         nested.returnType = signature.resultType();
-        nested.returnHome = this.proc.loan(this.plan, use.node());
+        nested.returnHome = this.proc.loan(this.plan.homes, use.node());
         nested.ownedResult = signature.resultAccess() === "Value";
-        const children = this.proc.node(use.node()).children();
+        const children = this.proc.node(use.node()).value().children();
         const args: string[] = [];
         const setup: string[] = [];
         const parameters: string[] = [];
@@ -378,7 +379,7 @@ export class Body {
             const name = this.local(binding);
             args.push(name);
             if (signature.parameterAccess(i) === "MutArgument") {
-                const key = this.plan.prefix + "argKey" + decimal(this.proc.node(binding).span().start());
+                const key = this.plan.prefix + "argKey" + decimal(this.proc.node(binding).value().span().start());
                 args.push(key);
                 nested.aliases.push(new Alias(binding, new Place(name, key, "")));
             } else {
@@ -392,7 +393,7 @@ export class Body {
         }
         if (this.plan.homes.at(nested.returnHome).indirect) args.push(this.plan.prefix + "out");
         const body = children.at(children.count() - 1);
-        const block = this.proc.node(body).kind() === "Block";
+        const block = this.proc.node(body).value().kind() === "Block";
         const code = block ? nested.statement(body, "") : nested.returned(body);
         const lead = nested.preamble(setup);
         let result = code;
@@ -428,7 +429,7 @@ export class Body {
         const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
             || role === "PayloadCopy" || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
                 || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
-        let raw = this.proc.captured(this.plan, this.captures, site)?.read() ?? this.lower(use, observed);
+        let raw = this.proc.captured(this.plan.program, this.captures, site)?.read() ?? this.lower(use, observed);
         if (role === "LocalRead" || role === "LocalCopy" || role === "ParameterRead" || role === "ParameterCopy"
             || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy"
             || role === "PayloadRead" || role === "PayloadCopy") {
@@ -443,8 +444,8 @@ export class Body {
         const site = use.node();
         let value = raw;
         if (copy && this.plan.diagnostic === null) {
-            value = this.proc.module.copies.emit(this.plan.program, this.plan.unions, this.proc.module.helpers, type, raw);
-            const error = this.proc.module.copies.error;
+            value = this.plan.output(this.proc).copies.emit(this.plan.program, this.plan.unions, this.plan.output(this.proc).helpers, type, raw);
+            const error = this.plan.output(this.proc).copies.error;
             if (error !== null) return this.fail(site, error);
         }
         const supply = use.interfaceDelivery();
@@ -454,7 +455,7 @@ export class Body {
                 const key = this.plan.slot(supply.requirementAt(i));
                 fields.push(key + ": " + this.plan.call(this.proc, supply.implementationAt(i)));
             }
-            const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, supply.sourceType());
+            const drop = symbol(this.plan.program, this.plan, this.proc, site, supply.sourceType());
             fields.push("drop: " + (drop ?? "null"));
             value = "({ " + fields.join(", ") + " })";
         }
@@ -462,24 +463,24 @@ export class Body {
             const direct = use.kind() === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"
                 || !this.proc.environments.needsRelease(site));
             if (!direct) {
-                const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, supply?.interfaceType() ?? use.releaseStorage());
+                const drop = symbol(this.plan.program, this.plan, this.proc, site, supply?.interfaceType() ?? use.releaseStorage());
                 if (drop !== null) value = this.acquire(value, drop, null);
             }
         }
-        if (expected !== null && this.plan.type(expected).kind() === "Union" && this.plan.diagnostic === null) {
+        if (expected !== null && this.plan.type(expected).value().kind() === "Union" && this.plan.diagnostic === null) {
             value = this.plan.unions.adapt(this.plan.program, supply?.interfaceType() ?? type, expected, value, this.scratch);
         }
         return value;
     }
 
     private operatorUpdate(use: CheckedUse): string {
-        const callee = this.plan.require(use.entry());
-        const signature = callee.signature;
+        const callee = item(this.plan.entries, this.plan.require(use.entry()));
+        const signature = callee.signature.value();
         const operand = this.use(use.argumentAt(0));
         const address = this.address(operand.node(), true, use.updatePlace() === "Payload");
         const target = address.read();
         const drop = use.releaseKind() !== null && use.releaseRole() === "Overwrite"
-            ? this.proc.module.releases.symbol(this.plan, this.proc, use.node(), use.releaseStorage()) : null;
+            ? symbol(this.plan.program, this.plan, this.proc, use.node(), use.releaseStorage()) : null;
         const prior = drop === null ? null : this.temp();
         const left = this.deliver(operand, operand.type(), prior ?? target, false, true, signature.parameterType(0));
         const right = this.expression(use.argumentAt(1), signature.parameterType(1), true);
@@ -496,15 +497,15 @@ export class Body {
     private lower(use: CheckedUse, observed: boolean): string {
         const role = use.kind();
         const site = use.node();
-        const node = this.proc.node(site);
+        const node = this.proc.node(site).value();
         const children = node.children();
-        const helpers = this.proc.module.helpers;
+        const helpers = this.plan.output(this.proc).helpers;
         if (role === "True") return "true";
         if (role === "False") return "false";
         if (role === "Absence") return "null";
         if (role === "String") return quote(node.stringValue());
         if (role === "Numeric") {
-            const kind = numeric(this.plan.type(use.type()).kind());
+            const kind = numeric(this.plan.type(use.type()).value().kind());
             if (kind === null) throw new Error("Missing numeric domain");
             return literal(kind, use.literalHigh(), use.literalLow());
         }
@@ -520,23 +521,23 @@ export class Body {
         }
         if (role === "Discard") {
             const source = children.at(0);
-            const origin = ungroup(this.plan, this.proc, source);
+            const origin = ungroup(this.plan, this.proc, source).value();
             if (origin.releaseKind() === null || origin.releaseRole() !== "Temporary") return this.expression(source, null, true);
             const value = this.expression(source);
-            const drop = this.proc.module.releases.symbol(this.plan, this.proc, source, origin.releaseStorage());
+            const drop = symbol(this.plan.program, this.plan, this.proc, source, origin.releaseStorage());
             return drop === null ? value : drop + "(" + value + ")";
         }
         if (role === "Group" || role === "LiteralSign") return this.expression(children.at(0), null, observed);
         if (role === "CheckOverflow") return this.expression(children.at(1), null, observed);
         if (role === "Unsafe") {
-            const arrow = this.proc.node(ungroup(this.plan, this.proc, children.at(1)).node()).children();
+            const arrow = this.proc.node(ungroup(this.plan, this.proc, children.at(1)).value().node()).value().children();
             return this.expression(arrow.at(arrow.count() - 1), null, observed);
         }
         if (role === "Await") return "(yield " + this.expression(children.at(0)) + ")";
         if (role === "Closure") return this.arrow(use);
         if (role === "ExplicitMove") {
             const source = use.argumentAt(0);
-            if (!this.proc.module.releases.prepare(this.plan, this.proc, site, use.type())) return this.expression(source);
+            if (!prepare(this.plan.program, this.plan, this.proc, site, use.type())) return this.expression(source);
             return this.take(this.address(source, true));
         }
         if (role === "MoveClosure" || role === "ExplicitCopy") return this.expression(use.argumentAt(0));
@@ -579,7 +580,7 @@ export class Body {
         if (role === "InitializeField" || role === "ReplaceField" || role === "ConditionalFieldWrite"
             || role === "InitializeLocal" || role === "ReplaceLocal" || role === "ConditionalLocalWrite"
             || role === "ReplacePayload" || role === "InitializeParameter" || role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "ReplaceIndex") {
-            const destination = ungroup(this.plan, this.proc, children.at(0));
+            const destination = ungroup(this.plan, this.proc, children.at(0)).value();
             const storage = destination.storageType();
             if (destination.kind() === "FieldPlace" && destination.fieldInstallation() === "Mut") {
                 const grant = this.plan.homes.at(this.plan.grant(destination.declaration()));
@@ -588,21 +589,21 @@ export class Body {
                     const target = this.address(children.at(0), dynamic);
                     const origin = this.address(children.at(1), false, true);
                     if (origin.key === null) return this.fail(site, "Missing address for mutable view field");
-                    const field = this.plan.declaration(destination.declaration()).name();
+                    const field = this.plan.declaration(destination.declaration()).value().name();
                     const select = dynamic ? ", " + target.base + "[" + quote(this.plan.prefix + field) + "] = " + origin.key : "";
                     return "(" + target.setup + origin.setup + target.read() + " = " + origin.base + select + ")";
                 }
             }
             const duty = use.releaseKind() === null ? null : use.releaseRole();
             const release = duty === "Overwrite" || role === "ConditionalFieldWrite"
-                ? this.proc.module.releases.symbol(this.plan, this.proc, site, storage) : null;
+                ? symbol(this.plan.program, this.plan, this.proc, site, storage) : null;
             const address = this.address(children.at(0), release !== null);
             const value = this.expression(children.at(1), storage);
             let installed = "";
             if (duty === "Installation" && this.construction !== null) {
-                const owner = this.proc.entry.containingType();
+                const owner = this.proc.entry.value().containingType();
                 if (owner === null) return this.fail(site, "Missing installation owner");
-                installed = this.construction.record(this.plan.type(owner), destination);
+                installed = this.construction.record(this.plan.type(owner).value(), destination);
             }
             const target = address.read();
             if (release !== null) {
@@ -610,7 +611,7 @@ export class Body {
                 const start = "(" + address.setup + next + " = " + value + ", ";
                 const replace = release + "(" + target + "), " + target + " = " + next;
                 if (duty === "Installation" && role === "ConditionalFieldWrite") {
-                    const key = quote(this.plan.declaration(destination.declaration()).name());
+                    const key = quote(this.plan.declaration(destination.declaration()).value().name());
                     const present = "Object.hasOwn(" + address.base + ", " + key + ") && " + target + " !== void 0";
                     return start + present + " ? (" + replace + ") : (" + target + " = " + next + installed + "))";
                 }
@@ -621,8 +622,8 @@ export class Body {
         }
         if (role === "Convert") {
             const arg = use.argumentAt(0);
-            const from = numeric(this.plan.type(this.use(arg).type()).kind());
-            const to = numeric(this.plan.type(use.type()).kind());
+            const from = numeric(this.plan.type(this.use(arg).type()).value().kind());
+            const to = numeric(this.plan.type(use.type()).value().kind());
             if (from === null || to === null) return this.fail(site, "Missing numeric conversion domain");
             return helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), this.expression(arg));
         }
@@ -634,11 +635,11 @@ export class Body {
         if (role === "FunctionValue") return this.plan.call(this.proc, use.entry());
         if (role === "ExternalValue") return this.plan.provider(this.proc, use) ?? "";
         if (role === "FinFrom") {
-            const type = this.plan.type(use.type());
+            const type = this.plan.type(use.type()).value();
             for (let i = 0; i < type.alternativeCount(); i += 1) {
-                const bound = this.plan.type(type.alternative(i));
+                const bound = this.plan.type(type.alternative(i)).value();
                 if (bound.kind() !== "Fin") continue;
-                const extent = this.plan.type(bound.typeArgument(0)).staticLow();
+                const extent = this.plan.type(bound.typeArgument(0)).value().staticLow();
                 const index = this.temp();
                 return "(" + index + " = " + this.expression(use.argumentAt(0)) + ", " + index + " < "
                     + decimal(extent) + " ? " + index + " : null)";
@@ -648,7 +649,7 @@ export class Body {
         if (role === "FixedArrayZero") return this.array(site, use.type(), null);
         if (role === "FixedArrayElements") {
             const elements: string[] = [];
-            const element = this.plan.type(use.type()).typeArgument(0);
+            const element = this.plan.type(use.type()).value().typeArgument(0);
             const transfers: string[] = [];
             for (let i = 0; i < use.argumentCount(); i += 1) {
                 elements.push(this.argument(use.argumentAt(i), element, true, i + 1 < use.argumentCount(), transfers));
@@ -657,7 +658,7 @@ export class Body {
             return this.array(site, use.type(), elements);
         }
         if (role === "ResourceBuild") {
-            const type = this.plan.type(use.type());
+            const type = this.plan.type(use.type()).value();
             if (type.kind() === "Error") return "new Error(" + this.expression(use.argumentAt(0)) + ")";
             const storage = type.typeArgument(0);
             const value = this.expression(use.argumentAt(0), storage);
@@ -666,7 +667,7 @@ export class Body {
             }
             if (type.kind() === "Shared") return "({ value: " + value + ", owners: 1n })";
             if (type.kind() === "Atomic") {
-                const domain = this.plan.type(storage).kind();
+                const domain = this.plan.type(storage).value().kind();
                 const scalar = numeric(domain);
                 if (scalar === null && domain !== "Boolean") return this.fail(site, "Invalid atomic domain");
                 const name = scalar === null ? "Uint8Array" : arrayClass(scalar);
@@ -678,7 +679,7 @@ export class Body {
             return this.fail(site, "Missing construction provider for " + type.kind());
         }
         if (role === "ResourceCall") {
-            const base = this.proc.node(use.callee()).children().at(0);
+            const base = this.proc.node(use.callee()).value().children().at(0);
             const handle = this.expression(base, null, true);
             const operation = use.resourceOperation();
             if (operation === "Weaken") return handle;
@@ -689,11 +690,11 @@ export class Body {
             }
             if (operation === "Load") {
                 const read = "Atomics.load(" + handle + ", 0)";
-                return this.plan.type(use.type()).kind() === "Boolean" ? "(" + read + " !== 0)" : read;
+                return this.plan.type(use.type()).value().kind() === "Boolean" ? "(" + read + " !== 0)" : read;
             }
             if (operation === "Store") return "(void Atomics.store(" + handle + ", 0, " + this.expression(use.argumentAt(0)) + "))";
             return this.plan.mutex(this.proc, site,
-                this.plan.type(use.type()).typeArgument(0), "acquire", handle);
+                this.plan.type(use.type()).value().typeArgument(0), "acquire", handle);
         }
         return this.fail(site, "Unsupported expression " + role);
     }
@@ -706,7 +707,7 @@ export class Body {
             if (this.pending.length === first) return new Initializer(expression, true);
             return new Initializer(this.protect(first, expression + ";"), false);
         }
-        const node = this.proc.node(site);
+        const node = this.proc.node(site).value();
         const children = node.children();
         const name = this.local(site);
         const boxed = this.proc.isBoxed(site);
@@ -715,10 +716,10 @@ export class Body {
         let bindings = name;
         let assignment: string;
         let immutable = node.kind() === "Const" && use.releaseKind() === null;
-        if (use.localAccess() === "Mut" && this.plan.homes.at(this.proc.loan(this.plan, site)).indirect) {
+        if (use.localAccess() === "Mut" && this.plan.homes.at(this.proc.loan(this.plan.homes, site)).indirect) {
             const location = this.address(source, false, true);
             if (location.key === null) return new Initializer(this.fail(source, "Borrowed initializer requires addressable storage"), false);
-            const home = this.plan.homes.at(this.proc.loan(this.plan, site));
+            const home = this.plan.homes.at(this.proc.loan(this.plan.homes, site));
             const fixed = !home.dynamic && home.selector !== null;
             const key = fixed ? location.key : this.plan.prefix + "slot" + decimal(node.span().start());
             this.aliases.push(new Alias(site, new Place(name, key, "")));
@@ -738,7 +739,7 @@ export class Body {
     private bindingCleanup(site: NodeRef, value: string): string | null {
         const use = this.use(site);
         if (use.releaseKind() === null || use.releaseRole() !== "Binding") return null;
-        const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, use.releaseStorage());
+        const drop = symbol(this.plan.program, this.plan, this.proc, site, use.releaseStorage());
         return drop === null ? null : "if (" + value + " !== void 0) " + drop + "(" + value + ");";
     }
 
@@ -749,22 +750,22 @@ export class Body {
     }
 
     private block(site: NodeRef, indent: string): string {
-        const nodes = this.proc.node(site).children();
+        const nodes = this.proc.node(site).value().children();
         const lines: string[] = ["{"];
         const releases: string[] = [];
         let pad = indent + "    ";
-        if (!this.nested && site.same(this.proc.entry.body())) {
-            const inputs = [this.proc.entry.functionNode(), ...this.proc.parameterSites];
+        if (!this.nested && site.same(this.proc.entry.value().body())) {
+            const inputs = [this.proc.entry.value().functionNode(), ...this.proc.parameterSites];
             for (let i = 0; i < inputs.length; i += 1) {
                 const source = item(inputs, i);
-                const value = i === 0 ? this.receiver : input(this.proc, i - 1) + (this.proc.boxedParameters.has(i - 1) ? "[0]" : "");
+                const value = i === 0 ? this.receiver : input(this.plan, this.proc, i - 1) + (this.proc.boxedParameter(i - 1) ? "[0]" : "");
                 const cleanup = this.bindingCleanup(source, value);
                 if (cleanup === null) continue;
                 releases.push(cleanup);
                 lines.push(pad + "try {");
                 pad += "    ";
             }
-            if (this.proc.declaration.functionKind() === "Generator") lines.push(pad + "yield;");
+            if (this.proc.declaration.value().functionKind() === "Generator") lines.push(pad + "yield;");
         }
         for (let i = 0; i < nodes.count() && this.plan.diagnostic === null; i += 1) {
             const child = nodes.at(i);
@@ -806,7 +807,7 @@ export class Body {
         if (!result.indirect) {
             const expression = this.expression(site, this.returnType);
             if (this.region === null || !this.ownedResult) return expression;
-            const release = this.proc.module.releases.symbol(this.plan, this.proc, site, this.returnType);
+            const release = symbol(this.plan.program, this.plan, this.proc, site, this.returnType);
             if (release === null) return expression;
             return "(" + this.reserve(this.region, release) + " = " + expression + ")";
         }
@@ -825,13 +826,13 @@ export class Body {
     }
 
     private protectedStatement(site: NodeRef, indent: string): string {
-        const parts = this.proc.node(site).children();
-        const final = this.proc.node(parts.at(parts.count() - 1)).kind() === "Finally";
+        const parts = this.proc.node(site).value().children();
+        const final = this.proc.node(parts.at(parts.count() - 1)).value().kind() === "Finally";
         const outer = this.region;
         if (final) this.region = new PendingResult();
         let result = "try " + this.statement(parts.at(0), indent);
         for (let i = 1; i < parts.count(); i += 1) {
-            const clause = this.proc.node(parts.at(i));
+            const clause = this.proc.node(parts.at(i)).value();
             const body = clause.children();
             const block = body.at(body.count() - 1);
             if (clause.kind() !== "Finally") {
@@ -875,13 +876,13 @@ export class Body {
         const pad = indent + (outside ? "    " : "") + (cleanup !== null ? "    " : "");
         const inside = pad + "    ";
         const prior = this.continueLabel;
-        const label = update.inline ? null : this.plan.prefix + "step" + decimal(this.proc.node(use.node()).span().start());
+        const label = update.inline ? null : this.plan.prefix + "step" + decimal(this.proc.node(use.node()).value().span().start());
         this.continueLabel = label;
         const expanded = guard !== null || label !== null;
         const body = this.statement(use.loopBody(), expanded ? inside : pad);
         this.continueLabel = prior;
         const check = guard === null ? condition : "";
-        const head = this.proc.node(use.node()).kind() === "While" ? "while (" + (check || "true") + ")"
+        const head = this.proc.node(use.node()).value().kind() === "While" ? "while (" + (check || "true") + ")"
             : "for (" + (outside ? "" : initial.text) + "; " + check + "; " + (update.inline ? update.text : "") + ")";
         let loop = head + " ";
         if (!expanded) loop += body;
@@ -900,7 +901,7 @@ export class Body {
     }
 
     private control(site: NodeRef, indent: string): string {
-        const node = this.proc.node(site);
+        const node = this.proc.node(site).value();
         const syntax = node.kind();
         if (syntax === "Block") return this.block(site, indent);
         const use = this.use(site);
@@ -946,9 +947,9 @@ export class Body {
     }
 
     render(): string {
-        const entry = this.proc.entry;
-        const mode = this.proc.declaration.functionKind();
-        if (mode !== "Ordinary") this.returnType = this.plan.type(this.proc.signature.resultType()).typeArgument(0);
+        const entry = this.proc.entry.value();
+        const mode = this.proc.declaration.value().functionKind();
+        if (mode !== "Ordinary") this.returnType = this.plan.type(this.proc.signature.value().resultType()).value().typeArgument(0);
         const args: string[] = [];
         const setup: string[] = [];
         if (this.proc.receiver) {
@@ -959,31 +960,31 @@ export class Body {
         if (this.proc.constructorBody) {
             const owner = entry.containingType();
             if (owner === null) return this.fail(entry.functionNode(), "Missing constructor class");
-            const layout = this.plan.type(owner);
+            const layout = this.plan.type(owner).value();
             let initial = "{}";
             for (let i = 0; i < layout.fieldCount(); i += 1) {
-                if (this.plan.declaration(layout.fieldAt(i)).name() === "__proto__") initial = '{ ["__proto__"]: void 0 }';
+                if (this.plan.declaration(layout.fieldAt(i)).value().name() === "__proto__") initial = '{ ["__proto__"]: void 0 }';
             }
             setup.push("const " + this.receiver + " = " + initial + ";");
-            const drop = this.proc.module.releases.symbol(this.plan, this.proc, entry.functionNode(), owner);
+            const drop = symbol(this.plan.program, this.plan, this.proc, entry.functionNode(), owner);
             if (drop !== null) {
                 let construction = new Construction(this.plan.prefix, this.receiver, drop);
                 for (let i = 0; i < layout.fieldCount(); i += 1) {
-                    const field = this.plan.declaration(layout.fieldAt(i));
+                    const field = this.plan.declaration(layout.fieldAt(i)).value();
                     const storage = layout.fieldType(i);
                     const release = storage !== null && field.fieldAccess() === "Value"
-                        ? this.proc.module.releases.symbol(this.plan, this.proc, entry.functionNode(), storage) : null;
+                        ? symbol(this.plan.program, this.plan, this.proc, entry.functionNode(), storage) : null;
                     construction.add(field.name(), release);
                 }
                 this.construction = construction;
             }
         }
         for (let i = 0; i < this.proc.parameters.length; i += 1) {
-            const name = input(this.proc, i);
+            const name = input(this.plan, this.proc, i);
             const home = this.plan.homes.at(item(this.proc.homes, i));
             args.push(name);
             if (home.indirect && (home.dynamic || home.selector === null)) args.push(this.selector(i));
-            if (this.proc.boxedParameters.has(i)) setup.push(name + " = [" + name + "];");
+            if (this.proc.boxedParameter(i)) setup.push(name + " = [" + name + "];");
         }
         const result = this.plan.homes.at(this.proc.result);
         if (result.indirect && (result.dynamic || result.selector === null)) args.push(this.plan.prefix + "out");
@@ -996,8 +997,8 @@ export class Body {
         if (mode === "Ordinary") return "function " + this.proc.name + "(" + parameters + ") " + content;
         const frame = this.plan.prefix + "frame";
         if (mode === "Generator") return deferred(this.proc.name, parameters, content, frame, null, null);
-        const release = this.proc.module.releases.symbol(this.plan, this.proc, entry.functionNode(), this.returnType);
-        const start = this.proc.module.helpers.define("startTask", "frame, release", taskSource());
+        const release = symbol(this.plan.program, this.plan, this.proc, entry.functionNode(), this.returnType);
+        const start = this.plan.output(this.proc).helpers.define("startTask", "frame, release", taskSource());
         return deferred(this.proc.name, parameters, content, frame, start, release);
     }
 }

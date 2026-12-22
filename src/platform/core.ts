@@ -1,6 +1,6 @@
 export type uint32 = number;
 export type int32 = number;
-export type mut<Value> = Value;
+export type mut<Value, _Source = never> = Value;
 export type borrow<Value, _Source = never> = Value;
 export type owned<Value> = Value;
 export const Error = globalThis.Error;
