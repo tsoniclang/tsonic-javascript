@@ -9,9 +9,10 @@ Another backend repeats the folders. It has its own tree and printer, because th
 
 ## Directory structure
 
-This is the complete list of the files in `src`. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
+This is the complete list of the files in `src`. There is one backend and no path through the previous one. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
 
     src/
+      index.ts                what a caller of the backend can use (not written yet)
       tree/                   JavaScript as data
         binding.ts            bindings and labels
         block.ts              the statements of a block
@@ -69,11 +70,14 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         expression.ts         short functions that add an expression
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type (not written yet)
-        homes.ts              where each slot is declared (not written yet)
+        homes.ts              where each slot is declared
         link.ts               bindings for what a module refers to
         module.ts             one output module (not written yet)
         number.ts             arithmetic, comparison, conversion
+        outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
+        regions.ts            which operations of a scope a `try` contains
+        result.ts             the way from an operation to the slot of its result (not written yet)
         scope.ts              releases on each way out (not written yet)
         source.ts             the body that is translated and the answers about it
         storage.ts            where the slots of a body are
@@ -93,7 +97,11 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         options.ts            what the caller selects
         reach.ts              what the exported functions need
 
-Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file. The files directly in `src`, except `index.ts`, belong to the previous backend. They are removed when `emit` and `project` replace them.
+Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
+
+The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. Until `src/index.ts` exists, the package cannot be built and the tests that run whole programs cannot pass. They stay unchanged, because they are the specification.
+
+These files still call the interface of the previous backend. They are rewritten for `project` together with `src/index.ts`: `cli/*`, `compiler/target.d.ts`, `test/support`, `test/replay`, and in `scripts` the files `build`, `target`, `compiler-project`, `generate`, `build-frontend`, `check-frontend` and `load-compiler`.
 
 The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
 

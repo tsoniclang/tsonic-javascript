@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import type { TypeId } from "@base/ids";
+import type { TypeId } from "@types/type-rows";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
 import type { DeliveryKey } from "@core/key";

@@ -1,7 +1,6 @@
 import { Arena } from "@base/arena";
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { TypeDomain, TypeId } from "@base/ids";
 import { Table } from "@base/table";
 import { Body, BodyRows } from "@core/body";
 import { ArrayBuild, Begin, Capture, ClosureBuild, Complete, InterfaceBuild } from "@core/build";
@@ -27,7 +26,7 @@ import type { Node } from "@syntax/node";
 import { kindAbsence, kindBoolean, kindFixedArray, kindFloat64, kindInt32, kindInt64, kindInterface, kindNominal, kindShared, kindString,
     kindTask, kindUInt8, kindVoid, type Kind } from "@types/domains";
 import { Types } from "@types/formation";
-import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing } from "@types/type-rows";
+import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
@@ -38,7 +37,7 @@ import { Layout } from "../../src/layout/layout.js";
 export class Builder {
     types: Types;
     rows: ProgramRows;
-    typeList: IdList<TypeDomain>;
+    typeList: IdList<TypeRow>;
     parameters: ParameterList;
     fields: IdList<Field>;
     parts: IdList<CleanupPart>;
@@ -48,7 +47,7 @@ export class Builder {
     constructor() {
         this.types = new Types();
         this.rows = new ProgramRows();
-        this.typeList = new IdList<TypeDomain>();
+        this.typeList = new IdList<TypeRow>();
         this.parameters = new ParameterList();
         this.fields = new IdList<Field>();
         this.parts = new IdList<CleanupPart>();
@@ -62,7 +61,7 @@ function passing(mode: uint32): PassingMode {
     return mode === 1 ? mutablePassing : ownedPassing;
 }
 
-function typeAt(position: uint32): TypeId { return new Id<TypeDomain>(position); }
+function typeAt(position: uint32): TypeId { return new Id<TypeRow>(position); }
 function slotAt(position: uint32): Id<Slot> { return new Id<Slot>(position); }
 function placeAt(position: uint32): Id<Place> { return new Id<Place>(position); }
 function origin(): Origin { return new Origin(new Id<Node>(0), roleWritten); }
@@ -94,14 +93,14 @@ export function union(builder: mut<Builder>): uint32 {
 
 export function array(builder: mut<Builder>, element: uint32, length: uint32): uint32 {
     const size = builder.types.constant(Scalar.number(domainUInt32, new NumericBits(0, length)));
-    let actuals = new IdList<TypeDomain>();
+    let actuals = new IdList<TypeRow>();
     actuals.append(typeAt(element));
     actuals.append(size);
     return builder.types.library(kindFixedArray, actuals).position;
 }
 
 function resource(builder: mut<Builder>, kind: Kind, payload: uint32): uint32 {
-    let actuals = new IdList<TypeDomain>();
+    let actuals = new IdList<TypeRow>();
     actuals.append(typeAt(payload));
     return builder.types.library(kind, actuals).position;
 }
@@ -119,7 +118,7 @@ export function callable(builder: mut<Builder>, result: uint32): uint32 {
 function declared(builder: mut<Builder>, kind: Kind): TypeId {
     const declaration = new Id<Declaration>(builder.declarations);
     builder.declarations += 1;
-    const none = new IdList<TypeDomain>();
+    const none = new IdList<TypeRow>();
     return builder.types.nominal(declaration, none, kind);
 }
 
