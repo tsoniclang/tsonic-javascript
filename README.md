@@ -4,6 +4,50 @@ This package turns an accepted Tsonic program into standalone Node ESM source.
 It consumes the installed public API of `@tsonic/host`. Emitted modules have
 no compiler dependency.
 
+[First library](#call-your-first-library) · [Examples](#generated-projects) · [Calling convention](#calling-exports) · [Embedding](#embedding) · [Rebuild](#rebuild-the-javascript-compiler)
+
+## Call your first library
+
+Build the [sibling frontend](https://github.com/tsoniclang/tsonic) with
+`npm ci` and `npm run build` in its root. From this repository, run
+`npm ci` and `npm run build`, then compile [tick.ts](examples/tick.ts).
+
+```sh
+node dist/driver.js --out out/pixel --library examples/tick.ts --export tick
+```
+
+The library publishes a `manifest.json` and an ESM module. Save the
+following caller as `call.mjs` in the repository root and run `node call.mjs`.
+
+```js
+import { readFile } from "node:fs/promises";
+
+const url = new URL("./out/pixel/manifest.json", import.meta.url);
+const manifest = JSON.parse(await readFile(url, "utf8"));
+const entry = manifest.entries.find(item => item.name === "tick");
+const library = await import(new URL(entry.module, url));
+const pixel = { red: 41 };
+console.log(library[entry.name](pixel), pixel.red); // Expected 42 42
+```
+
+This entry uses `Direct` for its parameter and result. The function takes
+a mutable pixel, passes its red channel to a helper and reads it back.
+The helper knows the field name, so the caller can supply the pixel itself.
+[Levels](examples/levels.ts) makes a different decision at each call.
+Its internal helper returns the quieter channel as a base plus a selector.
+
+### Follow the implementation
+
+| Decision | Owner |
+| --- | --- |
+| Choose concrete entries and their reachable dependencies | [Plan](src/plan.ts) |
+| Decide when a value needs a cell or selector | [Locations](src/locations.ts) |
+| Read one entry's checked uses in its own context | [Frame](src/frame.ts) |
+| Lower expressions, closures and construction | [Body](src/body.ts) |
+| Preserve locations and transfer ownership across calls | [Arguments](src/arguments.ts) |
+| Scope releases, exits, loops and pending returns | [Statements](src/statements.ts) |
+| Return files and export conventions to the host | [Emitter](src/index.ts) |
+
 ## Build and emit
 
 Use Node 22.18 or newer. Build the sibling `../tsonic` package first.
@@ -255,11 +299,16 @@ diff -qr rebuilt repeated
 
 ### Verified scope on 2026-12-22
 
-Frontend `3eb015979` and target `da58915` built from fresh local packages
-using Node v26.13.1 on Linux x64. Each compiler accepted 191 modules,
-7,175 declarations and 3,963 entries. The runtime exposed 102 verified
-functions, of which 101 were needed. The compiler emitted 166 ESM modules.
-All 182 files including the manifest and provider files matched byte for
+The same production rebuild ran on Linux x64 with Node v26.13.1 before
+and after separating the compiler modules. Each run used fresh local packages.
+
+| Frontend / target | Checked modules | Declarations | Entries | ESM modules | Files compared |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `3eb015979` / `da58915` | 191 | 7,175 | 3,963 | 166 | 182 |
+| [`dc10c8428`](https://github.com/tsoniclang/tsonic/commit/dc10c842834039a79bd53f4b30dcaf963fc54c8b) / [`8168f7c`](https://github.com/tsoniclang/tsonic-javascript/commit/8168f7c06ec5cd5e78a6aad2b4766135f35d5f77) | 233 | 7,217 | 4,001 | 208 | 224 |
+
+The runtime exposed 102 verified functions, of which 101 were needed.
+Within each row, all files including the manifest and providers matched byte for
 byte across the seed output, first self-build and two clean rebuilds.
 The clean runs used an empty command search path with global module search
 and TypeScript stripping disabled. Use the same Node version, OS and
