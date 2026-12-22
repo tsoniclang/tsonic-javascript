@@ -25,7 +25,9 @@ class Connection {
         this.actual = actual;
         this.formal = formal;
         this.incoming = null;
-        if (actual.kind() === "LocalRead" || actual.kind() === "LocalPlace") {
+        if ((actual.kind() === "FieldRead" || actual.kind() === "FieldPlace") && actual.fieldAccess() === "Mut") {
+            this.incoming = plan.grant(actual.declaration());
+        } else if (actual.kind() === "LocalRead" || actual.kind() === "LocalPlace") {
             if (actual.localAccess() === "Mut") this.incoming = proc.loan(actual.local());
         } else if (actual.kind() === "SourceCall" || actual.kind() === "MethodCall" && actual.endpoint() === "SourceEndpoint") {
             this.incoming = plan.require(actual.entry()).result;
@@ -120,6 +122,17 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
             if (role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "InitializeParameter") {
                 const index = parameter(use);
                 if (proc.signature.parameterAccess(index) === "MutArgument") item(proc.homes, index).indirect = true;
+            }
+            if ((role === "InitializeField" || role === "ConditionalFieldWrite" || role === "ReplaceField")
+                && use.fieldAccess() === "Mut") {
+                const home = plan.grant(use.declaration());
+                const fields = node.children();
+                const place = ungroup(plan, proc, fields.at(0));
+                if (place.fieldInstallation() === "Mut") {
+                    const kind = plan.type(place.storageType()).kind();
+                    if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
+                    connect(plan, proc, fields.at(1), home, links);
+                } else home.indirect = true;
             }
             if (role === "BindLocal" && use.localAccess() === "Mut") {
                 const children = proc.node(site).children();

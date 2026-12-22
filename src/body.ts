@@ -132,7 +132,17 @@ export class Body {
         }
         if (role === "FieldRead" || role === "FieldPlace" || role === "FieldCopy") {
             const base = this.expression(children.at(0));
-            const key = quote(this.plan.declaration(use.declaration()).name());
+            const field = this.plan.declaration(use.declaration()).name();
+            const key = quote(field);
+            if (use.fieldAccess() === "Mut" && (role !== "FieldPlace" || use.fieldInstallation() === "Value")) {
+                const grant = this.plan.grant(use.declaration());
+                if (grant.indirect) {
+                    const dynamic = grant.dynamic || grant.selector === null;
+                    const holder = repeat || dynamic ? this.temp() : base;
+                    const selector = dynamic ? holder + "[" + quote(this.plan.prefix + field) + "]" : grant.selector;
+                    return new Place(holder + "[" + key + "]", selector, holder === base ? "" : holder + " = " + base + ", ");
+                }
+            }
             if (!repeat) return new Place(base, key, "");
             const temp = this.temp();
             return new Place(temp, key, temp + " = " + base + ", ");
@@ -450,6 +460,18 @@ export class Body {
             || role === "InitializeParameter" || role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "ReplaceIndex") {
             const destination = ungroup(this.plan, this.proc, children.at(0));
             const storage = destination.storageType();
+            if (destination.kind() === "FieldPlace" && destination.fieldInstallation() === "Mut") {
+                const grant = this.plan.grant(destination.declaration());
+                if (grant.indirect) {
+                    const dynamic = grant.dynamic || grant.selector === null;
+                    const target = this.address(children.at(0), dynamic);
+                    const origin = this.address(children.at(1), false, true);
+                    if (origin.key === null) return this.fail(site, "Missing address for mutable view field");
+                    const field = this.plan.declaration(destination.declaration()).name();
+                    const select = dynamic ? ", " + target.base + "[" + quote(this.plan.prefix + field) + "] = " + origin.key : "";
+                    return "(" + target.setup + origin.setup + target.read() + " = " + origin.base + select + ")";
+                }
+            }
             const duty = use.releaseKind() === null ? null : use.releaseRole();
             const release = duty === "Overwrite" || role === "ConditionalFieldWrite"
                 ? this.proc.module.releases.symbol(this.plan, this.proc, site, storage) : null;

@@ -147,6 +147,8 @@ export class Plan {
     readonly exports: JavaScriptExport[] = [];
     readonly bindings: JavaScriptBinding[] = [];
     private readonly slots: DeclarationRef[] = [];
+    private readonly fields: DeclarationRef[] = [];
+    private readonly grants: Home[] = [];
     readonly prefix: string;
     diagnostic: JavaScriptDiagnostic | null = null;
     main: Procedure | null = null;
@@ -183,6 +185,15 @@ export class Plan {
     use(proc: Procedure, site: NodeRef): CheckedUse { return read(this.program.use(site, proc.entry.context())); }
     declaration(ref: DeclarationRef): CheckedDeclaration { return read(this.program.declaration(ref)); }
     type(ref: TypeRef): CheckedType { return read(this.program.type(ref)); }
+
+    grant(field: DeclarationRef): Home {
+        const prior = this.fields.findIndex(known => known.same(field));
+        if (prior >= 0) return item(this.grants, prior);
+        const grant = new Home();
+        this.fields.push(field);
+        this.grants.push(grant);
+        return grant;
+    }
 
     slot(ref: DeclarationRef): string {
         const prior = this.slots.findIndex(known => known.same(ref));
