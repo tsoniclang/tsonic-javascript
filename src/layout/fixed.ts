@@ -15,7 +15,7 @@ import type { Bodies } from "./bodies.js";
 import { Graph, Marks } from "./graph.js";
 import { written } from "./order.js";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ClassShape, FunctionShape, NumberShape, PlainShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object.
 export class FixedTypes {
@@ -38,15 +38,16 @@ export class FixedTypes {
         }
         for (let body: uint32 = 0; body < bodies.count; body += 1) this.body(program, shapes, bodies.code(program, body).body);
         this.boundary(program);
-        this.solve();
+        this.solve(shapes);
     }
 
     fixed(type: TypeId): boolean { return this.changed.at(type.position) === 0; }
 
-    private solve(this: mut<FixedTypes>): void {
+    private solve(this: mut<FixedTypes>, shapes: Shapes): void {
         this.inside.spread(this.outside);
         for (let position: uint32 = 0; position < this.outside.count(); position += 1) {
-            if (this.outside.at(position) !== 0) this.changed.set(position, 1);
+            const type = new Id<TypeDomain>(position);
+            if (this.outside.at(position) !== 0 && shapes.closed(type) && object(shapes.at(type))) this.changed.set(position, 1);
         }
         this.around.spread(this.changed);
     }
@@ -140,6 +141,9 @@ export class FixedTypes {
         this.outside.set(signature.result.position, 1);
     }
 }
+
+// Numbers, texts and functions have no part that could change.
+function object(shape: Shape): boolean { return !is<PlainShape>(shape) && !is<NumberShape>(shape) && !is<FunctionShape>(shape); }
 
 function rootType(program: Program, body: Body, place: Place): TypeId {
     const root = place.root;

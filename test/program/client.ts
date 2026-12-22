@@ -1,0 +1,330 @@
+import { Arena } from "@base/arena";
+import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import type { TypeDomain, TypeId } from "@base/ids";
+import { Table } from "@base/table";
+import { Body, BodyRows } from "@core/body";
+import { ArrayBuild, Begin, Capture, ClosureBuild, Complete, InterfaceBuild } from "@core/build";
+import { Call, SlotTarget, type Target, ValueTarget } from "@core/call";
+import { Compare, compareIdentity, relationEqual } from "@core/compute";
+import type { ClosureKey, DeliveryKey, InstanceKey } from "@core/key";
+import { ScopeMark } from "@core/marks";
+import { type Operation, OperationRow } from "@core/operation";
+import { Origin, roleWritten } from "@core/origin";
+import { ArmStep, ElementStep, FieldStep, Place, type Step, type Taken, TargetStep } from "@core/place";
+import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
+import { Borrow, Copy, Move, Write } from "@core/transfer";
+import { Facts, Verified } from "@core/verified";
+import type { Declaration } from "@names/declaration";
+import { domainUInt32 } from "@names/standard";
+import { Delivery, Entry, type Site } from "@program/boundary";
+import { Closure, Instance, ordinaryForm } from "@program/function";
+import { ClassLayout, Cleanup, type CleanupPart, Field, FieldPart } from "@program/layout";
+import { Program, ProgramRows } from "@program/program";
+import { CallSignature, Definition, Input } from "@program/signature";
+import type { ModuleKey } from "@source/project";
+import type { Node } from "@syntax/node";
+import { kindAbsence, kindBoolean, kindFixedArray, kindFloat64, kindInt32, kindInt64, kindInterface, kindNominal, kindShared, kindString,
+    kindTask, kindUInt8, kindVoid, type Kind } from "@types/domains";
+import { Types } from "@types/formation";
+import { ParameterList, PassingMode } from "@types/type-rows";
+import { NumericBits } from "@platform/bits";
+import { Scalar } from "@types/value";
+import { move, type mut, type owned, type uint32 } from "tsonic/core";
+import { Layout } from "../../src/layout/layout.js";
+
+// Writes a program from plain numbers. A list is gathered first and taken by the next row that needs it.
+// A mode is 0 for a loan to read, 1 for a loan to change and 2 for a value.
+export class Builder {
+    types: Types;
+    rows: ProgramRows;
+    typeList: IdList<TypeDomain>;
+    parameters: ParameterList;
+    fields: IdList<Field>;
+    parts: IdList<CleanupPart>;
+    functions: IdList<InstanceKey>;
+    declarations: uint32;
+
+    constructor() {
+        this.types = new Types();
+        this.rows = new ProgramRows();
+        this.typeList = new IdList<TypeDomain>();
+        this.parameters = new ParameterList();
+        this.fields = new IdList<Field>();
+        this.parts = new IdList<CleanupPart>();
+        this.functions = new IdList<InstanceKey>();
+        this.declarations = 0;
+    }
+}
+
+function typeAt(position: uint32): TypeId { return new Id<TypeDomain>(position); }
+function slotAt(position: uint32): Id<Slot> { return new Id<Slot>(position); }
+function placeAt(position: uint32): Id<Place> { return new Id<Place>(position); }
+function origin(): Origin { return new Origin(new Id<Node>(0), roleWritten); }
+function definition(name: string): Definition { return new Definition(origin(), new Id<ModuleKey>(0), name); }
+
+export function createBuilder(): Builder { return new Builder(); }
+
+// Types.
+function plain(builder: mut<Builder>, kind: Kind): uint32 { return builder.types.primitive(kind).position; }
+export function int32(builder: mut<Builder>): uint32 { return plain(builder, kindInt32); }
+export function int64(builder: mut<Builder>): uint32 { return plain(builder, kindInt64); }
+export function uint8(builder: mut<Builder>): uint32 { return plain(builder, kindUInt8); }
+export function float64(builder: mut<Builder>): uint32 { return plain(builder, kindFloat64); }
+export function truth(builder: mut<Builder>): uint32 { return plain(builder, kindBoolean); }
+export function text(builder: mut<Builder>): uint32 { return plain(builder, kindString); }
+export function absence(builder: mut<Builder>): uint32 { return plain(builder, kindAbsence); }
+export function nothing(builder: mut<Builder>): uint32 { return plain(builder, kindVoid); }
+
+export function typeItem(builder: mut<Builder>, type: uint32): void { builder.typeList.append(typeAt(type)); }
+export function parameter(builder: mut<Builder>, type: uint32, mode: uint32): void {
+    builder.parameters.append(typeAt(type), new PassingMode(mode));
+}
+
+export function union(builder: mut<Builder>): uint32 {
+    const type = builder.types.sortedUnion(builder.typeList);
+    builder.typeList.clear();
+    return type.position;
+}
+
+export function array(builder: mut<Builder>, element: uint32, length: uint32): uint32 {
+    const size = builder.types.constant(Scalar.number(domainUInt32, new NumericBits(0, length)));
+    let actuals = new IdList<TypeDomain>();
+    actuals.append(typeAt(element));
+    actuals.append(size);
+    return builder.types.library(kindFixedArray, actuals).position;
+}
+
+function resource(builder: mut<Builder>, kind: Kind, payload: uint32): uint32 {
+    let actuals = new IdList<TypeDomain>();
+    actuals.append(typeAt(payload));
+    return builder.types.library(kind, actuals).position;
+}
+
+export function shared(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindShared, payload); }
+export function task(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindTask, payload); }
+
+export function callable(builder: mut<Builder>, result: uint32): uint32 {
+    const binding = builder.types.ownedBinding();
+    const type = builder.types.callable(builder.parameters, typeAt(result), binding);
+    builder.parameters.clear();
+    return type.position;
+}
+
+function declared(builder: mut<Builder>, kind: Kind): TypeId {
+    const declaration = new Id<Declaration>(builder.declarations);
+    builder.declarations += 1;
+    const none = new IdList<TypeDomain>();
+    return builder.types.nominal(declaration, none, kind);
+}
+
+export function view(builder: mut<Builder>): uint32 { return declared(builder, kindInterface).position; }
+
+export function field(builder: mut<Builder>, name: string, type: uint32, mode: uint32): void {
+    builder.fields.append(builder.rows.fields.add(new Field(origin(), name, typeAt(type), new PassingMode(mode))));
+}
+
+export function record(builder: mut<Builder>, name: string): uint32 {
+    const type = declared(builder, kindNominal);
+    const fields = builder.rows.pool.run(builder.fields);
+    builder.fields.clear();
+    builder.rows.addClass(new ClassLayout(origin(), type, name, false, fields));
+    return type.position;
+}
+
+export function fieldPart(builder: mut<Builder>, position: uint32, type: uint32): void {
+    builder.parts.append(builder.rows.parts.add(new FieldPart(position, typeAt(type))));
+}
+
+// `hook` is one more than the position of a function, or zero.
+export function cleanup(builder: mut<Builder>, type: uint32, hook: uint32): void {
+    const parts = builder.rows.pool.run(builder.parts);
+    builder.parts.clear();
+    builder.rows.addCleanup(new Cleanup(typeAt(type), hook === 0 ? null : new Id<InstanceKey>(hook - 1), parts));
+}
+
+// The body of one function while it is written.
+export class Draft {
+    code: BodyRows;
+    steps: IdList<Step>;
+    taken: IdList<Taken>;
+    captured: IdList<Capture>;
+    inputSlots: IdList<Slot>;
+    captureSlots: IdList<Slot>;
+    operations: IdList<OperationRow>;
+
+    constructor() {
+        this.code = new BodyRows();
+        this.steps = new IdList<Step>();
+        this.taken = new IdList<Taken>();
+        this.captured = new IdList<Capture>();
+        this.inputSlots = new IdList<Slot>();
+        this.captureSlots = new IdList<Slot>();
+        this.operations = new IdList<OperationRow>();
+    }
+}
+
+export function createDraft(): Draft { return new Draft(); }
+
+// Slots and places.
+function addSlot(draft: mut<Draft>, role: SlotRole, type: uint32, mode: uint32): Id<Slot> {
+    return draft.code.slots.add(new Slot(role, typeAt(type), new PassingMode(mode), null, new Id<ScopeMark>(0)));
+}
+
+export function input(draft: mut<Draft>, type: uint32, mode: uint32): uint32 {
+    const role = new InputSlot(draft.inputSlots.count());
+    const slot = addSlot(draft, role, type, mode);
+    draft.inputSlots.append(slot);
+    return slot.position;
+}
+
+export function captureSlot(draft: mut<Draft>, type: uint32, mode: uint32): uint32 {
+    const role = new CaptureSlot(draft.captureSlots.count());
+    const slot = addSlot(draft, role, type, mode);
+    draft.captureSlots.append(slot);
+    return slot.position;
+}
+
+export function local(draft: mut<Draft>, type: uint32, mode: uint32): uint32 { return addSlot(draft, localSlot, type, mode).position; }
+export function temporary(draft: mut<Draft>, type: uint32, mode: uint32): uint32 {
+    return addSlot(draft, temporarySlot, type, mode).position;
+}
+export function output(draft: mut<Draft>, type: uint32, mode: uint32): uint32 { return addSlot(draft, resultSlot, type, mode).position; }
+
+export function fieldStep(draft: mut<Draft>, position: uint32, type: uint32): void {
+    draft.steps.append(draft.code.steps.add(new FieldStep(position, typeAt(type))));
+}
+export function elementStep(draft: mut<Draft>, index: uint32, type: uint32): void {
+    draft.steps.append(draft.code.steps.add(new ElementStep(slotAt(index), typeAt(type))));
+}
+export function armStep(draft: mut<Draft>, type: uint32): void { draft.steps.append(draft.code.steps.add(new ArmStep(typeAt(type)))); }
+export function targetStep(draft: mut<Draft>, type: uint32): void {
+    draft.steps.append(draft.code.steps.add(new TargetStep(typeAt(type))));
+}
+
+export function place(draft: mut<Draft>, root: uint32, type: uint32): uint32 {
+    const steps = draft.code.pool.run(draft.steps);
+    draft.steps.clear();
+    return draft.code.places.add(new Place(slotAt(root), steps, typeAt(type))).position;
+}
+
+// Operations. Each is added to the block that is written now.
+function add(draft: mut<Draft>, operation: Operation): void {
+    draft.operations.append(draft.code.operations.add(new OperationRow(origin(), operation)));
+}
+
+export function moves(draft: mut<Draft>, result: uint32, source: uint32): void { add(draft, new Move(slotAt(result), placeAt(source))); }
+export function copies(draft: mut<Draft>, result: uint32, source: uint32): void {
+    add(draft, new Copy(slotAt(result), placeAt(source), false));
+}
+export function lends(draft: mut<Draft>, result: uint32, source: uint32, mode: uint32): void {
+    add(draft, new Borrow(slotAt(result), placeAt(source), new PassingMode(mode)));
+}
+export function writes(draft: mut<Draft>, destination: uint32, value: uint32): void {
+    add(draft, new Write(placeAt(destination), slotAt(value)));
+}
+export function begins(draft: mut<Draft>, result: uint32, type: uint32): void { add(draft, new Begin(slotAt(result), typeAt(type))); }
+export function completes(draft: mut<Draft>, object: uint32): void { add(draft, new Complete(slotAt(object))); }
+export function identity(draft: mut<Draft>, result: uint32, left: uint32, right: uint32): void {
+    add(draft, new Compare(slotAt(result), relationEqual, compareIdentity, placeAt(left), placeAt(right)));
+}
+
+export function take(draft: mut<Draft>, value: uint32): void { draft.taken.append(draft.code.taken.add(slotAt(value))); }
+
+function calls(draft: mut<Draft>, result: uint32, target: Target): void {
+    const inputs = draft.code.pool.run(draft.taken);
+    draft.taken.clear();
+    add(draft, new Call(result === 0 ? null : slotAt(result - 1), target, inputs));
+}
+
+// `result` is one more than the position of a slot, or zero.
+export function callsInstance(draft: mut<Draft>, result: uint32, target: uint32): void { calls(draft, result, new Id<InstanceKey>(target)); }
+export function callsValue(draft: mut<Draft>, result: uint32, callee: uint32): void { calls(draft, result, new ValueTarget(slotAt(callee))); }
+export function callsMember(draft: mut<Draft>, result: uint32, member: uint32): void { calls(draft, result, new SlotTarget(member)); }
+
+export function capture(draft: mut<Draft>, value: uint32, source: uint32): void {
+    draft.captured.append(draft.code.captures.add(new Capture(slotAt(value), placeAt(source))));
+}
+
+export function closes(draft: mut<Draft>, result: uint32, body: uint32): void {
+    const captures = draft.code.pool.run(draft.captured);
+    draft.captured.clear();
+    add(draft, new ClosureBuild(slotAt(result), new Id<ClosureKey>(body), captures));
+}
+
+export function shows(draft: mut<Draft>, result: uint32, delivery: uint32, value: uint32, mode: uint32): void {
+    add(draft, new InterfaceBuild(slotAt(result), new Id<DeliveryKey>(delivery), slotAt(value), new PassingMode(mode)));
+}
+
+// Functions. `result` is one more than the position of a slot, or zero.
+function signature(builder: mut<Builder>, draft: Draft, type: uint32, mode: uint32): CallSignature {
+    let inputs = new IdList<Input>();
+    for (let position: uint32 = 0; position < draft.inputSlots.count(); position += 1) {
+        const slot = draft.code.slots.at(draft.inputSlots.at(position));
+        inputs.append(builder.rows.inputs.add(new Input(slot.type, slot.content)));
+    }
+    const run = builder.rows.pool.run(inputs);
+    return new CallSignature(run, typeAt(type), new PassingMode(mode), builder.types.ownedBinding());
+}
+
+function finish(draft: owned<Draft>, result: uint32): Verified {
+    const root = draft.code.block(draft.operations);
+    const inputs = draft.code.pool.run(draft.inputSlots);
+    const captures = draft.code.pool.run(draft.captureSlots);
+    const empty = new BodyRows();
+    const code = move(draft.code);
+    draft.code = move(empty);
+    const body = new Body(move(code), inputs, captures, result === 0 ? null : slotAt(result - 1), root);
+    return new Verified(move(body), new Facts());
+}
+
+export function instance(builder: mut<Builder>, draft: owned<Draft>, name: string, result: uint32, type: uint32, mode: uint32): uint32 {
+    const header = signature(builder, draft, type, mode);
+    const position = builder.rows.instances.count();
+    builder.rows.instances.append(new Instance(definition(name), ordinaryForm, header, finish(move(draft), result)));
+    return position;
+}
+
+export function closure(builder: mut<Builder>, draft: owned<Draft>, result: uint32, type: uint32, mode: uint32): uint32 {
+    const header = signature(builder, draft, type, mode);
+    const position = builder.rows.closures.count();
+    builder.rows.closures.append(new Closure(origin(), ordinaryForm, header, finish(move(draft), result)));
+    return position;
+}
+
+export function member(builder: mut<Builder>, instance: uint32): void { builder.functions.append(new Id<InstanceKey>(instance)); }
+
+export function delivery(builder: mut<Builder>, concrete: uint32, seen: uint32): uint32 {
+    const functions = builder.rows.pool.run(builder.functions);
+    builder.functions.clear();
+    const position = builder.rows.deliveries.count();
+    builder.rows.deliveries.append(new Delivery(typeAt(concrete), typeAt(seen), functions));
+    return position;
+}
+
+export function entry(builder: mut<Builder>, name: string, instance: uint32): void {
+    builder.rows.entries.add(new Entry(new Id<ModuleKey>(0), name, new Id<InstanceKey>(instance)));
+}
+
+export function program(builder: owned<Builder>): Program {
+    const noTypes = new Types();
+    const noRows = new ProgramRows();
+    const types = move(builder.types);
+    builder.types = move(noTypes);
+    const rows = move(builder.rows);
+    builder.rows = move(noRows);
+    return new Program(move(types), move(rows), new Table<Node, Site>(), null);
+}
+
+// Answers of layout.
+export function layout(program: Program): Layout { return new Layout(program); }
+export function tagged(layout: Layout, type: uint32): boolean { return layout.shapes.tagged(typeAt(type)); }
+export function tag(layout: Layout, type: uint32): uint32 { return layout.tags.at(typeAt(type)); }
+export function fixed(layout: Layout, type: uint32): boolean { return layout.fixed.fixed(typeAt(type)); }
+export function releases(layout: Layout, type: uint32): boolean { return layout.releasing.has(typeAt(type)); }
+export function throws(layout: Layout, type: uint32): boolean { return layout.releasing.throws(typeAt(type)); }
+export function addressed(layout: Layout, body: uint32, slot: uint32): boolean {
+    return layout.loans.addressed(layout.loans.slot(body, slotAt(slot)));
+}
+export function key(layout: Layout, body: uint32, slot: uint32): string | null { return layout.loans.key(layout.loans.slot(body, slotAt(slot))); }
+export function boxed(layout: Layout, body: uint32, slot: uint32): boolean { return layout.loans.boxed(body, slotAt(slot)); }
