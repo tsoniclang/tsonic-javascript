@@ -18,7 +18,7 @@ import { Origin, roleWritten } from "@core/origin";
 import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, SlotUse, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Write } from "@core/transfer";
-import { always, ByArm, ByFlag, type Continuation, Either, Flag, type LivePlace, Release, type ReleaseStep, ScopeExit } from "@core/release";
+import { always, ByArm, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, type ReleaseStep, ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import { Facts, OperationFacts, Verified } from "@core/verified";
 import type { Declaration } from "@names/declaration";
@@ -252,8 +252,8 @@ export class Draft {
     released: IdList<ReleaseStep>;
     runs: List<Run<ReleaseStep>>;
     exits: IdList<ScopeExit>;
-    edges: IdList<Edge>;
-    set: Run<Edge> | null;
+    changes: IdList<FlagChange>;
+    set: Run<FlagChange> | null;
     // For each operation one more than the run of its previous value, and whether it completes.
     previous: Uint32Vector;
     completes: Uint32Vector;
@@ -263,7 +263,7 @@ export class Draft {
         this.released = new IdList<ReleaseStep>();
         this.runs = createList<Run<ReleaseStep>>();
         this.exits = new IdList<ScopeExit>();
-        this.edges = new IdList<Edge>();
+        this.changes = new IdList<FlagChange>();
         this.set = null;
         this.previous = new Uint32Vector(0xffff_ffff);
         this.completes = new Uint32Vector(0xffff_ffff);
@@ -272,8 +272,9 @@ export class Draft {
         this.counts = new Uint32Vector(0xffff_ffff);
         this.operands = createList<Operand>();
         this.form = 0;
-        this.code = new BodyRows();
-        this.code.scopes.add(new ScopeMark());
+        let code = new BodyRows();
+        code.scopes.add(new ScopeMark());
+        this.code = move(code);
         this.steps = new IdList<Step>();
         this.taken = new IdList<Taken>();
         this.captured = new IdList<Capture>();
@@ -517,8 +518,10 @@ export function closes(draft: mut<Draft>, result: uint32, body: uint32): void {
     add(draft, new ClosureBuild(slotAt(result), new Id<ClosureKey>(body), captures));
 }
 
-export function shows(draft: mut<Draft>, result: uint32, delivery: uint32, value: uint32, mode: uint32): void {
-    add(draft, new InterfaceBuild(slotAt(result), new Id<DeliveryKey>(delivery), slotAt(value), passing(mode)));
+export function shows(draft: mut<Draft>, result: uint32, delivery: uint32, mode: uint32): void {
+    const last = draft.taken.pop();
+    const value: Taken = draft.code.taken.at(last);
+    add(draft, new InterfaceBuild(slotAt(result), new Id<DeliveryKey>(delivery), value, passing(mode)));
 }
 
 // Scopes, and what they release.
@@ -575,25 +578,27 @@ export function exit(draft: mut<Draft>, mark: uint32, operation: uint32, name: s
     const list = rowAt(draft.runs, run);
     draft.exits.append(draft.facts.exits.add(new ScopeExit(new Id<ScopeMark>(mark), edge, list)));
 }
-// All exits of the next scope are there.
+// All exits of the next scope are there. The first one is the root scope.
 export function exits(draft: mut<Draft>): void {
     const run = draft.facts.pool.run(draft.exits);
     draft.exits.clear();
     draft.facts.scopes.append(run);
 }
-export function edge(draft: mut<Draft>, operation: uint32, name: string): void {
-    draft.edges.append(draft.facts.edges.add(new Edge(new Id<OperationRow>(operation), way(name))));
+// `unless` is one more than the number of a flag, or zero.
+export function change(draft: mut<Draft>, operation: uint32, name: string, unless: uint32): void {
+    const edge = new Edge(new Id<OperationRow>(operation), way(name));
+    draft.changes.append(draft.facts.changes.add(new FlagChange(edge, unless === 0 ? null : new Id<Flag>(unless - 1))));
 }
 export function flagSet(draft: mut<Draft>): void {
-    draft.set = draft.facts.pool.run(draft.edges);
-    draft.edges.clear();
+    draft.set = draft.facts.pool.run(draft.changes);
+    draft.changes.clear();
 }
-export function flagClear(draft: mut<Draft>): void {
-    const clear = draft.facts.pool.run(draft.edges);
-    draft.edges.clear();
+export function flagClear(draft: mut<Draft>, scope: uint32): void {
+    const clear = draft.facts.pool.run(draft.changes);
+    draft.changes.clear();
     const set = draft.set;
     if (set === null) return;
-    draft.facts.flags.add(new Flag(set, clear));
+    draft.facts.flags.add(new Flag(new Id<ScopeMark>(scope), set, clear));
 }
 export function operationFacts(draft: mut<Draft>, previous: uint32, completes: boolean): void {
     draft.previous.append(previous);
@@ -612,11 +617,13 @@ function signature(builder: mut<Builder>, draft: Draft, type: uint32, mode: uint
 }
 
 // The facts of the operations that have none yet: nothing waits, nothing is released, and the operation completes.
-export function plainFacts(facts: mut<Facts>, count: uint32): void {
+export function plainFacts(facts: mut<Facts>, rows: BodyRows): void {
     const releases = facts.pool.run(new IdList<ReleaseStep>());
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
-    while (facts.operations.count() < count) facts.operations.append(new OperationFacts(true, true, releases, live, continuations));
+    while (facts.operations.count() < rows.operations.count()) facts.operations.append(new OperationFacts(true, true, releases, live, continuations));
+    const exits = facts.pool.run(new IdList<ScopeExit>());
+    while (facts.scopes.count() < rows.scopes.count()) facts.scopes.append(exits);
 }
 
 function finish(draft: owned<Draft>, result: uint32): Verified {
@@ -638,8 +645,7 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
         const previous = known === 0 ? nothing : rowAt(draft.runs, known - 1);
         facts.operations.append(new OperationFacts(true, draft.completes.at(position) !== 0, previous, live, continuations));
     }
-    plainFacts(facts, body.rows.operations.count());
-    while (facts.scopes.count() < body.rows.scopes.count()) facts.scopes.append(facts.pool.run(new IdList<ScopeExit>()));
+    plainFacts(facts, body.rows);
     return new Verified(move(body), move(facts));
 }
 

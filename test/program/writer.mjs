@@ -23,6 +23,8 @@ export class Writer {
         this.tick = 0;
     }
 
+    known() { this.code.facts({ ...this, root: this.exits[0], exits: this.exits.slice(1) }); }
+
     step(action) { this.steps.push(action); }
     gather(write) { const outside = this.steps; this.steps = []; write(); const inside = this.steps; this.steps = outside; return inside; }
 
@@ -211,7 +213,7 @@ export class Writer {
                     result.push(inSecond);
                     continue;
                 }
-                this.flags.push({ set: [[choose, inFirst ? "yes" : "no"]], clear: [[choose, inFirst ? "no" : "yes"]] });
+                this.flags.push({ scope: scope.mark, set: [[choose, inFirst ? "yes" : "no"]], clear: [[choose, inFirst ? "no" : "yes"]] });
                 result.push({ slot: owner.slot, type: owner.type, flag: this.flags.length - 1 });
             }
             scope.owners = result;
@@ -325,7 +327,7 @@ export class Writer {
         };
         if (this.rooted) write(0);
         this.root = this.rooted ? 0 : code.scope(write);
-        code.facts(this);
+        this.known();
         return this;
     }
 

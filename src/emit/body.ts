@@ -166,11 +166,16 @@ class Writer {
     }
 
     start(this: mut<Writer>): void {
-        this.scopes.flags.declare(this.frame, this.source);
+        this.scopes.flags.name(this.frame);
         this.closing.declare(this.frame);
     }
 
-    private block(this: mut<Writer>, block: Block): void { this.range(block, 0, block.count); }
+    root(this: mut<Writer>): void {
+        const block = this.source.code.body.root;
+        this.scope(rootScope(), block);
+    }
+
+    block(this: mut<Writer>, block: Block): void { this.range(block, 0, block.count); }
 
     private range(this: mut<Writer>, block: Block, first: uint32, end: uint32): void {
         for (let position = first; position < end; position += 1) {
@@ -263,39 +268,39 @@ class Writer {
         else if (is<Choose>(operation)) this.choose(id, operation);
         else if (is<Loop>(operation)) this.loop(id, operation);
         else if (is<Protect>(operation)) this.protect(id, operation);
-        else if (is<Leave>(operation)) this.leave(operation);
+        else if (is<Leave>(operation)) this.leave(id, operation);
         else throw new Error("Expected an operation with blocks");
     }
 
-    // The root block has no operation, but it is the body of a scope as well.
-    scope(this: mut<Writer>, mark: ScopeId, body: Block): void {
-        const region = this.scopes.region(mark);
-        const count = body.count;
+    private scope(this: mut<Writer>, scope: ScopeId, block: Block): void {
+        this.scopes.flags.declare(this.frame, this.source, scope);
+        const region = this.scopes.region(scope);
+        const count = block.count;
         if (region === null) {
-            this.block(body);
-            this.end(mark, body);
+            this.block(block);
+            this.end(scope, block);
             return;
         }
-        this.range(body, 0, region.first);
-        this.declarations.beforeScope(this.frame, this.source, mark);
-        this.scopes.enter(this.frame, mark, region);
+        this.range(block, 0, region.first);
+        this.declarations.beforeScope(this.frame, this.source, scope);
+        this.scopes.enter(this.frame, scope, region);
         const bindings = this.frame.link.tree.bindings.count();
-        this.range(body, region.first, region.last + 1);
+        this.range(block, region.first, region.last + 1);
         const whole = region.last + 1 === count;
-        if (whole && region.form.same(finallyForm)) this.end(mark, body);
-        let inside = this.opened();
-        const results = this.results(inside, bindings);
-        this.scopes.leave(this.frame, inside.statements);
+        if (whole && region.form.same(finallyForm)) this.end(scope, block);
+        let body = this.opened();
+        const results = this.results(body, bindings);
+        this.scopes.leave(this.frame, body.statements);
         for (let position: uint32 = 0; position < results.count(); position += 1) this.frame.push(results.at(position));
         if (whole && region.form.same(finallyForm)) return;
-        this.range(body, region.last + 1, count);
-        this.end(mark, body);
+        this.range(block, region.last + 1, count);
+        this.end(scope, block);
     }
 
-    private end(this: mut<Writer>, mark: ScopeId, body: Block): void {
-        if (body.count === 0) return;
-        const last = this.source.code.body.rows.operation(body, body.count - 1);
-        this.scopes.end(this.frame, mark, last);
+    private end(this: mut<Writer>, scope: ScopeId, block: Block): void {
+        if (block.count === 0) return;
+        const last = this.source.code.body.rows.operation(block, block.count - 1);
+        this.scopes.end(this.frame, scope, last);
     }
 
     // A variable for each value of the block, which is assigned at its end.
@@ -455,9 +460,9 @@ class Writer {
         this.frame.statement(new Guarded(body, new Caught(binding, caught, finalizer === null ? null : end)));
     }
 
-    private leave(this: mut<Writer>, leave: Leave): void {
+    private leave(this: mut<Writer>, id: OperationId, leave: Leave): void {
         const exit = leave.exit;
-        if (is<ReturnExit>(exit)) this.leaveBody();
+        if (is<ReturnExit>(exit)) this.leaveBody(id);
         else if (is<BreakExit>(exit)) {
             const row = this.loops.leaving(this.frame.link.tree, exit.loop);
             this.frame.statement(row);
@@ -470,10 +475,13 @@ class Writer {
         }
     }
 
-    private leaveBody(this: mut<Writer>): void {
+    private leaveBody(this: mut<Writer>, id: OperationId): void {
         const result = this.source.code.body.result;
         if (result === null) {
-            this.frame.statement(new Return(null));
+            // At the end of the function nothing has to be written.
+            const root = this.source.code.body.root;
+            const end = this.source.code.body.rows.operation(root, root.count - 1).same(id);
+            if (!end) this.frame.statement(new Return(null));
             return;
         }
         const direct = this.homes.returned(result);
@@ -507,7 +515,7 @@ export function writeBody(frame: mut<Frame>, source: Source, plan: Plan, form: B
     let writer = new Writer(frame, source, plan);
     const inputs = writer.parameters();
     writer.start();
-    writer.scope(rootScope(), source.code.body.root);
+    writer.root();
     const body = writer.frame.finish();
     const parameters = writer.frame.link.tree.bindings.run(inputs);
     return around(frame.link, source, plan.exits, form, new Routine(parameters, body));

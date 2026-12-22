@@ -23,7 +23,7 @@ function handles(payload) {
     give(upgrade, "upgrade", maybe, upgrade.builtIn("upgrade", weak, [watcher], upgrade.temporary(maybe)));
     const drop = program.code(), it = drop.input(maybe);
     drop.scope(() => drop.end());
-    drop.facts({ exits: [[], [[drop.last() - 1, "left", [{ place: [it], type: maybe }]]]] });
+    drop.facts({ exits: [[[drop.last() - 1, "left", [{ place: [it], type: maybe }]]]] });
     drop.done("drop");
     return program;
 }

@@ -298,6 +298,8 @@ Division and remainder test the divisor and leave the test out if it is a consta
 
 A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
 
+**The root scope** has no operation in the core. Its body is the root block, and `emit/outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
+
 **Normal ways out.** At the end of the scope and before a `Leave`, the releases are written in place. A returned value that is not constant gets a name first.
 
 **Failures.** The operations with something to release if they fail are put into one `try`. It starts at the first such operation and ends with the last one, so `const` declarations and the last call often stay outside:

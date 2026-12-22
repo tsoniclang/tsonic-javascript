@@ -394,7 +394,7 @@ function owners() {
 function drop(program, type, name = "drop") {
     const code = program.code(), it = code.input(type);
     code.scope(() => code.end());
-    code.facts({ exits: [[], [[code.last() - 1, "left", [{ place: [it], type }]]]] });
+    code.facts({ exits: [[[code.last() - 1, "left", [{ place: [it], type }]]]] });
     return code.done(name);
 }
 // A closure that owns one value of each type and does nothing.
@@ -488,7 +488,7 @@ test("a closure can have a scope and a closure of its own that is released", asy
         body.callValue(named, []);
         body.end();
     });
-    body.facts({ exits: [[], [[body.last() - 1, "left", [{ place: [named], type: action }]]]] });
+    body.facts({ exits: [[[body.last() - 1, "left", [{ place: [named], type: action }]]]] });
     const work = body.doneClosure(), code = program.code();
     finish(code, "make", code.close(code.temporary(takes), work, []));
     const { api } = await run(program), { file: one, seen } = host();

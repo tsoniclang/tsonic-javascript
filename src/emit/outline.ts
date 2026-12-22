@@ -44,6 +44,7 @@ export class Outline {
         this.firsts = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
         this.add(body.root, 0);
+        // The root block is the body of the root scope, which has no operation.
         this.marks.replace(0, rootScope().position + 1);
         for (let block: uint32 = 0; block < this.owners.count(); block += 1) this.number(body.rows, block);
     }

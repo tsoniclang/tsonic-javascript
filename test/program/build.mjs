@@ -130,17 +130,19 @@ class Code {
         if (!this.lists.has(key)) { for (const step of all) client.step(this.draft, step); this.lists.set(key, client.steps(this.draft)); }
         return this.lists.get(key);
     }
-    // `exits` has a list of [operation, way, steps] for each scope. The first one is the root scope.
-    facts({ exits = [], flags = [], previous = new Map(), open = new Set() }) {
-        for (const [mark, list] of exits.entries()) {
-            for (const [operation, way, steps] of list ?? []) client.exit(this.draft, mark, operation, way, this.list(steps));
+    // `root` is a list of [operation, way, steps] for the root scope, `exits` has such a list for each other scope.
+    // A flag is { scope, set, clear } with lists of [operation, way, unless]. Without a scope it belongs to the root.
+    facts({ root = [], exits = [], flags = [], previous = new Map(), open = new Set() }) {
+        for (const [mark, list] of [root, ...exits].entries()) {
+            for (const [operation, way, steps] of list) client.exit(this.draft, mark, operation, way, this.list(steps));
             client.exits(this.draft);
         }
-        for (const { set, clear } of flags) {
-            for (const edge of set) client.edge(this.draft, ...edge);
+        for (const { scope = 0, set, clear } of flags) {
+            const change = ([operation, way, unless = -1]) => client.change(this.draft, operation, way, unless + 1);
+            set.forEach(change);
             client.flagSet(this.draft);
-            for (const edge of clear) client.edge(this.draft, ...edge);
-            client.flagClear(this.draft);
+            clear.forEach(change);
+            client.flagClear(this.draft, scope);
         }
         const last = this.last();
         for (let position = 0; position <= last; position += 1) {
@@ -168,7 +170,7 @@ class Code {
         client.closes(this.draft, result, body);
         return result;
     }
-    show(result, delivery, from, content = "change") { client.shows(this.draft, result, delivery, from, mode[content]); return result; }
+    show(result, delivery, from, content = "change") { this.take([from]); client.shows(this.draft, result, delivery, mode[content]); return result; }
 
     done(name, result = -1, type = this.program.nothing, content = "value") {
         return client.instance(this.program.builder, this.draft, name, result + 1, result < 0 ? type : this.types[result], mode[content]);

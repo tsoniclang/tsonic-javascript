@@ -89,7 +89,7 @@ export class Shared {
         code.write([out], sum);
         this.note(code, [log, target(this.log)], [out]);
         const end = code.end();
-        code.facts({ exits: [[[first, "failed", owns], [end, "left", owns]]] });
+        code.facts({ root: [[first, "failed", owns], [end, "left", owns]] });
         return code.done("consume", out);
     }
     // A function without inputs that calls the body with these switches and gives the log. With a handler an error is an event.
@@ -148,7 +148,7 @@ export class Mixed extends Writer {
         };
         if (this.rooted) write(0);
         else code.scope(write);
-        code.facts(this);
+        this.known();
         return this;
     }
 

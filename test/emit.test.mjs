@@ -155,7 +155,7 @@ for (const [name, owner, inside, parts] of failures) test("an object while a rel
         code.complete(made);
     };
     code.scope(write);
-    code.facts({ exits: [[], exits] });
+    code.facts({ exits: [exits] });
     assert.equal(program.literals(code.done("make")), parts);
 });
 
@@ -668,7 +668,7 @@ test("a loan that comes from two fields has the key of the one it comes from", a
 test("a write into the arm of a union without tags changes the variable", async () => {
     const program = new Program(), { int32, text } = program, choice = program.union(int32, text), code = program.code(), out = code.output(int32);
     const value = code.local(choice);
-    code.write([value], code.widen(code.temporary(choice), int32, 4));
+    code.write([value], code.widen(code.temporary(choice), int32, { constant: program.number(4) }));
     code.writeConstant([value, arm(int32)], program.number(7));
     code.leave(out, code.copy(code.temporary(int32), [value, arm(int32)]));
     program.entry("run", code.done("run", out));
