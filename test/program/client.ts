@@ -463,9 +463,9 @@ export function negates(draft: mut<Draft>, result: uint32): void {
     const operand = popRow(draft.operands);
     add(draft, new Not(slotAt(result), operand));
 }
-export function testsArm(draft: mut<Draft>, result: uint32, source: uint32, arm: uint32): void {
+export function testsArm(draft: mut<Draft>, result: uint32, source: uint32, arm: uint32 | null): void {
     let arms = new IdList<TypeRow>();
-    arms.append(typeAt(arm));
+    if (arm !== null) arms.append(typeAt(arm));
     const run = draft.code.pool.run(arms);
     add(draft, new Test(slotAt(result), placeAt(source), run));
 }

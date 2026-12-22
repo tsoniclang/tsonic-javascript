@@ -329,6 +329,22 @@ test("a test of a place without arms is answered by its type", async () => {
     assert.equal(calls.length, 2);
 });
 
+test("a test that names no arm is false, and its value is still computed", async () => {
+    const program = new Program(), { int32, text: words, truth } = program;
+    const plain = program.union(int32, words), tagged = program.union(int32, program.record("Point", { x: int32 }), program.record("Size", { x: int32 }));
+    for (const [name, type] of [["plain", plain], ["tagged", tagged]]) {
+        const next = program.external(name + "Next", "./provided.mjs", [], type);
+        const code = program.code(), value = code.input(type);
+        finish(code, name, truth, code.testArm(code.temporary(truth), [value], null));
+        const called = program.code();
+        finish(called, name + "Call", truth, called.testArm(called.temporary(truth), [called.callExternal(next, [], called.temporary(type))], null));
+    }
+    const { api } = await run(program, "export const calls = []; export const plainNext = () => { calls.push(1); return 4; }, taggedNext = plainNext;");
+    assert.deepEqual([api.plain(1), api.tagged(1), api.plainCall(), api.taggedCall()], [false, false, false, false]);
+    const { calls } = await import(folder + "/case" + number + "/provided.mjs");
+    assert.equal(calls.length, 2);
+});
+
 test("a value gets the tag of its arm, also from a union without tags", async () => {
     const { program, pixel, int32 } = start();
     const { text: words, absence, float64 } = program;
