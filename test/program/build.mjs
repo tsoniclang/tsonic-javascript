@@ -148,6 +148,7 @@ class Code {
     close(result, body, captures) {
         for (const [from, place] of captures) client.capture(this.draft, from, this.place(place));
         client.closes(this.draft, result, body);
+        return result;
     }
     show(result, delivery, from, content = "change") { client.shows(this.draft, result, delivery, from, mode[content]); return result; }
 
@@ -204,7 +205,9 @@ export class Program {
     code() { return new Code(this); }
     // The output modules as a list of { path, text }.
     files() {
-        const files = client.print(this.builder);
+        const files = client.print(this.builder), refused = client.refused(files);
+        if (refused !== null) throw new Error(refused);
+        this.runtime = Array.from({ length: client.runtimeCount(files) }, (_, at) => client.runtimeName(files, at));
         return Array.from({ length: client.fileCount(files) }, (_, at) => ({ path: client.filePath(files, at), text: client.fileText(files, at) }));
     }
     // How many operations of the function build an object as one literal.

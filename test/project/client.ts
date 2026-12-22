@@ -4,6 +4,8 @@ import { Table } from "@base/table";
 import { Body, BodyRows } from "@core/body";
 import { Capture, ClosureBuild, InterfaceBuild } from "@core/build";
 import { builtLock, builtMutex, BuiltInTarget, Call, type Target } from "@core/call";
+import { Arithmetic, NumericOperation } from "@core/compute";
+import { domainInt32 } from "@names/standard";
 import { AggregateConstant, CallableConstant, type Constant, TextConstant } from "@core/constant";
 import type { ClosureKey, DeliveryKey, ExternalKey, InstanceId, InstanceKey, ModuleConstantKey } from "@core/key";
 import { ScopeMark } from "@core/marks";
@@ -24,7 +26,9 @@ import type { ParameterRule } from "@source/parameter";
 import type { ModuleKey } from "@source/project";
 import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
+import { opAdd } from "@syntax/operators";
 import { kindNominal } from "@types/domains";
+import { modeChecked } from "@types/operators";
 import { Types } from "@types/formation";
 import { mutablePassing, ownedPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
@@ -32,9 +36,9 @@ import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence
     ProviderFunction } from "../../src/project/bindings.js";
 import { emitProject, type JavaScriptEmission } from "../../src/project/emission.js";
 import { type ExportChoice, ExportName, JavaScriptOptions } from "../../src/project/options.js";
-import { absence, array, Builder, callable, cleanup, declared, delivery, field, float64, int32, layoutOf, member, mutex, nothing, record, shared,
-    text, typeItem, union, view } from "../program/client.js";
-import { emitCalls } from "./emitter.js";
+import { absence, array, Builder, callable, cleanup, declared, delivery, field, fieldPart, float64, int32, layoutOf, member, mutex, nothing,
+    plainFacts, record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
+import { emitModule } from "../../src/emit/module.js";
 
 // A program with several modules, written from plain numbers. Every operation and declaration has a node of its own.
 class Project {
@@ -100,6 +104,13 @@ export function endless(project: mut<Project>): uint32 {
 }
 export function owner(project: mut<Project>, name: string): uint32 { return record(project.builder, name); }
 export function hook(project: mut<Project>, type: uint32, instance: uint32): void { cleanup(project.builder, type, instance + 1); }
+// A class that releases its only field.
+export function owns(project: mut<Project>, type: uint32): uint32 {
+    const outer = holder(project, type, false);
+    fieldPart(project.builder, 0, type);
+    cleanup(project.builder, outer, 0);
+    return outer;
+}
 export function face(project: mut<Project>): uint32 { return view(project.builder); }
 export function shown(project: mut<Project>, concrete: uint32, seen: uint32, instance: uint32): uint32 {
     member(project.builder, instance);
@@ -116,6 +127,7 @@ export function externalValue(project: mut<Project>, type: uint32, external: uin
 export function textValue(project: mut<Project>, value: string): uint32 {
     return project.builder.rows.constants.add(new TextConstant(value)).position;
 }
+export function whole(project: mut<Project>, value: uint32): uint32 { return wholeNumber(project.builder, value); }
 export function part(project: mut<Project>, constant: uint32): void { project.constants.append(new Id<Constant>(constant)); }
 export function aggregate(project: mut<Project>, type: uint32): uint32 {
     const parts = project.builder.rows.pool.run(project.constants);
@@ -190,11 +202,20 @@ function calls(draft: mut<Draft>, node: uint32, target: Target): void {
     draft.taken.clear();
     add(draft, node, new Call(null, target, inputs));
 }
-export function locks(draft: mut<Draft>, node: uint32, creates: boolean, type: uint32): void {
+// `from` is the value for a new mutex, or the mutex that is locked.
+export function locks(draft: mut<Draft>, node: uint32, creates: boolean, type: uint32, from: uint32): void {
+    takeSlot(draft, from);
     calls(draft, node, new BuiltInTarget(creates ? builtMutex : builtLock, typeAt(type)));
 }
 export function callsInstance(draft: mut<Draft>, node: uint32, instance: uint32): void { calls(draft, node, instanceAt(instance)); }
 export function callsExternal(draft: mut<Draft>, node: uint32, external: uint32): void { calls(draft, node, new Id<ExternalKey>(external)); }
+
+// Adds the number to itself, with a check.
+export function doubles(draft: mut<Draft>, node: uint32, slot: uint32, type: uint32): void {
+    const value = place(draft, slot, type, false);
+    const result = temporary(draft, type);
+    add(draft, node, new Arithmetic(slotAt(result), new NumericOperation(opAdd, domainInt32, modeChecked), value, value));
+}
 
 // Replaces what the loan in the slot refers to.
 export function replaces(draft: mut<Draft>, node: uint32, slot: uint32, type: uint32, value: uint32): void {
@@ -230,8 +251,9 @@ function finish(draft: owned<Draft>, result: Id<Slot> | null): Verified {
     const code = move(draft.code);
     draft.code = move(noCode);
     const noFacts = new Facts();
-    const facts = move(draft.facts);
+    let facts = move(draft.facts);
     draft.facts = move(noFacts);
+    plainFacts(facts, code.operations.count());
     return new Verified(new Body(move(code), inputs, captures, result, root), move(facts));
 }
 
@@ -328,5 +350,5 @@ export function emit(project: owned<Project>, choices: owned<Choices>, worker: b
     const noBindings = createList<ExternalBinding>();
     const bindings = move(choices.bindings);
     choices.bindings = move(noBindings);
-    return emitProject(program, new JavaScriptOptions(move(exports), move(bindings), worker ? profileWorker : profileMain), emitCalls);
+    return emitProject(program, new JavaScriptOptions(move(exports), move(bindings), worker ? profileWorker : profileMain), emitModule);
 }

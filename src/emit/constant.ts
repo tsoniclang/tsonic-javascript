@@ -21,6 +21,8 @@ import type { Link } from "./link.js";
 import { signed } from "./number.js";
 import { inUnion } from "./union.js";
 
+const deepest: uint32 = 256;
+
 function number(tree: mut<Tree>, domain: NumericDomain, high: uint32, low: uint32): ExpressionId {
     if (floating(domain)) return tree.expressions.add(new FloatLiteral(high, low, domain.same(domainFloat32)));
     if (wide(domain)) return tree.expressions.add(new WideLiteral(high, low, signed(domain)));
@@ -60,6 +62,11 @@ export function constantValue(link: mut<Link>, program: Program, layout: Layout,
 
 // The constant itself, for the declaration of it.
 export function newConstant(link: mut<Link>, program: Program, layout: Layout, id: ConstantId): ExpressionId {
+    return part(link, program, layout, id, 0);
+}
+
+// A constant that is inside as many others.
+function part(link: mut<Link>, program: Program, layout: Layout, id: ConstantId, depth: uint32): ExpressionId {
     const constant = program.rows.constants.at(id);
     if (is<ScalarConstant>(constant)) return scalar(link.tree, constant.value);
     if (is<TextConstant>(constant)) return text(link.tree, constant.value);
@@ -69,14 +76,16 @@ export function newConstant(link: mut<Link>, program: Program, layout: Layout, i
         const callee = is<Id<InstanceKey>>(target) ? link.instance(program, target) : link.external(program, target);
         return reference(link.tree, callee);
     }
-    return aggregate(link, program, layout, constant);
+    if (depth < deepest) return aggregate(link, program, layout, constant, depth + 1);
+    link.refuse("Constant is nested too deep");
+    return nothing(link.tree);
 }
 
-function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: AggregateConstant): ExpressionId {
+function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: AggregateConstant, depth: uint32): ExpressionId {
     const shape = layout.shapes.at(constant.type);
     let parts = new IdList<Expression>();
     for (let position: uint32 = 0; position < constant.components.count; position += 1) {
-        parts.append(newConstant(link, program, layout, program.rows.pool.at(constant.components, position)));
+        parts.append(part(link, program, layout, program.rows.pool.at(constant.components, position), depth));
     }
     if (is<ArrayShape>(shape)) return arrayOf(link.tree, shape, parts);
     if (is<UnionShape>(shape)) {

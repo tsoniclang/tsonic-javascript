@@ -100,5 +100,5 @@ export function build(frame: mut<Frame>, source: Source, homes: Homes, id: Opera
         const from = incoming(frame, source, operation.value, null).value;
         const value = widen(frame.link.tree, source.program, source.layout, operation, from);
         give(frame, source, homes, operation.result, new Stored(value, null));
-    } else throw new Error("A closure is not written yet");
+    } else throw new Error("A closure has a body of its own");
 }

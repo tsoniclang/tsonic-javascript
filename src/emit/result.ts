@@ -14,8 +14,8 @@ import type { Source } from "./source.js";
 
 export function keyName(name: string | null): string | null { return name === null ? null : concat(name, "_key"); }
 
-// A constant with an array of one element that holds the slot.
-function box(frame: mut<Frame>, slot: SlotId, name: string | null, value: ExpressionId): void {
+// A constant with an array of one element that holds the value.
+export function boxed(frame: mut<Frame>, name: string | null, value: ExpressionId): ExpressionId {
     let items = new IdList<Expression>();
     items.append(value);
     const run = frame.link.tree.expressions.run(items);
@@ -23,7 +23,12 @@ function box(frame: mut<Frame>, slot: SlotId, name: string | null, value: Expres
     const binding = frame.link.tree.bindings.add(new Binding(name));
     frame.statement(new Constant(binding, array));
     frame.settle(binding);
-    const known = reference(frame.link.tree, binding);
+    return reference(frame.link.tree, binding);
+}
+
+// The array in which the slot is kept.
+function box(frame: mut<Frame>, slot: SlotId, name: string | null, value: ExpressionId): void {
+    const known = boxed(frame, name, value);
     frame.storage.setBox(slot, known);
     const zero = integer(frame.link.tree, 0);
     const home = frame.link.tree.expressions.add(new Element(known, zero));
