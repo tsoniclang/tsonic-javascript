@@ -105,4 +105,23 @@ export function genericPrograms(library) {
         assert.throws(() => run(true, 1));
         assert.throws(() => run(false, 2));
     });
+
+    test("a local extent fixes a calculated index and a shift while a runtime divisor can still fail", async () => {
+        const { run } = await library(`
+            import { FixedArray } from "tsonic/collections";
+            function scale<N extends comptime<uint32>>(a: FixedArray<int32, N>, by: int32): int32 {
+                let value = a[N - 1];
+                value <<= N - 1;
+                return value / by;
+            }
+            export function run(by: int32): int32 {
+                const n = uint32(2);
+                const a: FixedArray<int32, n> = new FixedArray<int32, n>(5, 21);
+                return scale<n>(a, by);
+            }
+        `);
+        assert.equal(run(1), 42);
+        assert.equal(run(2), 21);
+        assert.throws(() => run(0));
+    });
 }
