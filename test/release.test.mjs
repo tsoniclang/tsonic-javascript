@@ -169,6 +169,33 @@ test("a guard writes its value back and lets the next one in", async () => {
     assert.equal(await new Promise((done, failed) => worker.once("message", done).once("error", failed)), "open");
 });
 
+test("an owner that is taken out of one union and put into another one keeps its release", async () => {
+    const { program, int32, file, log } = start();
+    const other = program.record("Other", { log: [log, "change"], number: int32, more: int32 }), hook = program.code();
+    report(hook, hook.input(other, "change"), other, log);
+    program.cleanup(other, [], hook.done("endOther"));
+    const maybe = program.union(file, program.absence), few = program.union(file, other), many = program.union(file, other, int32);
+    for (const [type, arms] of [[maybe, [file]], [few, [file, other]], [many, [file, other]]]) program.cleanup(type, arms.map(part => ["arm", part]));
+    drop(program, many, "many");
+    // The caller has made sure that the file is there. The place owes nothing after the move.
+    for (const [name, from, to] of [["maybeMany", maybe, many], ["fewMany", few, many], ["fewMaybe", few, maybe], ["maybeFew", maybe, few]]) {
+        const code = program.code(), it = code.input(from), out = code.output(to);
+        const taken = code.move(code.temporary(file), [it, arm(file)]);
+        code.leave(out, code.widen(code.temporary(to), file, taken));
+        code.done(name, out);
+    }
+    for (const type of [few, maybe]) {
+        const code = program.code(), value = code.input(file), out = code.output(type);
+        code.leave(out, code.widen(code.temporary(type), file, value));
+        code.done(type === few ? "asFew" : "asMaybe", out);
+    }
+    const { api } = await run(program), { seen, file: make } = host();
+    assert.deepEqual(seen(() => api.many(api.fewMany(api.asFew(make(1))))), [1]);
+    assert.deepEqual(seen(() => api.many(api.maybeMany(api.asMaybe(make(2))))), [2]);
+    assert.deepEqual(seen(() => api.many(api.maybeMany(api.fewMaybe(api.asFew(make(3)))))), [3]);
+    assert.deepEqual(seen(() => api.many(api.fewMany(api.maybeFew(api.asMaybe(make(4)))))), [4]);
+});
+
 test("two ways that acquire in a different order release in their own order", async () => {
     const { program, int32, file } = start(), code = program.code(), which = code.input(int32), a = code.input(file), b = code.input(file);
     const first = code.local(file), second = code.local(file), one = { place: [first], type: file }, two = { place: [second], type: file };
