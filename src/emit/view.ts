@@ -13,7 +13,7 @@ import { concat, decimal } from "../platform/format.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { ConstantItem } from "../tree/module.js";
 import type { Tree } from "../tree/tree.js";
-import { type ExpressionId, integer, list, member, nothing, object, reference } from "./expression.js";
+import { type ExpressionId, integer, list, member, object, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Link } from "./link.js";
 import { Address, content, handed, incoming, Stored } from "./place.js";
@@ -52,11 +52,11 @@ export function memberName(layout: Layout, seen: TypeId, position: uint32): stri
     return layout.views.name(seen, position) ?? concat("member_", decimal(position));
 }
 
-function field(tree: mut<Tree>, fields: mut<IdList<FieldValue>>, name: string, value: ExpressionId): void {
+export function field(tree: mut<Tree>, fields: mut<IdList<FieldValue>>, name: string, value: ExpressionId): void {
     fields.append(tree.fields.add(new FieldValue(name, value)));
 }
 
-function tableName(program: Program, id: DeliveryId): string {
+export function tableName(program: Program, id: DeliveryId): string {
     const shown = program.rows.classLayout(program.rows.deliveries.at(id).concrete);
     return shown === null ? "table" : concat(shown.name, "_table");
 }
@@ -87,27 +87,4 @@ export function buildView(frame: mut<Frame>, source: Source, operation: Interfac
     const functions = reference(frame.link.tree, table);
     field(frame.link.tree, fields, "table", functions);
     return object(frame.link.tree, fields);
-}
-
-// The function that releases a value of the class, or `null`.
-function releaser(link: mut<Link>, layout: Layout, type: TypeId): ExpressionId {
-    if (!layout.releasing.has(type)) return nothing(link.tree);
-    const binding = link.release(type);
-    return reference(link.tree, binding);
-}
-
-export function writeTable(link: mut<Link>, program: Program, layout: Layout, id: DeliveryId): void {
-    const row = program.rows.deliveries.at(id);
-    let fields = new IdList<FieldValue>();
-    for (let position: uint32 = 0; position < row.functions.count; position += 1) {
-        const binding = link.instance(program, program.rows.pool.at(row.functions, position));
-        const callee = reference(link.tree, binding);
-        const name = memberName(layout, row.seen, position);
-        field(link.tree, fields, name, callee);
-    }
-    const release = releaser(link, layout, row.concrete);
-    field(link.tree, fields, releaseName, release);
-    const value = object(link.tree, fields);
-    const binding = link.table(id, tableName(program, id));
-    link.item(new ConstantItem(binding, value));
 }

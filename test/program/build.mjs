@@ -87,12 +87,17 @@ class Code {
         client.protects(this.draft, error + 1, pending + 1);
         return this.last();
     }
+    // A body that can wait is a task or a sequence.
+    suspends(form) { client.suspends(this.draft, ["ordinary", "task", "sequence"].indexOf(form)); return this; }
+    start() { client.starts(this.draft); return this.last(); }
+    await(task, result = -1) { client.awaits(this.draft, result + 1, task); return this.last(); }
+    yield(value) { client.yields(this.draft, value); return this.last(); }
     raise(error) { client.raises(this.draft, error); return this.last(); }
 
-    // What verify finds out. A release is { place, type, flag, arm } or { flag, first, second }; an edge is [operation, way].
+    // What verify finds out. A release is { place, type, flag, arm: [place of the union, type] } or { flag, first, second }; an edge is [operation, way].
     // Equal releases and equal lists have the same number.
     release(step) {
-        const list = step.first ? [step.first, step.second].map(steps => this.list(steps)) : [this.places(step.place), step.type, (step.flag ?? -1) + 1, (step.arm ?? -1) + 1];
+        const list = step.first ? [step.first, step.second].map(steps => this.list(steps)) : [this.places(step.place), step.type, (step.flag ?? -1) + 1, (step.arm?.[1] ?? -1) + 1, step.arm ? this.places(step.arm[0]) : 0];
         const key = (step.first ? "either " + step.flag + " " : "") + list;
         if (!this.steps.has(key)) this.steps.set(key, step.first ? client.either(this.draft, step.flag, ...list) : client.release(this.draft, ...list));
         return this.steps.get(key);
@@ -162,6 +167,7 @@ export class Program {
     union(...arms) { for (const arm of [...arms].sort((a, b) => a - b)) client.typeItem(this.builder, arm); return client.union(this.builder); }
     array(element, length) { return client.array(this.builder, element, length); }
     shared(payload) { return client.shared(this.builder, payload); }
+    sequence(payload) { return client.sequence(this.builder, payload); }
     task(payload) { return client.task(this.builder, payload); }
     weak(payload) { return client.weak(this.builder, payload); }
     atomic(payload) { return client.atomic(this.builder, payload); }
@@ -181,8 +187,9 @@ export class Program {
         }
         return client.record(this.builder, name);
     }
+    // A part is [position of the field, type], or [kind, type] with the kind arm, elements or payload.
     cleanup(type, parts = [], hook = -1) {
-        for (const [position, part] of parts) client.fieldPart(this.builder, position, part);
+        for (const [place, part] of parts) typeof place === "number" ? client.fieldPart(this.builder, place, part) : client[place + "Part"](this.builder, part);
         client.cleanup(this.builder, type, hook + 1);
     }
     delivery(concrete, seen, members) { for (const member of members) client.member(this.builder, member); return client.delivery(this.builder, concrete, seen); }

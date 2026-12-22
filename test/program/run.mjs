@@ -12,11 +12,11 @@ before(async () => {
     await writeFile(directory + "/package.json", '{ "type": "module" }');
 });
 
-// The functions of the program as a module, and its text.
+// The functions of the program as a module, its text and its path.
 export async function run(program) {
     const text = program.print(), path = resolve(directory, "case" + (number += 1) + ".js");
     await writeFile(path, text);
-    return { text, api: await import(path) };
+    return { text, path, api: await import(path) };
 }
 
 // The same numbers in every run.

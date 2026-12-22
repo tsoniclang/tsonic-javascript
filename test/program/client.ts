@@ -8,7 +8,7 @@ import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex
     Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { Arithmetic, Compare, compareIdentity, Not, NumericOperation, relationEqual, relationLess, Test } from "@core/compute";
 import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, ScalarConstant, TextConstant } from "@core/constant";
-import { BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, returnExit, Scope, ThrowExit } from "@core/control";
+import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, returnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayNo, wayReleased, wayYes } from "@core/edge";
 import { Block } from "@core/block";
 import type { ClosureKey, DeliveryKey, ExternalKey, InstanceKey, ModuleConstantKey } from "@core/key";
@@ -28,8 +28,8 @@ import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@plat
 import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
 import { modeChecked } from "@types/operators";
 import { Delivery, Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { Closure, Instance, ordinaryForm } from "@program/function";
-import { ClassLayout, Cleanup, type CleanupPart, Field, FieldPart } from "@program/layout";
+import { Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@program/function";
+import { ArmPart, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@program/layout";
 import { Program, ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@program/signature";
 import { ExternalRules } from "@source/external";
@@ -38,7 +38,7 @@ import type { ModuleKey } from "@source/project";
 import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
 import { kindAbsence, kindAtomic, kindBoolean, kindError, kindFixedArray, kindFloat64, kindGuard, kindInt32, kindInt64, kindInterface,
-    kindMutex, kindNominal, kindShared, kindString, kindTask, kindUInt8, kindVoid, kindWeak, type Kind } from "@types/domains";
+    kindMutex, kindNominal, kindShared, kindString, kindSequence, kindTask, kindUInt8, kindVoid, kindWeak, type Kind } from "@types/domains";
 import { Types } from "@types/formation";
 import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/origins";
 import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
@@ -142,6 +142,7 @@ export function atomic(builder: mut<Builder>, payload: uint32): uint32 { return 
 export function mutex(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindMutex, payload); }
 export function guard(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindGuard, payload); }
 export function task(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindTask, payload); }
+export function sequence(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindSequence, payload); }
 export function failure(builder: mut<Builder>): uint32 { return builder.types.library(kindError, new IdList<TypeRow>()).position; }
 
 // A loan as the result comes from the first input.
@@ -191,6 +192,9 @@ export function fieldPart(builder: mut<Builder>, position: uint32, type: uint32)
 }
 
 // `hook` is one more than the position of a function, or zero.
+export function armPart(builder: mut<Builder>, type: uint32): void { builder.parts.append(builder.rows.parts.add(new ArmPart(typeAt(type)))); }
+export function elementsPart(builder: mut<Builder>, type: uint32): void { builder.parts.append(builder.rows.parts.add(new ElementsPart(typeAt(type)))); }
+export function payloadPart(builder: mut<Builder>, type: uint32): void { builder.parts.append(builder.rows.parts.add(new PayloadPart(typeAt(type)))); }
 export function cleanup(builder: mut<Builder>, type: uint32, hook: uint32): void {
     const parts = builder.rows.pool.run(builder.parts);
     builder.parts.clear();
@@ -199,6 +203,8 @@ export function cleanup(builder: mut<Builder>, type: uint32, hook: uint32): void
 
 // The body of one function while it is written.
 export class Draft {
+    // 0 for an ordinary function, 1 for a task, 2 for a sequence.
+    form: uint32;
     code: BodyRows;
     steps: IdList<Step>;
     taken: IdList<Taken>;
@@ -235,6 +241,7 @@ export class Draft {
         this.firsts = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
         this.operands = createList<Operand>();
+        this.form = 0;
         this.code = new BodyRows();
         this.steps = new IdList<Step>();
         this.taken = new IdList<Taken>();
@@ -347,6 +354,10 @@ export function repeats(draft: mut<Draft>, mark: uint32): void {
     const body = lastBlock(draft);
     add(draft, new Loop(new Id<LoopMark>(mark), body, step));
 }
+export function suspends(draft: mut<Draft>, form: uint32): void { draft.form = form; }
+export function starts(draft: mut<Draft>): void { add(draft, new Start()); }
+export function awaits(draft: mut<Draft>, result: uint32, task: uint32): void { add(draft, new Await(result === 0 ? null : slotAt(result - 1), slotAt(task))); }
+export function yields(draft: mut<Draft>, value: uint32): void { add(draft, new Yield(slotAt(value))); }
 export function returns(draft: mut<Draft>): void { add(draft, new Leave(returnExit)); }
 export function breaks(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new BreakExit(new Id<LoopMark>(mark)))); }
 export function continues(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new ContinueExit(new Id<LoopMark>(mark)))); }
@@ -453,13 +464,13 @@ export function raises(draft: mut<Draft>, error: uint32): void { add(draft, new 
 export function errorSlot(draft: mut<Draft>, type: uint32): uint32 { return addSlot(draft, new SlotUse("error"), type, 2).position; }
 export function lastOperation(draft: Draft): uint32 { return draft.code.operations.count() - 1; }
 
-// `flag` is one more than a flag, or zero. An arm is one more than a type.
-export function release(draft: mut<Draft>, source: uint32, type: uint32, flag: uint32, arm: uint32): uint32 {
+// `flag` is one more than a flag, or zero. An arm is one more than a type, and `union` the place that has it.
+export function release(draft: mut<Draft>, source: uint32, type: uint32, flag: uint32, arm: uint32, union: uint32): uint32 {
     if (arm !== 0) {
         let arms = new IdList<TypeRow>();
         arms.append(typeAt(arm - 1));
         const run = draft.facts.pool.run(arms);
-        return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), new ByArm(placeAt(source), run), false)).position;
+        return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), new ByArm(placeAt(union), run), false)).position;
     }
     if (flag !== 0) return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), new ByFlag(new Id<Flag>(flag - 1)), false)).position;
     return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), always, false)).position;
@@ -552,10 +563,13 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
 }
 
 export function instance(builder: mut<Builder>, draft: owned<Draft>, name: string, result: uint32, type: uint32, mode: uint32): uint32 {
+    let form = ordinaryForm;
+    if (draft.form === 1) form = taskForm;
+    else if (draft.form === 2) form = sequenceForm;
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.instances.count();
     const named = definition(builder, name);
-    builder.rows.instances.append(new Instance(named, ordinaryForm, header, finish(move(draft), result)));
+    builder.rows.instances.append(new Instance(named, form, header, finish(move(draft), result)));
     return position;
 }
 
