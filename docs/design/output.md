@@ -85,14 +85,18 @@ This is the complete list of the files in `src`. There is one backend and no pat
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
       project/                from modules to files
-        bindings.ts           external functions and what implements them (not written yet)
-        emission.ts           the result (not written yet)
+        bindings.ts           external functions and what implements them
+        diagnostic.ts         why a program cannot be emitted
+        emission.ts           the result
+        exports.ts            the functions that the caller can use
         files.ts              output files and runtime files
         launcher.ts           `start.mjs` and `worker.mjs`
-        links.ts              names between modules (not written yet)
-        manifest.ts           `manifest.json` (not written yet)
-        modules.ts            which module becomes which file (not written yet)
-        options.ts            what the caller selects (not written yet)
+        links.ts              names between modules
+        manifest.ts           `manifest.json`
+        modules.ts            which module becomes which file
+        operands.ts           the constants that an operation reads
+        options.ts            what the caller selects
+        reach.ts              what the exported functions need
 
 Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
 
@@ -110,8 +114,8 @@ The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each f
 | printer | tree |
 | runtime | nothing. `runtime/catalog.ts` is the only ets file in it and imports tree. |
 | layout | tree, `Program` |
-| emit | tree, layout, runtime/catalog, `Program` |
-| project | all of the above |
+| emit | tree, layout, runtime/catalog, `Program`, and from project only `links`, `modules`, `files` and `diagnostic` |
+| project | tree, printer, layout, runtime/catalog, `Program`. Not emit: `emission` gets the function that emits a module as an input, so no file imports in a circle. |
 
 `tree` and `printer` do not know the language Tsonic. They could print any JavaScript that the tree can express.
 
@@ -241,26 +245,87 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 ## 5. Project
 
-| File | Owns |
+| File | Owns | Excludes |
+| --- | --- | --- |
+| options.ts | what the caller selects: exports, bindings, main thread or worker | whether the selection is valid |
+| diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
+| exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
+| reach.ts | which functions, module constants and external functions those need, and which of them are used in another module | the text of anything |
+| operands.ts | the constants and module constants that one operation reads | what the blocks inside it read |
+| bindings.ts | an external declaration and the module function that implements it, with its evidence; code JS_PROVIDER | loading or running it |
+| modules.ts | which source module becomes which output file, and what is defined in it | |
+| links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
+| files.ts | `JavaScriptFile`, and `RuntimeFiles`: the runtime files that the output uses and everything those need | |
+| launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees | |
+| manifest.ts | the data of `manifest.json` | writing it |
+| emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
+
+    options -> exports -> reach -> bindings, modules -> links -> emit, printer -> files, manifest
+
+Every step before `emit` is finished for the whole program first. If one of them finds an error, nothing is emitted.
+
+**Selection.** For an application the only export is `main`, under its declared name, and the caller selects nothing. For a library the caller gives a list of choices, in the order in which they appear in the manifest. A choice is an `ExportName { root, name }`, which must match one function, or the identity of an `Entry`, which selects one of several functions with the same name. A root can export a function of another module. Then the output of the root exports it again.
+
+| Code | Message | Case |
+| --- | --- | --- |
+| JS_ROOT | Application emission uses the selected main entry | an application with a list of exports |
+| JS_ROOT | Select concrete exported library entries | a library without one |
+| JS_ROOT | Selected module is not a library root | no such module |
+| JS_ROOT | Missing concrete function export N in M | the root exports no closed function N |
+| JS_ROOT | Entry belongs to another checked program | no such entry |
+| JS_NAME | Several concrete entries for export N | the name matches several functions |
+| JS_NAME | Several selected entries export N | one module would export N twice |
+| JS_NAME | Export then under a different name for safe dynamic import | the result of `import()` is a module object, and a promise calls its `then` |
+
+The last two name the declaration of the function as the place. The others come from the options and have no place.
+
+**What is emitted.** `Program` contains what any root can reach. The output contains what the selected exports reach, so a function that nobody selected needs no binding. `Reach` starts at the exports and reads each body once, in the order in which bodies are found. A body needs
+1. the functions that it calls and the external functions that it calls;
+2. functions inside its constants and inside the module constants that it reads;
+3. the bodies of its closures;
+4. all functions of a class that it turns into an interface value, because the table contains them, and the hooks for releasing that class;
+5. the hooks for each release that is not plain, for the owned captures of each closure, and for the result of a task, including the types inside.
+
+All operations of a body count, also those that control cannot reach. `emit` must not refer to anything else in another module; `Links` reports that as an internal error.
+
+Something is **linked** if a module other than its own needs it. A hook is needed by the module that releases the type, because the type functions are not shared between modules. A module constant with parts is built once in its own module or again at each use (see the copy rules of `layout`). So the functions inside it count for both modules.
+
+**Bindings.** Each external function that is used needs exactly one binding with the revision of its contract. Bindings for other functions are ignored. If an input or the result is a loan for change, the convention must be `Locations`. The evidence must be complete, inert and made for the selected thread. The first external function in the order of use that fails is reported at that use. A module that uses an external function imports it directly from the provider. The module that declares it is not involved.
+
+| Message of JS_PROVIDER | Case |
 | --- | --- |
-| options.ts | what the caller selects: exports, bindings, main thread or worker |
-| bindings.ts | an external declaration and the module function that implements it, with its evidence |
-| modules.ts | which source module becomes which output file |
-| links.ts | the names under which modules export to each other and to the caller; codes JS_NAME and JS_ROOT |
-| files.ts | `JavaScriptFile`, and `RuntimeFiles`: the runtime files that the output uses and everything those need |
-| launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees |
-| manifest.ts | the data of `manifest.json` |
-| emission.ts | the result: a project or one diagnostic |
+| Duplicate binding for N | more than one |
+| Expected a binding for N at R | none, or for another revision |
+| Mutable operation requires a Locations binding for N | a loan for change with the convention `Values` |
+| Missing P loading evidence for N | evidence for the other thread |
+| Incomplete Node loading evidence for N | not inert, or a text without content |
+
+**Output modules.** A module becomes a file if a selected export belongs to it or if it defines a function or a module constant that is needed. The files are `module0.mjs`, `module1.mjs` and so on in the order of the program.
 
 **Link names.** The name that a module exports is data of the tree (`Export { binding, name }`), and importers use the same text. The name inside the module can differ. So modules can be printed in any order.
 
-**The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
+The names for the caller come first and are never changed. A linked function that its own module exports to the caller is imported under the first of these names. Any other linked function or constant is exported under its declared name. If the module exports something else under it, or if it is `then`, a number is added: `size_1`. Functions come before constants, both in the order of the program.
 
-This part reads modules, entries and external declarations of `Program`. Its types are fixed together with `Program` in part 2 of the frontend. Until then `options`, `bindings`, `modules` and `links` are not written.
+**For `emit`.** `emission` calls one function for each output module:
+
+    type EmitModule = (program: Program, layout: Layout, links: Links, file: uint32, runtime: mut<RuntimeFiles>) => Tree | JavaScriptDiagnostic
+
+| Query of `Links` | Answer |
+| --- | --- |
+| `modules.at(file)` | `OutputModule { module, path, functions, constants }`: what to define, in the order of the program |
+| `instance(from, id)`, `constant(from, id)` | `ImportLink { specifier, name }`, or null if it is in the module `from` |
+| `external(id)` | the `ImportLink` of the provider |
+| `exports(file)` | rows `ExportLink { target, name }`. A target in the module becomes an `Export`. A function of another module becomes a `Reexport` of its `ImportLink`. |
+
+**Result.** `JavaScriptEmission { project, diagnostic }`, where one is null. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only.
+
+The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A binding has the module name and offset of its declaration, then the data of the caller.
+
+**The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
 
 ## 6. Rules covered
 
-JS_ROOT and JS_NAME in `links`, JS_PROVIDER for bindings in `bindings`, JS_LIMIT for depth and for nested types in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
+JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_LIMIT for depth and for nested types in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
 
 ## 7. Tests
 
@@ -269,7 +334,9 @@ JS_ROOT and JS_NAME in `links`, JS_PROVIDER for bindings in `bindings`, JS_LIMIT
 3. **Names.** Reserved words, invalid identifiers, roots of intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones or temporaries, an arrow that refers to a later binding of an enclosing block.
 4. **Runtime.** Each file directly in Node, including two threads for `mutex` and `shared-worker`.
 5. **Catalog.** Equal to the exports of the files.
-6. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
+6. **Project.** Programs built by hand, each with only what the rule is about: every message of section 5, what is reached and what is not, link names that collide, exports of another module, and the manifest. A small function takes the place of `emit`; the files are loaded in Node.
+7. **Exports, end to end.** R458 and R459 with the command, so the same test runs with the previous and the new backend.
+8. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
 
 ## 8. Open
 

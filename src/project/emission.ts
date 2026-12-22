@@ -1,0 +1,100 @@
+import { appendRow, createList, type List, rowAt } from "@platform/list";
+import type { Program } from "@program/program";
+import { type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { Layout } from "../layout/layout.js";
+import { printModule } from "../printer/module.js";
+import type { Tree } from "../tree/tree.js";
+import { type Profile, profileWorker, selectBindings } from "./bindings.js";
+import { JavaScriptDiagnostic } from "./diagnostic.js";
+import { type Publication, selectExports } from "./exports.js";
+import { JavaScriptFile, RuntimeFiles } from "./files.js";
+import { addLauncher, launcherPath } from "./launcher.js";
+import { Links } from "./links.js";
+import { bindingRows, exportRows, type JavaScriptBinding, type JavaScriptExport } from "./manifest.js";
+import { OutputModules } from "./modules.js";
+import type { JavaScriptOptions } from "./options.js";
+import { Reach } from "./reach.js";
+
+// Translates the output module at this position of `links.modules`.
+export type EmitModule = (program: Program, layout: Layout, links: Links, file: uint32, runtime: mut<RuntimeFiles>) => Tree | JavaScriptDiagnostic;
+
+// The thread that the output is for, and the file that starts an application.
+export class Startup implements ImplicitlyCopyable {
+    readonly profile: string;
+    readonly launcher: string | null;
+
+    constructor(profile: Profile, launcher: string | null) {
+        this.profile = profile.label;
+        this.launcher = launcher;
+    }
+}
+
+export class JavaScriptProject {
+    readonly files: List<JavaScriptFile>;
+    // The names of the runtime files that the caller copies.
+    readonly runtime: List<string>;
+    readonly profile: string;
+    readonly launcher: string | null;
+    readonly exports: List<JavaScriptExport>;
+    readonly bindings: List<JavaScriptBinding>;
+
+    constructor(files: owned<List<JavaScriptFile>>, runtime: owned<List<string>>, startup: Startup,
+        exports: owned<List<JavaScriptExport>>, bindings: owned<List<JavaScriptBinding>>) {
+        this.files = move(files);
+        this.runtime = move(runtime);
+        this.profile = startup.profile;
+        this.launcher = startup.launcher;
+        this.exports = move(exports);
+        this.bindings = move(bindings);
+    }
+}
+
+// One of the two is null.
+export class JavaScriptEmission {
+    readonly project: JavaScriptProject | null;
+    readonly diagnostic: JavaScriptDiagnostic | null;
+
+    constructor(project: owned<JavaScriptProject | null>, diagnostic: JavaScriptDiagnostic | null) {
+        this.project = move(project);
+        this.diagnostic = diagnostic;
+    }
+}
+
+function refused(diagnostic: JavaScriptDiagnostic): JavaScriptEmission { return new JavaScriptEmission(null, diagnostic); }
+
+function runtimeNames(runtime: RuntimeFiles): List<string> {
+    let names = createList<string>();
+    for (let position: uint32 = 0; position < runtime.count(); position += 1) appendRow(names, runtime.at(position));
+    return move(names);
+}
+
+function write(program: Program, links: Links, publications: List<Publication>, options: JavaScriptOptions, emit: EmitModule): JavaScriptEmission {
+    const layout = new Layout(program);
+    let files = createList<JavaScriptFile>();
+    let runtime = new RuntimeFiles();
+    for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
+        const tree = emit(program, layout, links, file, runtime);
+        if (is<JavaScriptDiagnostic>(tree)) return refused(tree);
+        appendRow(files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
+    }
+    const application = program.main !== null;
+    if (application) {
+        const main = rowAt(publications, 0);
+        addLauncher(files, runtime, links.modules.path(main.module), main.name, options.profile.same(profileWorker));
+    }
+    const startup = new Startup(options.profile, application ? launcherPath : null);
+    const exports = exportRows(program, layout, links, publications);
+    const bindings = bindingRows(program, links.bindings.rows);
+    return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null);
+}
+
+export function emitProject(program: Program, options: JavaScriptOptions, emit: EmitModule): JavaScriptEmission {
+    const publications = selectExports(program, options);
+    if (is<JavaScriptDiagnostic>(publications)) return refused(publications);
+    const reach = new Reach(program, publications.rows);
+    const bindings = selectBindings(program, reach.externals, reach.origins, options.bindings, options.profile);
+    if (is<JavaScriptDiagnostic>(bindings)) return refused(bindings);
+    const modules = new OutputModules(program, publications.rows, reach);
+    const links = new Links(program, publications.rows, reach, move(modules), move(bindings));
+    return write(program, links, publications.rows, options, emit);
+}

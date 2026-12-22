@@ -256,7 +256,7 @@ A generator that has not started has no block to run, so closing it would releas
 
 ## 8. Modules
 
-A module of the program becomes one output module if it contains an instance, a constant or an external function that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`.
+A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`. An external function is imported from its provider.
 
 The type functions of `emit/helper` are not exported. Each module has its own, only for the types it needs.
 
