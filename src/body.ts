@@ -34,6 +34,11 @@ class Alias {
     }
 }
 
+class PendingResult {
+    value: string | null = null;
+    release: string | null = null;
+}
+
 export class Body {
     private readonly plan: Plan;
     private readonly proc: Procedure;
@@ -48,6 +53,8 @@ export class Body {
     private construction: Construction | null = null;
     private returnType: TypeRef;
     private returnHome: Home;
+    private ownedResult: boolean;
+    private region: PendingResult | null = null;
 
     constructor(plan: Plan, proc: Procedure) {
         this.plan = plan;
@@ -55,6 +62,7 @@ export class Body {
         this.receiver = plan.prefix + "self";
         this.returnType = proc.entry.resultType();
         this.returnHome = proc.result;
+        this.ownedResult = proc.signature.resultAccess() === "Value";
     }
 
     private use(site: NodeRef): CheckedUse { return this.plan.use(this.proc, site); }
@@ -338,6 +346,7 @@ export class Body {
         const signature = this.plan.type(use.type());
         nested.returnType = signature.resultType();
         nested.returnHome = this.proc.loan(use.node());
+        nested.ownedResult = signature.resultAccess() === "Value";
         const children = this.proc.node(use.node()).children();
         const args: string[] = [];
         const setup: string[] = [];
@@ -686,13 +695,62 @@ export class Body {
 
     private returned(site: NodeRef): string {
         const result = this.returnHome;
-        if (!result.indirect) return this.expression(site, this.returnType);
+        if (!result.indirect) {
+            const expression = this.expression(site, this.returnType);
+            if (this.region === null || !this.ownedResult) return expression;
+            const release = this.proc.module.releases.symbol(this.plan, this.proc, site, this.returnType);
+            if (release === null) return expression;
+            return "(" + this.reserve(this.region, release) + " = " + expression + ")";
+        }
         const address = this.address(site, false, true);
         if (address.key === null) return this.fail(site, "Mutable result needs a stable home");
         if (!result.dynamic && result.selector !== null) return address.withSetup(address.base);
         const base = this.temp();
         return "(" + address.setup + base + " = " + address.base + ", " + this.plan.prefix
             + "out[0] = " + address.key + ", " + base + ")";
+    }
+
+    private reserve(region: PendingResult, release: string): string {
+        if (region.value === null) region.value = this.temp();
+        region.release = release;
+        return region.value;
+    }
+
+    private protectedStatement(site: NodeRef, indent: string): string {
+        const parts = this.proc.node(site).children();
+        const final = this.proc.node(parts.at(parts.count() - 1)).kind() === "Finally";
+        const outer = this.region;
+        if (final) this.region = new PendingResult();
+        let result = "try " + this.statement(parts.at(0), indent);
+        for (let i = 1; i < parts.count(); i += 1) {
+            const clause = this.proc.node(parts.at(i));
+            const body = clause.children();
+            const block = body.at(body.count() - 1);
+            if (clause.kind() !== "Finally") {
+                result += body.count() === 2 ? " catch (" + this.local(body.at(0)) + ") " : " catch ";
+                result += this.statement(block, indent);
+                continue;
+            }
+            // A return *from* this finalizer belongs to the enclosing region.
+            const current = this.region;
+            this.region = outer;
+            if (current === null || current.value === null || current.release === null) {
+                result += " finally " + this.statement(block, indent);
+                continue;
+            }
+            const pending = current.value;
+            const release = current.release;
+            const pad = indent + "    ";
+            const inner = pad + "    ";
+            const lines = [" finally {", pad + "try {", inner + this.statement(block, inner)];
+            if (outer !== null) lines.push(inner + this.reserve(outer, release) + " = " + pending + ";");
+            lines.push(inner + pending + " = void 0;", pad + "} finally {",
+                inner + "if (" + pending + " !== void 0) {",
+                inner + "    " + release + "(" + pending + ");",
+                inner + "    " + pending + " = void 0;", inner + "}", pad + "}", indent + "}");
+            result += lines.join("\n");
+        }
+        return result;
     }
 
     private control(site: NodeRef, indent: string): string {
@@ -726,17 +784,7 @@ export class Body {
             const head = syntax === "While" ? "while (" + condition + ")" : "for (" + initial + "; " + condition + "; " + update + ")";
             return head + " " + this.statement(use.loopBody(), indent);
         }
-        if (role === "Try") {
-            let result = "try " + this.statement(parts.at(0), indent);
-            for (let i = 1; i < parts.count(); i += 1) {
-                const clause = this.proc.node(parts.at(i));
-                const body = clause.children();
-                if (clause.kind() === "Finally") result += " finally ";
-                else result += body.count() === 2 ? " catch (" + this.local(body.at(0)) + ") " : " catch ";
-                result += this.statement(body.at(body.count() - 1), indent);
-            }
-            return result;
-        }
+        if (role === "Try") return this.protectedStatement(site, indent);
         if (role === "Discard" || role === "DeclareLocal" || role === "BindLocal") return this.simple(site) + ";";
         return this.fail(site, "Unsupported statement " + role);
     }

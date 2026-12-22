@@ -26,6 +26,7 @@ node dist/driver.js --out out/meter --library examples/meter.ts --export meter -
 node dist/driver.js --out out/series --library examples/series.ts --export range --export offset
 node dist/driver.js --out out/selector --library examples/selector.ts --export amplify
 node dist/driver.js --out out/reader --library examples/reader.ts --export total
+node dist/driver.js --out out/reservation --library examples/reservation.ts --export start
 node dist/driver.js --worker --out out/account --library examples/account.ts --export open --export pay --export available
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
@@ -54,6 +55,7 @@ launcher calls the selected main function.
 | Column | Retain a checked array location in a mutable view field. |
 | Meter | Retain, upgrade and close handles to a shared atomic scalar. |
 | Series | Produce a lazy sequence and await a task. |
+| Reservation | Release a pending owner when a finalizer replaces a return. |
 | Reader | Move a shared owner into a closure and release it with the closure. |
 | Selector | Pass and return a writable location through a callable. |
 | Account | Transfer a locked account between dedicated Node workers. |
@@ -131,6 +133,6 @@ separate from the pure target API.
 The production build and source-to-ESM path cover the examples above.
 Runtime behavior, provider conformance and full-language acceptance remain
 unverified. The compiler does not yet support every worker storage shape
-or all combinations of owned closure captures. Pending results replaced by a finalizer and
-complex temporary cleanup still require review. No worker handoff or
+or all combinations of owned closure captures. Complex temporary cleanup
+still requires review. No worker handoff or
 self-hosted compiler rebuild is claimed.
