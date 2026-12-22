@@ -19,12 +19,16 @@ function parts(program) {
 
 class Left { constructor(kind, mark) { this.kind = kind; this.mark = mark; } }
 class Failure extends Error {}
+// Closing reached the operation that waits, or an operation that waits while the body is closed.
+class Closed {}
+class Suspending { constructor(trace) { this.trace = trace; } }
 
 // Writes a random body with scopes and owners. While it writes, it does the work of verify: it knows which owners
 // each scope has at each point, and lists what every way out releases. The interpreter does not use these lists:
 // it looks at what each scope owns when it ends.
 class Writer {
-    constructor(program, types, code, seed) {
+    constructor(program, types, code, seed, form = "ordinary") {
+        this.form = form; code.suspends(form); this.waits = new Map();
         this.program = program; this.types = types; this.code = code;
         const source = random(seed);
         this.pick = count => source.next().value % count;
@@ -75,6 +79,35 @@ class Writer {
         this.fails(code.last() - 1);
         this.step(run => { if (run.switches[which] > 0) throw new Failure("Add"); });
     }
+
+    // Waits for a task that can fail, or gives a value to the reader of the sequence.
+    wait() {
+        const { code, program: { int32 } } = this, which = this.pick(4), number = this.tick += 1, value = code.temporary(int32);
+        this.waits.set(number, which);
+        if (this.form === "sequence") {
+            code.compute(value, "Subtract", number, 0);
+            this.fails(code.last());
+            this.closed(code.yield(value));
+        } else {
+            code.compute(value, "Subtract", number, 0);
+            this.fails(code.last());
+            const task = code.callValue(this.gate, [value], code.temporary(this.types.task));
+            this.fails(code.last());
+            if (this.pick(2) === 0) {
+                const operation = code.await(task);
+                this.fails(operation);
+                this.closed(operation);
+            } else {
+                const result = code.temporary(int32), operation = code.await(task, result);
+                this.fails(operation);
+                this.closed(operation);
+                code.write([this.sink], result);
+            }
+        }
+        this.step(run => run.wait(number, this.form === "sequence" ? 0 : run.switches[which]));
+    }
+    // Closing leaves all scopes and enters no handler.
+    closed(operation) { this.exit(operation, "closed"); }
 
     here() { return this.scopes.at(-1); }
     // An owner that can be moved here: not from outside of a loop or a `try`, and not one with a flag.
@@ -233,8 +266,7 @@ class Writer {
     leave() {
         const { code } = this, loop = this.loops[this.pick(this.loops.length + 1)];
         if (loop === undefined) {
-            const from = code.copy(code.temporary(this.program.int32), [this.sink]);
-            const operation = code.leave(this.out, from);
+            const operation = this.form === "sequence" ? code.end() : code.leave(this.out, code.copy(code.temporary(this.program.int32), [this.sink]));
             this.left(operation, -1);
             this.step(() => { throw new Left("return"); });
             return;
@@ -253,6 +285,7 @@ class Writer {
     // Whether control reaches the end of the block.
     block(depth) {
         for (let count = 1 + this.pick(4); count > 0; count -= 1) {
+            if (this.form !== "ordinary" && this.pick(3) === 0) this.wait();
             const kind = this.pick(depth === 0 ? 6 : 11);
             if (kind < 1) this.report();
             else if (kind < 3) this.fail();
@@ -270,8 +303,10 @@ class Writer {
         const { code, types: { log, part, task }, program: { int32 } } = this;
         this.log = code.input(log, "change");
         this.switches = [0, 1, 2, 3].map(() => code.input(int32));
-        this.out = code.output(int32);
+        this.out = this.form === "sequence" ? -1 : code.output(int32);
         this.sink = code.local(int32);
+        const gate = program => program.callable([int32], task);
+        if (this.form === "task") this.gate = code.input(gate(this.program));
         const inputs = [part, part, task, part, task].map(type => ({ slot: code.input(type), type }));
         this.inputs = inputs.map(input => input.slot);
         this.loops = []; this.limit = 0; this.branch = 0; this.finalizers = 0;
@@ -279,6 +314,7 @@ class Writer {
         code.scope(mark => {
             this.exits[mark] = [];
             this.scopes.push({ mark, owners: inputs, barrier: false });
+            if (this.form === "sequence") { this.closed(code.start()); this.step(run => run.wait(0, 0)); }
             this.report();
             if (this.block(3)) this.leave();
             this.scopes.pop();
@@ -288,7 +324,10 @@ class Writer {
         return this;
     }
 
-    interpret(switches, broken) {
+    // `last` is the number of the suspension where the body is closed, or -1.
+    interpret(switches, broken, last = -1) {
+        let suspensions = 0, closing = false;
+        const suspends = this.form === "sequence" ? 0 : 1;
         const owners = new Map([[this.root, []]]), values = new Map(), trace = [];
         const run = {
             switches, trace,
@@ -300,6 +339,16 @@ class Writer {
                 return value;
             },
             release(value) { trace.push(value); if (value >= 200 && broken) throw new Failure("closing " + value); },
+            wait(number, fails) {
+                if (closing) throw new Suspending(trace.join(" "));
+                if (suspends === 0) trace.push("y" + number);
+                if ((suspensions += 1) === last) {
+                    closing = true;
+                    if (suspends === 1) trace.push("c" + number);
+                    throw new Closed();
+                }
+                if (fails > 0) throw new Failure("waiting");
+            },
             all(steps) { for (const step of steps) step(run); },
             // Every owner is released, also after an error. The last error wins.
             scope(mark, steps) {
@@ -331,19 +380,20 @@ class Writer {
             },
         };
         [100, 101, 200, 103, 204].forEach((value, position) => run.own(this.root, this.inputs[position], value));
-        return outcome(trace, () => run.guarded(() => run.all(this.steps), () => run.end(this.root)));
+        return outcome(trace, () => run.guarded(() => run.all(this.steps), () => run.end(this.root)), () => closing);
     }
 }
 
-function outcome(trace, action) {
+function outcome(trace, action, closing = () => false) {
     let end = "end";
     try { action(); } catch (error) {
-        if (!(error instanceof Left)) {
+        if (error instanceof Suspending) return error.trace + " suspending";
+        if (!(error instanceof Left) && !(error instanceof Closed)) {
             if (!(error instanceof Failure) && !(error instanceof RangeError)) throw error;
             end = error.message.startsWith("closing") ? error.message : "failure";
         }
     }
-    return trace.join(" ") + " " + end;
+    return trace.join(" ") + " " + (end === "end" && closing() ? "closed" : end);
 }
 
 test("random scopes release what they own on every way out", async () => {
@@ -368,4 +418,61 @@ test("random scopes release what they own on every way out", async () => {
     for (const kind of ["end", "failure"]) assert.ok(kinds.get(kind) > 500, JSON.stringify([...kinds]));
 });
 
-function printed(text, name) { return new RegExp("function " + name + "\\([^]*?\\n}").exec(text)?.[0]; }
+// Runs a task or a sequence. It is closed at the suspension with the number `last`.
+async function drive(form, body, switches, broken, last, start) {
+    const trace = [];
+    let waiting = null, count = 0;
+    const gate = number => ({ take(receive) { waiting = { number, receive }; }, close() { trace.push("c" + number); } });
+    const log = { set text(value) { trace.push(value); } }, part = number => ({ log, number });
+    const task = number => ({ close() { trace.push(number); if (broken) throw new Failure("closing " + number); } });
+    const inputs = [log, ...switches, ...form === "task" ? [gate] : [], part(100), part(101), task(200), part(103), task(204)];
+    let running;
+    const finish = action => {
+        try { const end = action(); return trace.join(" ") + " " + end; } catch (error) {
+            if (error.message === "SuspendingClose") return trace.join(" ") + " suspending";
+            if (!(error instanceof Failure) && !(error instanceof RangeError)) throw error;
+            return trace.join(" ") + " " + (error.message.startsWith("closing") ? error.message : "failure");
+        }
+    };
+    if (form === "sequence") return finish(() => {
+        const sequence = start(...inputs);
+        trace.push("y0");
+        for (let position = 1; ; position += 1) {
+            if (position === last) return sequence.return().done ? "closed" : "suspending";
+            const { done, value } = sequence.next();
+            if (done) return "end";
+            trace.push("y" + value);
+        }
+    });
+    running = start(...inputs);
+    while (waiting !== null) {
+        const { number, receive } = waiting;
+        waiting = null;
+        if ((count += 1) === last) return finish(() => { running.close(); return "closed"; });
+        const fails = switches[body.waits.get(number)] > 0;
+        receive(fails ? { ok: false, value: new Failure("waiting") } : { ok: true, value: 7 });
+    }
+    const result = await new Promise(done => running.take(done));
+    return finish(() => { if (!result.ok) throw result.value; return "end"; });
+}
+
+for (const form of ["task", "sequence"]) test("a random " + form + " releases what it owns when it ends, fails or is closed", async () => {
+    const program = new Program(), types = parts(program), bodies = [];
+    for (let seed = 1; seed <= 200; seed += 1) {
+        const code = program.code(), body = new Writer(program, types, code, seed, form).body();
+        code.done("run" + seed, body.out);
+        bodies.push([seed, body]);
+    }
+    const { api, text } = await run(program), kinds = new Map();
+    for (const [seed, body] of bodies) for (let choice = 0; choice < 32; choice += 1) for (const last of [-1, 1, 2, 3, 5]) {
+        const switches = [0, 1, 2, 3].map(bit => choice >> bit & 1), broken = choice >= 16;
+        const wanted = body.interpret(switches, broken, last);
+        const found = await drive(form, body, switches, broken, last, api["run" + seed]);
+        if (found !== wanted) assert.fail(form + " " + seed + " with " + switches + (broken ? " broken" : "") + " closed at " + last + "\nwanted " + wanted + "\nfound  " + found + "\n" + printed(text, "run" + seed));
+        const kind = wanted.replace(/^.* /, "").replace(/\d+/, "");
+        kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+    }
+    for (const kind of ["end", "failure", "closed"]) assert.ok(kinds.get(kind) > 500, JSON.stringify([...kinds]));
+});
+
+function printed(text, name) { return new RegExp("function\\*? " + name + "\\([^]*?\\n}").exec(text)?.[0]; }

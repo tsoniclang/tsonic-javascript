@@ -20,7 +20,6 @@ import { printModule } from "../../src/printer/module.js";
 import { JavaScriptFile } from "../../src/project/files.js";
 import type { Links } from "../../src/project/links.js";
 import { ConstantItem, Export, FunctionItem } from "../../src/tree/module.js";
-import { plainRoutine } from "../../src/tree/routine.js";
 
 // The text of one output module.
 export function moduleText(program: Program, layout: Layout, links: Links, file: uint32): JavaScriptFile {
@@ -31,9 +30,9 @@ export function moduleText(program: Program, layout: Layout, links: Links, file:
         const code: borrow<Verified> = program.rows.instances.at(id).code;
         const source = new Source(program, layout, code, id.position);
         let frame = new Frame(link, code.body.rows.slots.count());
-        const routine = writeBody(frame, source);
+        const written = writeBody(frame, source, program.rows.instances.at(id).form);
         const binding = link.instance(program, id);
-        link.item(new FunctionItem(binding, plainRoutine, routine));
+        link.item(new FunctionItem(binding, written.form, written.routine));
     }
     for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
         const id = module.constants.at(position);
