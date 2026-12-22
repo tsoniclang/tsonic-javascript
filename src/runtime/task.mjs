@@ -33,7 +33,15 @@ class Task {
         }
         const child = this.#child;
         this.#child = null;
-        if (child !== null) child.close();
+        // A task of a platform may fail to close. The cleanup of this one runs in any case.
+        try {
+            if (child !== null) child.close();
+        } finally {
+            this.#unwind();
+        }
+    }
+
+    #unwind() {
         const last = this.#frame.return();
         if (!last.done) throw new Error("SuspendingClose");
         this.#discard(last.value);
