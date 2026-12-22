@@ -7,41 +7,28 @@ repository, choose fresh output directories and run the following commands.
 mkdir -p .temp
 node ../tsonic/scripts/frontend-project.mjs .temp/input
 node scripts/verify-platform.mjs .temp/input .temp/runtime
-node scripts/build-frontend.mjs .temp/input .temp/runtime .temp/initial --target
-diff -qr dist/compiler .temp/initial
-node scripts/check-frontend.mjs .temp/input .temp/initial --target .temp/first
-diff -qr .temp/initial .temp/first
+node scripts/build-frontend.mjs .temp/input .temp/runtime .temp/first --target
 node scripts/check-frontend.mjs .temp/input .temp/first --target .temp/second
 diff -qr .temp/first .temp/second
 ```
 
-The frontend supplies portable source, library roots, external
-declarations and the typed input bridge. The target adds the emission
-operations. Each generation verifies its own providers in a fresh Node
-process and checks their digests, exported symbols and physical arities.
-Silence on import alone cannot prove inertness. Each successor is built
-with the preceding emitted compiler.
+The released compiler 0.2.0 writes `dist/compiler`. The compiler in `dist` writes `.temp/first`, whose text is different,
+because the output of this compiler is different. From then on each compiler must write the same files as the one before.
+
+`.temp/input` has the source of the frontend and the declarations of its external functions. The scripts add the source
+of this repository. Each step loads the platform files in a fresh Node process and compares their digests, the exported
+names and the number of arguments. A file that prints
+nothing when it is loaded can still do something, so `runtime/node.json` has the digests of the reviewed files only.
 
 Use `node scripts/check-frontend.mjs .temp/input dist/compiler` to check
-the frontend and its input bridge. Adding `--target` without a destination
+the frontend. Adding `--target` without a destination
 checks the combined compiler without emitting files.
 
 ## Without a checkout
 
-Take the following files from the built JavaScript source checkout into a
-fresh directory alongside the exported `input/src`, `input/project.json`, `input/input.ts`
-and the complete `.temp/first` output renamed to `emitted`.
-
-- All portable `src/*.ts` files in the checkout
-- `scripts/check-frontend.mjs`, `scripts/load-compiler.mjs`,
-  `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
-  `scripts/target-sources.mjs` and `scripts/platform-files.mjs`
-- `runtime/node.json`, `dist/publish.js` and a `package.json` containing
-  `{"type":"module","private":true}`
-
-The sole file from `dist` writes files and manifests using Node's filesystem
-API. The emitted compiler reads source as data. No package installation,
-TypeScript compiler, or seed compiler is needed in this directory.
+Copy these into a fresh directory: `.temp/input` as `input`, `.temp/first` as `emitted`, the folders `src`, `cli`,
+`scripts` and `runtime` of this repository, and a `package.json` with `{"type":"module","private":true}`. No package,
+no TypeScript and no compiler other than `emitted` is needed.
 
 ```sh
 node scripts/check-frontend.mjs input emitted --target rebuilt

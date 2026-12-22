@@ -121,9 +121,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
 
 Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
 
-The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. Until the frontend offers a `Program` for source files, the package cannot be built and the tests that run whole programs cannot pass. They are the specification.
-
-These files wait for the interface of the frontend: `cli/driver.js`, and in `scripts` the files `build`, `target`, `compiler-project`, `generate`, `build-frontend`, `check-frontend` and `load-compiler`.
+The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. A check that needs a part of the frontend that is not written yet stops with the error `Unimplemented`. Whole programs that use it cannot pass until it is written. Their tests are the specification.
 
 The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
 
@@ -365,7 +363,7 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 | `createOptions(worker)` | `JavaScriptOptions` without a choice |
 | `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
 | `selectEntry(options, entry)` | adds an entry of the program by its position |
-| `externals(program)` | the external functions that the program can reach: `ExternalSite { source, start, name }` |
+| `externals(program)` | the external functions that the program can reach: `ExternalSite { source, start, name, locations, arity }`. `locations` says that the binding must have the convention `Locations`. `arity` is the number of arguments the function gets then: one for each input, one more for each loan for change, and one more if the result is one. |
 | `providerFunction(specifier, symbol, locations)` | the function that implements an external one |
 | `loadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker)` | the evidence for it |
 | `bindExternal(options, external, revision, target, evidence)` | adds a binding. `external` is a position in `externals(program)`. |
@@ -377,17 +375,29 @@ The files of the package that are not compiled:
 
 | File | Owns |
 | --- | --- |
-| cli/driver.js | the arguments, reading sources, printing diagnostics, the exit code |
+| cli/driver.js | the arguments, reading sources, the order of the steps, the exit code |
+| cli/project.js | describing a project and its bindings with the functions of the package, from lists; the limits of the command |
+| cli/report.js | the lines that say why a check or an emission has no result |
 | cli/manifests.js | the files for contracts and providers, as data that is checked |
 | cli/messages.js | an explanation for each code |
 | cli/publish.js | writing the output: files, runtime, manifest. The folder appears complete or not at all. |
 | runtime/node.json | the platform files that are approved for the compiler itself |
+| scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, `cli`, and the runtime files in `dist/runtime` |
+| scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text, and the files of the frontend that they import as `@folder/name` |
+| scripts/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted |
+| scripts/generate.mjs | emitting the compiler with its platform |
+| scripts/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../rebuild.md): the first uses the installed package, the second an emitted compiler |
+| scripts/load-compiler.mjs | the functions of an emitted compiler, by its manifest |
+| scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
+| scripts/check-dist.mjs | that `dist` belongs to the sources, before packing |
+
+The command, the scripts and the tests describe a project with `cli/project.js`. `cli/project.js` and `cli/report.js` get the functions of the compiler as an input, so they work with any generation of it. The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Their bindings go to `./platform.mjs` with the declared name. `locations` and `arity` of each external function are compared with the function that the platform has.
 
 A provider for an external function that the program does not reach is not an error, but its place has to be a declaration in the contracts. So a wrong offset is always reported.
 
 ## 6. Rules covered
 
-JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for nested blocks, types and constants in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
+JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for nested blocks, types and constants in `emit`. JS_OPERATION (R465) has no successor. `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
 
 ## 7. Tests
 
@@ -398,8 +408,9 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 5. **Catalog.** Equal to the exports of the files.
 6. **Project.** Programs built by hand, each with only what the rule is about: every message of section 5, what is reached and what is not, link names that collide, exports of another module, and the manifest. The files are loaded in Node.
 7. **Whole programs.** The other tests in `test/*.test.mjs` use the command and run its output.
-8. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
-9. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
+8. **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)) that its `agreed.txt` lists. It reads the files beside the installed `@tsonic/host`.
+9. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
+10. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
 
 ## 8. Open
 
@@ -411,3 +422,4 @@ Differences from 0.2.0 that are intended. The comparison of both compilers names
 1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
 2. An escape in a string that the language does not know is refused with SYN11. 0.2.0 accepted `"a\q"`.
 3. A value on the line after `return` is refused with SYN12. 0.2.0 took it as a bare `return` and a further statement.
+4. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.

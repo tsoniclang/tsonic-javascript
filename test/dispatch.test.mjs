@@ -15,6 +15,15 @@ const shapes = `
     }
 `;
 
+test("R465: a program with a call through an interface that no class has runs", () => {
+    const output = compile({ "main.ts": `
+        interface Shape { area(): int32; }
+        function measure(shape: Shape | null): int32 { return shape === null ? 7 : shape.area(); }
+        export function run(): int32 { return measure(null); }
+    ` }, { names: ["run"] });
+    exercise(output, "assert.equal(api.run(), 7);");
+});
+
 test("one interface call site accepts two verified implementations and forwards its selected slot", () => {
     const source = shapes + `
         function pickOnce(large: owned<boolean>, count: mut<int32>): Shape {

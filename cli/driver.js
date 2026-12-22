@@ -2,14 +2,13 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import * as api from "./index.js";
-import { explanation } from "./messages.js";
+import { contracts, pair, providers } from "./manifests.js";
+import { bind, describe, maxBytes, maxModules, position } from "./project.js";
 import { publish } from "./publish.js";
-import { contracts, providers } from "./manifests.js";
+import { checkReport, emissionReport } from "./report.js";
 
 const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
-
-const maxModules = 4096;
-const maxBytes = 64 * 1024 * 1024;
+const instance = "project";
 
 function key(path) {
     const local = relative(process.cwd(), resolve(path));
@@ -17,72 +16,33 @@ function key(path) {
     return local.split(sep).join("/");
 }
 
-function position(path, line, column) {
-    return path + ":" + (line + 1) + ":" + (column + 1);
-}
-
-function report(result) {
-    const kind = api.outcomeKind(result);
-    if (kind === "Invalid") {
-        const code = api.inputIssue(result);
-        console.error(code, api.inputField(result), api.inputPath(result) ?? api.inputModule(result) ?? "", explanation(code));
-    } else if (kind === "Limited") {
-        console.error("Frontend", api.limitKind(result), "exceeded for", api.limitDimension(result), "during",
-            api.limitOperation(result), "used", api.limitUsed(result), "requested", String(api.limitRequested(result)),
-            "limit", api.limitCeiling(result));
-        for (let site = api.limitSite(result); site !== null; site = api.requestSite(site)) {
-            const module = api.siteModule(site);
-            const start = api.siteStart(site);
-            if (module !== null) console.error("  at", module + (start === null ? "" : "@" + start));
-        }
-    } else {
-        for (let i = 0; i < api.diagnosticCount(result); ++i) {
-            const code = api.diagnosticCode(result,i);
-            const parts = [position(api.diagnosticPath(result,i), api.diagnosticLine(result,i), api.diagnosticColumn(result,i)), code];
-            const spelling = api.diagnosticSpelling(result,i);
-            const production = api.diagnosticProduction(result,i);
-            const expected = api.diagnosticExpected(result,i);
-            const actual = api.diagnosticActual(result,i);
-            if (spelling !== null) parts.push(JSON.stringify(spelling));
-            if (production !== null) parts.push("in", production);
-            if (expected !== null) parts.push("expected", String(expected));
-            if (actual !== null) parts.push("found", String(actual));
-            parts.push(explanation(code));
-            console.error(parts.join(" "));
-            for (let n = 0; n < api.relatedCount(result,i); ++n) {
-                console.error("  related", position(api.relatedPath(result,i,n), api.relatedLine(result,i,n), api.relatedColumn(result,i,n)));
-            }
-        }
-    }
-}
-
-async function compile(args) {
-
-    let worker = false;
-    let offset = 0;
-    let count = 200;
-    let contractFile = null;
-    let providerFile = null;
+// The options before `--out`, and where they end.
+function leading(args) {
+    const options = { worker: false, count: 200, contractFile: null, providerFile: null };
     const seen = new Set();
+    let offset = 0;
     while (offset < args.length && args[offset] !== "--out") {
         const option = args[offset];
         if (!option || seen.has(option)) throw new Error(usage);
         seen.add(option);
         offset += 1;
         if (option === "--worker") {
-            worker = true;
+            options.worker = true;
             continue;
         }
         const value = args[offset];
         if (!value || value.startsWith("--")) throw new Error(usage);
         offset += 1;
-        if (option === "--contracts") contractFile = value;
-        else if (option === "--providers") providerFile = value;
-        else if (option === "--diagnostics" && /^[1-9][0-9]*$/.test(value) && Number(value) <= 0xffffffff) count = Number(value);
+        if (option === "--contracts") options.contractFile = value;
+        else if (option === "--providers") options.providerFile = value;
+        else if (option === "--diagnostics" && /^[1-9][0-9]*$/.test(value) && Number(value) <= 0xffffffff) options.count = Number(value);
         else throw new Error(usage);
     }
-    const limits = api.projectLimits(maxModules, maxBytes, 4_000_000, count, 512, 500_000_000,
-        100_000, 10_000_000, 256, 32 * 1024 * 1024);
+    return { options, offset };
+}
+
+function parse(args) {
+    const { options, offset } = leading(args);
     const [out, directory, mode, file, ...sources] = args.slice(offset);
     if (out !== "--out" || !directory || (mode !== "--library" && mode !== "--app") || !file) throw new Error(usage);
     const names = [];
@@ -93,47 +53,49 @@ async function compile(args) {
         sources.splice(0, 2);
     }
     if (mode === "--library" && !names.length) throw new Error(usage);
-    const root = api.moduleKey("project", key(file));
-    const inputs = [];
-    let remaining = maxBytes;
     if (sources.length >= maxModules) throw new Error("Too many source modules");
-    const modules = contractFile === null ? null : await contracts(contractFile, key, maxBytes);
-    for (const path of [file, ...sources]) {
-        const identity = key(path);
+    return { ...options, directory, application: mode === "--app", names, paths: [file, ...sources] };
+}
+
+// The modules in the order of the command. Every contract belongs to one of them.
+async function read(paths, declared) {
+    const modules = [], left = new Set(declared.keys());
+    let remaining = maxBytes;
+    for (const path of paths) {
+        const module = key(path);
         const info = await stat(path);
         if (!info.isFile() || info.size > remaining) throw new Error("Invalid or oversized source: " + path);
         const bytes = await readFile(path);
         remaining -= bytes.length;
         if (remaining < 0) throw new Error("Source byte limit exceeded");
-        const contract = modules?.get(identity) ?? null;
-        inputs.push(api.projectSource(api.moduleKey("project", identity), identity, path, bytes, contract));
-        modules?.delete(identity);
+        modules.push({ instance, module, path, bytes, contract: left.delete(module) ? declared.get(module) : null });
     }
-    if (modules !== null && modules.size !== 0) throw new Error("Contract module missing from sources " + modules.keys().next().value);
-    const project = mode === "--app" ? api.application(root, inputs, [], limits, true)
-        : api.library([root], inputs, [], limits, true);
-    const outcome = api.checkSource(project);
-    if (api.outcomeKind(outcome) !== "Accepted") {
-        report(outcome);
-        process.exitCode = 1;
-        return;
-    }
-    const program = api.checkedProgram(outcome);
-    const selections = names.map(name => api.compilerSelection(program, 0, name));
-    const bindings = providerFile === null ? [] : await providers(program, api.declarationCount(outcome), providerFile, key, maxBytes);
-    const emission = api.emitJavaScript(program, api.projectOptions(bindings, selections, worker, []));
-    if (emission.diagnostic !== null) {
-        const { code, message } = emission.diagnostic;
-        const site = api.diagnosticSite(emission.diagnostic);
-        console.error(site === null ? "" : site.source + "@" + site.start, code, message);
-        process.exitCode = 1;
-        return;
-    }
-    if (!emission.project) throw new Error("Missing emission result");
-    await publish(directory, emission.project, worker, binding => api.bindingSite(program, binding));
+    for (const module of left) throw new Error("Contract module missing from sources " + module);
+    return modules;
 }
 
-compile(process.argv.slice(2)).catch((error) => {
+async function compile({ worker, count, contractFile, providerFile, directory, application, names, paths }) {
+    const declared = contractFile === null ? new Map() : await contracts(contractFile, key, maxBytes);
+    const modules = await read(paths, declared);
+    const root = modules[0].module;
+    const check = api.checkSource(describe(api, { application, prelude: true, diagnostics: count, modules, roots: [[instance, root]] }));
+    const { program } = check;
+    if (program === null) return checkReport(check);
+    const options = api.createOptions(worker);
+    for (const name of names) api.selectName(options, position(api, program, instance, root), name);
+    const supplied = providerFile === null ? [] : await providers(providerFile, key, maxBytes);
+    for (const { external, provider } of pair(supplied, api.externals(program), declared)) bind(api, options, external, provider);
+    const { project, diagnostic } = api.emitJavaScript(program, options);
+    if (diagnostic !== null) return [emissionReport(diagnostic)];
+    for (const path of await publish(directory, project)) console.log(path);
+    return [];
+}
+
+try {
+    const lines = await compile(parse(process.argv.slice(2)));
+    for (const line of lines) console.error(line);
+    if (lines.length !== 0) process.exitCode = 1;
+} catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
-});
+}

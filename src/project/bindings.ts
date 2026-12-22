@@ -99,20 +99,20 @@ function blank(text: string): boolean {
     return true;
 }
 
-// Whether an input or the result is a loan for change.
-function changes(program: Program, external: External): boolean {
+// How many of the inputs and the result are loans for change.
+export function places(program: Program, external: External): uint32 {
     const signature = external.signature;
-    if (signature.content.mutable()) return true;
+    let result: uint32 = signature.content.mutable() ? 1 : 0;
     for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
-        if (program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).content.mutable()) return true;
+        if (program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).content.mutable()) result += 1;
     }
-    return false;
+    return result;
 }
 
 // What is wrong with a binding of the right revision, or null.
 function problem(program: Program, external: External, binding: ExternalBinding, profile: Profile): string | null {
     const name = external.name;
-    if (changes(program, external) && !binding.target.convention.same(conventionLocations)) {
+    if (places(program, external) !== 0 && !binding.target.convention.same(conventionLocations)) {
         return concat("Mutable operation requires a Locations binding for ", name);
     }
     const evidence = binding.evidence;

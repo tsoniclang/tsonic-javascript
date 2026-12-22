@@ -61,27 +61,30 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 ```js
 import * as js from "@tsonic/javascript";
 
-const key = js.moduleKey("demo", "example.ts");
+const project = js.createProject(false, true);
+js.limitSource(project, 8, 65536, 10000, 20);
+js.limitAnalysis(project, 256, 1000000, 256);
+js.limitEvaluation(project, 10000, 64, 1000000);
 const text = "export function answer(): int32 { return 42; }";
-const file = js.source(key, "example.ts", new TextEncoder().encode(text), null);
-const limits = js.projectLimits(8, 65536, 10000, 20, 256, 1000000, 256, 10000, 64, 1000000);
-const result = js.checkSource(js.library([key], [file], [], limits, true));
-if (js.outcomeKind(result) !== "Accepted") throw new Error(js.outcomeKind(result));
+js.addModule(project, "demo", "example.ts", new TextEncoder().encode(text));
+js.addRoot(project, "demo", "example.ts");
+const { program, diagnostics } = js.checkSource(project);
+if (program === null) throw new Error(diagnostics.map(row => row.code).join(" "));
 
-const program = js.checkedProgram(result);
-const selection = js.compilerSelection(program, 0, "answer");
-const output = js.emitJavaScript(program, js.projectOptions([], [selection], false, []));
+const options = js.createOptions(false);
+js.selectName(options, 0, "answer");
+const output = js.emitJavaScript(program, options);
 if (output.diagnostic !== null) throw new Error(output.diagnostic.message);
 for (const { path, text } of output.project.files) console.log(path, text.length);
 ```
 
-Nothing is read from disk or written to it. The [API of the frontend](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) explains the first half: sources, limits and how to read errors. For the second half:
+Nothing is read from disk or written to it. The types say what each function takes. The first half describes a project from top to bottom: `addModule`, `addContract` and `addOperation` add a row, and the functions after them complete the last row. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
 
-- `projectOptions(bindings, selections, worker, entries)` says what to emit. For a library, `compilerSelection(program, root, name)` selects an exported function of the root with this number. For an application, both lists are empty.
-- If several functions have the same exported name, `publicEntry(program, index, root)` gives one of them for the list `entries`.
-- `output.project` has the `files`, the `exports` with the way each parameter is passed, the `bindings` to external functions, and the `launcher` of an application.
+- `createOptions(worker)` begins the choice of what to emit. For a library, `selectName(options, root, name)` selects an exported function of a module. The root is the position of the module in `programModules(program)`. For an application nothing is selected.
+- If several functions have the same exported name, `selectEntry(options, entry)` selects one by its position in `programEntries(program)`.
+- `externals(program)` lists the external functions, and `bindExternal` gives one of them a function of a module. The compiler never runs it.
+- `output.project` has the `files`, the `exports` with the way each parameter is passed, the `bindings`, the `launcher` of an application, and in `runtime` the names of the files that must be copied from `dist/runtime` of the package into the folder `runtime` beside the output.
 - `output.diagnostic` is set if the target cannot emit the program. It has a `code`, a `message` and, if known, the place.
-- `projectProvider` makes a binding to an external function. The compiler never runs a provider.
 
 A checked program belongs to the compiler that made it. Use one copy of this package for both steps.
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
+import { describe } from "../../cli/project.js";
 import { loadCompiler } from "../../scripts/load-compiler.mjs";
 import { compile } from "../../scripts/compiler-project.mjs";
 
@@ -27,10 +28,8 @@ function fixture(count) {
         ${Array.from({length:count}, (_,i) => "function f"+i+"():void { const forward:Forward = pass; }").join("\n")}
         export function main(): void {}
     `;
-    const key = api.moduleKey("cost", "convert.ts");
-    const file = api.projectSource(key, "convert.ts", "convert.ts", Buffer.from(source), null);
-    const limits = api.projectLimits(4096, 67108864, 4000000, 200, 512, 500000000, 100000, 10000000, 256, 33554432);
-    return api.application(key, [file], [], limits, true);
+    return describe(api, { application: true, prelude: true, diagnostics: 200, roots: [["cost", "convert.ts"]],
+        modules: [{ instance: "cost", module: "convert.ts", path: "convert.ts", bytes: Buffer.from(source), contract: null }] });
 }
 
 for (const conversions of [256, 2048]) {
@@ -39,11 +38,10 @@ for (const conversions of [256, 2048]) {
     for (let i=0; i<8; i++) {
         const bytes = allocated();
         const t = performance.now();
-        const result = api.checkSource(project);
+        const { program } = api.checkSource(project);
         const elapsed = performance.now()-t;
         const used = allocated()-bytes;
-        if (api.outcomeKind(result)!=="Accepted") throw Error(api.outcomeKind(result));
-        assert.ok(api.entryCount(result) >= conversions);
+        assert.ok(program !== null, "The fixture must pass");
         if (i>=3) samples.push({ms:elapsed, bytes:used});
     }
     console.log(JSON.stringify({conversions,warmup:3,samples}));
