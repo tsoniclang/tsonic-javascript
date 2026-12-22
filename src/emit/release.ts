@@ -398,9 +398,10 @@ export class Flags {
     // Where the scope begins. In a loop that is once in each round.
     declare(frame: mut<Frame>, source: Source, scope: ScopeId): void {
         for (let position: uint32 = 0; position < this.bindings.count(); position += 1) {
-            if (this.used.at(position) === 0 || !source.code.facts.flags.at(new Id<Flag>(position)).scope.same(scope)) continue;
+            const flag = source.code.facts.flags.at(new Id<Flag>(position));
+            if (this.used.at(position) === 0 || !flag.scope.same(scope)) continue;
             const binding = this.bindings.at(position);
-            const value = frame.link.tree.expressions.add(new TruthLiteral(false));
+            const value = frame.link.tree.expressions.add(new TruthLiteral(flag.start));
             frame.statement(new Variable(binding, value));
         }
     }

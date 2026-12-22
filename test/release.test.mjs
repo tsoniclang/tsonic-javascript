@@ -262,6 +262,20 @@ test("a flag is clear again in each round of a loop", async () => {
     assert.deepEqual(seen(() => api.run(make(1), 0)), [1]);
 });
 
+test("an owned input that is moved away on one path has a flag that starts as set", async () => {
+    const { program, int32, file } = start(), code = program.code(), which = code.input(int32), it = code.input(file), out = code.local(file);
+    let moved;
+    code.choose([code.compare(code.temporary(program.truth), "equal", [which], 1)], () => {
+        code.move(out, [it]);
+        moved = code.last();
+    });
+    const steps = [{ place: [it], type: file, flag: 0 }];
+    code.facts({ flags: [{ start: true, set: [], clear: [[moved, "completed"]] }], root: [[code.end(), "left", steps]] });
+    code.done("run");
+    const { api } = await run(program), { seen, file: make } = host();
+    assert.deepEqual([seen(() => api.run(0, make(1))), seen(() => api.run(1, make(1)))], [[1], []]);
+});
+
 test("a change of a flag can depend on another flag", async () => {
     // if (which) first = a; second = b; first = c. The last one is an arrival only if `first` was empty.
     // If nothing releases the old value, only the change of the other flag still reads whether it was there.
