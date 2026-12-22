@@ -166,4 +166,18 @@ export function genericPrograms(library) {
         `);
         assert.equal(run(), "generic");
     });
+
+    test("a checked initializer supplies an array extent and the same runtime value", async () => {
+        const { run } = await library(`
+            import { FixedArray } from "tsonic/collections";
+            type Row = FixedArray<int32, size>;
+            const size: uint32 = width(1);
+            function width(n: uint32): uint32 { return n * 2; }
+            export function run(): int32 {
+                const row: Row = new FixedArray<int32, size>(7, 42);
+                return row[size - 1];
+            }
+        `);
+        assert.equal(run(), 42);
+    });
 }
