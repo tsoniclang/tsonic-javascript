@@ -35,7 +35,7 @@ export async function targetSources(add, map) {
     add("src/platform/characters.ts", encode.encode('export { scalarAt, findUnits, startsAt, sliceUnits, unitLength } from "@platform/strings";\n'
         + 'export { type TextPieces, createText, appendText, finishText, unicodeStart, unicodeContinue } from "@platform/unicode";\n'));
     add("src/platform/names.ts", encode.encode('export { type Names, createNames, nameCount, findName, internName } from "@platform/names";\n'));
-    add("src/platform/rows.ts", encode.encode('export { type List, createList, rowCount, appendRow, editRow, popRow, rowAt as item } from "@platform/list";\n'));
+    add("src/platform/rows.ts", encode.encode('export { type List, createList, rowCount, appendRow, replaceRow, editRow, popRow, rowAt as item } from "@platform/list";\n'));
     add("src/platform/vocabulary.ts", encode.encode('export type MutexOperation = string;\nexport type Profile = string;\nexport type Convention = string;\n'
         + 'export type JavaScriptArgument = string;\nexport type JavaScriptResult = string;\nexport type TargetCode = string;\n'));
     add("src/platform/defaults.ts", encode.encode('export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "../project.js";\n'));

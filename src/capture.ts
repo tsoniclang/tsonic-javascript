@@ -1,9 +1,9 @@
 import type { CheckedProgram, CheckedUse, ContextRef, NodeRef, SourceUnit } from "@tsonic/host";
-import { type borrow, type mut, type origins, type uint32 } from "./platform/core.js";
+import { type borrow, type ImplicitlyCopyable, type mut, type origins, type uint32 } from "./platform/core.js";
 import { appendRow, createList, editRow, item, rowCount, type List } from "./platform/rows.js";
 import { concat, decimal, join4 } from "./text.js";
 
-export class Capture {
+export class Capture implements ImplicitlyCopyable {
     readonly name: string;
     boxed: boolean;
 

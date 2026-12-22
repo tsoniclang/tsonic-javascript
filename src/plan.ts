@@ -1,4 +1,4 @@
-import type { CheckedDeclaration, CheckedProgram, CheckedType, CheckedUse, DeclarationRef, EntryRef, NodeRef,
+import type { CheckedDeclaration, CheckedProgram, CheckedType, CheckedUse, DeclarationRef, EntryRef, NodeRef, Span,
     Read, TypeRef } from "@tsonic/host";
 import { Homes } from "./homes.js";
 import { inputAt, inputCount } from "./platform/input.js";
@@ -14,11 +14,11 @@ import { concat, decimal, join3, join4, nonblank } from "./text.js";
 
 export type { Procedure } from "./procedure.js";
 
-export function ungroup(Plan: Plan, proc: Procedure, start: NodeRef): origins<Read<CheckedUse>, Plan> {
-    let use = Plan.use(proc, start);
+export function ungroup(CheckedProgram: CheckedProgram, proc: Procedure, start: NodeRef): origins<Read<CheckedUse>, CheckedProgram> {
+    let use = CheckedProgram.use(start, proc.entry.value().context());
     while (use.value().kind() === "Group") {
         const row = proc.node(use.value().node());
-        use = Plan.use(proc, row.value().children().at(0));
+        use = CheckedProgram.use(row.value().children().at(0), proc.entry.value().context());
     }
     return move(use);
 }
@@ -35,6 +35,40 @@ class Publication {
     }
 }
 
+// A planning failure can outlive the temporary use reader that reported it.
+// Keep only positions in the public ranges, never a loan from that reader.
+class Failure {
+    readonly code: TargetCode;
+    readonly message: string;
+    readonly unit: uint32;
+    readonly position: uint32;
+    readonly span: Span | null;
+
+    constructor(code: TargetCode, message: string, unit: uint32, position: uint32, span: Span | null) {
+        this.code = code;
+        this.message = message;
+        this.unit = unit;
+        this.position = position;
+        this.span = span;
+    }
+}
+
+export function publishFailure(CheckedProgram: CheckedProgram, failure: Failure): origins<JavaScriptDiagnostic, CheckedProgram> {
+    if (failure.span === null) return new JavaScriptDiagnostic(failure.code, failure.message, null, null);
+    const module = CheckedProgram.modules().at(failure.unit);
+    const source = CheckedProgram.source(module);
+    const nodes = source.value().nodes();
+    return new JavaScriptDiagnostic(failure.code, failure.message, nodes.at(failure.position), failure.span);
+}
+
+function failureAt(code: TargetCode, message: string, unit: uint32, proc: Procedure, site: NodeRef): Failure {
+    const nodes = proc.source.value().nodes();
+    for (let i: uint32 = 0; i < nodes.count(); i += 1) {
+        if (nodes.at(i).same(site)) return new Failure(code, message, unit, i, proc.node(site).value().span());
+    }
+    throw new Error("Diagnostic node outside the current source");
+}
+
 export class Plan {
     homes: Homes;
     publications: List<Publication>;
@@ -49,7 +83,7 @@ export class Plan {
     private fields: List<DeclarationRef>;
     private grants: List<uint32>;
     readonly prefix: string;
-    diagnostic: origins<JavaScriptDiagnostic | null, CheckedProgram>;
+    diagnostic: Failure | null;
     main: uint32 | null;
 
     constructor(CheckedProgram: CheckedProgram, NodeESM: NodeESM) {
@@ -70,10 +104,21 @@ export class Plan {
         this.prefix = this.units.prefix;
     }
 
-    refuse(this: mut<Plan>, code: TargetCode, message: string, proc: Procedure | null, site: NodeRef | null): void {
+    refuse(this: mut<Plan>, code: TargetCode, message: string, proc: uint32 | null, site: NodeRef | null): void {
         if (this.diagnostic !== null) return;
-        const span = proc === null || site === null ? null : proc.node(site).value().span();
-        this.diagnostic = new JavaScriptDiagnostic(code, message, site, span);
+        if (proc === null || site === null) {
+            this.diagnostic = new Failure(code, message, 0, 0, null);
+            return;
+        }
+        const entry = item(this.entries, proc);
+        const unit = item(this.modules, entry.module).unit;
+        this.diagnostic = failureAt(code, message, unit, entry, site);
+    }
+
+    private rejectEntry(this: mut<Plan>, code: TargetCode, message: string, id: uint32): void {
+        const proc = item(this.entries, id);
+        const unit = item(this.modules, proc.module).unit;
+        this.diagnostic = failureAt(code, message, unit, proc, proc.entry.value().functionNode());
     }
 
     use(proc: Procedure, site: NodeRef): origins<Read<CheckedUse>, this> {
@@ -111,7 +156,10 @@ export class Plan {
         return position;
     }
 
-    output(this: mut<Plan>, proc: Procedure): mut<OutputModule, this> { return editRow(this.modules, proc.module); }
+    output(this: mut<Plan>, proc: uint32): mut<OutputModule, this> {
+        const module = item(this.entries, proc).module;
+        return editRow(this.modules, module);
+    }
 
     require(this: mut<Plan>, ref: EntryRef): uint32 {
         const row = this.program.entry(ref);
@@ -135,10 +183,10 @@ export class Plan {
         return next;
     }
 
-    roots(this: mut<Plan>): void {
-        const root = this.program.root();
-        const entries = inputCount(this.options.exports);
-        const selections = inputCount(this.options.selections);
+    roots(this: mut<Plan>, program: CheckedProgram, options: NodeESM): void {
+        const root = program.root();
+        const entries = inputCount(options.exports);
+        const selections = inputCount(options.selections);
         if (root.kind() === "Application") {
             if (entries !== 0 || selections !== 0) {
                 this.refuse("JS_ROOT", "Application emission uses the selected main entry", null, null);
@@ -153,24 +201,24 @@ export class Plan {
             this.refuse("JS_ROOT", "Select concrete exported library entries", null, null);
             return;
         }
-        this.units.prepare(this.program, selections !== 0);
+        this.units.prepare(program, selections !== 0);
         for (let i: uint32 = 0; i < selections; i += 1) {
-            const selection = inputAt(this.options.selections, i);
-            if (selection === null || !this.program.source(selection.root).ok()) {
+            const selection = inputAt(options.selections, i);
+            if (selection === null || !program.source(selection.root).ok()) {
                 this.refuse("JS_ROOT", "Selected module is not a library root", null, null);
                 return;
             }
-            const unit = this.units.index(this.program, selection.root);
+            const unit = this.units.index(program, selection.root);
             if (!this.units.root(unit)) {
                 this.refuse("JS_ROOT", "Selected module is not a library root", null, null);
                 return;
             }
-            this.select(unit, selection);
+            this.select(program, unit, selection);
             if (this.diagnostic !== null) return;
         }
         for (let i: uint32 = 0; i < entries; i += 1) {
-            const entry = inputAt(this.options.exports, i);
-            if (entry === null || !this.program.entry(entry).ok()) {
+            const entry = inputAt(options.exports, i);
+            if (entry === null || !program.entry(entry).ok()) {
                 this.refuse("JS_ROOT", "Entry belongs to another checked program", null, null);
                 return;
             }
@@ -178,17 +226,17 @@ export class Plan {
             const proc = item(this.entries, id);
             const declaration = proc.declaration.value();
             if (!this.units.root(item(this.modules, proc.module).unit) || !declaration.exported() || declaration.containingDeclaration() !== null) {
-                this.refuse("JS_ROOT", "Expected a public function from a selected library root", proc, proc.entry.value().functionNode());
+                this.rejectEntry("JS_ROOT", "Expected a public function from a selected library root", id);
                 return;
             }
             this.direct(id);
         }
     }
 
-    private select(this: mut<Plan>, unit: uint32, selection: JavaScriptSelection): void {
+    private select(this: mut<Plan>, program: CheckedProgram, unit: uint32, selection: JavaScriptSelection): void {
         const module = this.module(unit);
-        const candidates = this.units.candidates(this.program, unit, selection.name);
-        const entries = this.program.entries();
+        const candidates = this.units.candidates(program, unit, selection.name);
+        const entries = program.entries();
         let selected: uint32 | null = null;
         for (let i: uint32 = 0; i < rowCount(candidates); i += 1) {
             const position = item(candidates, i);
@@ -202,7 +250,7 @@ export class Plan {
             selected = position;
         }
         if (selected === null) {
-            const path = this.program.source(selection.root).value().key().module();
+            const path = program.source(selection.root).value().key().module();
             this.refuse("JS_ROOT", join4("Missing concrete function export ", selection.name, " in ", path), null, null);
             return;
         }
@@ -218,8 +266,7 @@ export class Plan {
 
     private publish(this: mut<Plan>, id: uint32, module: uint32, name: string): void {
         if (findName(item(this.modules, module).published, name) !== null) {
-            const proc = item(this.entries, id);
-            this.refuse("JS_NAME", concat("Several selected entries export ", name), proc, proc.entry.value().functionNode());
+            this.rejectEntry("JS_NAME", concat("Several selected entries export ", name), id);
             return;
         }
         register(editRow(this.modules, module).published, name);
@@ -235,34 +282,37 @@ export class Plan {
         return join3(this.prefix, "link", proc.name);
     }
 
-    call(this: mut<Plan>, caller: Procedure, ref: EntryRef): string {
+    call(this: mut<Plan>, caller: uint32, ref: EntryRef): string {
         const id = this.require(ref);
         const module = item(this.entries, id).module;
-        if (module === caller.module) return item(this.entries, id).name;
+        const owner = item(this.entries, caller).module;
+        if (module === owner) return item(this.entries, id).name;
         editRow(this.entries, id).linked = true;
         const name = this.linkName(item(this.entries, id));
         const specifier = concat("./", item(this.modules, module).path);
-        return editRow(this.modules, caller.module).imports.link(specifier, name);
+        return editRow(this.modules, owner).imports.link(specifier, name);
     }
 
-    mutex(this: mut<Plan>, proc: Procedure, site: NodeRef, payload: TypeRef, role: MutexOperation, value: string): string {
-        let module: mut<OutputModule> = editRow(this.modules, proc.module);
+    mutex(this: mut<Plan>, proc: uint32, site: NodeRef, payload: TypeRef, role: MutexOperation, value: string): string {
+        const index = item(this.entries, proc).module;
+        let module: mut<OutputModule> = editRow(this.modules, index);
         const output = module.mutexes.operation(this.program, this.unions, module.helpers, module.imports,
             this.options.worker, payload, role, value);
+        const code = module.mutexes.code;
         const error = module.mutexes.error;
-        if (error !== null) this.refuse(module.mutexes.code, error, proc, site);
+        if (error !== null) this.refuse(code, error, proc, site);
         return output;
     }
 
-    provider(this: mut<Plan>, proc: Procedure, use: CheckedUse): string | null {
+    provider(this: mut<Plan>, program: CheckedProgram, options: NodeESM, proc: uint32, use: CheckedUse): string | null {
         const reference = use.declaration();
-        const row = this.declaration(reference);
+        const row = program.declaration(reference);
         const declaration = row.value();
         const contract = declaration.external();
         if (contract === null) throw new Error("Missing checked external contract");
         let position: uint32 | null = null;
-        for (let i: uint32 = 0; i < inputCount(this.options.bindings); i += 1) {
-            const candidate = inputAt(this.options.bindings, i);
+        for (let i: uint32 = 0; i < inputCount(options.bindings); i += 1) {
+            const candidate = inputAt(options.bindings, i);
             if (candidate === null || !reference.same(candidate.declaration)) continue;
             if (position !== null) {
                 this.refuse("JS_PROVIDER", concat("Duplicate binding for ", declaration.name()), proc, use.node());
@@ -270,12 +320,13 @@ export class Plan {
             }
             position = i;
         }
-        const selected = position === null ? null : inputAt(this.options.bindings, position);
+        const selected = position === null ? null : inputAt(options.bindings, position);
         if (selected === null || selected.revision !== contract.revision()) {
             this.refuse("JS_PROVIDER", join4("Expected a binding for ", declaration.name(), " at ", contract.revision()), proc, use.node());
             return null;
         }
-        const signature = this.type(declaration.declaredType()).value();
+        const type = program.type(declaration.declaredType());
+        const signature = type.value();
         let mutable = signature.resultAccess() === "Mut";
         for (let i: uint32 = 0; i < signature.parameterCount(); i += 1) {
             if (signature.parameterAccess(i) === "MutArgument") mutable = true;
@@ -285,7 +336,7 @@ export class Plan {
             return null;
         }
         const evidence = selected.evidence;
-        const profile = this.options.worker ? "NodeWorker" : "Node";
+        const profile = options.worker ? "NodeWorker" : "Node";
         if (evidence.profile !== profile) {
             this.refuse("JS_PROVIDER", join4("Missing ", profile, " loading evidence for ", declaration.name()), proc, use.node());
             return null;

@@ -17,3 +17,8 @@ export function popRow<Value>(rows: mut<List<Value>>): Value {
     if (row === undefined) throw new Error("Missing target row");
     return row;
 }
+
+export function replaceRow<Value>(rows: mut<List<Value>>, index: uint32, value: owned<Value>): void {
+    if (index >= rows.length) throw new Error("Invalid target position");
+    rows[index] = value;
+}

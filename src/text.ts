@@ -168,3 +168,26 @@ export function nonblank(text: string): boolean {
     }
     return false;
 }
+
+export function joinReversed(parts: List<string>, delimiter: string): string {
+    let result = createText();
+    const size = rowCount(parts);
+    for (let i = size; i > 0; i -= 1) {
+        if (i !== size) appendText(result, delimiter);
+        appendText(result, item(parts, i - 1));
+    }
+    return finishText(result);
+}
+
+// Remove the braces and, for a nested arrow block, its final indentation.
+export function interior(code: string, trim: boolean): string {
+    let end = unitLength(code) - 1;
+    if (trim) {
+        while (end > 1) {
+            const last = scalarAt(code, end - 1);
+            if (last === null || (last !== 32 && last !== 10)) break;
+            end -= 1;
+        }
+    }
+    return slice(code, 1, end);
+}

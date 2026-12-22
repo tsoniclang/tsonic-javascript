@@ -1,7 +1,7 @@
 import { concat, join3, join4 } from "./text.js";
 import type { CheckedProgram, NodeRef, TypeRef } from "@tsonic/host";
 import type { OutputModule } from "./procedure.js";
-import type { Plan, Procedure } from "./plan.js";
+import type { Plan } from "./plan.js";
 import { move, type mut, type origins, type uint32 } from "./platform/core.js";
 import { appendRow, createList, editRow, item, rowCount, popRow, type List } from "./platform/rows.js";
 import { decimal, join, quote } from "./text.js";
@@ -32,17 +32,17 @@ export class Releases {
     }
 }
 
-function symbolAt(plan: Plan, proc: Procedure, index: uint32): string | null {
-    return item(item(plan.modules, proc.module).releases.rows, index).symbol;
+function symbolAt(plan: Plan, proc: uint32, index: uint32): string | null {
+    return item(item(plan.modules, item(plan.entries, proc).module).releases.rows, index).symbol;
 }
 
 // Resolve hooks during discovery. Only used helpers require definitions.
-export function prepare(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef): boolean {
+export function prepare(program: CheckedProgram, plan: mut<Plan>, proc: uint32, site: NodeRef, ref: TypeRef): boolean {
     const index = resolve(program, plan, proc, site, ref, 0);
     return index !== null && symbolAt(plan, proc, index) !== null;
 }
 
-export function symbol(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef): string | null {
+export function symbol(program: CheckedProgram, plan: mut<Plan>, proc: uint32, site: NodeRef, ref: TypeRef): string | null {
     const root = resolve(program, plan, proc, site, ref, 0);
     if (root === null) return null;
     const name = symbolAt(plan, proc, root);
@@ -66,7 +66,7 @@ export function symbol(program: CheckedProgram, plan: mut<Plan>, proc: Procedure
     return name;
 }
 
-function component(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef,
+function component(program: CheckedProgram, plan: mut<Plan>, proc: uint32, site: NodeRef, ref: TypeRef,
     parent: uint32, depth: uint32): string | null {
     const child = resolve(program, plan, proc, site, ref, depth + 1);
     if (child === null) return null;
@@ -75,10 +75,10 @@ function component(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, si
     return name;
 }
 
-function resolve(program: CheckedProgram, plan: mut<Plan>, proc: Procedure, site: NodeRef, ref: TypeRef, depth: uint32): uint32 | null {
-    const row = rowCount(item(plan.modules, proc.module).releases.rows);
+function resolve(program: CheckedProgram, plan: mut<Plan>, proc: uint32, site: NodeRef, ref: TypeRef, depth: uint32): uint32 | null {
+    const row = rowCount(item(plan.modules, item(plan.entries, proc).module).releases.rows);
     for (let i: uint32 = 0; i < row; i += 1) {
-        if (item(item(plan.modules, proc.module).releases.rows, i).ref.same(ref)) return i;
+        if (item(item(plan.modules, item(plan.entries, proc).module).releases.rows, i).ref.same(ref)) return i;
     }
     if (depth >= 256) {
         plan.refuse("JS_LIMIT", "Nested storage exceeds the release planning limit", proc, site);

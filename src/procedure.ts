@@ -1,5 +1,5 @@
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, EntryRef, NodeRef, Read, SourceUnit } from "@tsonic/host";
-import { type borrow, Error, type mut, type origins, type uint32 } from "./platform/core.js";
+import { Error, type mut, type origins, type uint32 } from "./platform/core.js";
 import { createNames, findName, type Names } from "./platform/names.js";
 import { appendRow, createList, item, rowCount, type List } from "./platform/rows.js";
 import { Captures, type Capture } from "./capture.js";
@@ -129,7 +129,7 @@ export class Procedure {
 
     environment(arrow: NodeRef): uint32 | null { return this.environments.environment(arrow); }
 
-    captured(program: CheckedProgram, scope: uint32 | null, site: NodeRef): borrow<Capture | null, this> {
+    captured(program: CheckedProgram, scope: uint32 | null, site: NodeRef): Capture | null {
         if (scope === null) return null;
         const slot = this.environments.find(program, this.source.value(), this.entry.value().context(), scope, site);
         return slot === null ? null : this.environments.at(slot);

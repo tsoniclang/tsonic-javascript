@@ -2,10 +2,10 @@ import { concat, join3, join4, join5, join6 } from "./text.js";
 import { move, type origins, type uint32 } from "./platform/core.js";
 import { appendRow, createList, editRow, item, rowCount } from "./platform/rows.js";
 import type { CheckedProgram } from "@tsonic/host";
-import { Body } from "./body.js";
+import { Body, Frame } from "./body.js";
 import { planLocations } from "./locations.js";
-import { Plan } from "./plan.js";
-import { JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, type JavaScriptArgument, type NodeESM } from "./project.js";
+import { Plan, publishFailure } from "./plan.js";
+import { JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, type JavaScriptArgument, type NodeESM, type JavaScriptBinding } from "./project.js";
 import { identifier, quote } from "./text.js";
 
 export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "./platform/defaults.js";
@@ -13,16 +13,22 @@ export type { JavaScriptArgument, JavaScriptResult, JavaScriptDiagnostic, JavaSc
 
 export function emitJavaScript(CheckedProgram: CheckedProgram, options: NodeESM): origins<JavaScriptEmission, CheckedProgram> {
     let plan = new Plan(CheckedProgram, options);
-    plan.roots();
-    if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
-    planLocations(plan);
-    if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
+    plan.roots(CheckedProgram, options);
+    if (plan.diagnostic !== null) return new JavaScriptEmission(null, publishFailure(CheckedProgram, plan.diagnostic));
+    planLocations(CheckedProgram, options, plan);
+    if (plan.diagnostic !== null) return new JavaScriptEmission(null, publishFailure(CheckedProgram, plan.diagnostic));
     for (let i: uint32 = 0; i < rowCount(plan.entries); i += 1) {
         const proc = item(plan.entries, i);
         const module = proc.module;
-        let body = new Body(plan, proc);
-        const text = body.render();
-        if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
+        const entry = CheckedProgram.entry(proc.ref);
+        const declaration = CheckedProgram.declaration(entry.value().declaration());
+        const signature = CheckedProgram.type(entry.value().callableType());
+        const output = CheckedProgram.type(signature.value().resultType());
+        const result = declaration.value().functionKind() === "Ordinary" ? entry.value().resultType() : output.value().typeArgument(0);
+        const ctx = new Frame(CheckedProgram, options, i, proc.ref, result);
+        let body = new Body(plan, i);
+        const text = body.render(ctx);
+        if (plan.diagnostic !== null) return new JavaScriptEmission(null, publishFailure(CheckedProgram, plan.diagnostic));
         appendRow(editRow(plan.modules, module).definitions, text);
     }
     let exports = createList<JavaScriptExport>();
@@ -73,5 +79,7 @@ export function emitJavaScript(CheckedProgram: CheckedProgram, options: NodeESM)
             : "run();\n";
         appendRow(files, new JavaScriptFile(launcher, join3(head, "\n", start), null));
     }
-    return new JavaScriptEmission(new JavaScriptProject(move(files), move(exports), launcher, move(plan.bindings)), null);
+    const bindings = move(plan.bindings);
+    plan.bindings = createList<JavaScriptBinding>();
+    return new JavaScriptEmission(new JavaScriptProject(move(files), move(exports), launcher, move(bindings)), null);
 }
