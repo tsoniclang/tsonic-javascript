@@ -40,6 +40,9 @@ export class Shared {
             program.delivery(type, this.seen, [this.member(type, path, factor)]));
         this.closure = this.owning();
         this.consume = this.consumer();
+        this.reads = this.reader();
+        this.sight = this.look();
+        this.holder = program.record("Holder", { number: int32, seen: [this.point, "read"], count: [int32, "read"] });
         const row = program.aggregate(this.small, [4, -1, 9, 0, 2147483647].map(value => program.number(value)));
         this.known = program.constant("known", this.small, row);
         this.zeros = program.constant("zeros", this.large, program.filled(this.large, { 3: program.number(5), 11: program.number(-8) }));
@@ -91,6 +94,20 @@ export class Shared {
         const end = code.end();
         code.facts({ root: [[first, "failed", owns], [end, "left", owns]] });
         return code.done("consume", out);
+    }
+    // A function that only reads its inputs.
+    reader() {
+        const { int32 } = this.program, code = this.program.code(), number = code.input(int32, "read"), row = code.input(this.small, "read");
+        const part = code.input(this.point, "read"), out = code.output(int32);
+        const sum = code.compute(code.temporary(int32), "BitXor", [number, target(int32)], [row, target(this.small), fixed(this.program.number(0), int32)]);
+        code.leave(out, code.compute(code.temporary(int32), "BitXor", [sum], [part, target(this.point), field(1, int32)]));
+        return code.done("reads", out);
+    }
+    // The class `Point` behind an interface that only reads.
+    look() {
+        const { program } = this, { int32 } = program, view = this.glance = program.view(), code = program.code(), self = code.input(this.point, "read"), out = code.output(int32);
+        code.leave(out, code.copy(code.temporary(int32), [self, target(this.point), field(0, int32)]));
+        return program.delivery(this.point, view, [code.done("look", out)]);
     }
     // A function without inputs that calls the body with these switches and gives the log. With a handler an error is an event.
     request(name, body, switches, guarded) {
@@ -227,7 +244,7 @@ export class Mixed extends Writer {
     // `Writer` asks for an operation that can fail. Here it is any statement.
     fail() {
         const statement = this.one([this.arithmetic, this.arithmetic, this.arithmetic, this.single, this.conversion, this.comparison, this.comparison,
-            this.objects, this.objects, this.loan, this.elements, this.elements, this.union, this.constants, this.texts, this.identity,
+            this.objects, this.objects, this.loan, this.elements, this.elements, this.union, this.constants, this.texts, this.identity, this.lending, this.lending,
             this.closures, this.views, this.calls, this.consumed, this.owned, this.raises]);
         this.count(statement.name);
         statement.call(this);
@@ -315,6 +332,33 @@ export class Mixed extends Writer {
         code.writeConstant([this.of("text")], this.program.textValue(this.one(["", "a", "\u{1f600}"])));
         const relation = this.one(["equal", "not equal"]);
         code.write([this.of("truth")], code.compare(this.fresh("truth"), relation, [this.of("text")], [this.of("text")], "text"));
+    }
+    // Loans for reading, of variables and of constants.
+    lending() {
+        const { code, program, shared } = this, { int32 } = program, { point, small, holder } = shared, parts = values => values.map(value => program.number(value));
+        const lend = (name, constant) => this.pick(2) === 0 ? { constant } : code.lend(code.temporary(this.type(name), "read"), [this.of(name)], "read");
+        const give = (place, value) => typeof value === "number" ? code.write(place, value) : code.writeConstant(place, value.constant);
+        const shape = program.aggregate(point, parts([this.pick(9), 5])), row = program.aggregate(small, parts([6, 5, 4, 3, 2]));
+        const kind = this.pick(3);
+        if (kind === 0) {
+            const inputs = [lend("int32", program.number(this.pick(99))), lend("small", row), lend("point", shape)];
+            this.note([this.keep("int32", code.call(shared.reads, inputs, this.fresh("int32")))]);
+        } else if (kind === 1) {
+            const loan = code.local(point, "read"), made = code.begin(code.temporary(holder));
+            give([loan], lend("point", shape));
+            code.writeConstant([made, field(0, int32)], program.number(1));
+            give([made, field(1, point)], lend("point", shape));
+            give([made, field(2, int32)], lend("int32", program.number(8)));
+            code.complete(made);
+            const kept = code.local(holder);
+            code.write([kept], made);
+            this.note([loan, target(point), field(1, int32)]);
+            this.note([kept, field(1, point), target(point), field(0, int32)]);
+            this.note([kept, field(2, int32), target(int32)]);
+        } else {
+            const seen = code.show(code.temporary(shared.glance, "read"), shared.sight, lend("point", shape), "read");
+            this.note([this.keep("int32", code.callMember(0, [seen], this.fresh("int32")))]);
+        }
     }
     identity() {
         const { code, shared: { node } } = this;
