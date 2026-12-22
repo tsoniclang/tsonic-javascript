@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compileClient } from "@tsonic/host/build";
 import { formats } from "../scripts/target-sources.mjs";
 import { store } from "./project/build.mjs";
-import { apply, choosePlace, conditional, counter, fibonacci, finish, loop, main, math, nested, projected, release,
+import { apply, choosePlace, conditional, counter, fibonacci, finish, inspect, loop, main, math, nested, projected, release,
     returned, sum } from "./programs/sources.mjs";
 
 let api;
@@ -113,4 +113,10 @@ test("a projected read of either receiver leaves a sibling writable", async () =
     const { run } = await library(projected);
     assert.equal(run(true), 4);
     assert.equal(run(false), 7);
+});
+
+test("a condition releases its temporary before branching and a discarded place stays owned", async () => {
+    const { run } = await library(inspect);
+    assert.equal(run(true), 1);
+    assert.equal(run(false), 12);
 });
