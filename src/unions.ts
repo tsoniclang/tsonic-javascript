@@ -1,7 +1,8 @@
 import type { CheckedProgram, CheckedType, TypeRef } from "@tsonic/host";
+import { internType } from "./units.js";
 import { numeric } from "./numbers.js";
 import { Error, type mut, type uint32 } from "./platform/core.js";
-import { appendRow, createList, item, rowCount, type List } from "./platform/rows.js";
+import { appendRow, createList, rowCount, type List } from "./platform/rows.js";
 import { createNames, findName, internName } from "./platform/names.js";
 import { concat, decimal, join, join3, join4, join5, quote } from "./text.js";
 
@@ -52,12 +53,7 @@ export class Unions {
     }
 
     tag(this: mut<Unions>, ref: TypeRef): string {
-        const next = rowCount(this.tags);
-        for (let i: uint32 = 0; i < next; i += 1) {
-            if (item(this.tags, i).same(ref)) return decimal(i);
-        }
-        appendRow(this.tags, ref);
-        return decimal(next);
+        return decimal(internType(this.tags, ref));
     }
 
     tagged(program: CheckedProgram, ref: TypeRef): boolean {

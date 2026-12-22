@@ -5,15 +5,7 @@ import type { Unions } from "./unions.js";
 import { type mut, type uint32 } from "./platform/core.js";
 import { createList, appendRow, item, type List, rowCount } from "./platform/rows.js";
 import { concat, decimal, fieldKey, join, join3, join4, join5, quote } from "./text.js";
-
-function intern(rows: mut<List<TypeRef>>, ref: TypeRef): uint32 {
-    const next = rowCount(rows);
-    for (let i: uint32 = 0; i < next; i += 1) {
-        if (item(rows, i).same(ref)) return i;
-    }
-    appendRow(rows, ref);
-    return next;
-}
+import { internType } from "./units.js";
 
 export function scalar(program: CheckedProgram, ref: TypeRef): boolean {
     const kind = program.type(ref).value().kind();
@@ -39,7 +31,7 @@ export class Copies {
 
     private share(this: mut<Copies>, program: CheckedProgram, unions: Unions, ref: TypeRef): boolean {
         if (scalar(program, ref)) return true;
-        const index = intern(this.examined, ref);
+        const index = internType(this.examined, ref);
         if (index < rowCount(this.immutable)) return item(this.immutable, index);
         const share = this.inspect(program, unions, ref);
         appendRow(this.immutable, share);
@@ -58,7 +50,7 @@ export class Copies {
                 if (position === 0 && unions.tagged(program, current)) return false;
                 for (let i: uint32 = 0; i < type.alternativeCount(); i += 1) {
                     const arm = type.alternative(i);
-                    intern(pending, arm);
+                    internType(pending, arm);
                 }
                 continue;
             }
@@ -71,14 +63,14 @@ export class Copies {
                 if (field.fieldAccess() === "Read") continue;
                 const child = type.fieldType(i);
                 if (field.fieldAccess() !== "Value" || child === null) return false;
-                intern(pending, child);
+                internType(pending, child);
             }
         }
         return true;
     }
 
     private require(this: mut<Copies>, ref: TypeRef): string {
-        const index = intern(this.types, ref);
+        const index = internType(this.types, ref);
         return join3(this.prefix, "copy", decimal(index));
     }
 
