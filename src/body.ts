@@ -1,7 +1,7 @@
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { parameter, ungroup } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
-import { input, type Plan, type Procedure, read } from "./plan.js";
+import { input, type Plan, type Procedure } from "./plan.js";
 import { bindingName, decimal, item, quote } from "./text.js";
 
 // A compile-time description only. No runtime accessor object or delayed writeback.
@@ -153,7 +153,16 @@ export class Body {
             for (let i = 0; i < value.count(); i += 1) values.push(this.constant(site, value.at(i)));
             return this.array(site, value.type(), values);
         }
-        if (kind === "Nominal") return this.fail(site, "Nominal constant requires a field layout");
+        if (kind === "Nominal") {
+            const layout = this.plan.type(value.type());
+            if (layout.fieldCount() !== value.count()) return this.fail(site, "Inconsistent constant layout");
+            const fields: string[] = [];
+            for (let i = 0; i < layout.fieldCount(); i += 1) {
+                const key = quote(this.plan.declaration(layout.fieldAt(i)).name());
+                fields.push("[" + key + "]: " + this.constant(site, value.at(i)));
+            }
+            return "({ " + fields.join(", ") + " })";
+        }
         return literal(kind, value.high(), value.low());
     }
 
@@ -222,7 +231,13 @@ export class Body {
             return "";
         }
         this.depth += 1;
-        const value = this.lower(this.use(site));
+        const use = this.use(site);
+        const role = use.kind();
+        const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
+            || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
+                || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
+        const raw = this.lower(use);
+        const value = copy && this.plan.diagnostic === null ? this.proc.module.copies.emit(this.plan, this.proc, site, use.type(), raw) : raw;
         this.depth -= 1;
         return value;
     }
@@ -242,12 +257,7 @@ export class Body {
             if (kind === null) throw new Error("Missing numeric domain");
             return literal(kind, use.literalHigh(), use.literalLow());
         }
-        if (role === "StaticRead" || role === "Comptime") return this.constant(site, use.constant());
-        if (role === "ConstantRead") {
-            const definition = this.plan.declaration(use.declaration()).definition();
-            const contexts = read(this.plan.program.contexts(definition));
-            return this.constant(site, read(this.plan.program.use(definition, contexts.at(0))).constant());
-        }
+        if (role === "StaticRead" || role === "Comptime" || role === "ConstantRead") return this.constant(site, use.constant());
         if (role === "LocalRead" || role === "LocalCopy" || role === "LocalPlace" || role === "ParameterRead"
             || role === "ParameterPlace" || role === "ParameterCopy" || role === "Receiver" || role === "ReceiverCopy") {
             return this.variable(use).read();
@@ -263,7 +273,7 @@ export class Body {
             const arrow = this.proc.node(ungroup(this.plan, this.proc, children.at(1)).node()).children();
             return this.expression(arrow.at(arrow.count() - 1));
         }
-        if (role === "ExplicitMove" || role === "MoveClosure") return this.expression(use.argumentAt(0));
+        if (role === "ExplicitMove" || role === "MoveClosure" || role === "ExplicitCopy") return this.expression(use.argumentAt(0));
         if (role === "Not") return "(!" + this.expression(children.at(0)) + ")";
         if (role === "Conditional") return "(" + this.expression(children.at(0)) + " ? " + this.expression(children.at(1))
             + " : " + this.expression(children.at(2)) + ")";
@@ -305,6 +315,18 @@ export class Body {
             || role === "Construct" || role === "OperatorCall") return this.invocation(use);
         if (role === "FunctionValue") return this.plan.call(this.proc, use.entry());
         if (role === "ExternalValue") return this.plan.provider(this.proc, use) ?? "";
+        if (role === "FinFrom") {
+            const type = this.plan.type(use.type());
+            for (let i = 0; i < type.alternativeCount(); i += 1) {
+                const bound = this.plan.type(type.alternative(i));
+                if (bound.kind() !== "Fin") continue;
+                const extent = this.plan.type(bound.typeArgument(0)).staticLow();
+                const index = this.temp();
+                return "(" + index + " = " + this.expression(use.argumentAt(0)) + ", " + index + " < "
+                    + decimal(extent) + " ? " + index + " : null)";
+            }
+            return this.fail(site, "Missing finite index extent");
+        }
         if (role === "FixedArrayZero") return this.array(site, use.type(), null);
         if (role === "FixedArrayElements") {
             const elements: string[] = [];
@@ -441,7 +463,16 @@ export class Body {
         const args: string[] = [];
         const setup: string[] = [];
         if (this.proc.receiver) args.push(this.receiver);
-        if (this.proc.constructorBody) setup.push("const " + this.receiver + " = {};");
+        if (this.proc.constructorBody) {
+            const owner = entry.containingType();
+            if (owner === null) return this.fail(entry.functionNode(), "Missing constructor class");
+            const layout = this.plan.type(owner);
+            let initial = "{}";
+            for (let i = 0; i < layout.fieldCount(); i += 1) {
+                if (this.plan.declaration(layout.fieldAt(i)).name() === "__proto__") initial = '{ ["__proto__"]: void 0 }';
+            }
+            setup.push("const " + this.receiver + " = " + initial + ";");
+        }
         for (let i = 0; i < this.proc.parameters.length; i += 1) {
             const name = input(this.proc, i);
             const home = item(this.proc.homes, i);

@@ -15,6 +15,8 @@ npm ci
 npm run build
 node dist/driver.js --out out/pixel --library examples/tick.ts --export tick
 node dist/driver.js --out out/levels --library examples/levels.ts --export balance
+node dist/driver.js --out out/points --library examples/points.ts --export shift
+node dist/driver.js --out out/ramp --library examples/ramp.ts --export block128 --export sampleAt
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -25,7 +27,9 @@ by all other project sources under the current working directory. Repeat
 
 The pixel library exposes `tick` from `module0.mjs`. It takes a mutable pixel with
 an integer `red` field. The levels library writes through the channel selected by a
-mutable return. The application imports its dependencies from
+mutable return. The points example copies a generic pair before shifting
+both points. The ramp library specializes a buffer loop for 128 binary32
+samples and exposes bounded access. The application imports its dependencies from
 `module1.mjs`. Only `start.mjs` invokes the application entry.
 
 ## Embedding

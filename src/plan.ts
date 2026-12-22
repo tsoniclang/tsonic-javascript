@@ -1,6 +1,7 @@
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
 import { JavaScriptDiagnostic, JavaScriptExport, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
+import { Copies } from "./copy.js";
 import { Helpers } from "./numbers.js";
 import { bindingName, decimal, identifier, item, quote } from "./text.js";
 
@@ -17,6 +18,7 @@ export class OutputModule {
     readonly definitions: string[] = [];
     readonly published: string[] = [];
     readonly helpers: Helpers;
+    readonly copies = new Copies();
     private readonly names = new Set<string>();
     private readonly links = new Map<string, string>();
 

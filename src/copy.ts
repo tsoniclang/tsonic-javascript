@@ -1,0 +1,80 @@
+import type { NodeRef, TypeRef } from "@tsonic/host";
+import { numeric } from "./numbers.js";
+import type { Plan, Procedure } from "./plan.js";
+import { decimal, item, quote } from "./text.js";
+
+function scalar(plan: Plan, ref: TypeRef): boolean {
+    const kind = plan.type(ref).kind();
+    return numeric(kind) !== null || kind === "String" || kind === "Boolean" || kind === "Fin" || kind === "Absence";
+}
+
+// Only invoked at a checked copy site. Helpers capture no caller state and
+// operate exclusively on the selected storage shape.
+export class Copies {
+    private readonly types: TypeRef[] = [];
+
+    private require(plan: Plan, ref: TypeRef): string {
+        let index = this.types.findIndex(known => known.same(ref));
+        if (index < 0) {
+            index = this.types.length;
+            this.types.push(ref);
+        }
+        return plan.prefix + "copy" + decimal(index);
+    }
+
+    private component(plan: Plan, ref: TypeRef, source: string): string {
+        if (scalar(plan, ref)) return source;
+        const type = plan.type(ref);
+        if (type.kind() === "FixedArray" && scalar(plan, type.typeArgument(0))) return source + ".slice()";
+        return this.require(plan, ref) + "(" + source + ")";
+    }
+
+    emit(plan: Plan, proc: Procedure, site: NodeRef, ref: TypeRef, source: string): string {
+        const start = this.types.length;
+        const expression = this.component(plan, ref, source);
+        for (let i = start; i < this.types.length && plan.diagnostic === null; i += 1) {
+            const type = plan.type(item(this.types, i));
+            const kind = type.kind();
+            let copied: string;
+            if (kind === "FixedArray") {
+                const element = type.typeArgument(0);
+                const empty = plan.type(type.typeArgument(1)).staticLow() === 0;
+                copied = empty ? "[]" : "value.map(" + this.require(plan, element) + ")";
+            } else if (kind === "Nominal") {
+                const fields: string[] = [];
+                for (let slot = 0; slot < type.fieldCount(); slot += 1) {
+                    const field = plan.declaration(type.fieldAt(slot));
+                    const key = "[" + quote(field.name()) + "]";
+                    const child = "value" + key;
+                    const storage = type.fieldType(slot);
+                    if (field.fieldAccess() === "Read") fields.push(key + ": " + child);
+                    else if (field.fieldAccess() !== "Value" || storage === null) {
+                        plan.refuse("JS_OPERATION", "No copy layout for " + field.name(), proc, site);
+                        return "";
+                    } else fields.push(key + ": " + this.component(plan, storage, child));
+                }
+                copied = "{ " + fields.join(", ") + " }";
+            } else if (kind === "Union") {
+                let payload: TypeRef | null = null;
+                for (let slot = 0; slot < type.alternativeCount(); slot += 1) {
+                    const arm = type.alternative(slot);
+                    if (plan.type(arm).kind() === "Absence") continue;
+                    if (!scalar(plan, arm)) payload = arm;
+                }
+                if (payload === null) copied = "value";
+                else if (type.alternativeCount() === 2
+                    && (plan.type(type.alternative(0)).kind() === "Absence" || plan.type(type.alternative(1)).kind() === "Absence")) {
+                    copied = "value === null ? null : " + this.component(plan, payload, "value");
+                } else {
+                    plan.refuse("JS_OPERATION", "Copy requires the selected union payload", proc, site);
+                    return "";
+                }
+            } else {
+                plan.refuse("JS_OPERATION", "No component copy for " + kind, proc, site);
+                return "";
+            }
+            proc.module.helpers.define("copy" + decimal(i), "value", "    return " + copied + ";");
+        }
+        return expression;
+    }
+}
