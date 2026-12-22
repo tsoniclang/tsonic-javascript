@@ -19,6 +19,7 @@ node dist/driver.js --out out/points --library examples/points.ts --export shift
 node dist/driver.js --out out/ramp --library examples/ramp.ts --export block128 --export sampleAt
 node dist/driver.js --out out/geometry --library examples/geometry.ts --export areaOf
 node dist/driver.js --out out/transform --library examples/transform.ts --export translate --export scale
+node dist/driver.js --out out/measurement --library examples/measurement.ts --export percent
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -32,7 +33,8 @@ an integer `red` field. The levels library writes through the channel selected b
 mutable return. The points example copies a generic pair before shifting
 both points. The ramp library specializes a buffer loop for 128 binary32
 samples and exposes bounded access. Geometry dispatches through a checked
-interface. Transform passes and returns closures. The application imports
+interface. Transform passes and returns closures. Measurement distinguishes
+integer and floating-point cases and passes a writable payload. The application imports
 its dependencies from
 `module1.mjs`. Only `start.mjs` invokes the application entry.
 

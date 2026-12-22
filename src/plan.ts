@@ -1,6 +1,7 @@
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
 import { JavaScriptDiagnostic, JavaScriptExport, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
+import { Unions } from "./unions.js";
 import { Copies } from "./copy.js";
 import { Helpers } from "./numbers.js";
 import { bindingName, decimal, identifier, item, quote } from "./text.js";
@@ -135,6 +136,7 @@ export class Procedure {
 
 export class Plan {
     readonly program: CheckedProgram;
+    readonly unions = new Unions();
     readonly options: NodeESM;
     readonly modules: OutputModule[] = [];
     readonly entries: Procedure[] = [];

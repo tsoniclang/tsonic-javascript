@@ -36,7 +36,14 @@ class Connection {
     }
 }
 
-function connect(plan: Plan, proc: Procedure, source: NodeRef, target: Home, links: Connection[]): void {
+export function taggedPayload(plan: Plan, use: CheckedUse): boolean {
+    const role = use.kind();
+    return (role === "LocalRead" || role === "LocalPlace" || role === "FieldRead" || role === "FieldPlace"
+        || role === "IndexRead" || role === "IndexPlace" || role === "ParameterRead" || role === "ParameterPlace")
+        && plan.unions.tagged(plan, use.storageType()) && plan.type(use.type()).kind() !== "Union";
+}
+
+function connect(plan: Plan, proc: Procedure, source: NodeRef, target: Home, links: Connection[], payload = true): void {
     const pending = [source];
     while (pending.length !== 0) {
         const use = ungroup(plan, proc, item(pending, pending.length - 1));
@@ -44,7 +51,8 @@ function connect(plan: Plan, proc: Procedure, source: NodeRef, target: Home, lin
         if (use.kind() === "Conditional") {
             const arms = proc.node(use.node()).children();
             pending.push(arms.at(1), arms.at(2));
-        } else links.push(new Connection(plan, proc, use, target));
+        } else if (payload && taggedPayload(plan, use)) target.include(quote("value"));
+        else links.push(new Connection(plan, proc, use, target));
     }
 }
 
@@ -134,7 +142,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                     const home = new Home();
                     home.dynamic = true;
                     home.indirect = true;
-                    connect(plan, proc, use.argumentAt(i), home, links);
+                    connect(plan, proc, use.argumentAt(i), home, links, use.argumentPlace(i) === "Payload");
                 }
             } else if (role === "SourceCall" || role === "MethodCall" || role === "OperatorCall" || role === "OperatorUpdate"
                 || (role === "Construct" && use.initializer() !== null)) {
@@ -145,7 +153,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 const callee = plan.require(use.entry());
                 for (let index = 0; index < use.argumentCount(); index += 1) {
                     if (use.argumentAccess(index) === "MutArgument") {
-                        connect(plan, proc, use.argumentAt(index), item(callee.homes, index), links);
+                        connect(plan, proc, use.argumentAt(index), item(callee.homes, index), links, use.argumentPlace(index) === "Payload");
                     }
                 }
             }

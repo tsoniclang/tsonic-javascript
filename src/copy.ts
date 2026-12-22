@@ -55,19 +55,16 @@ export class Copies {
                 }
                 copied = "{ " + fields.join(", ") + " }";
             } else if (kind === "Union") {
-                let payload: TypeRef | null = null;
+                const tagged = plan.unions.tagged(plan, item(this.types, i));
+                const source = tagged ? "value.value" : "value";
+                copied = "value";
                 for (let slot = 0; slot < type.alternativeCount(); slot += 1) {
                     const arm = type.alternative(slot);
-                    if (plan.type(arm).kind() === "Absence") continue;
-                    if (!scalar(plan, arm)) payload = arm;
-                }
-                if (payload === null) copied = "value";
-                else if (type.alternativeCount() === 2
-                    && (plan.type(type.alternative(0)).kind() === "Absence" || plan.type(type.alternative(1)).kind() === "Absence")) {
-                    copied = "value === null ? null : " + this.component(plan, payload, "value");
-                } else {
-                    plan.refuse("JS_OPERATION", "Copy requires the selected union payload", proc, site);
-                    return "";
+                    if (plan.type(arm).kind() === "Absence" || (!tagged && scalar(plan, arm))) continue;
+                    const test = plan.unions.check(plan, arm, tagged, "value");
+                    const child = this.component(plan, arm, source);
+                    const result = tagged ? "{ tag: " + plan.unions.tag(arm) + ", value: " + child + " }" : child;
+                    copied = test + " ? " + result + " : " + copied;
                 }
             } else {
                 plan.refuse("JS_OPERATION", "No component copy for " + kind, proc, site);

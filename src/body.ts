@@ -1,6 +1,6 @@
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { Captures } from "./capture.js";
-import { parameter, ungroup } from "./locations.js";
+import { parameter, taggedPayload, ungroup } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
 import { input, type Plan, type Procedure } from "./plan.js";
 import { bindingName, decimal, item, quote } from "./text.js";
@@ -42,11 +42,13 @@ export class Body {
     private keyBuffer = false;
     private captures: Captures | null = null;
     private nested = false;
+    private returnType: TypeRef;
 
     constructor(plan: Plan, proc: Procedure) {
         this.plan = plan;
         this.proc = proc;
         this.receiver = plan.prefix + "self";
+        this.returnType = proc.entry.resultType();
     }
 
     private use(site: NodeRef): CheckedUse { return this.plan.use(this.proc, site); }
@@ -88,8 +90,14 @@ export class Body {
         return new Place(this.local(binding), this.proc.isBoxed(binding) ? "0" : null, "");
     }
 
-    private address(site: NodeRef, repeat: boolean): Place {
+    private address(site: NodeRef, repeat: boolean, payload = false): Place {
         const use = ungroup(this.plan, this.proc, site);
+        if (payload && taggedPayload(this.plan, use)) {
+            const container = this.address(site, false);
+            if (!repeat) return new Place(container.read(), quote("value"), container.setup);
+            const temp = this.temp();
+            return new Place(temp, quote("value"), container.setup + temp + " = " + container.read() + ", ");
+        }
         const captured = this.captures?.find(this.plan, this.proc, site);
         if (captured !== undefined && captured !== null) return new Place(captured, null, "");
         const role = use.kind();
@@ -106,8 +114,8 @@ export class Body {
         }
         if (role === "Conditional") {
             const condition = this.expression(children.at(0));
-            const first = this.address(children.at(1), false);
-            const second = this.address(children.at(2), false);
+            const first = this.address(children.at(1), false, payload);
+            const second = this.address(children.at(2), false, payload);
             if (first.key === second.key) {
                 const base = "(" + condition + " ? " + first.withSetup(first.base) + " : " + second.withSetup(second.base) + ")";
                 return new Place(base, first.key, "");
@@ -219,7 +227,8 @@ export class Body {
         for (let index = 0; index < use.argumentCount(); index += 1) {
             const actual = use.argumentAt(index);
             if (use.argumentAccess(index) !== "MutArgument") {
-                args.push(this.expression(actual));
+                const signature = callee === null ? this.plan.type(use.callableType()) : callee.signature;
+                args.push(this.expression(actual, signature.parameterType(index)));
                 continue;
             }
             if (role === "ExternalCall") return this.fail(site, "Mutable external input needs a provider location convention");
@@ -228,7 +237,7 @@ export class Body {
                 args.push(this.expression(actual));
                 continue;
             }
-            const address = this.address(actual, false);
+            const address = this.address(actual, false, use.argumentPlace(index) === "Payload");
             if (address.key === null) return this.fail(actual, "Mutable input has no caller-owned storage");
             args.push(address.withSetup(address.base));
             if (home === null || home.dynamic || home.selector === null) args.push(address.key);
@@ -261,6 +270,7 @@ export class Body {
             }
         }
         const signature = this.plan.type(use.type());
+        nested.returnType = signature.resultType();
         if (signature.resultAccess() === "Mut") return this.fail(use.node(), "Mutable callable result needs an address");
         const children = this.proc.node(use.node()).children();
         const args: string[] = [];
@@ -277,7 +287,7 @@ export class Body {
         }
         const body = children.at(children.count() - 1);
         const block = this.proc.node(body).kind() === "Block";
-        const code = block ? nested.statement(body, "") : nested.expression(body);
+        const code = block ? nested.statement(body, "") : nested.expression(body, nested.returnType);
         const lead = nested.preamble(setup);
         const result = block ? "{" + lead + code.slice(1) : lead === "" ? code : "{" + lead + "\n    return " + code + ";\n}";
         const arrow = "((" + args.join(", ") + ") => " + result + ")";
@@ -285,7 +295,7 @@ export class Body {
         return "((" + inputs.join(", ") + ") => " + arrow + ")(" + values.join(", ") + ")";
     }
 
-    private expression(site: NodeRef): string {
+    private expression(site: NodeRef, expected: TypeRef | null = null): string {
         if (this.plan.diagnostic !== null) return "";
         if (this.depth >= 384) {
             this.plan.refuse("JS_LIMIT", "Expression nesting exceeds the Node emission limit", this.proc, site);
@@ -297,7 +307,11 @@ export class Body {
         const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
             || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
                 || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
-        const raw = this.captures?.find(this.plan, this.proc, site) ?? this.lower(use);
+        let raw = this.captures?.find(this.plan, this.proc, site) ?? this.lower(use);
+        if (role === "LocalRead" || role === "LocalCopy" || role === "ParameterRead" || role === "ParameterCopy"
+            || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy") {
+            raw = this.plan.unions.adapt(this.plan, use.storageType(), use.type(), raw, () => this.temp());
+        }
         let value = copy && this.plan.diagnostic === null ? this.proc.module.copies.emit(this.plan, this.proc, site, use.type(), raw) : raw;
         const supply = use.interfaceDelivery();
         if (supply !== null && this.plan.diagnostic === null) {
@@ -310,6 +324,9 @@ export class Body {
             const drop = type.kind() === "Nominal" ? type.dropEntry() : null;
             if (drop !== null) fields.push("drop: " + this.plan.call(this.proc, drop));
             value = "({ " + fields.join(", ") + " })";
+        }
+        if (expected !== null && this.plan.type(expected).kind() === "Union" && this.plan.diagnostic === null) {
+            value = this.plan.unions.adapt(this.plan, supply?.interfaceType() ?? use.type(), expected, value, () => this.temp());
         }
         this.depth -= 1;
         return value;
@@ -349,10 +366,27 @@ export class Body {
         if (role === "Closure") return this.arrow(use);
         if (role === "ExplicitMove" || role === "MoveClosure" || role === "ExplicitCopy") return this.expression(use.argumentAt(0));
         if (role === "Not") return "(!" + this.expression(children.at(0)) + ")";
-        if (role === "Conditional") return "(" + this.expression(children.at(0)) + " ? " + this.expression(children.at(1))
-            + " : " + this.expression(children.at(2)) + ")";
-        if (role === "AndThen" || role === "OrElse" || role === "Coalesce" || role === "Equal" || role === "NotEqual") {
-            const op = role === "AndThen" ? "&&" : role === "OrElse" ? "||" : role === "Coalesce" ? "??" : role === "Equal" ? "===" : "!==";
+        if (role === "TypeTest") {
+            const arg = use.argumentAt(0);
+            return this.plan.unions.partition(this.plan, this.use(arg).type(), use.matchedType(), use.remainingType(),
+                this.expression(arg), this.temp());
+        }
+        if (role === "Conditional") return "(" + this.expression(children.at(0)) + " ? " + this.expression(children.at(1), use.type())
+            + " : " + this.expression(children.at(2), use.type()) + ")";
+        if (role === "Coalesce") {
+            const first = children.at(0);
+            const left = this.expression(first);
+            const right = this.expression(children.at(1), use.type());
+            const from = this.use(first).type();
+            if (this.plan.unions.tagged(this.plan, from) === this.plan.unions.tagged(this.plan, use.type())) {
+                return "(" + left + " ?? " + right + ")";
+            }
+            const temp = this.temp();
+            const present = this.plan.unions.adapt(this.plan, use.presentType(), use.type(), temp, () => this.temp());
+            return "(" + temp + " = " + left + ", " + temp + " === null ? " + right + " : " + present + ")";
+        }
+        if (role === "AndThen" || role === "OrElse" || role === "Equal" || role === "NotEqual") {
+            const op = role === "AndThen" ? "&&" : role === "OrElse" ? "||" : role === "Equal" ? "===" : "!==";
             return "(" + this.expression(children.at(0)) + " " + op + " " + this.expression(children.at(1)) + ")";
         }
         if (role === "Arithmetic") {
@@ -361,7 +395,7 @@ export class Body {
             return helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
         }
         if (role === "Compound" || role === "OperatorUpdate") {
-            const address = this.address(children.at(0), true);
+            const address = this.address(children.at(0), true, use.updatePlace() === "Payload");
             const left = address.read();
             const right = this.expression(children.at(1));
             const result = role === "Compound" ? helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right)
@@ -372,7 +406,8 @@ export class Body {
             || role === "InitializeLocal" || role === "ReplaceLocal" || role === "ConditionalLocalWrite"
             || role === "InitializeParameter" || role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "ReplaceIndex") {
             const address = this.address(children.at(0), false);
-            return address.withSetup(address.read() + " = " + this.expression(children.at(1)));
+            const storage = ungroup(this.plan, this.proc, children.at(0)).storageType();
+            return address.withSetup(address.read() + " = " + this.expression(children.at(1), storage));
         }
         if (role === "Convert") {
             const arg = use.argumentAt(0);
@@ -404,7 +439,8 @@ export class Body {
         if (role === "FixedArrayZero") return this.array(site, use.type(), null);
         if (role === "FixedArrayElements") {
             const elements: string[] = [];
-            for (let i = 0; i < use.argumentCount(); i += 1) elements.push(this.expression(use.argumentAt(i)));
+            const element = this.plan.type(use.type()).typeArgument(0);
+            for (let i = 0; i < use.argumentCount(); i += 1) elements.push(this.expression(use.argumentAt(i), element));
             return this.array(site, use.type(), elements);
         }
         if (role === "ResourceBuild" && this.plan.type(use.type()).kind() === "Error") {
@@ -422,7 +458,7 @@ export class Body {
         if (use.kind() === "DeclareLocal") return "let " + name + (boxed ? " = []" : "");
         const source = children.at(children.count() - 1);
         if (use.localAccess() === "Mut" && this.proc.loan(site).indirect) {
-            const location = this.address(source, false);
+            const location = this.address(source, false, true);
             if (location.key === null) return this.fail(source, "Borrowed initializer requires addressable storage");
             const home = this.proc.loan(site);
             const fixed = !home.dynamic && home.selector !== null;
@@ -430,7 +466,7 @@ export class Body {
             this.aliases.push(new Alias(site, new Place(name, key, "")));
             return "const " + name + " = " + location.withSetup(location.base) + (fixed ? "" : ", " + key + " = " + location.key);
         }
-        const value = this.expression(source);
+        const value = this.expression(source, use.type());
         return (node.kind() === "Const" ? "const " : "let ") + name + " = " + (boxed ? "[" + value + "]" : value);
     }
 
@@ -491,14 +527,14 @@ export class Body {
             if (parts.count() === 0) return !this.nested && this.proc.constructorBody ? "return " + this.receiver + ";" : "return;";
             const result = this.proc.result;
             if (!this.nested && result.indirect) {
-                const address = this.address(parts.at(0), false);
+                const address = this.address(parts.at(0), false, true);
                 if (address.key === null) return this.fail(site, "Mutable result needs a stable home");
                 if (!result.dynamic && result.selector !== null) return "return " + address.withSetup(address.base) + ";";
                 const base = this.temp();
                 return "return (" + address.setup + base + " = " + address.base + ", " + this.plan.prefix
                     + "out[0] = " + address.key + ", " + base + ");";
             }
-            return "return " + this.expression(parts.at(0)) + ";";
+            return "return " + this.expression(parts.at(0), this.returnType) + ";";
         }
         if (role === "Throw") return "throw " + this.expression(parts.at(0)) + ";";
         if (role === "Break") return "break;";
