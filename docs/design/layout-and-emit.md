@@ -1,0 +1,223 @@
+# Low-level design: from Program to the JavaScript tree
+
+Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and the project are in [output.md](output.md). The input is `Program`, described in `spec/current/lld/00-core-and-program.md` of tsonic.
+
+`layout` decides, once for the whole program, how values and loans are represented. `emit` translates one body after the other and asks `layout`. It decides nothing about ownership: every release comes from the verified facts.
+
+## 1. Files
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| layout/shape | the JavaScript form of a closed type, and whether two forms can be told apart by `typeof` | |
+| layout/union | which unions carry a tag, the tag of each arm | tests as code |
+| layout/fixed | types whose objects never change after they are complete | |
+| layout/release | types that have something to release, closures that own something | the order, which is in `Program` |
+| layout/thread | types that several threads can share | |
+| layout/loan | the graph of loans, and the answer for each: direct or address | |
+| layout/layout | `Layout`, which holds the answers of the files above | |
+| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports and exports this needs | names, which the printer chooses |
+| emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
+| emit/place | a place as an expression, or as base and key | |
+| emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
+| emit/number | arithmetic, comparison, conversion and their checks | |
+| emit/build | objects, arrays, closures, interface values, widening | |
+| emit/call | calls, inputs, results | |
+| emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
+| emit/scope | what a scope releases on each way out | |
+| emit/suspend | tasks and sequences, `Await`, `Yield` | |
+| emit/constant | constants as expressions, and constants of a module | |
+| emit/helper | functions for one type: copy, release, load and store in shared memory | |
+| emit/body | one body: operations in order | |
+| emit/module | the tree of one output module | file names and link names |
+
+`layout` imports `Program` and nothing from `emit`. In `emit`, `body` knows the other files, and they know `frame`, `place` and `link`.
+
+## 2. Values
+
+| Type | JavaScript |
+| --- | --- |
+| integers up to 32 bits, floats, `Fin` | number |
+| `int64`, `uint64` | bigint |
+| boolean, text | the same |
+| absence | `null` |
+| class | an object literal with the written field names, always all fields and in the same order |
+| `FixedArray` of numbers | the typed array of the element type |
+| other `FixedArray` | array |
+| function | function. If the closure owns something that has to be released, it has a property `release`. |
+| interface | `{ value, table }`. The table is one constant for each class and interface, with a function for each member and `release`, which is a function or `null`. |
+| `Shared`, `Weak`, `Atomic`, `Mutex`, guard, task | the objects of the runtime files |
+| sequence | a generator object |
+
+`void 0` is never a value of the language. It marks storage that is empty.
+
+An interface value was an object with the table as its prototype. Measured with Node 26.13.1: creating one took 90 ns, and with the table in a field 7 ns. A call takes 18 ns and 15 ns.
+
+**Unions.** The arms are told apart by `null` and `typeof` if every arm has a different form. Otherwise the union is `{ tag, value }`, and absence stays `null`. The tag is a small number that belongs to the arm type in the whole program, so a value that goes from one tagged union into another keeps its object. `Widen` adds the tag, or nothing if both unions have the same form. Taking an arm out of a tagged union reads `value`.
+
+**Copy.** Three cases, by the closed type:
+1. Numbers, text and other values without parts that change: the value itself.
+2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, and no `Compare` asks for the identity of two of them. The parts must be such values as well.
+3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
+
+A constant with parts is one constant of the module in cases 1 and 2. In case 3 every use builds a new object.
+
+## 3. Loans
+
+A loan for reading is the value. Nobody can change the original while the loan lives, so it makes no difference whether a number is copied.
+
+A loan for change is one of two:
+- **Direct**: the object itself. It is enough if only fields or elements of the referent are written.
+- **Address**: two values, a base and a key, so that `base[key]` is the storage. It is needed if the referent can be replaced as a whole.
+
+    function advance(pixel) { pixel.red = pixel.red + 1 | 0; }        // direct
+    function raise(base, key) { base[key] = base[key] + 1 | 0; }      // address
+    raise(pixel, "red");
+
+**Graph.** Every storage of a loan for change is a node: an input, a result, a local slot, a capture, a field of a class, and an input or result of a function type or an interface member. All functions that are used as a value of one function type share the nodes of that type. All implementations of an interface member share its nodes.
+
+An edge goes from a node to the node that a loan is passed on to. A node needs an address if
+- an operation writes or moves the whole referent through it, or
+- a node that it is passed on to needs one, or
+- it belongs to an external function. Their convention is always base and key.
+
+This is computed backward along the edges until nothing changes. So a function gets an address only if it, or something it calls, replaces the value.
+
+**Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward: no key yet, one constant, or different ones. Typical is `"value"` or one field name.
+
+**Where a place is.**
+
+| End of the place | Base | Key |
+| --- | --- | --- |
+| field | object | name |
+| element | array | index |
+| arm of a tagged union | the union object | `"value"` |
+| arm of an untagged union | as the place before it | |
+| value in a `Shared` or a guard | the runtime object | `"value"` |
+| referent of a loan with an address | its base | its key |
+| slot | an array with one element that holds the slot | `0` |
+
+A slot is kept in such an array only if a loan with an address starts at the slot itself and does not only go into a closure. A closure uses the variable of the function around it.
+
+A loan with an address in a field takes two fields. A result with an address returns the base and puts the key into element 0 of an array that is passed as the last input, the convention external functions have already. The caller creates one such array per activation.
+
+## 4. Closures
+
+An arrow is emitted where it is built and uses the variables around it. There is no environment object.
+
+| Capture | In the closure |
+| --- | --- |
+| loan of a place | the place itself. A base or an index that could be assigned later is put into a constant first. |
+| copy of a value that neither side changes | the original variable |
+| other copy, or a moved value | a variable of its own beside the closure. In a loop every round has its own. |
+
+A closure that owns something with a release gets the function `release`, which releases the captures in reverse order. `layout/release` knows for each function type whether any closure in the program has one. If not, values of this type have nothing to release.
+
+## 5. Expressions and statements
+
+`emit/body` goes over the operations once, in order. It keeps a list of **open expressions**: the results of nested temporaries (`Nesting` in Program) that no operation has used yet.
+
+- An operation with a nested result adds an expression to the list. Its own nested inputs are the last entries, and it takes them from there.
+- An operation that becomes a statement first gives a name to every open expression, in order. So everything runs in the order of the operations. An open expression that is a constant or a variable that nobody assigns again stays open.
+
+There is no recursion over expressions, so a chain of any length works.
+
+| Case | Output |
+| --- | --- |
+| result nested | part of a larger expression |
+| result not nested, written once | `const name = …` |
+| slot written several times, or first in an inner block | `let name` before the operation that contains the first write |
+| result not used | `…;` |
+
+`Choose` whose result is nested, and whose blocks produce no statement, becomes `test ? a : b`, `test && b` or `test || b`. If a block needs a statement, it is an `if` with assignments. `Loop` is a `for (;;)`; if its body begins with a test that leaves the loop, the test moves into the head. If the step needs a statement, the body gets a label and `continue` becomes `break` of the label.
+
+`Begin`, the writes to its fields and `Complete` become one object literal, if the fields are written in their order and each value is an open expression or a variable. Otherwise the object starts with all fields as `void 0` and gets them one by one. Both have the same shape for the engine.
+
+A check needs its value twice, so the value gets a name:
+
+    const sum = a + b;
+    if (sum !== (sum | 0)) overflow("Add", site, 120, 125);
+
+**Arithmetic**
+
+| Type | Wrapping | Checked |
+| --- | --- | --- |
+| 8 to 32 bits | `a + b \| 0`, `>>> 0`, shifts for narrow types, `Math.imul` | the exact result of `+`, `-` and a shift is compared with its wrapped value. A product up to 2^53 also; a product of 32 bits is compared with the limits of the type before it is rounded. |
+| 64 bits | `BigInt.asIntN(64, …)`, `BigInt.asUintN(64, …)` | the exact result is compared with its wrapped value |
+| `float32` | `Math.fround(…)` for each operation | |
+| `float64` | plain | |
+
+Division and remainder test the divisor and leave the test out if it is a constant other than zero. A shift tests its count in the same way. `-0` never leaves an integer operation.
+
+## 6. Releases
+
+A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it.
+
+**Normal ways out.** At the end of the scope and before a `Leave`, the releases are written in place. A returned value that is not constant gets a name first.
+
+**Failures.** The operations with something to release if they fail are put into one `try`. It starts at the first such operation and ends with the last one, so `const` declarations and the last call often stay outside:
+
+    const input = open(path);
+    let size;
+    try {
+        size = measure(input);
+    } catch (error) {
+        close(input);
+        throw error;
+    }
+    return combine(input, size);
+
+If the operations in the `try` have different lists, a variable remembers which one applies. It is a number that is assigned before an operation whose list differs from the one before. The lists are merged into one sequence, and each release is tested against the number:
+
+    } catch (error) {
+        if (state > 0) close(second);
+        close(first);
+        throw error;
+    }
+
+If the lists have no common order, the handler has one branch for each list.
+
+**`finally` instead of `catch`.** Used in three cases, and then it covers the normal ways out too:
+1. all edges out of the scope have the same list, which gives the shortest code;
+2. the body can be closed while it is suspended. Closing runs `finally` but no `catch`. If a suspended operation fails or the body is closed, the lists are equal, because the operation has taken its input in both cases;
+3. a `Leave` crosses a written `finally` inside the scope. Its releases have to run after that.
+
+Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `catch` with a number 7.1 ns, one `finally` with a number 8.2 ns, one `finally` that tests the variables 10.1 ns, no protection 7.5 ns. The differences are close to the noise. One block with a number has the smallest code and is correct in every case, so there is no second form.
+
+**Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation and taken back after it.
+
+**Written `try`.** `Protect` becomes `try`, `catch` and `finally`. JavaScript keeps a waiting return or error while `finally` runs. If the finalizer leaves by itself, the exits contain the release of the waiting value. Then the result or the error is kept in a variable.
+
+**A type.** `cleanup(type)` becomes a function: the hook, then the parts in the given order. It exists once per module that needs it. A release that has only a hook is a direct call of the hook.
+
+## 7. Tasks and sequences
+
+The body becomes a generator function that is created in place and started by `startTask(frame, release)`; a sequence returns the generator itself. `Await` is `yield task`, `Yield` is `yield value`. Closing a generator runs its `finally` blocks.
+
+A generator that has not started has no block to run. A sequence that owns an input would not release it if it is closed before the first `next`. **Open, for core:** a body of the form sequence should begin with an operation that waits for the first request. Its `closed` edge then contains the releases of the inputs, and every target gets this right in the same way. Here it is a first `yield`, and the function calls `next()` once before it returns the generator.
+
+## 8. Modules
+
+A module of the program becomes one output module if it contains an instance, a constant or an external function that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`.
+
+The type functions of `emit/helper` are not exported. Each module has its own, only for the types it needs.
+
+`site`, the constant with package and path for faults, exists if the module contains a check.
+
+## 9. Limits
+
+`JS_LIMIT` is reported if blocks are nested deeper than the printer can handle, or if the type functions of one type contain more than 256 types inside each other. A recursive type calls its own function, so it is not affected.
+
+## 10. Tests
+
+1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node.
+2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter.
+3. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
+4. **Loans.** Random programs of functions that pass loans on, replace values and write fields. The result is compared with an interpreter in which every loan is an address.
+5. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
+6. **Size and speed.** The cost tests of the package and the compiler itself.
+
+After lowering exists, the tests of the previous backend run against the new one.
+
+## 11. What changes for a reader of the output
+
+No behaviour of a program changes. The output differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value has a field `table`, and an address is passed only where a value is replaced.
