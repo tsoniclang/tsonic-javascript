@@ -15,7 +15,7 @@ function intern(rows: mut<List<TypeRef>>, ref: TypeRef): uint32 {
     return next;
 }
 
-function scalar(program: CheckedProgram, ref: TypeRef): boolean {
+export function scalar(program: CheckedProgram, ref: TypeRef): boolean {
     const kind = program.type(ref).value().kind();
     return numeric(kind) !== null || kind === "String" || kind === "Boolean" || kind === "Fin" || kind === "Absence";
 }

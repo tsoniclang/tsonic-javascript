@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-const sources = ["arguments", "body", "capture", "compiler", "construction", "copy", "deferred", "frame", "homes", "imports", "index", "locations",
+const sources = ["arguments", "body", "capture", "compiler", "constants", "construction", "copy", "deferred", "frame", "homes", "imports", "index", "locations",
     "mutex", "numbers", "plan", "procedure", "project", "release", "shared", "statements", "text", "unions", "units"];
 
 const read = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never",

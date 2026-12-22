@@ -25,6 +25,7 @@ export class OutputModule {
     mutexes: Mutexes;
     private names: Names;
     private tables: Names | null;
+    private constants: Names | null;
 
     constructor(unit: uint32, position: uint32, prefix: string) {
         this.unit = unit;
@@ -39,12 +40,22 @@ export class OutputModule {
         this.mutexes = new Mutexes();
         this.names = createNames();
         this.tables = null;
+        this.constants = null;
     }
 
     name(this: mut<OutputModule>, preferred: string, generated: string): string {
         const selected = identifier(preferred) && !this.shadows(preferred) ? preferred : generated;
         register(this.names, selected);
         return selected;
+    }
+
+    constant(this: mut<OutputModule>, prefix: string, expression: string): string {
+        if (this.constants === null) this.constants = createNames();
+        const count = nameCount(this.constants);
+        const index = register(this.constants, expression);
+        const name = join3(prefix, "constant", decimal(index));
+        if (index === count) appendRow(this.definitions, concat(join4("const ", name, " = ", expression), ";"));
+        return name;
     }
 
     // Keep one prototype per set of selected methods and cleanup. Only
