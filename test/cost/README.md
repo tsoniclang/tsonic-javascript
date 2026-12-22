@@ -79,21 +79,20 @@ programs, hardware or engines.
 
 ## Reproduce the comparison
 
-Use the [replay guide](../replay/README.md) to create `work`, record the
-projects and verify their output against the original driver. From the
-target checkout, in the same shell, run the following commands.
+From the target checkout, run the following commands. The first takes the path
+of the command of a compiler, compiles the programs, runs their scripts from the
+[corpus](../replay/README.md) and then measures them.
 
 ```sh
-node test/cost/run.mjs "$work/targets" "$work/next-target"
+node test/cost/run.mjs dist/driver.js
 node test/cost/compiler.mjs --package .temp/input
 node test/cost/compiler.mjs .temp/first .temp/input
 ```
 
-The [test](../cost.test.mjs) checks observable behavior. The
-[runner](run.mjs) times the already emitted libraries. To time a compiler
+The [test](../cost.test.mjs) checks observable behavior. The size in the output
+of the [runner](run.mjs) includes the runtime files. To time a compiler
 in the [clean directory](../../docs/rebuild.md#without-a-checkout), include
-`test/cost/compiler.mjs` and `test/replay/projects.mjs` there and use
-`node test/cost/compiler.mjs emitted input`.
+`test/cost/compiler.mjs` there and use `node test/cost/compiler.mjs emitted input`.
 
 The measured pair used [frontend `6d8543d72`](https://github.com/tsoniclang/tsonic/tree/6d8543d7278b5901400040101dc6cdf2eec25a52) and
 [target `ef5b8df`](https://github.com/tsoniclang/tsonic-javascript/tree/ef5b8df65345deaf6440e1c672035b8addc502e4) on Linux x64, AMD Ryzen 9 5900X,

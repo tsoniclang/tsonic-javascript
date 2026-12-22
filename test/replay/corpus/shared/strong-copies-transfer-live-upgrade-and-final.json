@@ -1,0 +1,143 @@
+{
+  "arguments": [
+    "--contracts",
+    "contracts.json",
+    "--providers",
+    "providers.json",
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "create",
+    "--export",
+    "duplicate",
+    "--export",
+    "transfer",
+    "--export",
+    "release",
+    "--export",
+    "observe",
+    "--export",
+    "acquire",
+    "--export",
+    "read",
+    "--export",
+    "write",
+    "events.ts"
+  ],
+  "files": {
+    "contracts.json": "{\"modules\":[{\"source\":\"events.ts\",\"text\":\"export declare function note(code: int32): void;\\n\",\"revision\":\"trace-1\",\"operations\":[{\"start\":0,\"parameters\":[{\"normalWrite\":\"None\",\"failureWrite\":\"None\",\"retained\":false,\"callback\":\"Never\",\"condition\":\"None\",\"obligation\":null}],\"failure\":\"Never\",\"affinity\":\"Independent\",\"reentrant\":false,\"obligation\":null}]}]}",
+    "events.mjs": "\n        export const log = [];\n        export function note(code) { log.push(code); }\n    ",
+    "events.ts": "export declare function note(code: int32): void;\n",
+    "main.ts": "import { note } from \"./events.js\";\n\n    import { Atomic, Shared, Weak } from \"tsonic/resources\";\n    class Item {\n        count: Atomic<int32>;\n        constructor(n: int32) { this.count = new Atomic<int32>(n); }\n        @drop close(this: mut<Item>): void { note(this.count.load()); }\n    }\n    export function create(n: int32): Shared<Item> { return new Shared<Item>(new Item(n)); }\n    export function duplicate(s: Shared<Item>): Shared<Item> { return copy(s); }\n    export function transfer(s: owned<Shared<Item>>): Shared<Item> { return move(s); }\n    export function release(s: owned<Shared<Item>>): void {}\n    export function observe(s: Shared<Item>): Weak<Item> { return s.weak(); }\n    export function acquire(w: Weak<Item>): Shared<Item> | null { return w.upgrade(); }\n    export function read(s: Shared<Item>): int32 { return s.value.count.load(); }\n    export function write(s: Shared<Item>, value: int32): void { s.value.count.store(value); }\n",
+    "providers.json": "{\"bindings\":[{\"source\":\"events.ts\",\"start\":0,\"revision\":\"trace-1\",\"specifier\":\"../events.mjs\",\"symbol\":\"note\",\"convention\":\"Values\",\"evidence\":{\"artifact\":\"7f94d3c96bd2a03d18606bcb2b046bf29cd6aca3325a77a02f061bf676cf634c\",\"dependencyClosure\":\"7f94d3c96bd2a03d18606bcb2b046bf29cd6aca3325a77a02f061bf676cf634c@v26.13.1\",\"importOnlyRun\":\"Node/v26.13.1/static+dynamic/7f94d3c96bd2a03d18606bcb2b046bf29cd6aca3325a77a02f061bf676cf634c\",\"inert\":true,\"profile\":\"Node\"}}]}",
+    "run1.mjs": "\n        import assert from \"node:assert/strict\";\n        import { log } from \"./events.mjs\";\n        import * as api from \"./out/module0.mjs\";\n        assert.deepEqual(log, []);\n        function events(...expected) { assert.deepEqual(log.splice(0), expected); }\n        \n        const first = api.create(41);\n        const weak = api.observe(first);\n        const moved = api.transfer(api.duplicate(first));\n        api.write(moved, 42);\n        assert.equal(api.read(first), 42);\n        const rescued = api.acquire(weak);\n        assert.notEqual(rescued, null);\n        api.release(first);\n        api.release(moved);\n        events();\n        assert.equal(api.read(rescued), 42);\n        const other = api.create(7);\n        api.release(rescued);\n        events(42);\n        assert.equal(api.acquire(weak), null);\n        api.release(other);\n        events(7);\n        assert.equal(api.acquire(weak), null);\n    \n        assert.deepEqual(log, []);\n    "
+  },
+  "runs": [
+    {
+      "arguments": [
+        "run1.mjs"
+      ],
+      "environment": {}
+    }
+  ],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "Node",
+      "launcher": null,
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "create",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "duplicate",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "transfer",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "release",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "observe",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "acquire",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "read",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "write",
+          "parameters": [
+            "Direct",
+            "Direct"
+          ],
+          "result": "Direct"
+        }
+      ],
+      "bindings": [
+        {
+          "source": "events.ts",
+          "start": 0,
+          "revision": "trace-1",
+          "specifier": "../events.mjs",
+          "symbol": "note",
+          "convention": "Values",
+          "evidence": {
+            "artifact": "7f94d3c96bd2a03d18606bcb2b046bf29cd6aca3325a77a02f061bf676cf634c",
+            "dependencyClosure": "7f94d3c96bd2a03d18606bcb2b046bf29cd6aca3325a77a02f061bf676cf634c@v26.13.1",
+            "importOnlyRun": "Node/v26.13.1/static+dynamic/7f94d3c96bd2a03d18606bcb2b046bf29cd6aca3325a77a02f061bf676cf634c",
+            "inert": true,
+            "profile": "Node"
+          }
+        }
+      ]
+    },
+    "runs": [
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      }
+    ]
+  }
+}

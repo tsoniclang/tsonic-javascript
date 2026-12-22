@@ -6,7 +6,7 @@ import { Body, BodyRows } from "@core/body";
 import { ArrayBuild, ArrayFill, Begin, Capture, ClosureBuild, Complete, InterfaceBuild, Widen } from "@core/build";
 import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, BuiltInTarget, builtUpgrade, builtWeaken,
     Call, SlotTarget, type Target, ValueTarget } from "@core/call";
-import { Arithmetic, Compare, compareIdentity, Not, NumericOperation, relationEqual, relationLess, Test } from "@core/compute";
+import { Arithmetic, Compare, Not, Test } from "@core/compute";
 import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/constant";
 import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, returnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayNo, wayReleased, wayYes } from "@core/edge";
@@ -26,7 +26,7 @@ import { domainInt32, domainUInt32 } from "@names/standard";
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
-import { modeChecked } from "@types/operators";
+import { compareIdentity, modeChecked, NumericOperation, relationEqual, relationLess } from "@types/operators";
 import { Delivery } from "@core/delivery";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
 import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/function";

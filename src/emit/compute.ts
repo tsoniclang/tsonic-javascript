@@ -1,10 +1,11 @@
-import { Arithmetic, Bound, Compare, compareIdentity, type Compute, Convert, Not, NumericOperation, PlainSubject, Test, Unary } from "@core/compute";
+import { Arithmetic, Bound, Compare, type Compute, Convert, Not, Test, Unary } from "@core/compute";
 import { Id } from "@base/id";
 import type { OperationId } from "@core/operation";
 import type { Operand, Place } from "@core/place";
 import { resultOf } from "@program/inputs";
 import { typeAfter } from "../layout/place.js";
 import { ViewShape } from "../layout/shape.js";
+import { compareIdentity, NumericOperation, PlainSubject } from "@types/operators";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { runtimeBounds } from "../runtime/catalog.js";
 import { Reference } from "../tree/expression.js";

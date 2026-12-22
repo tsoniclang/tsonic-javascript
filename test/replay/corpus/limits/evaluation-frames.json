@@ -1,0 +1,16 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--app",
+    "main.ts"
+  ],
+  "files": {
+    "main.ts": "function deep(n: int32): int32 { return deep(n) + 1; }\nexport function main(): void { const x = comptime(deep(1)); }\n"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "limited",
+    "dimension": "evaluationFrames"
+  }
+}

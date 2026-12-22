@@ -1,0 +1,24 @@
+{
+  "arguments": [
+    "--worker",
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "build"
+  ],
+  "files": {
+    "main.ts": "import { Mutex } from \"tsonic/resources\";export function build():Mutex<string> { return new Mutex<string>(\"name\"); }"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "JS_PROVIDER",
+        "place": "main.ts@88"
+      }
+    ]
+  }
+}

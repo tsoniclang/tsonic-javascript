@@ -1,6 +1,6 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { Convert, NumericOperation } from "@core/compute";
+import { Convert } from "@core/compute";
 import type { Place } from "@core/place";
 import type { Slot } from "@core/slot";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
@@ -9,7 +9,7 @@ import { createList } from "@platform/list";
 import type { Program } from "@program/program";
 import { opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opRemainder, opShiftLeft, opShiftRight,
     opSubtract, type NumericOperator } from "@syntax/operators";
-import { modeChecked, modeWrapping } from "@types/operators";
+import { modeChecked, modeWrapping, NumericOperation } from "@types/operators";
 import { move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { reference } from "../../src/emit/expression.js";

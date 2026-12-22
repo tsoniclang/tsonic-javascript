@@ -1,0 +1,29 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--app",
+    "main.ts"
+  ],
+  "files": {
+    "main.ts": "export function run(): int32 { return 1; }export function main(): void { run(); }"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "Node",
+      "launcher": "start.mjs",
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "main",
+          "parameters": [],
+          "result": "Direct"
+        }
+      ],
+      "bindings": []
+    },
+    "runs": []
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "arguments": [
+    "--worker",
+    "--out",
+    "out",
+    "--library",
+    "worker.ts",
+    "--export",
+    "atomic",
+    "--export",
+    "locked"
+  ],
+  "files": {
+    "launch1.mjs": "import { Worker } from \"node:worker_threads\";\nnew Worker(new URL(\"./run1.mjs\", import.meta.url));\n",
+    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/module0.mjs\";\n\n        assert.equal(api.atomic(100), 100);\n        assert.equal(api.locked(100), 100);\n    ",
+    "worker.ts": "import { Atomic, Mutex } from \"tsonic/resources\";\n\nexport function atomic(n: uint32): int32 {\n    const cell = new Atomic<int32>(0);\n    for (let i: uint32 = 0; i < n; i += 1) cell.store(cell.load() + 1);\n    return cell.load();\n}\n\nexport function locked(n: uint32): int32 {\n    const mutex = new Mutex<int32>(0);\n    for (let i: uint32 = 0; i < n; i += 1) {\n        using guard = mutex.lock();\n        guard.value += 1;\n    }\n    using last = mutex.lock();\n    return last.value;\n}\n"
+  },
+  "runs": [
+    {
+      "arguments": [
+        "launch1.mjs"
+      ],
+      "environment": {}
+    }
+  ],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "NodeWorker",
+      "launcher": null,
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "atomic",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "locked",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        }
+      ],
+      "bindings": []
+    },
+    "runs": [
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      }
+    ]
+  }
+}

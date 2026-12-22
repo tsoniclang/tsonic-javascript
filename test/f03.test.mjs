@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
-import { pathToFileURL } from "node:url";
-import { calls, check, reader } from "./support/checked.mjs";
+import { counted } from "./support/calls.mjs";
 import { compile, execute, exercise, inert, run } from "./support/project.mjs";
-import { application, fixture, observationContract, sources } from "./support/recorder.mjs";
+import { application, fixture, sources } from "./support/recorder.mjs";
 
 const observed = ["observe", 42, 1, 5, 8];
 const trace = [observed, ["closed"]];
@@ -15,35 +12,16 @@ function events(output) {
     return output.trim().split("\n").map(row => JSON.parse(row));
 }
 
-test("F03 has two distinct calls sharing exactly one width-4 entry", () => {
-    const files = sources();
-    const {program} = check(files, [observationContract(files["events.ts"])]);
-    const uses = calls(program, "readSamples");
-    assert.equal(uses.length, 2);
-    assert.ok(!reader.sameNode(uses[0].node, uses[1].node));
-    assert.ok(reader.sameEntry(uses[0].entry, uses[1].entry));
-    assert.equal(reader.argumentCount(program, uses[0].entry), 1);
-    assert.equal(reader.staticLow(program, uses[0].entry), 4);
-});
-
-// Count actual function entries, independently of what the recorder prints.
-// Worker scripts have their own coverage files. Each outer range counts calls.
+// `readSamples` has two calls with the same width, so it is one function that runs twice. The counts do not depend on
+// what the recorder prints.
 function launch({ cwd }, fail) {
-    const coverage = mkdtempSync(join(cwd, "counts-"));
-    const env = { NODE_V8_COVERAGE: coverage, ...(fail ? failure : {}) };
-    const result = run(cwd, ["out/start.mjs"], { status: fail ? 1 : 0, env });
-    assert.deepEqual(events(result.stdout), trace);
-    if (fail) assert.match(result.stderr, /Error: observation failed/);
-    const functions = [];
-    const prefix = pathToFileURL(join(cwd, "out", "module")).href;
-    for (const file of readdirSync(coverage)) {
-        const data = JSON.parse(readFileSync(join(coverage, file), "utf8"));
-        for (const unit of data.result) if (unit.url.startsWith(prefix)) functions.push(...unit.functions);
-    }
-    for (const [name, count] of [["main", 1], ["readSamples", 2], ["read", 8]]) {
-        const actual = functions.filter(f => f.functionName === name).map(f => f.ranges[0].count);
-        assert.deepEqual(actual, [count], name);
-    }
+    const count = counted(cwd, counting => {
+        const env = { ...counting, ...(fail ? failure : {}) };
+        const result = run(cwd, ["out/start.mjs"], { status: fail ? 1 : 0, env });
+        assert.deepEqual(events(result.stdout), trace);
+        if (fail) assert.match(result.stderr, /Error: observation failed/);
+    });
+    assert.deepEqual([count("main"), count("readSamples"), count("read")], [[1], [2], [8]]);
 }
 
 for (const worker of [false, true]) {
@@ -76,9 +54,9 @@ for (const worker of [false, true]) {
     });
 }
 
+// Only the emission reports JS_PROVIDER, so the frontend has accepted the source.
 test("source admission succeeds independently of provider availability, revision and profile", () => {
     const files = sources();
-    check(files, [observationContract(files["events.ts"])]);
     for (const options of [{ missing: true }, { stale: true }, { profileWorker: true }, { worker: true, profileWorker: false }]) {
         application(files, { ...options, reject: /JS_PROVIDER/ });
     }

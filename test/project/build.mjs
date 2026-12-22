@@ -84,6 +84,7 @@ export class Project {
     shared(type) { return client.counted(this.rows, type); }
     numbers(length) { return this.row(client.large(this.rows), length); }
     holder(type, change = false) { return client.holder(this.rows, type, change); }
+    leaveTypes() { client.leavesTypes(this.rows); }
     endless() { return client.endless(this.rows); }
     // A class that releases with a hook.
     owner(name) { return client.owner(this.rows, name); }
@@ -110,6 +111,8 @@ export class Project {
         for (const choose of this.choices) choose(options);
         return client.emit(this.rows, options);
     }
+    modules() { return client.modulesOf(this.rows).map(row => ({ ...row })); }
+    entries() { return client.entriesOf(this.rows).map(row => ({ ...row })); }
     externals() { return client.externalSites(this.rows); }
 
     done(worker) {

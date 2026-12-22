@@ -1,0 +1,53 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "run",
+    "--export",
+    "again"
+  ],
+  "files": {
+    "main.ts": "export function run(): int32 { return 1; }export { run as again };",
+    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/module0.mjs\";\nassert.equal(api.run() + api.again(), 2);"
+  },
+  "runs": [
+    {
+      "arguments": [
+        "run1.mjs"
+      ],
+      "environment": {}
+    }
+  ],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "Node",
+      "launcher": null,
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "run",
+          "parameters": [],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "again",
+          "parameters": [],
+          "result": "Direct"
+        }
+      ],
+      "bindings": []
+    },
+    "runs": [
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      }
+    ]
+  }
+}
