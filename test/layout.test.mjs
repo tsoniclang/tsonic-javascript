@@ -85,6 +85,22 @@ const changes = {
         code.input(program.callable([[pixel, "read"]]));
         program.entry("each", code.done("each"));
     },
+    "an export that gets an interface in front of it": (program, pixel) => {
+        const member = program.code(), seen = program.view();
+        member.input(pixel, "read");
+        program.delivery(pixel, seen, [member.done("member")]);
+        const code = program.code();
+        code.input(seen, "read");
+        program.entry("show", code.done("show"));
+    },
+    "an export that gets an interface with a member that returns one": (program, pixel, int32) => {
+        const owner = program.record("Owner", { count: int32 }), member = program.code(), seen = program.view();
+        member.input(owner, "read");
+        program.delivery(owner, seen, [member.done("member", member.output(pixel))]);
+        const code = program.code();
+        code.input(seen, "read");
+        program.entry("show", code.done("show"));
+    },
 };
 for (const [name, change] of Object.entries(changes)) test(`a type is not fixed after ${name}`, () => {
     const { program, pixel, int32 } = start();

@@ -16,6 +16,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/loan | the graph of loans, and the answer for each: direct or address | |
 | layout/layout | `Layout`, which holds the answers of the files above | |
 | emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports and exports this needs | names, which the printer chooses |
+| emit/expression | short functions that add one expression to the tree | |
 | emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
 | emit/place | a place as an expression, or as base and key | |
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
@@ -56,7 +57,7 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Copy.** Three cases, by the closed type:
 1. Numbers, text and other values without parts that change: the value itself.
-2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
+2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
 
 A constant with parts is one constant of the module in cases 1 and 2. In case 3 every use builds a new object.
@@ -143,10 +144,12 @@ A check needs its value twice, so the value gets a name:
 
 | Type | Wrapping | Checked |
 | --- | --- | --- |
-| 8 to 32 bits | `a + b \| 0`, `>>> 0`, shifts for narrow types, `Math.imul` | the exact result of `+`, `-` and a shift is compared with its wrapped value. A product up to 2^53 also; a product of 32 bits is compared with the limits of the type before it is rounded. |
+| 8 to 32 bits | `a + b \| 0`, `>>> 0`, shifts for narrow types, `Math.imul` | the result is compared with its wrapped value. This is right for a product of 32 bits too: a product that is rounded is at least 2^53, and no wrapped value is that large. |
 | 64 bits | `BigInt.asIntN(64, …)`, `BigInt.asUintN(64, …)` | the exact result is compared with its wrapped value |
 | `float32` | `Math.fround(…)` for each operation | |
 | `float64` | plain | |
+
+A conversion from a float to an integer up to 32 bits uses the same comparison, which also finds NaN and the infinities. For 64 bits the truncated number is compared with the limits of the type.
 
 Division and remainder test the divisor and leave the test out if it is a constant other than zero. A shift tests its count in the same way. `-0` never leaves an integer operation.
 

@@ -1,0 +1,150 @@
+import type { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { Uint32Vector } from "@base/uint32-vector";
+import { is, type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
+import { Error } from "tsonic/resources";
+import { Marks } from "../layout/graph.js";
+import type { RuntimeFunction } from "../runtime/catalog.js";
+import { Binding } from "../tree/binding.js";
+import type { Block } from "../tree/block.js";
+import { type Expression, Reference } from "../tree/expression.js";
+import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
+import { Constant, Evaluate, If, type Statement } from "../tree/statement.js";
+import { type ExpressionId, integer, invoke, reference, text } from "./expression.js";
+import type { Link } from "./link.js";
+
+// The operation and the part of the source that a failure names.
+export class FaultSite implements ImplicitlyCopyable {
+    readonly operation: string;
+    readonly start: uint32;
+    readonly end: uint32;
+
+    constructor(operation: string, start: uint32, end: uint32) {
+        this.operation = operation;
+        this.start = start;
+        this.end = end;
+    }
+}
+
+// The statements of one body while it is written, and the expressions that no statement has used yet.
+export class Frame {
+    link: mut<Link>;
+    private statements: IdList<Statement>;
+    // Where the statements of each open block begin.
+    private starts: Uint32Vector;
+    // Results of nested temporaries, in the order of their operations.
+    private open: IdList<Expression>;
+    // Bindings that are never assigned again.
+    private constants: Marks;
+
+    constructor(link: mut<Link>) {
+        this.link = link;
+        this.statements = new IdList<Statement>();
+        this.starts = new Uint32Vector(0xffff_ffff);
+        this.open = new IdList<Expression>();
+        this.constants = new Marks(0);
+    }
+
+    // Adds an expression that a later operation takes with `take`.
+    push(this: mut<Frame>, value: ExpressionId): void { this.open.append(value); }
+
+    // The last open expression.
+    take(this: mut<Frame>): ExpressionId { return this.open.pop(); }
+
+    // Whether the value can be used twice, and later, without a difference.
+    stable(value: ExpressionId): boolean {
+        const row = this.link.tree.expressions.at(value);
+        if (is<Reference>(row)) return this.constant(row.binding);
+        return is<IntegerLiteral>(row) || is<TextLiteral>(row) || is<TruthLiteral>(row) || is<WideLiteral>(row) || is<FloatLiteral>(row);
+    }
+
+    constant(binding: Id<Binding>): boolean {
+        return binding.position < this.constants.count() && this.constants.at(binding.position) !== 0;
+    }
+
+    // Marks a binding that is never assigned again, for example an input that no operation writes.
+    settle(this: mut<Frame>, binding: Id<Binding>): void {
+        this.constants.grow(binding.position + 1);
+        this.constants.set(binding.position, 1);
+    }
+
+    // Every open expression is computed before what comes next.
+    private flush(this: mut<Frame>): void {
+        const count = this.open.count();
+        if (count === 0) return;
+        let named = new IdList<Expression>();
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const value = this.open.at(position);
+            named.append(this.stable(value) ? value : this.name(value, null));
+        }
+        this.open = move(named);
+    }
+
+    private name(this: mut<Frame>, value: ExpressionId, wanted: string | null): ExpressionId {
+        const binding = this.link.tree.bindings.add(new Binding(wanted));
+        this.settle(binding);
+        this.append(new Constant(binding, value));
+        return reference(this.link.tree, binding);
+    }
+
+    private append(this: mut<Frame>, statement: Statement): void {
+        const id = this.link.tree.addStatement(statement);
+        this.statements.append(id);
+    }
+
+    statement(this: mut<Frame>, statement: Statement): void {
+        this.flush();
+        this.append(statement);
+    }
+
+    // The value under a name, so that it can be used more than once.
+    keep(this: mut<Frame>, value: ExpressionId, wanted: string | null): ExpressionId {
+        if (this.stable(value)) return value;
+        this.flush();
+        return this.name(value, wanted);
+    }
+
+    // Statements go into a new block until `leave`.
+    enter(this: mut<Frame>): void {
+        this.flush();
+        const start = this.statements.count();
+        this.starts.append(start);
+    }
+
+    leave(this: mut<Frame>): Block {
+        this.flush();
+        const start = this.starts.pop();
+        let inside = new IdList<Statement>();
+        for (let position = start; position < this.statements.count(); position += 1) inside.append(this.statements.at(position));
+        this.statements.truncate(start);
+        return this.link.tree.block(inside);
+    }
+
+    // The statements of a body that is complete.
+    finish(this: mut<Frame>): Block {
+        if (this.starts.count() !== 0 || this.open.count() !== 0) throw new Error("The body is not complete");
+        return this.link.tree.block(this.statements);
+    }
+
+    // if (test) failure(operation, site, start, end);
+    fault(this: mut<Frame>, test: ExpressionId, failure: RuntimeFunction, site: FaultSite): void {
+        this.flush();
+        const call = this.failure(failure, site);
+        let yes = new IdList<Statement>();
+        yes.append(this.link.tree.addStatement(new Evaluate(call)));
+        const block = this.link.tree.block(yes);
+        this.append(new If(test, block, null));
+    }
+
+    private failure(this: mut<Frame>, failure: RuntimeFunction, site: FaultSite): ExpressionId {
+        const callee = this.link.runtime(failure);
+        const module = this.link.site();
+        let inputs = new IdList<Expression>();
+        inputs.append(text(this.link.tree, site.operation));
+        inputs.append(reference(this.link.tree, module));
+        inputs.append(integer(this.link.tree, site.start));
+        inputs.append(integer(this.link.tree, site.end));
+        const target = reference(this.link.tree, callee);
+        return invoke(this.link.tree, target, inputs);
+    }
+}

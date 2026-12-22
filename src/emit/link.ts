@@ -1,0 +1,79 @@
+import type { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { TextIndex } from "@base/text-index";
+import { concat } from "../platform/format.js";
+import type { Module } from "@program/boundary";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import type { mut, uint32 } from "tsonic/core";
+import { Error } from "tsonic/resources";
+import type { RuntimeFunction } from "../runtime/catalog.js";
+import { Binding } from "../tree/binding.js";
+import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js";
+import { TextLiteral } from "../tree/literal.js";
+import { ConstantItem, Import, type ModuleItem } from "../tree/module.js";
+import { Tree } from "../tree/tree.js";
+
+// One output module while it is written: its tree, and a binding for everything that a body refers to.
+export class Link {
+    tree: Tree;
+    private readonly module: Module;
+    // The folder of the runtime files as this module names it.
+    private readonly runtimeFolder: string;
+    private imports: List<Import>;
+    private items: List<ModuleItem>;
+    private runtimeNames: TextIndex;
+    private runtimeBindings: IdList<Binding>;
+    private siteBinding: Id<Binding> | null;
+
+    constructor(module: Module, runtimeFolder: string) {
+        this.tree = new Tree();
+        this.module = module;
+        this.runtimeFolder = runtimeFolder;
+        this.imports = createList<Import>();
+        this.items = createList<ModuleItem>();
+        this.runtimeNames = new TextIndex(0xffff_fff0);
+        this.runtimeBindings = new IdList<Binding>();
+        this.siteBinding = null;
+    }
+
+    item(this: mut<Link>, item: ModuleItem): void { appendRow(this.items, item); }
+
+    runtime(this: mut<Link>, needed: RuntimeFunction): Id<Binding> {
+        const position = this.runtimeNames.intern(needed.name);
+        if (position === null) throw new Error("Too many runtime functions");
+        if (position < this.runtimeBindings.count()) return this.runtimeBindings.at(position);
+        const binding = this.tree.bindings.add(new Binding(needed.name));
+        this.runtimeBindings.append(binding);
+        appendRow(this.imports, new Import(concat(this.runtimeFolder, needed.file.name), needed.name, binding));
+        return binding;
+    }
+
+    // The package and the source path, for the failures of the language.
+    site(this: mut<Link>): Id<Binding> {
+        const known = this.siteBinding;
+        if (known !== null) return known;
+        const binding = this.tree.bindings.add(new Binding("site"));
+        this.siteBinding = binding;
+        let fields = new IdList<FieldValue>();
+        const packageInstance = this.tree.expressions.add(new TextLiteral(this.module.packageInstance));
+        fields.append(this.tree.fields.add(new FieldValue("packageInstance", packageInstance)));
+        const source = this.tree.expressions.add(new TextLiteral(this.module.path));
+        fields.append(this.tree.fields.add(new FieldValue("source", source)));
+        const run = this.tree.fields.run(fields);
+        const value: Id<Expression> = this.tree.expressions.add(new ObjectBuild(null, run));
+        this.item(new ConstantItem(binding, value));
+        return binding;
+    }
+
+    // Imports first, then everything else in the order in which it was added.
+    finish(this: mut<Link>): void {
+        for (let position: uint32 = 0; position < rowCount(this.imports); position += 1) {
+            const row = rowAt(this.imports, position);
+            this.tree.items.add(row);
+        }
+        for (let position: uint32 = 0; position < rowCount(this.items); position += 1) {
+            const row = rowAt(this.items, position);
+            this.tree.items.add(row);
+        }
+    }
+}
