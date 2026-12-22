@@ -31,8 +31,10 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/regions | for each scope the operations that its `try` contains, and whether it is a `catch` or a `finally` | the statements |
 | emit/levels | the blocks of `outline` and the `try` blocks of `regions` as one tree | |
 | emit/literal | which operations build an object as one literal | writing it |
+| emit/plan | what is known about a body before it is written: the answers of `outline`, `exits`, `regions` and `homes` | |
+| emit/depth | whether the blocks of a body are nested too deep, with those of its closures | |
 | emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
-| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers are not written yet | names, which the printer chooses; how a helper is written |
+| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers are not written yet, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
 | emit/expression | short functions that add one expression to the tree | |
 | emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
 | emit/place | a place as an expression, or as base and key | |
@@ -41,7 +43,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/union | the test whether an arm is active, and `Widen` | |
 | emit/compute | the operations that compute a value: their operands, the check, the result | how a number is computed |
 | emit/number | arithmetic, comparison, conversion and their checks | places |
-| emit/build | objects, arrays, closures, and which file builds the other values | |
+| emit/build | objects, arrays, and which file builds the other values | |
+| emit/closure | the expression for each capture, and the release of a closure | the body of the closure |
 | emit/array | an array from its elements, or with the zero value of its type | |
 | emit/view | interface values, their tables, and how a function gets the value inside | |
 | emit/call | calls, inputs, results | |
@@ -55,7 +58,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
 | emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory`, tables and shared constants. | |
 | emit/body | one body: operations in order | |
-| emit/module | the tree of one output module | file names and link names |
+| emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
 
 `layout` imports `Program` and nothing from `emit`. In `emit`, `body` knows the other files, and they know `frame`, `place` and `link`.
 
@@ -181,7 +184,28 @@ An arrow is emitted where it is built and uses the variables around it. There is
 | copy of a value that neither side changes | the original variable |
 | other copy, or a moved value | a variable of its own beside the closure. In a loop every round has its own. |
 
-A closure that owns something with a release gets the function `release`, which releases the captures in reverse order. `layout/release` knows for each function type whether any closure in the program has one. If not, values of this type have nothing to release.
+`emit/body` writes the body of the closure with a frame of its own in the same module. `emit/closure` puts the expression for each capture into the storage of that frame.
+
+**A loan.** Core puts it into a temporary first, and the closure takes the temporary. A constant with the value of the place would be wrong, because the closure can assign the place. So this temporary gets no variable. The operation that makes the loan writes only the constants that the place needs, and the storage of the temporary is the place:
+
+    const $1 = position;
+    const clear = () => { row[$1] = 0; };
+
+- The loan of a whole variable is the variable, also if it is a `let`. Nobody else can assign it while the closure lives.
+- In a closure inside a closure, the loan of a captured place is the same place again.
+- A loan that is passed to a function which needs an address has a base and a key in the closure as well. A key that is not known is put into a constant.
+- A temporary that is the root of the place has a variable, because the closure needs it later.
+
+**An assignment in a closure.** If the closure replaces a whole variable of the function around it, the variable is a `let`. `Loans.replaced` tells this for each captured loan, also through closures inside the closure. For `emit/homes` it is one more write of the slot.
+
+**A value.** The expression of the copy or of the moved place is the variable itself if the variable is never assigned again and the copy is the value (cases 1 and 2 of section 2). Then the closure uses this variable. Every other value gets a constant before the closure. It is a `let` if the closure assigns it, and an array with one element if the closure needs its address.
+
+**Release.** A closure that owns something with a release gets the function `release`, which releases the captures, the last one first:
+
+    const send = () => { … };
+    send.release = () => { close(second); close(first); };
+
+If a release can throw, the others are in a `finally` (section 6). `layout/release` knows for each function type whether any closure in the program has the function. If not, values of this type have nothing to release. A function of the program that is used as a value has no `release`, so `emit/release` tests for it.
 
 ## 5. Expressions and statements
 
@@ -192,7 +216,7 @@ A closure that owns something with a release gets the function `release`, which 
 - If an operation needs the object of a nested input twice, all entries get a name before it takes them.
 - An operation that becomes a statement first gives a name to every open expression, in order. So everything runs in the order of the operations. An open expression that is a constant or a variable that nobody assigns again stays open.
 
-There is no recursion over expressions, so a chain of any length works.
+There is no recursion over expressions. The printer does recurse, so an expression that has more than 100 others inside each other gets a name. A chain of any length works.
 
 | Case | Output |
 | --- | --- |
@@ -201,7 +225,7 @@ There is no recursion over expressions, so a chain of any length works.
 | slot written several times, or first in an inner block | `let name` before the operation that contains the first write |
 | result not used | `…;` |
 
-**Blocks.** `emit/body` calls itself for a block inside an operation; the depth is limited by `JS_LIMIT`. The files `control`, `scope` and `suspend` get blocks that are complete and put them together, so they do not know `body`. Each block has its own statements and its own open expressions. A statement in it gives names only to the open expressions of that block. Those of the block around it get their names before the operation that contains the block, if it becomes a statement.
+**Blocks.** `emit/body` calls itself for a block inside an operation; the depth is limited (section 9). The files `control`, `scope` and `suspend` get blocks that are complete and put them together, so they do not know `body`. Each block has its own statements and its own open expressions. A statement in it gives names only to the open expressions of that block. Those of the block around it get their names before the operation that contains the block, if it becomes a statement.
 
 **Branches.** The two blocks of a `Choose` are translated first, each into a list of its own. Open expressions from before the `Choose` stay open meanwhile.
 
@@ -337,9 +361,17 @@ A generator that has not started has no block to run, so closing it would releas
 
 ## 8. Modules
 
-A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`. An external function is imported from its provider. A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name.
+A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`. An external function is imported from its provider. A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name. The frames of a function and of the closures inside it share this knowledge, because a closure uses the bindings of the function.
 
 For each type function, table and shared constant it returns a binding at the first request and remembers that it has to be written. `emit/helper` writes them after the bodies, until nothing is left.
+
+`emitModule` in `emit/module` writes one output module. `project/emission` gets it as an input, and tests call it directly.
+
+1. The depth of each function is checked (section 9).
+2. The functions in the order of the program, then the constants.
+3. The exports in the order of `Links`. A function of another module is exported again without an import.
+4. What `link` was asked for.
+5. The runtime files that the module imports are added to `RuntimeFiles`.
 
 The type functions of `emit/helper` are not exported. Each module has its own, only for the types it needs.
 
@@ -347,17 +379,28 @@ The type functions of `emit/helper` are not exported. Each module has its own, o
 
 ## 9. Limits
 
-`JS_LIMIT` is reported if blocks are nested deeper than the printer can handle, or if the type functions of one type contain more than 256 types inside each other. A recursive type calls its own function, so it is not affected.
+Three limits are reported as `JS_LIMIT`, with a place in the source. Nothing of the module is printed then.
+
+| Message | Case | Measured |
+| --- | --- | --- |
+| Statements are nested too deep | more than 512 blocks of core inside each other. The body of a closure is inside the block that builds it. | in `emit/depth`, before the function is written, because `emit/body` and the printer both recurse over blocks. It goes over the operations with a list, so the depth does not matter there. The place is the operation that contains the first block that is too deep. |
+| Types are nested too deep | more than 256 functions for types that call each other | in `emit/link`. A function that a body asks for has the depth 1, and one that another type function asks for first has one more than that. A type that was asked for before keeps its depth, so a recursive type is not affected. The place is the function whose body asked first. |
+| Constant is nested too deep | more than 256 objects inside each other in one constant | in `emit/constant` while it is built. The place is the function or the constant that uses it. |
+
+The parser accepts 128 levels, but a chain of `else if` is one block deeper for each test, and a constant that the compiler evaluated can have any depth. The numbers are far below what the stack of Node holds. A test runs functions with the largest depth.
+
+An expression has no limit, because a part of it gets a name (section 5).
 
 ## 10. Tests
 
-1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit.test.mjs` does this for objects, arrays, interface values, constants and calls.
+1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit.test.mjs` does this for objects, arrays, interface values, constants and calls, `test/closure.test.mjs` for closures.
 2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter. The bodies must contain calls: without an effect in between, a wrong order of open expressions cannot be noticed. If `flush` in `emit/frame` leaves the expressions open, this test has to fail.
 3. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
    Releases that throw are part of it: the others still run, and the first error arrives.
-4. **Loans.** Random programs of functions that pass loans on, replace values and write fields. The result is compared with an interpreter in which every loan is an address. `test/loans.test.mjs` does this, also with function values, interfaces, returned loans and loans in fields.
+4. **Loans.** Random programs of functions that pass loans on, replace values and write fields. The result is compared with an interpreter in which every loan is an address. `test/loans.test.mjs` does this, also with function values, interfaces, returned loans, loans in fields and closures.
 5. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
-6. **Size and speed.** The cost tests of the package and the compiler itself.
+6. **Modules.** `test/module.test.mjs`: exports, imports between modules, runtime files, and each limit with the largest depth that works and one more.
+7. **Size and speed.** The cost tests of the package and the compiler itself.
 
 After lowering exists, the tests of the previous backend run against the new one.
 

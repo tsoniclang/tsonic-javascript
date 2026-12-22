@@ -68,9 +68,11 @@ This is the complete list of the files in `src`. There is one backend and no pat
         body.ts               one body, operation by operation
         build.ts              objects, and which file builds the other values
         call.ts               calls
+        closure.ts            what a closure uses, and its release (not written yet)
         compute.ts            arithmetic, comparison, tests and their operands
         constant.ts           constants
         control.ts            branches, loops, written `try`, ways out
+        depth.ts              how deep the blocks of a body are nested (not written yet)
         expression.ts         short functions that add an expression
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type
@@ -83,6 +85,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         number.ts             arithmetic, comparison, conversion
         outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
+        plan.ts               what is known about a body before it is written (not written yet)
         regions.ts            which operations of a scope a `try` contains
         exits.ts              the exits of each operation, and which releases can fail
         cases.ts              the different lists of a region, and their numbers
@@ -216,7 +219,7 @@ All names of a scope are given when the scope is entered: first the module, then
 
 **Members.** `object.name` if the name is a valid identifier name, otherwise `object["name"]`. In an object literal the field `__proto__` is written `["__proto__"]`, because the plain form sets the prototype. `ObjectBuild.prototype` is the only way to set it.
 
-**Depth.** Printing recurses over the tree. The limit on written nesting bounds the depth. A left chain of binary operators, members and calls is printed by a loop.
+**Depth.** Printing recurses over the tree. `emit` bounds the depth of what it builds: blocks, expressions and constants (section 9 of [layout-and-emit.md](layout-and-emit.md)). A left chain of binary operators, members and calls is printed by a loop.
 
 ## 4. Runtime
 
@@ -348,7 +351,7 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 
 ## 6. Rules covered
 
-JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for depth and for nested types in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
+JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for nested blocks, types and constants in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
 
 ## 7. Tests
 
