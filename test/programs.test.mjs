@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compileClient } from "@tsonic/host/build";
 import { formats } from "../scripts/target-sources.mjs";
 import { store } from "./project/build.mjs";
-import { apply, choosePlace, conditional, counter, fibonacci, finish, loop, main, math, nested, release,
+import { apply, choosePlace, conditional, counter, fibonacci, finish, loop, main, math, nested, projected, release,
     returned, sum } from "./programs/sources.mjs";
 
 let api;
@@ -107,4 +107,10 @@ test("a conditional returned place preserves the selected storage on both paths"
     const { run } = await library(choosePlace);
     assert.equal(run(true), 508);
     assert.equal(run(false), 310);
+});
+
+test("a projected read of either receiver leaves a sibling writable", async () => {
+    const { run } = await library(projected);
+    assert.equal(run(true), 4);
+    assert.equal(run(false), 7);
 });
