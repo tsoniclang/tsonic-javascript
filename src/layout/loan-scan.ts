@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import type { TypeId } from "@base/ids";
+import type { TypeId } from "@types/type-rows";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild, InterfaceBuild } from "@core/build";

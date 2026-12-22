@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import type { TypeDomain, TypeId } from "@base/ids";
+import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Body } from "@core/body";
 import { Begin, Complete } from "@core/build";
 import { Compare, compareIdentity, PlainSubject } from "@core/compute";
@@ -33,7 +33,7 @@ export class FixedTypes {
         this.outside = new Marks(count);
         this.changed = new Marks(count);
         for (let position: uint32 = 0; position < count; position += 1) {
-            const type = new Id<TypeDomain>(position);
+            const type = new Id<TypeRow>(position);
             if (shapes.closed(type)) this.parts(program, shapes, type);
         }
         for (let body: uint32 = 0; body < bodies.count; body += 1) this.body(program, shapes, bodies.code(program, body).body);
@@ -47,7 +47,7 @@ export class FixedTypes {
     private solve(this: mut<FixedTypes>, shapes: Shapes): void {
         this.inside.spread(this.outside);
         for (let position: uint32 = 0; position < this.outside.count(); position += 1) {
-            const type = new Id<TypeDomain>(position);
+            const type = new Id<TypeRow>(position);
             if (this.outside.at(position) !== 0 && shapes.closed(type) && object(shapes.at(type))) this.changed.set(position, 1);
         }
         this.around.spread(this.changed);

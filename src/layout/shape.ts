@@ -1,10 +1,10 @@
 import { Id } from "@base/id";
-import type { TypeDomain, TypeId } from "@base/ids";
-import { domainInt64, domainUInt64, Library, libraryFin, libraryFixedArray, NumericDomain } from "@names/standard";
+import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
+import { domainInt64, domainUInt64, type Library, libraryFin, libraryFixedArray, NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassLayout } from "@program/layout";
 import type { Program } from "@program/program";
-import { type Kind, kindAbsence, kindBoolean, kindCallable, kindInterface, kindNominal, kindString, kindUnion } from "@types/domains";
+import { type Kind, kindAbsence, kindBoolean, kindString } from "@types/domains";
 import type { Types } from "@types/formation";
 import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
@@ -91,14 +91,18 @@ export class UnionShape implements ImplicitlyCopyable {
 
 export type Shape = PlainShape | NumberShape | ClassShape | ArrayShape | FunctionShape | ViewShape | ResourceShape | UnionShape;
 
-function formOf(kind: Kind): Form {
+function formOf(type: Type): Form {
+    if (is<Primitive>(type)) return plainForm(type.domain);
+    if (is<LibraryType>(type)) return type.family.same(libraryFin) ? formNumber : formObject;
+    return is<Signature>(type) ? formFunction : formObject;
+}
+
+function plainForm(kind: Kind): Form {
     const subject = kind.subject;
     if (is<NumericDomain>(subject)) return wide(subject) ? formBigInt : formNumber;
-    if (is<Library>(subject)) return subject.same(libraryFin) ? formNumber : formObject;
     if (kind.same(kindAbsence)) return formNull;
     if (kind.same(kindBoolean)) return formBoolean;
-    if (kind.same(kindString)) return formString;
-    return kind.same(kindCallable) ? formFunction : formObject;
+    return kind.same(kindString) ? formString : formObject;
 }
 
 export function wide(domain: NumericDomain): boolean { return domain.same(domainInt64) || domain.same(domainUInt64); }
@@ -107,9 +111,9 @@ export function wide(domain: NumericDomain): boolean { return domain.same(domain
 function ambiguous(types: Types, union: TypeId): boolean {
     const count = types.alternativeCount(union);
     for (let left: uint32 = 1; left < count; left += 1) {
-        const form = formOf(types.kind(types.alternative(union, left)));
+        const form = formOf(types.at(types.alternative(union, left)).shape);
         for (let right: uint32 = 0; right < left; right += 1) {
-            if (formOf(types.kind(types.alternative(union, right))).same(form)) return true;
+            if (formOf(types.at(types.alternative(union, right)).shape).same(form)) return true;
         }
     }
     return false;
@@ -126,22 +130,26 @@ function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     return new ArrayShape(payload, length, is<NumericDomain>(element) ? element : null);
 }
 
+function plainShape(kind: Kind): Shape | null {
+    const subject = kind.subject;
+    if (is<NumericDomain>(subject)) return new NumberShape(subject);
+    return kind.same(kindAbsence) || kind.same(kindBoolean) || kind.same(kindString) ? new PlainShape(plainForm(kind)) : null;
+}
+
 // Null for a type that no value has.
 function shapeOf(program: Program, type: TypeId): Shape | null {
     const types: borrow<Types> = program.types;
-    if (types.open(type) || types.patterned(type)) return null;
-    const kind = types.kind(type);
-    const subject = kind.subject;
-    if (is<NumericDomain>(subject)) return new NumberShape(subject);
-    if (is<Library>(subject)) return libraryShape(types, type, subject);
-    if (kind.same(kindUnion)) return new UnionShape(types.alternativeCount(type), ambiguous(types, type));
-    if (kind.same(kindCallable)) return new FunctionShape();
-    if (kind.same(kindInterface)) return new ViewShape();
-    if (kind.same(kindNominal)) {
-        const layout = program.rows.classLayout(type);
-        return layout === null ? null : new ClassShape(layout);
-    }
-    return kind.same(kindAbsence) || kind.same(kindBoolean) || kind.same(kindString) ? new PlainShape(formOf(kind)) : null;
+    const row = types.at(type);
+    if (row.open || row.patterned) return null;
+    const shape = row.shape;
+    if (is<Primitive>(shape)) return plainShape(shape.domain);
+    if (is<LibraryType>(shape)) return libraryShape(types, type, shape.family);
+    if (is<UnionType>(shape)) return new UnionShape(types.alternativeCount(type), ambiguous(types, type));
+    if (is<Signature>(shape)) return new FunctionShape();
+    if (is<InterfaceType>(shape)) return new ViewShape();
+    if (!is<ClassType>(shape)) return null;
+    const layout = program.rows.classLayout(type);
+    return layout === null ? null : new ClassShape(layout);
 }
 
 // The JavaScript form of each closed type of a program.
@@ -154,9 +162,9 @@ export class Shapes {
         this.forms = createList<Form>();
         const count = program.types.count();
         for (let position: uint32 = 0; position < count; position += 1) {
-            const type = new Id<TypeDomain>(position);
+            const type = new Id<TypeRow>(position);
             appendRow(this.rows, shapeOf(program, type));
-            appendRow(this.forms, formOf(program.types.kind(type)));
+            appendRow(this.forms, formOf(program.types.at(type).shape));
         }
     }
 

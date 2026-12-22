@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import type { TypeDomain, TypeId } from "@base/ids";
+import type { TypeRow, TypeId } from "@types/type-rows";
 import { PairIndex } from "@base/pair-index";
 import type { DeliveryKey, InstanceId } from "@core/key";
 import type { Field } from "@program/layout";
@@ -41,7 +41,7 @@ export class LoanNodes {
     // The nodes of a function type: its inputs, then its result.
     addFunctions(this: mut<LoanNodes>, program: Program): void {
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
-            const type = new Id<TypeDomain>(position);
+            const type = new Id<TypeRow>(position);
             if (!program.types.kind(type).same(kindCallable)) continue;
             const first = this.reserve(program.types.parameterCount(type) + 1);
             this.functions.set(position, first);
