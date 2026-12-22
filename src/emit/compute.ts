@@ -77,7 +77,7 @@ function bound(frame: mut<Frame>, source: Source, id: OperationId, operation: Bo
 
 export function compute(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Compute): void {
     if (is<Bound>(operation)) {
-        bound(frame, source, id, operation);
+        if (operation.fails) bound(frame, source, id, operation);
         return;
     }
     const value = valueOf(frame, source, id, operation);
