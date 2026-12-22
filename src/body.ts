@@ -113,7 +113,7 @@ export class Body {
         this.scratch = new Temporaries(Plan.prefix);
         this.receiver = concat(Plan.prefix, "self");
         this.returnHome = item(Plan.entries, id).result;
-        this.ownedResult = item(Plan.entries, id).signature.value().resultAccess() === "Value";
+        this.ownedResult = Plan.program.type(item(Plan.entries, id).signature).value().resultAccess() === "Value";
         this.plan = Plan;
     }
 
@@ -423,7 +423,7 @@ export class Body {
         const signature = signatureRead.value();
         const resultType = signature.resultType();
         const nestedFrame = new Frame(ctx.program, ctx.options, ctx.id, item(this.plan.entries, ctx.id).ref, resultType);
-        const returnHome = editRow(this.plan.entries, ctx.id).loan(this.plan.homes, use.node());
+        const returnHome = editRow(this.plan.entries, ctx.id).loan(ctx.program, this.plan.homes, use.node());
         let nested = new Body(this.plan, ctx.id);
         nested.depth = this.depth;
         nested.nested = true;
@@ -804,7 +804,7 @@ export class Body {
         let bindings = name;
         let assignment = "";
         let immutable = node.kind() === "Const" && use.releaseKind() === null;
-        const slot = use.localAccess() === "Mut" ? editRow(this.plan.entries, ctx.id).loan(this.plan.homes, site) : null;
+        const slot = use.localAccess() === "Mut" ? editRow(this.plan.entries, ctx.id).loan(ctx.program, this.plan.homes, site) : null;
         if (slot !== null && this.plan.homes.at(slot).indirect) {
             const location = this.address(ctx, source, false, true);
             if (location.key === null) return new Initializer(this.fail(ctx, source, "Borrowed initializer requires addressable storage"), false);
@@ -868,7 +868,7 @@ export class Body {
                 appendRow(lines, concat(pad, "try {"));
                 pad = concat(pad, "    ");
             }
-            if (item(this.plan.entries, ctx.id).declaration.value().functionKind() === "Generator") appendRow(lines, concat(pad, "yield;"));
+            if (ctx.program.declaration(item(this.plan.entries, ctx.id).declaration).value().functionKind() === "Generator") appendRow(lines, concat(pad, "yield;"));
         }
         for (let i: uint32 = 0; i < nodes.count() && this.plan.diagnostic === null; i += 1) {
             const child = nodes.at(i);
@@ -1068,7 +1068,7 @@ export class Body {
 
     render(this: mut<Body>, ctx: Frame): string {
         const entry = ctx.entry.value();
-        const mode = item(this.plan.entries, ctx.id).declaration.value().functionKind();
+        const mode = ctx.program.declaration(item(this.plan.entries, ctx.id).declaration).value().functionKind();
         let args = createList<string>();
         let setup = createList<string>();
         if (item(this.plan.entries, ctx.id).receiver) {

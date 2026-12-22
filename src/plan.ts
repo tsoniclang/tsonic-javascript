@@ -15,10 +15,11 @@ import { concat, decimal, join3, join4, nonblank } from "./text.js";
 export type { Procedure } from "./procedure.js";
 
 export function ungroup(CheckedProgram: CheckedProgram, proc: Procedure, start: NodeRef): origins<Read<CheckedUse>, CheckedProgram> {
-    let use = CheckedProgram.use(start, proc.entry.value().context());
+    let use = CheckedProgram.use(start, proc.context);
     while (use.value().kind() === "Group") {
-        const row = proc.node(use.value().node());
-        use = CheckedProgram.use(row.value().children().at(0), proc.entry.value().context());
+        const unit = CheckedProgram.source(proc.source);
+        const row = unit.value().node(use.value().node());
+        use = CheckedProgram.use(row.value().children().at(0), proc.context);
     }
     return move(use);
 }
@@ -76,16 +77,18 @@ export class Plan {
             this.diagnostic = new JavaScriptDiagnostic(code, message, null, null);
             return;
         }
-        const node = item(this.entries, proc).node(site);
+        const unit = this.program.source(item(this.entries, proc).source);
+        const node = unit.value().node(site);
         this.diagnostic = new JavaScriptDiagnostic(code, message, site, node.value().span());
     }
 
     private rejectEntry(this: mut<Plan>, code: TargetCode, message: string, id: uint32): void {
-        this.refuse(code, message, id, item(this.entries, id).entry.value().functionNode());
+        const site = this.program.entry(item(this.entries, id).ref).value().functionNode();
+        this.refuse(code, message, id, site);
     }
 
     use(proc: Procedure, site: NodeRef): origins<Read<CheckedUse>, this> {
-        return this.program.use(site, proc.entry.value().context());
+        return this.program.use(site, proc.context);
     }
 
     declaration(ref: DeclarationRef): origins<Read<CheckedDeclaration>, this> { return this.program.declaration(ref); }
@@ -187,7 +190,8 @@ export class Plan {
             }
             const id = this.require(entry);
             const proc = item(this.entries, id);
-            const declaration = proc.declaration.value();
+            const read = program.declaration(proc.declaration);
+            const declaration = read.value();
             if (!this.units.root(item(this.modules, proc.module).unit) || !declaration.exported() || declaration.containingDeclaration() !== null) {
                 this.rejectEntry("JS_ROOT", "Expected a public function from a selected library root", id);
                 return;
@@ -223,7 +227,7 @@ export class Plan {
 
     private direct(this: mut<Plan>, id: uint32): void {
         const module = item(this.entries, id).module;
-        const name = item(this.entries, id).entry.value().name();
+        const name = this.program.entry(item(this.entries, id).ref).value().name();
         this.publish(id, module, name);
     }
 

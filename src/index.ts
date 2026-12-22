@@ -73,7 +73,7 @@ export function emitJavaScript(CheckedProgram: CheckedProgram, options: NodeESM)
         launcher = "start.mjs";
         const proc = item(plan.entries, main);
         const path = item(plan.modules, proc.module).path;
-        const head = join5("import { ", proc.entry.value().name(), " as run } from ", quote(concat("./", path)), ";");
+        const head = join5("import { ", CheckedProgram.entry(proc.ref).value().name(), " as run } from ", quote(concat("./", path)), ";");
         const start = options.worker
             ? concat("import { isMainThread, Worker } from \"node:worker_threads\";\n",
                 "if (isMainThread) new Worker(new URL(import.meta.url));\nelse run();\n")

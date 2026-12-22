@@ -1,5 +1,5 @@
-import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, EntryRef, NodeRef, Read, SourceUnit } from "@tsonic/host";
-import { Error, type mut, type origins, type uint32 } from "./platform/core.js";
+import type { CheckedProgram, ContextRef, DeclarationRef, EntryRef, ModuleRef, NodeRef, TypeRef } from "@tsonic/host";
+import { Error, type mut, type uint32 } from "./platform/core.js";
 import { createNames, findName, type Names } from "./platform/names.js";
 import { appendRow, createList, item, rowCount, type List } from "./platform/rows.js";
 import { Captures, type Capture } from "./capture.js";
@@ -56,10 +56,10 @@ export class OutputModule {
 export class Procedure {
     readonly id: uint32;
     readonly ref: EntryRef;
-    readonly entry: origins<Read<CheckedEntry>, CheckedProgram>;
-    readonly declaration: origins<Read<CheckedDeclaration>, CheckedProgram>;
-    readonly signature: origins<Read<CheckedType>, CheckedProgram>;
-    readonly source: origins<Read<SourceUnit>, CheckedProgram>;
+    readonly context: ContextRef;
+    readonly declaration: DeclarationRef;
+    readonly signature: TypeRef;
+    readonly source: ModuleRef;
     readonly module: uint32;
     readonly name: string;
     readonly prefix: string;
@@ -87,10 +87,14 @@ export class Procedure {
         this.module = module;
         this.result = slots.create();
         this.receiverHome = slots.create();
-        this.entry = CheckedProgram.entry(EntryRef);
-        this.declaration = CheckedProgram.declaration(this.entry.value().declaration());
-        this.signature = CheckedProgram.type(this.entry.value().callableType());
-        this.source = CheckedProgram.source(this.declaration.value().module());
+        const record = CheckedProgram.entry(EntryRef);
+        const entry = record.value();
+        this.context = entry.context();
+        this.declaration = entry.declaration();
+        this.signature = entry.callableType();
+        const declaration = CheckedProgram.declaration(this.declaration);
+        this.source = declaration.value().module();
+        const source = CheckedProgram.source(this.source);
         this.environments = new Captures();
         this.loans = createNames();
         this.localHomes = createList<uint32>();
@@ -102,41 +106,38 @@ export class Procedure {
         this.homes = createList<uint32>();
         this.parameterSites = createList<NodeRef>();
         this.parameters = createList<string>();
-        const entry = this.entry.value();
-        const row = this.source.value().node(entry.functionNode());
+        const row = source.value().node(entry.functionNode());
         const definition = row.value();
         this.constructorBody = definition.kind() === "Constructor";
         this.receiver = entry.containingType() !== null && !this.constructorBody
             && CheckedProgram.use(entry.functionNode(), entry.context()).value().kind() !== "StaticMethod";
-        const owner = this.declaration.value().containingDeclaration();
+        const owner = declaration.value().containingDeclaration();
         const wanted = this.constructorBody && owner !== null ? CheckedProgram.declaration(owner).value().name() : entry.name();
         const generated = join3(prefix, "function", decimal(slot));
         this.name = output.name(bindingName(wanted, prefix, slot), generated);
         const children = definition.children();
         for (let i: uint32 = 0; i < children.count(); i += 1) {
-            const child = this.source.value().node(children.at(i));
+            const child = source.value().node(children.at(i));
             if (child.value().kind() !== "Parameter") continue;
-            const name = this.source.value().node(child.value().children().at(0)).value().name();
+            const name = source.value().node(child.value().children().at(0)).value().name();
             appendRow(this.homes, slots.create());
             appendRow(this.parameterSites, children.at(i));
             const parameter = bindingName(name, concat(prefix, "arg"), rowCount(this.parameters));
             appendRow(this.parameters, parameter);
         }
-        if (rowCount(this.parameters) !== this.signature.value().parameterCount()) throw new Error("Crossed parameter positions");
+        if (rowCount(this.parameters) !== CheckedProgram.type(this.signature).value().parameterCount()) throw new Error("Crossed parameter positions");
     }
-
-    node(site: NodeRef): origins<Read<CheckedNode>, this> { return this.source.value().node(site); }
 
     environment(arrow: NodeRef): uint32 | null { return this.environments.environment(arrow); }
 
     captured(program: CheckedProgram, scope: uint32 | null, site: NodeRef): Capture | null {
         if (scope === null) return null;
-        const slot = this.environments.find(program, this.source.value(), this.entry.value().context(), scope, site);
+        const slot = this.environments.find(program, program.source(this.source).value(), this.context, scope, site);
         return slot === null ? null : this.environments.at(slot);
     }
 
-    loan(this: mut<Procedure>, slots: mut<Homes>, site: NodeRef): uint32 {
-        const position = this.node(site).value().span().start();
+    loan(this: mut<Procedure>, program: CheckedProgram, slots: mut<Homes>, site: NodeRef): uint32 {
+        const position = program.source(this.source).value().node(site).value().span().start();
         const slot = register(this.loans, decimal(position));
         if (slot === rowCount(this.localHomes)) appendRow(this.localHomes, slots.create());
         return item(this.localHomes, slot);

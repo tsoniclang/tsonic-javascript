@@ -30,13 +30,13 @@ function incomingHome(plan: mut<Plan>, id: uint32, actual: CheckedUse): uint32 |
         return actual.fieldAccess() === "Mut" ? plan.grant(actual.declaration()) : null;
     }
     if (role === "LocalRead" || role === "LocalPlace") {
-        return actual.localAccess() === "Mut" ? editRow(plan.entries, id).loan(plan.homes, actual.local()) : null;
+        return actual.localAccess() === "Mut" ? editRow(plan.entries, id).loan(plan.program, plan.homes, actual.local()) : null;
     }
     if (role === "Receiver") return item(plan.entries, id).receiverHome;
     if (role === "ParameterRead" || role === "ParameterPlace") {
         const index = parameter(actual);
         const proc = item(plan.entries, id);
-        return proc.signature.value().parameterAccess(index) === "MutArgument" ? item(proc.homes, index) : null;
+        return plan.program.type(proc.signature).value().parameterAccess(index) === "MutArgument" ? item(proc.homes, index) : null;
     }
     return resultHome(plan, actual);
 }
@@ -69,7 +69,8 @@ function connect(program: CheckedProgram, plan: mut<Plan>, id: uint32, scope: ui
         const grouped = ungroup(program, item(plan.entries, id), popRow(pending));
         const use = grouped.value();
         if (use.kind() === "Conditional") {
-            const row = item(plan.entries, id).node(use.node());
+            const unit = program.source(item(plan.entries, id).source);
+            const row = unit.value().node(use.node());
             const arms = row.value().children();
             appendRow(pending, arms.at(1));
             appendRow(pending, arms.at(2));
@@ -77,7 +78,7 @@ function connect(program: CheckedProgram, plan: mut<Plan>, id: uint32, scope: ui
         else {
             const proc = item(plan.entries, id);
             const capture = scope === null ? null
-                : proc.environments.find(program, proc.source.value(), proc.entry.value().context(), scope, use.node());
+                : proc.environments.find(program, program.source(proc.source).value(), proc.context, scope, use.node());
             const incoming = capture === null ? incomingHome(plan, id, use) : null;
             if (incoming !== null) plan.homes.connect(incoming, target);
             else appendRow(links, new Connection(id, use.node(), target, capture));
@@ -104,9 +105,9 @@ function retain(program: CheckedProgram, proc: mut<Procedure>, input: CheckedUse
 
 function indirect(plan: mut<Plan>, id: uint32): void {
     const proc = item(plan.entries, id);
-    if (proc.signature.value().resultAccess() === "Mut") plan.homes.variable(proc.result);
+    if (plan.program.type(proc.signature).value().resultAccess() === "Mut") plan.homes.variable(proc.result);
     for (let i: uint32 = 0; i < rowCount(proc.homes); i += 1) {
-        if (proc.signature.value().parameterAccess(i) === "MutArgument") plan.homes.variable(item(proc.homes, i));
+        if (plan.program.type(proc.signature).value().parameterAccess(i) === "MutArgument") plan.homes.variable(item(proc.homes, i));
     }
 }
 
@@ -165,12 +166,12 @@ function discover(program: CheckedProgram, options: NodeESM, plan: mut<Plan>, id
                 const children = node.children();
                 for (let i: uint32 = 0; i < arrowSignature.parameterCount(); i += 1) {
                     if (arrowSignature.parameterAccess(i) === "MutArgument") {
-                        const slot = editRow(plan.entries, id).loan(plan.homes, children.at(i));
+                        const slot = editRow(plan.entries, id).loan(plan.program, plan.homes, children.at(i));
                         plan.homes.variable(slot);
                     }
                 }
                 if (arrowSignature.resultAccess() === "Mut") {
-                    const home = editRow(plan.entries, id).loan(plan.homes, site);
+                    const home = editRow(plan.entries, id).loan(plan.program, plan.homes, site);
                     plan.homes.variable(home);
                     const body = children.at(children.count() - 1);
                     if (unit.value().node(body).value().kind() !== "Block") connect(program, plan, id, scope, body, home, links, true);
@@ -216,17 +217,17 @@ function discover(program: CheckedProgram, options: NodeESM, plan: mut<Plan>, id
             }
             if (role === "BindLocal" && use.localAccess() === "Mut") {
                 const children = node.children();
-                const home = editRow(plan.entries, id).loan(plan.homes, site);
+                const home = editRow(plan.entries, id).loan(plan.program, plan.homes, site);
                 const kind = plan.type(use.type()).value().kind();
                 if (kind !== "Nominal" && kind !== "FixedArray") plan.homes.require(home);
                 connect(program, plan, id, scope, children.at(children.count() - 1), home, links, true);
             }
             if ((role === "ReplaceLocal" || role === "ConditionalLocalWrite") && use.localAccess() === "Mut") {
-                const home = editRow(plan.entries, id).loan(plan.homes, use.local());
+                const home = editRow(plan.entries, id).loan(plan.program, plan.homes, use.local());
                 plan.homes.require(home);
             }
             if (role === "Return" && rowCount(arrows) > 0) {
-                const home = editRow(plan.entries, id).loan(plan.homes, item(arrows, rowCount(arrows) - 1));
+                const home = editRow(plan.entries, id).loan(plan.program, plan.homes, item(arrows, rowCount(arrows) - 1));
                 if (plan.homes.at(home).indirect) connect(program, plan, id, scope, node.children().at(0), home, links, true);
             } else if (role === "Return" && signature.resultAccess() === "Mut") {
                 const kind = plan.type(signature.resultType()).value().kind();
@@ -295,7 +296,7 @@ export function planLocations(program: CheckedProgram, options: NodeESM, plan: m
             proc.environments.box(edge.capture);
             plan.homes.include(edge.formal, "0");
         } else {
-            const actual = program.use(edge.site, proc.entry.value().context());
+            const actual = program.use(edge.site, proc.context);
             const selector = retain(program, proc, actual.value());
             plan.homes.include(edge.formal, selector);
         }
