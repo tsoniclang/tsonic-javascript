@@ -12,7 +12,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/union | which unions carry a tag, the tag of each arm | tests as code |
 | layout/fixed | types whose objects never change after they are complete | |
 | layout/release | types that have something to release, closures that own something | the order, which is in `Program` |
-| layout/thread | types that several threads can share | |
+| layout/thread | whether an object can be posted to a worker, or needs shared memory | whether the program may do so, which the frontend decides |
 | layout/loan | the graph of loans, and the answer for each: direct or address | |
 | layout/layout | `Layout`, which holds the answers of the files above | |
 | emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports and exports this needs | names, which the printer chooses |
@@ -56,7 +56,7 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Copy.** Three cases, by the closed type:
 1. Numbers, text and other values without parts that change: the value itself.
-2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, and no `Compare` asks for the identity of two of them. The parts must be such values as well.
+2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and no external function gets one for change. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
 
 A constant with parts is one constant of the module in cases 1 and 2. In case 3 every use builds a new object.
@@ -80,6 +80,8 @@ An edge goes from a node to the node that a loan is passed on to. A node needs a
 - a node that it is passed on to needs one, or
 - it belongs to an external function. Their convention is always base and key.
 
+A function that a caller outside the program can use passes the key as well if it has an address, whatever its callers inside do. The manifest says which inputs are addresses.
+
 This is computed backward along the edges until nothing changes. So a function gets an address only if it, or something it calls, replaces the value.
 
 **Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward: no key yet, one constant, or different ones. Typical is `"value"` or one field name.
@@ -98,7 +100,7 @@ This is computed backward along the edges until nothing changes. So a function g
 
 A slot is kept in such an array only if a loan with an address starts at the slot itself and does not only go into a closure. A closure uses the variable of the function around it.
 
-A loan with an address in a field takes two fields. A result with an address returns the base and puts the key into element 0 of an array that is passed as the last input, the convention external functions have already. The caller creates one such array per activation.
+A loan with an address in a field takes two fields. The second has the name of the field with `_key`, and a number if a written field has that name. A result with an address returns the base and puts the key into element 0 of an array that is passed as the last input, the convention external functions have already. The caller creates one such array per activation.
 
 ## 4. Closures
 
@@ -178,10 +180,18 @@ If the lists have no common order, the handler has one branch for each list.
 
 **`finally` instead of `catch`.** Used in three cases, and then it covers the normal ways out too:
 1. all edges out of the scope have the same list, which gives the shortest code;
-2. the body can be closed while it is suspended. Closing runs `finally` but no `catch`. If a suspended operation fails or the body is closed, the lists are equal, because the operation has taken its input in both cases;
+2. the body can be closed while it is suspended. Closing runs `finally` but no `catch`. Usually the scope releases the same after a failure of the suspended operation. If the two lists differ, the block has a `catch` as well: it releases the list of the failure, sets the number to an empty list and passes the error on;
 3. a `Leave` crosses a written `finally` inside the scope. Its releases have to run after that.
 
 Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `catch` with a number 7.1 ns, one `finally` with a number 8.2 ns, one `finally` that tests the variables 10.1 ns, no protection 7.5 ns. The differences are close to the noise. One block with a number has the smallest code and is correct in every case, so there is no second form.
+
+**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. `layout/release` marks the types that contain one. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
+
+    try { task.close(); } finally { close(file); }
+
+The error of a close is passed on. It does not enter a written handler of the same body as a failure of a statement would, because it is outside the `try` of that handler or has no edge into it. Every other release cannot throw and is written without protection.
+
+**A store.** The new value is computed first, then the destination, once. The previous value is released after that, and then the new one is stored. If the computation fails, the old value is still there.
 
 **Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation and taken back after it.
 
@@ -193,7 +203,7 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 
 The body becomes a generator function that is created in place and started by `startTask(frame, release)`; a sequence returns the generator itself. `Await` is `yield task`, `Yield` is `yield value`. Closing a generator runs its `finally` blocks.
 
-A generator that has not started has no block to run. A sequence that owns an input would not release it if it is closed before the first `next`. **Open, for core:** a body of the form sequence should begin with an operation that waits for the first request. Its `closed` edge then contains the releases of the inputs, and every target gets this right in the same way. Here it is a first `yield`, and the function calls `next()` once before it returns the generator.
+A generator that has not started has no block to run, so closing it would release nothing. A sequence therefore begins with `Start`. Here it is a first `yield`, and the function calls `next()` once before it returns the generator. Closing it then runs the blocks around `Start`.
 
 ## 8. Modules
 
@@ -212,6 +222,7 @@ The type functions of `emit/helper` are not exported. Each module has its own, o
 1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node.
 2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter.
 3. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
+   Releases that throw are part of it: the others still run, and the first error arrives.
 4. **Loans.** Random programs of functions that pass loans on, replace values and write fields. The result is compared with an interpreter in which every loan is an address.
 5. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
 6. **Size and speed.** The cost tests of the package and the compiler itself.
