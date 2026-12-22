@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cp, mkdir, symlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { before, test } from "node:test";
-import { element, field, load, Program, target } from "./program/build.mjs";
+import { arm, element, field, load, Program, target } from "./program/build.mjs";
 
 const folder = resolve(".temp/emit");
 let number = 0;
@@ -663,4 +663,15 @@ test("a loan that comes from two fields has the key of the one it comes from", a
     const { api } = await run(program), one = { red: 0, blue: 0 };
     assert.equal(api.run(one, 5, 0), 10);
     assert.deepEqual(one, { red: 5, blue: 6 });
+});
+
+test("a write into the arm of a union without tags changes the variable", async () => {
+    const program = new Program(), { int32, text } = program, choice = program.union(int32, text), code = program.code(), out = code.output(int32);
+    const value = code.local(choice);
+    code.write([value], code.widen(code.temporary(choice), int32, 4));
+    code.writeConstant([value, arm(int32)], program.number(7));
+    code.leave(out, code.copy(code.temporary(int32), [value, arm(int32)]));
+    program.entry("run", code.done("run", out));
+    const { api } = await run(program);
+    assert.equal(api.run(), 7);
 });

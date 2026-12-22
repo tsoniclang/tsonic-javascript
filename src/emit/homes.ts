@@ -164,7 +164,8 @@ export class Homes {
             if (is<Write>(operation)) {
                 const place = rows.places.at(operation.place);
                 const root = place.root;
-                if (is<Id<Slot>>(root) && place.steps.count === 0) this.write(root, levels, id);
+                // An arm of an untagged union is the variable itself.
+                if (is<Id<Slot>>(root) && storageDepth(rows, source.layout.shapes, place, source.slot(root).type) === 0) this.write(root, levels, id);
                 this.releases(code, levels, code.facts.operations.at(id).previous, spot);
             }
         }
