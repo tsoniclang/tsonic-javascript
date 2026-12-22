@@ -103,7 +103,7 @@ export class Releases {
                 actions.push("if (" + test + ") " + release + "(" + (tagged ? "value.value" : "value") + ");");
             }
         } else if (kind === "Callable") {
-            actions.push('if (typeof value !== "function") value.release();');
+            actions.push('if (Object.hasOwn(value, "release")) value.release();');
         } else if (kind === "Interface") {
             actions.push("if (value.drop !== null) value.drop(value.value);");
         } else if (kind === "Shared") {

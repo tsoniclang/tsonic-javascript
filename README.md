@@ -98,10 +98,12 @@ location for the lifetime of the returned loan. For example, `amplify`
 accepts a cell holding a channel followed by the gain, while `tick` accepts
 a pixel directly.
 
-An ordinary callable is a function. A closure that owns cleanup work
-carries `invoke` and `release` functions. The recipient of such an owned
-closure calls `release()` once after the final invocation. A borrowed
-recipient never takes over this responsibility.
+Every callable is a JavaScript function. Call it directly with its arguments.
+A closure that owns cleanup work has its own `release` method. The owner
+calls `fn.release()` once after the final invocation. A borrowed recipient
+never takes over this responsibility. The same convention applies to
+functions passed in by a provider or library caller. Reserve the own
+property `release` for that cleanup operation.
 
 ## Worker mutexes
 

@@ -293,12 +293,7 @@ export class Body {
             if (name === null) return "";
             target = name;
         } else if (role === "ValueCall") {
-            const expression = this.argument(use.callee(), use.callableType(), false, true, transfers);
-            if (this.plan.hasEnvironment(use.callableType()) || this.plan.hasEnvironment(this.use(use.callee()).type())) {
-                const value = this.temp();
-                setup = value + " = " + expression + ", ";
-                target = '(typeof ' + value + ' === "function" ? ' + value + " : " + value + ".invoke)";
-            } else target = "(" + expression + ")";
+            target = "(" + this.argument(use.callee(), use.callableType(), false, true, transfers) + ")";
         } else if (role === "MethodCall" && use.endpoint() === "InterfaceEndpoint") {
             const receiver = use.receiver();
             if (receiver === null) return this.fail(site, "Missing interface receiver");
@@ -408,8 +403,10 @@ export class Body {
         else if (lead !== "") result = "{" + lead + "\n    " + nested.protect(0, "return " + code + ";") + "\n}";
         const arrow = "((" + args.join(", ") + ") => " + result.replaceAll("\n", "\n    ") + ")";
         if (inputs.length === 0) return arrow;
+        const fn = this.plan.prefix + "closure";
         const closure = releases.length === 0 ? arrow
-            : "({ invoke: " + arrow + ", release: () => { " + releases.reverse().join(" ") + " } })";
+            : "{ const " + fn + " = " + arrow + "; " + fn + ".release = () => { "
+                + releases.reverse().join(" ") + " }; return " + fn + "; }";
         return "((" + inputs.join(", ") + ") => " + closure + ")(" + values.join(", ") + ")";
     }
 
@@ -445,7 +442,7 @@ export class Body {
         }
         if (observed && use.releaseKind() !== null && use.releaseRole() === "Temporary" && this.plan.diagnostic === null) {
             const direct = role === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"
-                || !this.plan.hasEnvironment(use.type()));
+                || this.proc.environment(site)?.needsRelease !== true);
             if (!direct) {
                 const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, supply?.interfaceType() ?? use.releaseStorage());
                 if (drop !== null) value = this.acquire(value, drop, null);

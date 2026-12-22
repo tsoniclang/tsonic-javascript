@@ -38,8 +38,7 @@ export class Unions {
         const names = new Set<string>();
         for (const arm of members(plan, ref)) {
             const name = representation(plan, arm);
-            if (names.has(name) || (name === "function" && names.has("object"))
-                || (name === "object" && names.has("function"))) return true;
+            if (names.has(name)) return true;
             names.add(name);
         }
         return false;
@@ -49,8 +48,6 @@ export class Unions {
         const name = representation(plan, arm);
         if (name === "null") return value + " === null";
         if (tagged) return value + " !== null && " + value + ".tag === " + this.tag(arm);
-        if (name === "function") return "(" + value + " !== null && (typeof " + value
-            + ' === "function" || typeof ' + value + ' === "object"))';
         const test = "typeof " + value + " === " + quote(name);
         return name === "object" ? value + " !== null && " + test : test;
     }

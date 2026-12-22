@@ -20,16 +20,22 @@ export class Capture {
 // A capture occurrence identifies the root expression. The depth identifies
 // the projection to replace, which can be a strict prefix of the whole use.
 export class Captures {
+    readonly needsRelease: boolean;
     private readonly arrow: CheckedUse;
     private readonly slots: Capture[] = [];
     private readonly outer: Captures | null;
     private readonly occurrences = new Map<number, number>();
 
-    constructor(proc: Procedure, prefix: string, arrow: CheckedUse, outer: Captures | null) {
+    constructor(plan: Plan, proc: Procedure, arrow: CheckedUse, outer: Captures | null) {
         this.arrow = arrow;
         this.outer = outer;
-        const base = prefix + "capture" + decimal(proc.node(arrow.node()).span().start()) + "_";
-        for (let i = 0; i < arrow.captureCount(); i += 1) this.slots.push(new Capture(base + decimal(i)));
+        const base = plan.prefix + "capture" + decimal(proc.node(arrow.node()).span().start()) + "_";
+        let cleanup = false;
+        for (let i = 0; i < arrow.captureCount(); i += 1) {
+            this.slots.push(new Capture(base + decimal(i)));
+            if (proc.module.releases.prepare(plan, proc, arrow.node(), arrow.captureStorage(i))) cleanup = true;
+        }
+        this.needsRelease = cleanup;
         for (let i = 0; i < arrow.captureUseCount(); i += 1) {
             const start = proc.node(arrow.captureOccurrence(i)).span().start();
             this.occurrences.set(start, i);

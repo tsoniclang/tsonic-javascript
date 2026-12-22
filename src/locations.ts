@@ -127,15 +127,11 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
             if (role === "Closure") {
                 arrows.push(site);
                 if (use.captureCount() !== 0 && use.captureGrant(0) === "Owned") {
-                    scope = new Captures(proc, plan.prefix, use, scope);
+                    scope = new Captures(plan, proc, use, scope);
                 }
                 if (scope !== null) proc.environments.set(node.span().start(), scope);
                 const signature = plan.type(use.type());
                 const children = node.children();
-                for (let i = 0; i < use.captureCount(); i += 1) {
-                    if (use.captureGrant(i) !== "Owned") continue;
-                    if (proc.module.releases.prepare(plan, proc, site, use.captureStorage(i))) plan.registerEnvironment(use.type());
-                }
                 for (let i = 0; i < signature.parameterCount(); i += 1) {
                     if (signature.parameterAccess(i) === "MutArgument") variableHome(proc.loan(children.at(i)));
                 }
