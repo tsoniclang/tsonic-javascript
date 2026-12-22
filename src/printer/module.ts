@@ -1,0 +1,71 @@
+import { is, type mut, type uint32 } from "tsonic/core";
+import { ConstantItem, Export, FunctionItem, Import, Reexport, type ModuleItem, type StartItem } from "../tree/module.js";
+import type { Tree } from "../tree/tree.js";
+import { Code } from "./code.js";
+import { memberName, quote } from "./words.js";
+import type { Writer } from "./writer.js";
+
+// Module names that are no identifiers are written as strings.
+function linkName(out: mut<Writer>, name: string): void {
+    if (memberName(name)) out.text(name);
+    else quote(out, name);
+}
+
+function renamed(out: mut<Writer>, name: string, other: string): void {
+    linkName(out, name);
+    if (name === other) return;
+    out.text(" as ");
+    linkName(out, other);
+}
+
+function source(out: mut<Writer>, specifier: string): void {
+    out.text(" } from ");
+    quote(out, specifier);
+    out.text(";");
+}
+
+function printItem(code: mut<Code>, item: ModuleItem): void {
+    if (is<FunctionItem>(item)) {
+        code.out.text(item.form.star ? "function* " : "function ");
+        code.name(item.binding);
+        return code.routine(item.routine);
+    }
+    if (is<ConstantItem>(item)) return code.constant(item.binding, item.value);
+    if (is<Import>(item)) {
+        code.out.text("import { ");
+        renamed(code.out, item.name, code.names.of(item.binding));
+        return source(code.out, item.specifier);
+    }
+    if (is<Export>(item)) {
+        code.out.text("export { ");
+        renamed(code.out, code.names.of(item.binding), item.name);
+        return code.out.text(" };");
+    }
+    if (is<Reexport>(item)) {
+        code.out.text("export { ");
+        renamed(code.out, item.name, item.exported);
+        return source(code.out, item.specifier);
+    }
+    startItem(code, item);
+}
+
+function startItem(code: mut<Code>, item: StartItem): void { code.evaluate(item.value); }
+
+function declareItem(code: mut<Code>, item: ModuleItem): void {
+    if (is<FunctionItem>(item)) code.declare(item.binding);
+    else if (is<ConstantItem>(item)) code.declare(item.binding);
+    else if (is<Import>(item)) code.declare(item.binding);
+}
+
+export function printModule(tree: Tree): string {
+    let code = new Code(tree);
+    const count = tree.items.count();
+    for (let position: uint32 = 0; position < count; position += 1) declareItem(code, tree.items.row(position));
+    for (let position: uint32 = 0; position < count; position += 1) {
+        const item = tree.items.row(position);
+        if (position !== 0 && is<FunctionItem>(item)) code.out.text("\n");
+        printItem(code, item);
+        code.out.text("\n");
+    }
+    return code.out.finish();
+}

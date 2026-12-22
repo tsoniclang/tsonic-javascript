@@ -1,0 +1,121 @@
+import type { Id } from "@base/id";
+import type { ImplicitlyCopyable } from "tsonic/core";
+import type { Binding, Label } from "./binding.js";
+import type { Block } from "./block.js";
+import type { Expression } from "./expression.js";
+
+export class Evaluate implements ImplicitlyCopyable {
+    readonly value: Id<Expression>;
+
+    constructor(value: Id<Expression>) { this.value = value; }
+}
+
+export class Constant implements ImplicitlyCopyable {
+    readonly binding: Id<Binding>;
+    readonly value: Id<Expression>;
+
+    constructor(binding: Id<Binding>, value: Id<Expression>) {
+        this.binding = binding;
+        this.value = value;
+    }
+}
+
+export class Variable implements ImplicitlyCopyable {
+    readonly binding: Id<Binding>;
+    readonly value: Id<Expression> | null;
+
+    constructor(binding: Id<Binding>, value: Id<Expression> | null) {
+        this.binding = binding;
+        this.value = value;
+    }
+}
+
+export class Return implements ImplicitlyCopyable {
+    readonly value: Id<Expression> | null;
+
+    constructor(value: Id<Expression> | null) { this.value = value; }
+}
+
+export class Raise implements ImplicitlyCopyable {
+    readonly value: Id<Expression>;
+
+    constructor(value: Id<Expression>) { this.value = value; }
+}
+
+export class If implements ImplicitlyCopyable {
+    readonly test: Id<Expression>;
+    readonly yes: Block;
+    readonly no: Block | null;
+
+    constructor(test: Id<Expression>, yes: Block, no: Block | null) {
+        this.test = test;
+        this.yes = yes;
+        this.no = no;
+    }
+}
+
+export class Repeat implements ImplicitlyCopyable {
+    readonly label: Id<Label> | null;
+    readonly test: Id<Expression> | null;
+    readonly step: Id<Expression> | null;
+    readonly body: Block;
+
+    constructor(label: Id<Label> | null, test: Id<Expression> | null, step: Id<Expression> | null, body: Block) {
+        this.label = label;
+        this.test = test;
+        this.step = step;
+        this.body = body;
+    }
+}
+
+export class Break implements ImplicitlyCopyable {
+    readonly label: Id<Label> | null;
+
+    constructor(label: Id<Label> | null) { this.label = label; }
+}
+
+export class Continue implements ImplicitlyCopyable {
+    readonly label: Id<Label> | null;
+
+    constructor(label: Id<Label> | null) { this.label = label; }
+}
+
+export class Caught implements ImplicitlyCopyable {
+    readonly binding: Id<Binding> | null;
+    readonly handler: Block;
+    readonly finalizer: Block | null;
+
+    constructor(binding: Id<Binding> | null, handler: Block, finalizer: Block | null) {
+        this.binding = binding;
+        this.handler = handler;
+        this.finalizer = finalizer;
+    }
+}
+
+export class Finalized implements ImplicitlyCopyable {
+    readonly finalizer: Block;
+
+    constructor(finalizer: Block) { this.finalizer = finalizer; }
+}
+
+export class Protect implements ImplicitlyCopyable {
+    readonly body: Block;
+    readonly exit: Caught | Finalized;
+
+    constructor(body: Block, exit: Caught | Finalized) {
+        this.body = body;
+        this.exit = exit;
+    }
+}
+
+export class Group implements ImplicitlyCopyable {
+    readonly label: Id<Label> | null;
+    readonly body: Block;
+
+    constructor(label: Id<Label> | null, body: Block) {
+        this.label = label;
+        this.body = body;
+    }
+}
+
+export type Statement = Evaluate | Constant | Variable | Return | Raise | If | Repeat | Break | Continue | Protect | Group;
