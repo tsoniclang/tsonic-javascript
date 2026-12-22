@@ -226,6 +226,8 @@ An arrow is emitted where it is built and uses the variables around it. There is
 
 **A value.** The expression of the copy or of the moved place is the variable itself if the variable is never assigned again and the copy is the value (cases 1 and 2 of section 2). Then the closure uses this variable. Every other value gets a constant before the closure. It is a `let` if the closure assigns it, and an array with one element if the closure needs its address.
 
+**Calls of a function value.** The callee is a loan of the place that has the function, or a temporary with a computed function (LLD 06, section 7 of the compiler). It is evaluated before the inputs. The frontend guarantees that nothing changes the place before the call, so the loan is written as the place: `k(next())`. If the loan has an address, the function is read from it: `it[key](next())`. The backend does not use which function is known to be called. `k(x)` is as short as a direct call, and all functions of one type take their inputs in the same form.
+
 **Release.** A closure that owns something with a release gets the function `release`, which releases the captures, the last one first:
 
     const send = () => { … };
@@ -465,7 +467,7 @@ An expression has no limit, because a part of it gets a name (section 5).
 
 ## 10. Tests
 
-1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit.test.mjs` does this for objects, arrays, interface values, constants and calls, `test/closure.test.mjs` for closures.
+1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit.test.mjs` does this for objects, arrays, interface values, constants and calls, `test/closure.test.mjs` for closures, `test/callee.test.mjs` for calls of function values and for each kind of capture in LLD 06 of the compiler.
 2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter. The bodies must contain calls: without an effect in between, a wrong order of open expressions cannot be noticed. If `flush` in `emit/frame` leaves the expressions open, this test has to fail.
 3. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
    Releases that throw are part of it: the others still run, and the first error arrives.
