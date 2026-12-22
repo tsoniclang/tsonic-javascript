@@ -9,9 +9,10 @@ Another backend repeats the folders. It has its own tree and printer, because th
 
 ## Directory structure
 
-This is the complete list of the files in `src`. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
+This is the complete list of the files in `src`. There is one backend and no path through the previous one. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
 
     src/
+      index.ts                what a caller of the backend can use (not written yet)
       tree/                   JavaScript as data
         binding.ts            bindings and labels
         block.ts              the statements of a block
@@ -92,7 +93,11 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         modules.ts            which module becomes which file (not written yet)
         options.ts            what the caller selects (not written yet)
 
-Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file. The files directly in `src`, except `index.ts`, belong to the previous backend. They are removed when `emit` and `project` replace them.
+Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
+
+The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. Until `src/index.ts` exists, the package cannot be built and the tests that run whole programs cannot pass. They stay unchanged, because they are the specification.
+
+These files still call the interface of the previous backend. They are rewritten for `project` together with `src/index.ts`: `cli/*`, `compiler/target.d.ts`, `test/support`, `test/replay`, and in `scripts` the files `build`, `target`, `compiler-project`, `generate`, `build-frontend`, `check-frontend` and `load-compiler`.
 
 The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
 
