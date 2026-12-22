@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=22.18"
   },
-  "files": ["dist", "examples", "scripts", "compiler", "runtime"],
+  "files": ["dist", "examples", "scripts", "compiler", "runtime", "src/*.ts", "!src/driver.ts", "!src/manifests.ts", "!src/publish.ts"],
   "bin": { "tsonic-js": "dist/driver.js" },
   "exports": {
     ".": {

@@ -1,7 +1,8 @@
+import { item } from "./platform/rows.js";
 import type { NodeRef, TypeRef } from "@tsonic/host";
 import { numeric } from "./numbers.js";
 import type { Plan, Procedure } from "./plan.js";
-import { decimal, item, quote } from "./text.js";
+import { decimal, quote } from "./text.js";
 
 function scalar(plan: Plan, ref: TypeRef): boolean {
     const kind = plan.type(ref).kind();

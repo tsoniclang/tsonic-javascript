@@ -1,6 +1,7 @@
+import { item } from "./platform/rows.js";
 import type { CheckedType, CheckedUse } from "@tsonic/host";
 import type { Plan, Procedure } from "./plan.js";
-import { decimal, item, quote } from "./text.js";
+import { decimal, quote } from "./text.js";
 
 export class Construction {
     private readonly plan: Plan;

@@ -1,7 +1,8 @@
+import { item } from "./platform/rows.js";
 import { Captures, type Capture, ungroup } from "./capture.js";
 import type { CheckedUse, NodeRef } from "@tsonic/host";
 import { Home, type Plan, type Procedure } from "./plan.js";
-import { item, quote } from "./text.js";
+import { quote } from "./text.js";
 
 export function parameter(use: CheckedUse): number {
     const index = use.parameterPosition();

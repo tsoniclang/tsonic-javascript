@@ -1,5 +1,8 @@
 import type { ArithmeticPolicy, ConversionRule, NumericKind, NumericOperator, TypeKind } from "@tsonic/host";
-import { decimal, floating, wide } from "./text.js";
+import { Error, type mut, type uint32 } from "./platform/core.js";
+import { type Names, createNames, findName, internName, nameCount } from "./platform/names.js";
+import { appendText, createText, finishText, type TextPieces } from "./platform/characters.js";
+import { concat, decimal, floating, join3, join4, join5, join6, wide } from "./text.js";
 
 export function numeric(kind: TypeKind): NumericKind | null {
     if (kind === "Int8" || kind === "Int16" || kind === "Int32" || kind === "Int64"
@@ -8,7 +11,7 @@ export function numeric(kind: TypeKind): NumericKind | null {
     return null;
 }
 
-function bits(kind: NumericKind): number {
+function bits(kind: NumericKind): uint32 {
     if (kind === "Int8" || kind === "UInt8") return 8;
     if (kind === "Int16" || kind === "UInt16") return 16;
     if (kind === "Int64" || kind === "UInt64" || kind === "Float64") return 64;
@@ -21,14 +24,29 @@ function signed(kind: NumericKind): boolean {
 
 function big(kind: NumericKind): boolean { return kind === "Int64" || kind === "UInt64"; }
 
-export function literal(kind: NumericKind, high: number, low: number): string {
+export function literal(kind: NumericKind, high: uint32, low: uint32): string {
     if (kind === "Float32" || kind === "Float64") return floating(high, low, kind === "Float32");
     if (big(kind)) return wide(high, low, signed(kind));
     const width = bits(kind);
-    const modulus = 2 ** width;
-    let value = low % modulus;
-    if (signed(kind) && value >= modulus / 2) value -= modulus;
-    return value < 0 ? "(" + decimal(value) + ")" : decimal(value);
+    let mask: uint32 = 0xffff_ffff;
+    if (width === 8) mask = 255;
+    else if (width === 16) mask = 65535;
+    const value = width === 32 ? low : low & mask;
+    if (!signed(kind)) return decimal(value);
+    if (width === 32 ? value < 0x8000_0000 : value <= (mask >> 1)) return decimal(value);
+    return join3("(-", decimal(mask - value + 1), ")");
+}
+
+function upperBound(kind: NumericKind): string {
+    if (kind === "Int8") return "128";
+    if (kind === "UInt8") return "256";
+    if (kind === "Int16") return "32768";
+    if (kind === "UInt16") return "65536";
+    if (kind === "Int32") return "2147483648";
+    if (kind === "UInt32") return "4294967296";
+    if (kind === "Int64") return "9223372036854775808";
+    if (kind === "UInt64") return "18446744073709551616";
+    throw new Error("Expected integer range");
 }
 
 export function arrayClass(kind: NumericKind): string {
@@ -37,7 +55,7 @@ export function arrayClass(kind: NumericKind): string {
     if (kind === "UInt8") return "Uint8Array";
     if (kind === "UInt16") return "Uint16Array";
     if (kind === "UInt32") return "Uint32Array";
-    return kind + "Array";
+    return concat(kind, "Array");
 }
 
 function symbol(op: NumericOperator): string {
@@ -61,107 +79,112 @@ function symbol(op: NumericOperator): string {
 
 function wrap(kind: NumericKind, value: string): string {
     const width = bits(kind);
-    if (big(kind)) return "BigInt." + (signed(kind) ? "asIntN" : "asUintN") + "(64, " + value + ")";
-    if (width === 32) return "(" + value + (signed(kind) ? " | 0)" : " >>> 0)");
-    if (!signed(kind)) return "(" + value + " & " + decimal(2 ** width - 1) + ")";
-    const shift = decimal(32 - width);
-    return "((" + value + " << " + shift + ") >> " + shift + ")";
+    if (big(kind)) return join5("BigInt.", (signed(kind) ? "asIntN" : "asUintN"), "(64, ", value, ")");
+    if (width === 32) return join3("(", value, (signed(kind) ? " | 0)" : " >>> 0)"));
+    if (!signed(kind)) return join5("(", value, " & ", (width === 8 ? "255" : "65535"), ")");
+    const shift = (width === 8 ? "24" : "16");
+    return concat(join3("((", value, " << "), join4(shift, ") >> ", shift, ")"));
 }
 
 // Each helper is emitted once per module. Its operands are evaluated at the call site.
 export class Helpers {
     private readonly prefix: string;
-    private readonly sources = new Map<string, string>();
+    private names: Names;
+    private sources: TextPieces;
 
-    constructor(prefix: string) { this.prefix = prefix; }
+    constructor(prefix: string) {
+        this.prefix = prefix;
+        this.names = createNames();
+        this.sources = createText();
+    }
 
-    define(key: string, parameters: string, body: string): string {
-        const name = this.prefix + key;
-        if (!this.sources.has(name)) this.sources.set(name, "function " + name + "(" + parameters + ") {\n" + body + "\n}");
+    define(this: mut<Helpers>, key: string, parameters: string, body: string): string {
+        const name = concat(this.prefix, key);
+        if (findName(this.names, name) !== null) return name;
+        if (nameCount(this.names) !== 0) appendText(this.sources, "\n\n");
+        if (internName(this.names, name) === null) throw new Error("Exhausted helper names");
+        appendText(this.sources, concat(join3("function ", name, "("), join4(parameters, ") {\n", body, "\n}")));
         return name;
     }
 
-    print(): string { return Array.from(this.sources.values()).join("\n\n"); }
+    print(): string { return finishText(this.sources); }
 
-    private range(kind: NumericKind, value: string, operation: "Overflow" | "ConversionRange" | "Narrow"): string {
-        const magnitude = 2 ** (bits(kind) - (signed(kind) ? 1 : 0));
+    private range(this: mut<Helpers>, kind: NumericKind, value: string, operation: string): string {
         const suffix = big(kind) || operation === "Narrow" ? "n" : "";
-        const bound = big(kind) ? signed(kind) ? "9223372036854775808" : "18446744073709551616" : decimal(magnitude);
-        const lower = signed(kind) ? "-" + bound : "0";
+        const bound = upperBound(kind);
+        const lower = signed(kind) ? concat("-", bound) : "0";
         const failure = operation === "Narrow" ? "Overflow" : operation;
         const result = operation === "Narrow" ? "Number(value)" : big(kind) ? "value" : "value === 0 ? 0 : value";
-        const helper = this.define(operation + kind, "value",
-            "    if (!(value >= " + lower + suffix + " && value < " + bound + suffix + ")) throw new RangeError(\"" + failure + "\");\n"
-            + "    return " + result + ";");
-        return helper + "(" + value + ")";
+        const helper = this.define(concat(operation, kind), "value",
+            concat(join5("    if (!(value >= ", lower, suffix, " && value < ", bound),
+                join6(suffix, ")) throw new RangeError(\"", failure, "\");\n    return ", result, ";")));
+        return join4(helper, "(", value, ")");
     }
 
-    private count(kind: NumericKind, value: string): string {
+    private count(this: mut<Helpers>, kind: NumericKind, value: string): string {
         const width = decimal(bits(kind));
-        return this.define("shift" + width, "n", "    if (n >= " + width + ") throw new RangeError(\"ShiftRange\");\n"
-            + "    return " + (big(kind) ? "BigInt(n)" : "n") + ";") + "(" + value + ")";
+        return join4(this.define(concat("shift", width), "n", join5("    if (n >= ", width, ") throw new RangeError(\"ShiftRange\");\n    return ",
+                (big(kind) ? "BigInt(n)" : "n"), ";")), "(", value, ")");
     }
 
-    arithmetic(kind: NumericKind, op: NumericOperator, policy: ArithmeticPolicy, left: string, right: string | null): string {
+    arithmetic(this: mut<Helpers>, kind: NumericKind, op: NumericOperator, policy: ArithmeticPolicy, left: string, right: string | null): string {
         if (op === "Positive") return left;
         let sign = symbol(op);
         if (right !== null && (op === "Greater" || op === "GreaterEqual" || op === "Less" || op === "LessEqual")) {
-            return "(" + left + " " + sign + " " + right + ")";
+            return concat(join3("(", left, " "), join4(sign, " ", right, ")"));
         }
         if (policy === "IEEE") {
-            const value = right === null ? "(" + sign + left + ")" : "(" + left + " " + sign + " " + right + ")";
-            return kind === "Float32" ? "Math.fround(" + value + ")" : value;
+            const value = right === null ? join4("(", sign, left, ")") : concat(join3("(", left, " "), join4(sign, " ", right, ")"));
+            return kind === "Float32" ? join3("Math.fround(", value, ")") : value;
         }
         const checked = policy === "Checked";
-        let value: string;
-        if (right === null) value = "(" + sign + left + ")";
+        let value = "";
+        if (right === null) value = join4("(", sign, left, ")");
         else if (op === "Multiply" && !big(kind) && !checked) {
-            value = "Math.imul(" + left + ", " + right + ")";
+            value = join5("Math.imul(", left, ", ", right, ")");
             if (kind === "Int32") return value;
         } else if (op === "Divide" || op === "Remainder") {
             const divisor = this.define(big(kind) ? "wideDivisor" : "divisor", "d",
-                "    if (d === " + (big(kind) ? "0n" : "0") + ") throw new RangeError(\"ZeroDivisor\");\n    return d;");
-            value = "(" + left + " " + sign + " " + divisor + "(" + right + "))";
-            if (op === "Divide" && !big(kind)) value = "Math.trunc(" + value + ")";
+                join3("    if (d === ", (big(kind) ? "0n" : "0"), ") throw new RangeError(\"ZeroDivisor\");\n    return d;"));
+            value = concat(join4("(", left, " ", sign), join5(" ", divisor, "(", right, "))"));
+            if (op === "Divide" && !big(kind)) value = join3("Math.trunc(", value, ")");
         } else if (op === "ShiftLeft" || op === "ShiftRight") {
             const count = this.count(kind, right);
             if (op === "ShiftRight" && !big(kind) && !signed(kind)) sign = ">>>";
-            if (op === "ShiftLeft" && checked && !big(kind)) value = "(" + left + " * (2 ** " + count + "))";
-            else value = "(" + left + " " + sign + " " + count + ")";
-        } else value = "(" + left + " " + sign + " " + right + ")";
+            if (op === "ShiftLeft" && checked && !big(kind)) value = join5("(", left, " * (2 ** ", count, "))");
+            else value = concat(join3("(", left, " "), join4(sign, " ", count, ")"));
+        } else value = concat(join3("(", left, " "), join4(sign, " ", right, ")"));
         return checked ? this.range(kind, value, "Overflow") : wrap(kind, value);
     }
 
-    convert(from: NumericKind, to: NumericKind, rule: ConversionRule, policy: ArithmeticPolicy, value: string): string {
+    convert(this: mut<Helpers>, from: NumericKind, to: NumericKind, rule: ConversionRule, policy: ArithmeticPolicy, value: string): string {
         if (rule === "Preserve") return value;
         if (to === "Float32" && big(from)) {
             const round = this.define("round32", "v",
-                "    const m = v < 0n ? -v : v;\n"
-                + "    if (m < 16777216n) return Number(v);\n"
-                + "    let unit = 1n;\n"
-                + "    while (m >= unit * 16777216n) unit <<= 1n;\n"
-                + "    const high = m / unit, twice = (m % unit) * 2n;\n"
-                + "    const up = twice > unit || (twice === unit && (high & 1n) !== 0n);\n"
-                + "    const result = Number((up ? high + 1n : high) * unit);\n"
-                + "    return v < 0n ? -result : result;");
-            return round + "(" + value + ")";
+                join6("    const m = v < 0n ? -v : v;\n    if (m < 16777216n) return Number(v);\n    let unit = 1n;\n",
+                "    while (m >= unit * 16777216n) unit <<= 1n;\n",
+                "    const high = m / unit, twice = (m % unit) * 2n;\n",
+                "    const up = twice > unit || (twice === unit && (high & 1n) !== 0n);\n",
+                "    const result = Number((up ? high + 1n : high) * unit);\n",
+                "    return v < 0n ? -result : result;"));
+            return join4(round, "(", value, ")");
         }
-        if (to === "Float32") return "Math.fround(" + value + ")";
-        if (to === "Float64") return big(from) ? "Number(" + value + ")" : value;
+        if (to === "Float32") return join3("Math.fround(", value, ")");
+        if (to === "Float64") return big(from) ? join3("Number(", value, ")") : value;
         if (rule === "TruncateOrFault") {
-            const truncated = "Math.trunc(" + value + ")";
+            const truncated = join3("Math.trunc(", value, ")");
             if (!big(to)) return this.range(to, truncated, "ConversionRange");
             const lower = signed(to) ? "-9223372036854775808" : "0";
-            const upper = signed(to) ? "9223372036854775808" : "18446744073709551616";
-            return this.define("truncate" + to, "v", "    if (!(v >= " + lower + " && v < " + upper
-                + ")) throw new RangeError(\"ConversionRange\");\n    return BigInt(v);") + "(" + truncated + ")";
+            const upper = upperBound(to);
+            return join4(this.define(concat("truncate", to), "v", join5("    if (!(v >= ", lower, " && v < ", upper,
+                ")) throw new RangeError(\"ConversionRange\");\n    return BigInt(v);")), "(", truncated, ")");
         }
         if (big(from) && !big(to)) {
             if (policy === "Checked") return this.range(to, value, "Narrow");
-            const narrow = "BigInt." + (signed(to) ? "asIntN" : "asUintN") + "(" + decimal(bits(to)) + ", " + value + ")";
-            return "Number(" + narrow + ")";
+            const narrow = concat(join3("BigInt.", (signed(to) ? "asIntN" : "asUintN"), "("), join4(decimal(bits(to)), ", ", value, ")"));
+            return join3("Number(", narrow, ")");
         }
-        const input = !big(from) && big(to) ? "BigInt(" + value + ")" : value;
+        const input = !big(from) && big(to) ? join3("BigInt(", value, ")") : value;
         return policy === "Checked" ? this.range(to, input, "Overflow") : wrap(to, input);
     }
 }

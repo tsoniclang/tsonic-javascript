@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-if (process.argv.length !== 4) throw new Error("Usage: node scripts/check-frontend.mjs INPUT EMITTED");
+const combined = process.argv[4] === "--target";
+if (process.argv.length !== (combined ? 5 : 4)) throw new Error("Usage: node scripts/check-frontend.mjs INPUT EMITTED [--target]");
 const input = resolve(process.argv[2]);
 const directory = resolve(process.argv[3]);
 const spec = JSON.parse(await readFile(join(input, "project.json"), "utf8"));
@@ -36,8 +37,18 @@ const instance = "@tsonic/javascript";
 const bridge = api.moduleKey(instance, "compiler/input.ts");
 inputs.push(api.source(bridge, "compiler/input.ts", await readFile(new URL("../compiler/input.ts", import.meta.url)), null));
 const mappings = [api.mapModule(instance, spec.packageInstance, key("index.ts"))];
-const limits = api.projectLimits(4096, 67108864, 4000000, 200, 512, 500000000, 100000, 10000000, 256, 33554432);
-const project = api.library([...spec.roots.map(key), bridge], inputs, mappings, limits, spec.prelude);
+const roots = [...spec.roots.map(key), bridge];
+if (combined) {
+    const { targetSources } = await import("./target-sources.mjs");
+    await targetSources((path, bytes, contract) => {
+        const id = api.moduleKey(instance, path);
+        roots.push(id);
+        const external = contract === undefined ? null : api.contract(id, contract.revision, contract.text, contract.operations.map(operation));
+        inputs.push(api.source(id, path, bytes, external));
+    }, (name, path) => mappings.push(api.mapModule(instance, name, key(path))));
+}
+const limits = api.projectLimits(4096, 67108864, 4000000, 10000, 512, 500000000, 100000, 10000000, 256, 33554432);
+const project = api.library(roots, inputs, mappings, limits, spec.prelude);
 const result = api.checkSource(project);
 const kind = api.outcomeKind(result);
 if (kind === "Accepted") {

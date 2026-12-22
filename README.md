@@ -222,6 +222,11 @@ files with the output. The last command constructs the same project using
 those emitted functions, with no import of either seed package. Compare
 the reported module, declaration and entry counts with the first build.
 
+For a combined source check, append `--target` to the last command. This
+includes the actual emitter bodies and their platform declarations. It
+reports file, line, column and diagnostic code for rejected sources.
+This check currently diagnoses the remaining target migration work.
+
 ## Verification and limits
 
 The emitted frontend has accepted its own source and the portable input

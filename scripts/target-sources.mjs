@@ -1,0 +1,42 @@
+import { readFile } from "node:fs/promises";
+
+const sources = ["body", "capture", "construction", "copy", "deferred", "index", "locations",
+    "mutex", "numbers", "plan", "project", "release", "text", "unions"];
+
+const read = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never",
+    condition: "None", obligation: null };
+
+function formats() {
+    const source = "src/platform/format.ts";
+    let text = 'import type { uint32 } from "tsonic/core";\n';
+    const operations = [];
+    function add(declaration, ...parameters) {
+        operations.push({ start: text.length, parameters, failure: "MayFail", affinity: "Independent", reentrant: false, obligation: null });
+        text += "export declare function " + declaration + ";\n";
+    }
+    add("concat(a: string, b: string): string", read, read);
+    add("decimal(value: uint32): string", read);
+    add("binaryDigits(high: uint32, low: uint32, single: boolean): string", read, read, read);
+    add("integerDigits(high: uint32, low: uint32, signed: boolean): string", read, read, read);
+    return { source, text, operations, revision: "javascript-format-1" };
+}
+
+export async function targetSources(add, map) {
+    map("@platform/strings", "platform/strings.ts");
+    map("@platform/unicode", "platform/unicode.ts");
+    map("@platform/names", "platform/names.ts");
+    map("@platform/list", "platform/list.ts");
+    const encode = new TextEncoder();
+    const format = formats();
+    add(format.source, encode.encode(format.text), format);
+    add("src/platform/core.ts", encode.encode('export type { uint32, int32, mut, borrow, owned } from "tsonic/core";\n'
+        + 'export { move } from "tsonic/core";\nexport { Error } from "tsonic/resources";\n'));
+    add("src/platform/characters.ts", encode.encode('export { scalarAt, startsAt, sliceUnits, unitLength } from "@platform/strings";\n'
+        + 'export { type TextPieces, createText, appendText, finishText, unicodeStart, unicodeContinue } from "@platform/unicode";\n'));
+    add("src/platform/names.ts", encode.encode('export { type Names, createNames, nameCount, findName, internName } from "@platform/names";\n'));
+    add("src/platform/rows.ts", encode.encode('export { rowAt as item } from "@platform/list";\n'));
+    for (const name of sources) {
+        const path = "src/" + name + ".ts";
+        add(path, await readFile(new URL("../" + path, import.meta.url)));
+    }
+}

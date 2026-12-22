@@ -1,6 +1,7 @@
+import { item } from "./platform/rows.js";
 import type { CheckedUse, NodeRef } from "@tsonic/host";
 import type { Plan, Procedure } from "./plan.js";
-import { decimal, item } from "./text.js";
+import { decimal } from "./text.js";
 
 export function ungroup(plan: Plan, proc: Procedure, start: NodeRef): CheckedUse {
     let use = plan.use(proc, start);

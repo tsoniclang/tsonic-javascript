@@ -1,3 +1,4 @@
+import { item } from "./platform/rows.js";
 import type { Captures } from "./capture.js";
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
@@ -7,7 +8,7 @@ import { Releases } from "./release.js";
 import { Unions } from "./unions.js";
 import { Copies } from "./copy.js";
 import { Helpers } from "./numbers.js";
-import { bindingName, decimal, identifier, item, quote } from "./text.js";
+import { bindingName, decimal, identifier, quote } from "./text.js";
 
 export function read<Value>(result: Read<Value>): Value {
     if (!result.ok()) throw new Error("Inconsistent checked reference " + result.issue().code());

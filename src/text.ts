@@ -1,39 +1,130 @@
-// Seed text and numeric primitives. No source syntax is parsed here.
+import { Error, type uint32 } from "./platform/core.js";
+import { binaryDigits, concat, decimal, integerDigits } from "./platform/format.js";
+import { appendText, createText, finishText, scalarAt, sliceUnits, startsAt, unicodeContinue, unicodeStart,
+    unitLength } from "./platform/characters.js";
+
+export { concat, decimal } from "./platform/format.js";
+
+export function join3(a: string, b: string, c: string): string {
+    return concat(concat(a, b), c);
+}
+
+export function join4(a: string, b: string, c: string, d: string): string {
+    return concat(concat(a, b), concat(c, d));
+}
+
+export function join5(a: string, b: string, c: string, d: string, e: string): string {
+    return concat(join3(a, b, c), concat(d, e));
+}
+
+export function join6(a: string, b: string, c: string, d: string, e: string, f: string): string {
+    return concat(join3(a, b, c), join3(d, e, f));
+}
+
+function slice(text: string, start: uint32, end: uint32): string {
+    const part = sliceUnits(text, start, end);
+    if (part === null) throw new Error("Invalid output slice");
+    return part;
+}
+
+function escapeCode(value: uint32): string | null {
+    if (value === 34) return "\\\"";
+    if (value === 92) return "\\\\";
+    if (value === 0x2028) return "\\u2028";
+    if (value === 0x2029) return "\\u2029";
+    if (value > 31) return null;
+    if (value === 8) return "\\b";
+    if (value === 9) return "\\t";
+    if (value === 10) return "\\n";
+    if (value === 12) return "\\f";
+    if (value === 13) return "\\r";
+    const digit = value % 16;
+    return concat(value < 16 ? "\\u000" : "\\u001", slice("0123456789abcdef", digit, digit + 1));
+}
+
 export function quote(text: string): string {
-    return JSON.stringify(text).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+    const end = unitLength(text);
+    let parts = createText();
+    appendText(parts, "\"");
+    let start: uint32 = 0;
+    let offset: uint32 = 0;
+    while (offset < end) {
+        const code = scalarAt(text, offset);
+        if (code === null) throw new Error("Invalid output character");
+        const escaped = escapeCode(code);
+        if (escaped !== null) {
+            if (start !== offset) appendText(parts, slice(text, start, offset));
+            appendText(parts, escaped);
+            start = offset + 1;
+        }
+        if (code > 65535) offset += 2;
+        else offset += 1;
+    }
+    if (start < end) appendText(parts, start === 0 ? text : slice(text, start, end));
+    appendText(parts, "\"");
+    return finishText(parts);
 }
 
-export function decimal(value: number): string { return String(value); }
-
-export function floating(high: number, low: number, single: boolean): string {
-    const words = new DataView(new ArrayBuffer(8));
-    words.setUint32(0, low, true);
-    words.setUint32(4, high, true);
-    const value = single ? words.getFloat32(0, true) : words.getFloat64(0, true);
-    if (Object.is(value, -0)) return "(-0)";
-    if (Number.isNaN(value)) return "(0/0)";
-    if (!Number.isFinite(value)) return value < 0 ? "(-1/0)" : "(1/0)";
-    return value < 0 ? "(" + decimal(value) + ")" : decimal(value);
+function signedLiteral(value: string): string {
+    return startsAt(value, 0, "-") ? concat("(", concat(value, ")")) : value;
 }
 
-export function wide(high: number, low: number, signed: boolean): string {
-    const bits = (BigInt(high) << 32n) | BigInt(low);
-    const value = signed ? BigInt.asIntN(64, bits) : bits;
-    return value < 0n ? "(" + String(value) + "n)" : String(value) + "n";
+export function floating(high: uint32, low: uint32, single: boolean): string {
+    const value = binaryDigits(high, low, single);
+    if (value === "NaN") return "(0/0)";
+    if (value === "Infinity") return "(1/0)";
+    if (value === "-Infinity") return "(-1/0)";
+    return signedLiteral(value);
+}
+
+export function wide(high: uint32, low: uint32, signed: boolean): string {
+    return signedLiteral(concat(integerDigits(high, low, signed), "n"));
+}
+
+function reserved(text: string): boolean {
+    return text === "arguments" || text === "eval" || text === "await" || text === "break" || text === "case"
+        || text === "catch" || text === "class" || text === "const" || text === "continue" || text === "debugger"
+        || text === "default" || text === "delete" || text === "do" || text === "else" || text === "enum"
+        || text === "export" || text === "extends" || text === "false" || text === "finally" || text === "for"
+        || text === "function" || text === "if" || text === "implements" || text === "import" || text === "in"
+        || text === "instanceof" || text === "interface" || text === "let" || text === "new" || text === "null"
+        || text === "package" || text === "private" || text === "protected" || text === "public" || text === "return"
+        || text === "static" || text === "super" || text === "switch" || text === "this" || text === "throw"
+        || text === "true" || text === "try" || text === "typeof" || text === "var" || text === "void"
+        || text === "while" || text === "with" || text === "yield";
 }
 
 export function identifier(text: string): boolean {
-    return /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u.test(text)
-        && !/^(?:arguments|eval|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|new|null|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|var|void|while|with|yield)$/.test(text);
+    const length = unitLength(text);
+    if (length === 0 || reserved(text)) return false;
+    let offset: uint32 = 0;
+    while (offset < length) {
+        const code = scalarAt(text, offset);
+        if (code === null) return false;
+        if (code !== 36 && code !== 95) {
+            if (offset === 0) {
+                if (!unicodeStart(code)) return false;
+            } else if (code !== 0x200c && code !== 0x200d && !unicodeContinue(code)) return false;
+        }
+        if (code > 65535) offset += 2;
+        else offset += 1;
+    }
+    return true;
 }
 
-export function bindingName(source: string, prefix: string, slot: number): string {
-    if (identifier(source) && !/^(?:Math|Number|BigInt|Array|Object|Error|RangeError|Atomics|DataView|queueMicrotask|SharedArrayBuffer|globalThis|[A-Za-z0-9]+Array)$/.test(source)) return source;
-    return prefix + "binding" + decimal(slot);
+function intrinsic(text: string): boolean {
+    if (text === "Math" || text === "Number" || text === "BigInt" || text === "Array" || text === "Object"
+        || text === "Error" || text === "RangeError" || text === "Atomics" || text === "DataView"
+        || text === "queueMicrotask" || text === "SharedArrayBuffer" || text === "globalThis") return true;
+    const length = unitLength(text);
+    if (length <= 5 || !startsAt(text, length - 5, "Array")) return false;
+    for (let index: uint32 = 0; index < length - 5; index += 1) {
+        const code = scalarAt(text, index);
+        if (code === null || (code < 48 || (code > 57 && code < 65) || (code > 90 && code < 97) || code > 122)) return false;
+    }
+    return true;
 }
 
-export function item<Value>(rows: readonly Value[], index: number): Value {
-    const value = rows[index];
-    if (value === undefined) throw new Error("Missing target row");
-    return value;
+export function bindingName(source: string, prefix: string, slot: uint32): string {
+    return identifier(source) && !intrinsic(source) ? source : concat(prefix, concat("binding", decimal(slot)));
 }

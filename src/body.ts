@@ -1,3 +1,4 @@
+import { item } from "./platform/rows.js";
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { deferred } from "./deferred.js";
 import { Construction } from "./construction.js";
@@ -5,7 +6,7 @@ import { type Captures, ungroup } from "./capture.js";
 import { parameter, resultHome, taggedPayload } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
 import { input, type Home, type Plan, type Procedure } from "./plan.js";
-import { bindingName, decimal, item, quote } from "./text.js";
+import { bindingName, decimal, quote } from "./text.js";
 
 // A compile-time description only. No runtime accessor object or delayed writeback.
 class Place {
