@@ -3,7 +3,7 @@ import type { TypeDomain, TypeId } from "@base/ids";
 import type { Body } from "@core/body";
 import { Begin, Complete } from "@core/build";
 import { Compare, compareIdentity, PlainSubject } from "@core/compute";
-import type { ExternalKey } from "@core/key";
+import type { DeliveryKey, ExternalKey } from "@core/key";
 import { type Operand, type Place, type PlaceId, TargetStep } from "@core/place";
 import type { Slot } from "@core/slot";
 import { Borrow, Write } from "@core/transfer";
@@ -37,6 +37,7 @@ export class FixedTypes {
             if (shapes.closed(type)) this.parts(program, shapes, type);
         }
         for (let body: uint32 = 0; body < bodies.count; body += 1) this.body(program, shapes, bodies.code(program, body).body);
+        this.views(program);
         this.boundary(program);
         this.solve(shapes);
     }
@@ -122,6 +123,25 @@ export class FixedTypes {
         if (!is<Id<Place>>(operand)) return;
         const place = body.rows.places.at(operand);
         this.changed.set(typeAfter(body.rows, place, place.steps.count, rootType(program, body, place)).position, 1);
+    }
+
+    // Code that sees an interface can reach every class behind it, and what its functions take and return.
+    private views(this: mut<FixedTypes>, program: Program): void {
+        for (let position: uint32 = 0; position < program.rows.deliveries.count(); position += 1) {
+            const delivery = program.rows.deliveries.at(new Id<DeliveryKey>(position));
+            this.inside.connect(delivery.seen.position, delivery.concrete.position);
+            for (let member: uint32 = 0; member < delivery.functions.count; member += 1) {
+                const instance = program.rows.pool.at(delivery.functions, member);
+                this.reach(program, delivery.seen, program.rows.instances.at(instance).signature);
+            }
+        }
+    }
+
+    private reach(this: mut<FixedTypes>, program: Program, seen: TypeId, signature: CallSignature): void {
+        for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
+            this.inside.connect(seen.position, program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).type.position);
+        }
+        this.inside.connect(seen.position, signature.result.position);
     }
 
     private boundary(this: mut<FixedTypes>, program: Program): void {
