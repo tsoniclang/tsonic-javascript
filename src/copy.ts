@@ -1,9 +1,10 @@
+import { concurrent } from "./shared.js";
 import type { CheckedProgram, TypeRef } from "@tsonic/host";
 import { numeric, type Helpers } from "./numbers.js";
 import type { Unions } from "./unions.js";
 import { type mut, type uint32 } from "./platform/core.js";
 import { createList, appendRow, item, type List, rowCount } from "./platform/rows.js";
-import { concat, decimal, join, join3, join4, join5, quote } from "./text.js";
+import { concat, decimal, fieldKey, join, join3, join4, join5, quote } from "./text.js";
 
 function intern(rows: mut<List<TypeRef>>, ref: TypeRef): uint32 {
     const next = rowCount(rows);
@@ -89,7 +90,7 @@ export class Copies {
         return join4(this.require(ref), "(", source, ")");
     }
 
-    emit(this: mut<Copies>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, ref: TypeRef, source: string): string {
+    emit(this: mut<Copies>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, ref: TypeRef, source: string, worker: boolean): string {
         const start = rowCount(this.types);
         const expression = this.component(program, unions, ref, source);
         for (let i: uint32 = start; i < rowCount(this.types); i += 1) {
@@ -101,7 +102,8 @@ export class Copies {
             if (kind === "Weak") {
                 copied = "value";
             } else if (kind === "Shared") {
-                helpers.define(concat("copy", decimal(i)), "value", "    value.owners += 1n;\n    return value;");
+                helpers.define(concat("copy", decimal(i)), "value", concurrent(program, worker, type.typeArgument(0))
+                    ? "    Atomics.add(value.owners, 0, 1n);\n    return value;" : "    value.owners += 1n;\n    return value;");
                 continue;
             } else if (kind === "FixedArray") {
                 const element = type.typeArgument(0);
@@ -112,8 +114,8 @@ export class Copies {
                 for (let slot: uint32 = 0; slot < type.fieldCount(); slot += 1) {
                     const declaration = program.declaration(type.fieldAt(slot));
                     const field = declaration.value();
-                    const key = join3("[", quote(field.name()), "]");
-                    const child = concat("value", key);
+                    const key = fieldKey(field.name());
+                    const child = join3("value[", quote(field.name()), "]");
                     const storage = type.fieldType(slot);
                     if (field.fieldAccess() === "Read") appendRow(fields, join3(key, ": ", child));
                     else if (field.fieldAccess() !== "Value" || storage === null) {

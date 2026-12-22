@@ -4,7 +4,7 @@ This package turns an accepted Tsonic program into standalone Node ESM source.
 It consumes the installed public API of `@tsonic/host`. Emitted modules have
 no compiler dependency.
 
-[First library](#call-your-first-library) · [Examples](#generated-projects) · [Calling convention](#calling-exports) · [Embedding](#embedding) · [Rebuild](#rebuild-the-javascript-compiler)
+[First library](#call-your-first-library) · [Examples](#generated-projects) · [Calling convention](#calling-exports) · [Embedding](#embedding) · [Rebuild](#rebuild-the-javascript-compiler) · [Costs](test/cost/README.md) · [Limits](#limits-of-this-result)
 
 ## Call your first library
 
@@ -83,6 +83,9 @@ by all other project sources under the current working directory. Repeat
 `--export NAME` for additional library functions. The installed command is
 `tsonic-js`.
 
+The CLI pairs each frontend code with a [short explanation](src/messages.ts).
+For instance, `DROP03` can indicate a damaged receiver or an error escaping
+cleanup. Inspect the highlighted expression and related sites.
 Source diagnostics use one-based lines and columns. The driver includes
 the spelling, expected and actual values and related locations when the
 frontend supplies them. The default budget allows 200 diagnostics. Place
@@ -91,9 +94,38 @@ change the budget. A limit refusal reports the operation and its cost.
 
 ## Generated projects
 
-Each library publishes the selected functions from `module0.mjs`. Importing
-the application modules does no application work. The separate `start.mjs`
-launcher calls the selected main function.
+Use the module named in each manifest entry. Loading an application module
+leaves the application idle. Only the separate launcher invokes `main`.
+A worker application's `start.mjs` creates a dedicated worker, which loads
+`worker.mjs` and the application graph there. Starting inside a worker uses
+that worker directly. Library builds have no launcher.
+
+JavaScript calls a module namespace's `then` function during dynamic import.
+Selecting that public name gives `JS_NAME` before any files are published.
+A Tsonic function can still be named `then`. Give it a different public
+name, for example `export { then as later } from "./actions.js";`, and
+select `--export later`. Internal links use a private spelling when needed.
+
+### Inspect a fault
+
+Catch an arithmetic or bounds failure as a `RangeError`. Lock reentry uses
+`Error`. Both carry a `category`, the checked `operation`, a `packageInstance`,
+a `source` module path and the half-open UTF-16 offsets `start` and `end`.
+For example, integer division and remainder by zero both report
+`ZeroDivisor`. Inspect `operation` for `Divide` or `Remainder`. The offsets
+identify the original expression even if several callers use one helper.
+
+### Exercise the output
+
+Run `npm test` after installing the sibling host and this package. The
+[execution cases](test/) drive the CLI from fresh project directories and
+start new Node processes for static import, dynamic import and launch.
+The [recorder application](test/f03/main.ts) reads two four-sample blocks,
+reports `observe(42, 1, 5, 8)` and closes once. The [integration checks](test/f03.test.mjs)
+also inject an error after the observation and verify which error reaches
+the caller after cleanup. Scratch output stays in `TMPDIR` or local `.temp`.
+
+### Examples
 
 | Example | Emitted operation |
 | --- | --- |
@@ -117,8 +149,9 @@ launcher calls the selected main function.
 | Account | Transfer a locked account between dedicated Node workers. |
 | App | Import the pixel constructor and function from the second module. |
 
-Handle ownership and deferred work run on one Node agent. Keep handles
-opaque. For Meter, call `close` once per strong handle created by `meter` or
+Keep tasks, sequences and ordinary Node handles on their creating agent.
+Use the [worker profile](#worker-ownership) for transferable shared owners.
+Keep handles opaque. For Meter, call `close` once per strong handle created by `meter` or
 `retain`. Scalar access uses native atomics. For Mix, pass a cell
 holding a stereo record with `left` and `right` fields to `mix`. For shared
 mixes, initialize the cell with `silence()`. Each `addTrack` replaces that
@@ -155,6 +188,45 @@ calls `fn.release()` once after the final invocation. A borrowed recipient
 never takes over this responsibility. The same convention applies to
 functions passed in by a provider or library caller. Reserve the own
 property `release` for that cleanup operation.
+
+## Worker ownership
+
+**Only post documented worker handles.** An interface value cannot be
+transferred. Its method table and cleanup live on the prototype. Node can
+silently copy only the payload. For example, `structuredClone` on both
+suppliers in the [dispatch case](test/dispatch.test.mjs) produced
+`{ value: {} }` with neither the method nor the drop hook. A successful
+clone alone tells you nothing about whether a value can be transferred.
+
+For cross-worker ownership, compile a library with `--worker` and load **the
+same build** on each participating Node worker. Pass the handles supplied
+by that build through structured clone. A successful post of an owner moves
+one existing strong reference. Stop using that owner on the sending side.
+To keep an owner there, call the emitted retain operation before posting.
+A synchronous `DataCloneError` leaves the sender responsible for release.
+If the receiver dies before releasing, its owner leaks. Arrange acknowledgement,
+join and release explicitly. A borrowed handle requires a live owner through
+the join.
+
+| Payload | Worker behavior |
+| --- | --- |
+| Numeric, boolean, string, absence and finite index values | The read-only value may be replicated. |
+| Atomic and supported worker mutex storage | Every recipient observes the same backing memory. |
+| Value records, fixed arrays, closed unions and nested strong or weak handles | All stored components must support transfer. Drop hooks run once on the agent that releases the last owner. |
+| Identity objects, borrowed fields, callable environments, interface values and deferred frames | The enclosing handle stays usable locally. Node rejects a clone of the handle, even inside another object. |
+
+Each transferable handle family has one shared 64-bit strong count. Copy
+increments it. The last release sets it to zero before beginning cleanup.
+Weak upgrade uses compare-exchange while the count is positive. It returns
+an owner or absence and never reopens a closed family. Weak handles have
+no release duty. Thread capability and provider affinity requirements still
+apply. A transfer involving a thread-bound provider requires its own approved
+contract. Ordinary Node output keeps its local count.
+
+The [ownership tests](test/shared.test.mjs) coordinate two workers at the
+last release, exercise both legal orders and try an upgrade inside the
+cleanup interval. The [lock tests](test/worker-locks.test.mjs) require an
+actual waiter and check the next acquisition after a failure.
 
 ## Worker mutexes
 
@@ -199,6 +271,17 @@ A successful emission supplies the files, selected exports, required
 bindings and optional launcher through `result.project`. A target refusal
 supplies `result.diagnostic`. Source checking and file publication are
 separate from the pure target API.
+
+The [foreign client](test/foreign.test.mjs) checks a native signed 32-bit
+absolute value through Node-API, including the guarded minimum. This test
+requires a C11 compiler named `cc` and the Node development headers under
+the active Node installation prefix. The fixture checks the width of C
+`int` before building. Its provider counts calls so the test can verify that
+the invalid minimum never enters the operation. The client also checks
+mutable locations, failure identity, immediate and retained callbacks,
+explicit initialization and dependencies that do work during import.
+Conformance runs only load the reviewed test providers. Silent output
+alone cannot establish the absence of other effects.
 
 ## External declarations on the command line
 
@@ -281,7 +364,8 @@ fresh directory alongside the exported `input/src`, `input/project.json`
 and the complete `.temp/first` output renamed to `emitted`.
 
 - All portable `src/*.ts` files in the package and `compiler/input.ts`
-- `scripts/check-frontend.mjs`, `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
+- `scripts/check-frontend.mjs`, `scripts/load-compiler.mjs`,
+  `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
   `scripts/target-sources.mjs` and `scripts/platform-files.mjs`
 - `runtime/node.json`, `dist/publish.js` and a `package.json` containing
   `{"type":"module","private":true}`
@@ -314,9 +398,41 @@ The clean runs used an empty command search path with global module search
 and TypeScript stripping disabled. Use the same Node version, OS and
 architecture to reproduce the provider witness in the manifest.
 
-The positive self-build establishes compiler reproduction on those inputs.
-Application execution, source rejection controls, provider refusal cases,
-exceptional cleanup, combinations of owned captures, worker contention
-and cost comparisons still need independent verification. Worker mutexes
-support the storage shapes described above. Full G05 acceptance and
-retirement of the seed build remain open.
+### Checking ordinary projects with the rebuilt compiler
+
+On 22 December 2026 [frontend `6d8543d72`](https://github.com/tsoniclang/tsonic/tree/6d8543d7278b5901400040101dc6cdf2eec25a52) and
+[target `ef5b8df`](https://github.com/tsoniclang/tsonic-javascript/tree/ef5b8df65345deaf6440e1c672035b8addc502e4) passed both strict builds, 908 frontend checks
+and 115 JavaScript checks. A consumer installed the host archive and
+repeated 749 of the frontend checks. [Replay these programs](test/replay/README.md)
+to compare a new compiler with the seed.
+
+Each generation accepted 235 modules, 7,290 declarations and 4,047 entries.
+All 226 files matched through three rebuilds, including 210 ESM modules,
+the manifest and providers for 102 bindings. Replacing the result of
+`fits` with `return width;` gave `BODY02` at `model/range.ts:4:12` with
+both compilers. The Linux x64 manifest SHA-256 was
+`06dcdce72f66f0793f79121738b759bdbe43981934b7a51c131d2ee6304eaeee`.
+
+| Observation | Seed | Rebuilt |
+| --- | ---: | ---: |
+| Source summaries excluding budget refusals | 3,003 | 3,003 |
+| Accepted / rejected / invalid within those summaries | 1,278 / 1,706 / 19 | 1,278 / 1,706 / 19 |
+| Budget refusals across ten dimensions | 18,091 | 18,091 |
+| JS projects emitted / refused | 98 / 31 | 98 / 31 |
+| Runtime observations | 125 | 125 |
+
+The seed and rebuilt compiler agreed on all ordered summaries and every
+emitted file. Fresh processes checked behavior, release traces, failure
+sites, launch profiles and worker coordination. See the [measurements](test/cost/README.md)
+for all fourteen operations. The rebuilt compiler checked and emitted in
+4.39 s at the median against 4.54 s for the seed. The separate check
+allocated 4.10 GB against 1.36 GB.
+
+### Limits of this result
+
+- The runs used Linux x64 and Node 26.13.1. The declared Node minimum of 22.18 was untested in this verification.
+- [Worker ownership](#worker-ownership) requires the same build on both agents and a transferable payload throughout. Worker mutexes require a [supported fixed layout](#worker-mutexes). A receiver that dies before releasing a transferred owner leaks that owner.
+- For F01, G01 and G03, complete typed traversal and direct storage tests ran on the seed. Rebuilt evidence comes from project summaries, identical emission, platform observations and the clean rebuild. Malformed JavaScript object tests belong to the host package.
+- A generic `Pair` forwarding ambiguous input lifetimes needs explicit origins for each field. A returned callable or interface may retain its input. Use an owned flag such as `owned<boolean>` when a factory must be independent.
+- Advance and close a sequence from the JavaScript host. Source can catch and propagate an opaque `Error`. Read failure details in the host. Fixed arrays support construction, move and indexed access. Explicit and implicit array copying are refused.
+- The seed remains available for recovery and comparison. Retiring it requires a separate decision. Dynamic `dyn` dispatch and native targets are outside this result.

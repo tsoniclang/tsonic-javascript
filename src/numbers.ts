@@ -86,6 +86,21 @@ function wrap(kind: NumericKind, value: string): string {
     return concat(join3("((", value, " << "), join4(shift, ") >> ", shift, ")"));
 }
 
+// Only the failure branch allocates an error. Shared helpers take the
+// checked operation and source coordinates from each individual call.
+export const faultParameters = ", operation, packageInstance, source, start, end";
+
+export function fault(category: string): string {
+    const error = category === "LockReentry" ? "Error" : "RangeError";
+    return join6("{ const fault = new ", error, "(\"", category, "\"); fault.category = fault.message; ",
+        concat("fault.operation = operation; fault.packageInstance = packageInstance; ",
+            "fault.source = source; fault.start = start; fault.end = end; throw fault; }"));
+}
+
+function guarded(helper: string, value: string, site: string): string {
+    return join6(helper, "(", value, ", ", site, ")");
+}
+
 // Each helper is emitted once per module. Its operands are evaluated at the call site.
 export class Helpers {
     private readonly prefix: string;
@@ -109,25 +124,27 @@ export class Helpers {
 
     print(): string { return finishText(this.sources); }
 
-    private range(this: mut<Helpers>, kind: NumericKind, value: string, operation: string): string {
+    private range(this: mut<Helpers>, kind: NumericKind, value: string, operation: string, site: string): string {
         const suffix = big(kind) || operation === "Narrow" ? "n" : "";
         const bound = upperBound(kind);
         const lower = signed(kind) ? concat("-", bound) : "0";
         const failure = operation === "Narrow" ? "Overflow" : operation;
         const result = operation === "Narrow" ? "Number(value)" : big(kind) ? "value" : "value === 0 ? 0 : value";
-        const helper = this.define(concat(operation, kind), "value",
+        const helper = this.define(concat(operation, kind), concat("value", faultParameters),
             concat(join5("    if (!(value >= ", lower, suffix, " && value < ", bound),
-                join6(suffix, ")) throw new RangeError(\"", failure, "\");\n    return ", result, ";")));
-        return join4(helper, "(", value, ")");
+                join6(suffix, ")) ", fault(failure), "\n    return ", result, ";")));
+        return guarded(helper, value, site);
     }
 
-    private count(this: mut<Helpers>, kind: NumericKind, value: string): string {
+    private count(this: mut<Helpers>, kind: NumericKind, value: string, site: string): string {
         const width = decimal(bits(kind));
-        return join4(this.define(concat("shift", width), "n", join5("    if (n >= ", width, ") throw new RangeError(\"ShiftRange\");\n    return ",
-                (big(kind) ? "BigInt(n)" : "n"), ";")), "(", value, ")");
+        const check = join6("    if (n >= ", width, ") ", fault("ShiftRange"), "\n    return ",
+            big(kind) ? "BigInt(n);" : "n;");
+        return guarded(this.define(concat("shift", width), concat("n", faultParameters), check), value, site);
     }
 
-    arithmetic(this: mut<Helpers>, kind: NumericKind, op: NumericOperator, policy: ArithmeticPolicy, left: string, right: string | null): string {
+    arithmetic(this: mut<Helpers>, kind: NumericKind, op: NumericOperator, policy: ArithmeticPolicy, left: string, right: string | null,
+        site: string): string {
         if (op === "Positive") return left;
         let sign = symbol(op);
         if (right !== null && (op === "Greater" || op === "GreaterEqual" || op === "Less" || op === "LessEqual")) {
@@ -144,20 +161,21 @@ export class Helpers {
             value = join5("Math.imul(", left, ", ", right, ")");
             if (kind === "Int32") return value;
         } else if (op === "Divide" || op === "Remainder") {
-            const divisor = this.define(big(kind) ? "wideDivisor" : "divisor", "d",
-                join3("    if (d === ", (big(kind) ? "0n" : "0"), ") throw new RangeError(\"ZeroDivisor\");\n    return d;"));
-            value = concat(join4("(", left, " ", sign), join5(" ", divisor, "(", right, "))"));
+            const divisor = this.define(big(kind) ? "wideDivisor" : "divisor", concat("d", faultParameters),
+                join5("    if (d === ", big(kind) ? "0n" : "0", ") ", fault("ZeroDivisor"), "\n    return d;"));
+            value = concat(join4("(", left, " ", sign), join3(" ", guarded(divisor, right, site), ")"));
             if (op === "Divide" && !big(kind)) value = join3("Math.trunc(", value, ")");
         } else if (op === "ShiftLeft" || op === "ShiftRight") {
-            const count = this.count(kind, right);
+            const count = this.count(kind, right, site);
             if (op === "ShiftRight" && !big(kind) && !signed(kind)) sign = ">>>";
             if (op === "ShiftLeft" && checked && !big(kind)) value = join5("(", left, " * (2 ** ", count, "))");
             else value = concat(join3("(", left, " "), join4(sign, " ", count, ")"));
         } else value = concat(join3("(", left, " "), join4(sign, " ", right, ")"));
-        return checked ? this.range(kind, value, "Overflow") : wrap(kind, value);
+        return checked ? this.range(kind, value, "Overflow", site) : wrap(kind, value);
     }
 
-    convert(this: mut<Helpers>, from: NumericKind, to: NumericKind, rule: ConversionRule, policy: ArithmeticPolicy, value: string): string {
+    convert(this: mut<Helpers>, from: NumericKind, to: NumericKind, rule: ConversionRule, policy: ArithmeticPolicy, value: string,
+        site: string): string {
         if (rule === "Preserve") return value;
         if (to === "Float32" && big(from)) {
             const round = this.define("round32", "v",
@@ -173,18 +191,19 @@ export class Helpers {
         if (to === "Float64") return big(from) ? join3("Number(", value, ")") : value;
         if (rule === "TruncateOrFault") {
             const truncated = join3("Math.trunc(", value, ")");
-            if (!big(to)) return this.range(to, truncated, "ConversionRange");
+            if (!big(to)) return this.range(to, truncated, "ConversionRange", site);
             const lower = signed(to) ? "-9223372036854775808" : "0";
             const upper = upperBound(to);
-            return join4(this.define(concat("truncate", to), "v", join5("    if (!(v >= ", lower, " && v < ", upper,
-                ")) throw new RangeError(\"ConversionRange\");\n    return BigInt(v);")), "(", truncated, ")");
+            const check = concat(join4("    if (!(v >= ", lower, " && v < ", upper),
+                join3(")) ", fault("ConversionRange"), "\n    return BigInt(v);"));
+            return guarded(this.define(concat("truncate", to), concat("v", faultParameters), check), truncated, site);
         }
         if (big(from) && !big(to)) {
-            if (policy === "Checked") return this.range(to, value, "Narrow");
+            if (policy === "Checked") return this.range(to, value, "Narrow", site);
             const narrow = concat(join3("BigInt.", (signed(to) ? "asIntN" : "asUintN"), "("), join4(decimal(bits(to)), ", ", value, ")"));
             return join3("Number(", narrow, ")");
         }
         const input = !big(from) && big(to) ? join3("BigInt(", value, ")") : value;
-        return policy === "Checked" ? this.range(to, input, "Overflow") : wrap(to, input);
+        return policy === "Checked" ? this.range(to, input, "Overflow", site) : wrap(to, input);
     }
 }

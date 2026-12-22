@@ -9,7 +9,7 @@ export async function publish(destination: string, project: JavaScriptProject, w
     runtime: ReadonlyMap<string, Uint8Array> = new Map()): Promise<void> {
     const paths = new Set<string>();
     for (const file of project.files) {
-        if (!/^(?:module[0-9]+|start)\.mjs$/.test(file.path) || paths.has(file.path)) {
+        if (!/^(?:module[0-9]+|start|worker)\.mjs$/.test(file.path) || paths.has(file.path)) {
             throw new Error("Invalid or duplicate ESM output path: " + file.path);
         }
         paths.add(file.path);

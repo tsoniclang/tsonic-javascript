@@ -75,11 +75,14 @@ export function emitJavaScript(CheckedProgram: CheckedProgram, options: NodeESM)
         const proc = item(plan.entries, main);
         const path = item(plan.modules, proc.module).path;
         const head = join5("import { ", CheckedProgram.entry(proc.ref).value().name(), " as run } from ", quote(concat("./", path)), ";");
-        const start = options.worker
-            ? concat("import { isMainThread, Worker } from \"node:worker_threads\";\n",
-                "if (isMainThread) new Worker(new URL(import.meta.url));\nelse run();\n")
-            : "run();\n";
-        appendRow(files, new JavaScriptFile(launcher, join3(head, "\n", start), null));
+        const entry = concat(head, "\nrun();\n");
+        if (options.worker) {
+            const bootstrap = join3("import { isMainThread, Worker } from \"node:worker_threads\";\n",
+                "if (isMainThread) new Worker(new URL(\"./worker.mjs\", import.meta.url));\n",
+                "else await import(\"./worker.mjs\");\n");
+            appendRow(files, new JavaScriptFile(launcher, bootstrap, null));
+            appendRow(files, new JavaScriptFile("worker.mjs", entry, null));
+        } else appendRow(files, new JavaScriptFile(launcher, entry, null));
     }
     let bindings = createList<JavaScriptBinding>();
     for (let i: uint32 = 0; i < rowCount(plan.bindings); i += 1) {

@@ -42,7 +42,7 @@ export async function compile(api, input, combined, runtime, destination) {
     }
     addTarget("compiler/input.ts", await readFile(new URL("../compiler/input.ts", import.meta.url)));
     addTarget("compiler/core.ts", new TextEncoder().encode(
-        'export type { owned, uint32 } from "tsonic/core";\nexport { move } from "tsonic/core";\n'));
+        'export type { owned, uint32, uint64 } from "tsonic/core";\nexport { move } from "tsonic/core";\n'));
     if (combined) await targetSources(addTarget, (name, path) => mappings.push(api.mapModule(instance, name, key(path))));
     const limits = api.projectLimits(4096, 67108864, 4000000, 10000, 512, 500000000, 100000, 10000000, 256, 33554432);
     const project = api.library(roots, inputs, mappings, limits, spec.prelude);

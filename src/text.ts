@@ -68,6 +68,12 @@ function escapeCode(value: uint32): string | null {
     return concat(value < 16 ? "\\u000" : "\\u001", slice("0123456789abcdef", digit, digit + 1));
 }
 
+// A computed key is necessary only where literal syntax would change
+// the object's prototype instead of defining the requested data field.
+export function fieldKey(name: string): string {
+    return name === "__proto__" ? '["__proto__"]' : quote(name);
+}
+
 export function quote(text: string): string {
     const end = unitLength(text);
     let parts = createText();

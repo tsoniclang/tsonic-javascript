@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { compile, execute, exercise, write } from "./support/project.mjs";
+
+const locks = `
+    import { Atomic, Mutex } from "tsonic/resources";
+    export function create(n: int32): Mutex<int32> { return new Mutex<int32>(n); }
+    export function flag(): Atomic<int32> { return new Atomic<int32>(0); }
+    export function mark(a: Atomic<int32>, n: int32): void { a.store(n); }
+    export function observe(a: Atomic<int32>): int32 { return a.load(); }
+    export function hold(m: Mutex<int32>, gate: Atomic<int32>): int32 {
+        using guard = m.lock();
+        guard.value += 1;
+        while (gate.load() === 0) {}
+        return guard.value;
+    }
+    export function update(m: Mutex<int32>, d: int32): int32 {
+        using guard = m.lock();
+        guard.value += 1;
+        return guard.value / d;
+    }
+    export function pair(a: Mutex<int32>, b: Mutex<int32>): int32 {
+        using first = a.lock();
+        using second = b.lock();
+        return first.value + second.value;
+    }
+`;
+const names = ["create", "flag", "mark", "observe", "hold", "update", "pair"];
+
+test("a contending worker reaches the wait, wakes after publication and retains a write on fault", () => {
+    const { cwd, manifest } = compile({ "main.ts": locks }, { names, worker: true });
+    const api = "./out/" + manifest.entries[0].module;
+    write(cwd, "entrant.mjs", `
+        import { parentPort, workerData, threadId } from "node:worker_threads";
+        import assert from "node:assert/strict";
+        import * as api from "${api}";
+        const { mutex, gate, first } = workerData;
+        if (first) {
+            parentPort.postMessage(["owner", threadId]);
+            parentPort.postMessage(["done", api.hold(mutex, gate)]);
+        } else {
+            const result = api.update(mutex, 1);
+            assert.throws(() => api.pair(mutex, mutex), { category: "LockReentry" });
+            assert.throws(() => api.update(mutex, 0), { category: "ZeroDivisor", operation: "Divide" });
+            parentPort.postMessage(["done", result, api.update(mutex, 1)]);
+        }
+    `);
+    const result = execute(cwd, `
+        import { Worker } from "node:worker_threads";
+        import { once } from "node:events";
+        import assert from "node:assert/strict";
+        import * as api from "${api}";
+        const mutex = api.create(40), gate = api.flag();
+        assert.throws(() => api.update(mutex, 1), /WorkerRequired/);
+        const launch = first => {
+            const job = new Worker(new URL("./entrant.mjs", import.meta.url), {workerData:{mutex,gate,first}});
+            return {job, exit:once(job, "exit")};
+        };
+        const a = launch(true);
+        const [[tag, id]] = await once(a.job, "message");
+        assert.equal(tag, "owner");
+        const deadline = Date.now() + 5000;
+        while (Atomics.load(mutex.owner, 0) !== id) {
+            assert.ok(Date.now() < deadline);
+            await new Promise(setImmediate);
+        }
+        const b = launch(false);
+        // A count of one proves a real waiter on this same word. Wake it
+        // while a still owns the lock so the acquisition must retry.
+        while (Atomics.notify(mutex.owner, 0, 1) !== 1) {
+            assert.ok(Date.now() < deadline);
+            await new Promise(setImmediate);
+        }
+        assert.equal(Atomics.load(mutex.owner, 0), id);
+        const replies = Promise.all([once(a.job, "message"), once(b.job, "message")]);
+        assert.equal(api.observe(gate), 0);
+        api.mark(gate, 1);
+        assert.deepEqual(await replies, [[["done", 41]], [["done", 42, 44]]]);
+        assert.deepEqual(await Promise.all([a.exit,b.exit]), [[0],[0]]);
+        assert.equal(Atomics.load(mutex.owner, 0), 0);
+    `);
+    assert.equal(result.stdout, "");
+});
+
+test("the worker path packs records and every active arm, including absence", () => {
+    const fixture = name => readFileSync(new URL("../examples/" + name + ".ts", import.meta.url), "utf8");
+    const account = compile({ "main.ts": fixture("account") }, { names: ["open","pay","available"], worker: true });
+    exercise(account, `
+        const balance = api.open(50n);
+        assert.ok(api.pay(balance, 8n));
+        assert.equal(api.pay(balance, 100n), false);
+        assert.equal(api.available(balance), 42n);
+    `);
+    const readings = compile({ "main.ts": fixture("readings") },
+        { names: ["sensor","recordRaw","calibrate","temperature"], worker: true });
+    exercise(readings, `
+        const meter = api.sensor();
+        assert.equal(api.temperature(meter), null);
+        api.recordRaw(meter, 4200);
+        assert.equal(api.temperature(meter), 42);
+        api.calibrate(meter, 7.5);
+        assert.equal(api.temperature(meter), 7.5);
+    `);
+});
+
+test("nonworker locking and unsupported worker storage stop before publication", () => {
+    compile({ "main.ts": locks }, { names, reject: /JS_PROVIDER.*worker profile/ });
+    const text = 'import { Mutex } from "tsonic/resources";' +
+        'export function build():Mutex<string> { return new Mutex<string>("name"); }';
+    compile({ "main.ts": text }, { names:["build"], worker:true, reject:/JS_PROVIDER.*layout.*String/ });
+});

@@ -1,6 +1,6 @@
 import type { CheckedProgram, ContextRef, DeclarationRef, EntryRef, ModuleRef, NodeRef, TypeRef } from "@tsonic/host";
 import { Error, type mut, type uint32 } from "./platform/core.js";
-import { createNames, findName, type Names } from "./platform/names.js";
+import { createNames, findName, nameCount, type Names } from "./platform/names.js";
 import { appendRow, createList, item, rowCount, type List } from "./platform/rows.js";
 import { Captures, type Capture } from "./capture.js";
 import type { Homes } from "./homes.js";
@@ -24,6 +24,7 @@ export class OutputModule {
     releases: Releases;
     mutexes: Mutexes;
     private names: Names;
+    private tables: Names | null;
 
     constructor(unit: uint32, position: uint32, prefix: string) {
         this.unit = unit;
@@ -37,12 +38,26 @@ export class OutputModule {
         this.releases = new Releases();
         this.mutexes = new Mutexes();
         this.names = createNames();
+        this.tables = null;
     }
 
     name(this: mut<OutputModule>, preferred: string, generated: string): string {
         const selected = identifier(preferred) && !this.shadows(preferred) ? preferred : generated;
         register(this.names, selected);
         return selected;
+    }
+
+    // Keep one prototype per set of selected methods and cleanup. Only
+    // the payload varies from one instance of that implementation to another.
+    methods(this: mut<OutputModule>, prefix: string, slots: string): string {
+        if (this.tables === null) this.tables = createNames();
+        const count = nameCount(this.tables);
+        const index = register(this.tables, slots);
+        const name = join3(prefix, "methods", decimal(index));
+        if (index === count) {
+            appendRow(this.definitions, concat(join3("const ", name, " = { "), concat(slots, " };")));
+        }
+        return name;
     }
 
     shadows(name: string): boolean { return findName(this.names, name) !== null; }

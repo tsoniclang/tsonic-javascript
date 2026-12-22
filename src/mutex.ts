@@ -1,12 +1,12 @@
 import type { MutexOperation } from "./platform/vocabulary.js";
 import type { CheckedProgram, TypeRef } from "@tsonic/host";
-import { arrayClass, type Helpers, numeric } from "./numbers.js";
+import { arrayClass, fault, faultParameters, type Helpers, numeric } from "./numbers.js";
 import type { Imports } from "./imports.js";
 import type { Unions } from "./unions.js";
 import type { TargetCode } from "./project.js";
 import { type ImplicitlyCopyable, type mut, type uint32 } from "./platform/core.js";
 import { type List, createList, appendRow, popRow, rowCount, item } from "./platform/rows.js";
-import { concat, decimal, join, join3, join4, join5, join6, quote, slice } from "./text.js";
+import { concat, decimal, fieldKey, join, join3, join4, join5, join6, quote, slice } from "./text.js";
 import { unitLength } from "./platform/characters.js";
 
 // The payload is resident in shared memory while unlocked. A successful
@@ -134,7 +134,7 @@ export class Mutexes {
                 if (child === null) return null;
                 const key = join3("[", quote(field.name()), "]");
                 const args = concat("view, offset + ", decimal(size));
-                appendRow(fields, join6(key, ": ", child.load, "(", args, ")"));
+                appendRow(fields, join6(fieldKey(field.name()), ": ", child.load, "(", args, ")"));
                 appendRow(stores, join6(child.store, "(", args, ", value", key, ");"));
                 if (size > 0xffff_fff8 - child.size) return this.tooLarge();
                 size += child.size;
@@ -176,7 +176,7 @@ export class Mutexes {
     }
 
     operation(this: mut<Mutexes>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, imports: mut<Imports>,
-        worker: boolean, payload: TypeRef, role: MutexOperation, value: string): string {
+        worker: boolean, payload: TypeRef, role: MutexOperation, value: string, site: string): string {
         if (!worker) {
             this.error = "Synchronous mutex operations require the Node worker profile";
             return "";
@@ -199,17 +199,17 @@ export class Mutexes {
                 ".mutex.owner, 0, 1)"));
         }
         const id = imports.link("node:worker_threads", "threadId");
-        const acquire = helpers.define(concat("acquire", suffix), "mutex",
+        const acquire = helpers.define(concat("acquire", suffix), concat("mutex", faultParameters),
             concat(join6("    const owner = ", id,
                 ";\n    if (owner <= 0 || owner > 2147483647) throw new Error(\"WorkerRequired\");\n",
                 "    while (true) {\n",
                 "        const prior = Atomics.compareExchange(mutex.owner, 0, 0, owner);\n",
                 "        if (prior === 0) break;\n"),
-                join6("        if (prior === owner) throw new Error(\"LockReentry\");\n",
+                join6(join3("        if (prior === owner) ", fault("LockReentry"), "\n"),
                 "        Atomics.wait(mutex.owner, 0, prior);\n    }\n    try {\n",
                 "        return { mutex, value: ", layout.load,
                 "(mutex.data, 0) };\n    } catch (error) {\n        Atomics.store(mutex.owner, 0, 0);\n",
                 "        Atomics.notify(mutex.owner, 0, 1);\n        throw error;\n    }")));
-        return join4(acquire, "(", value, ")");
+        return join6(acquire, "(", value, ", ", site, ")");
     }
 }

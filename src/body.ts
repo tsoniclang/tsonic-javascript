@@ -9,9 +9,10 @@ import { deferred, taskSource } from "./deferred.js";
 import { Construction } from "./construction.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
 import { input, ungroup, type Plan } from "./plan.js";
-import { bindingName, concat, decimal, indent, interior, join, join3, join4, join5, join6, joinReversed, quote, slice } from "./text.js";
+import { bindingName, concat, decimal, fieldKey, indent, interior, join, join3, join4, join5, join6, joinReversed, quote, slice } from "./text.js";
 import { Place, Alias, emitVariable, emitAddress, emitTake, emitAcquire, emitArgument, emitHandoff, emitInvocation } from "./arguments.js";
 import { type PendingResult, emitBindingCleanup, emitProtect, emitStatement, emitReturned } from "./statements.js";
+import { concurrent, createShared, upgradeShared } from "./shared.js";
 import { Frame } from "./frame.js";
 
 export class Body {
@@ -93,10 +94,10 @@ export class Body {
             if (layout.fieldCount() !== value.count()) return this.fail(ctx, site, "Inconsistent constant layout");
             let fields = createList<string>();
             for (let i: uint32 = 0; i < layout.fieldCount(); i += 1) {
-                const key = quote(ctx.program.declaration(layout.fieldAt(i)).value().name());
+                const key = fieldKey(ctx.program.declaration(layout.fieldAt(i)).value().name());
                 const field = layout.fieldType(i);
                 if (field === null) return this.fail(ctx, site, "Unresolved constant field");
-                appendRow(fields, join4("[", key, "]: ", this.constant(ctx, site, value.at(i), field)));
+                appendRow(fields, join3(key, ": ", this.constant(ctx, site, value.at(i), field)));
             }
             return join3("({ ", join(fields, ", "), " })");
         }
@@ -241,21 +242,22 @@ export class Body {
         if (copy && this.plan.diagnostic === null) {
             const moduleId = item(this.plan.entries, ctx.id).module;
             let module: mut<OutputModule> = editRow(this.plan.modules, moduleId);
-            value = module.copies.emit(ctx.program, this.plan.unions, module.helpers, type, raw);
+            value = module.copies.emit(ctx.program, this.plan.unions, module.helpers, type, raw, ctx.options.worker);
             const error = module.copies.error;
             if (error !== null) return this.fail(ctx, site, error);
         }
         const supply = use.interfaceDelivery();
         if (supply !== null && this.plan.diagnostic === null) {
             let fields = createList<string>();
-            appendRow(fields, concat("value: ", value));
             for (let i: uint32 = 0; i < supply.slotCount(); i += 1) {
                 const key = this.plan.slot(supply.requirementAt(i));
                 appendRow(fields, join3(key, ": ", this.plan.call(ctx.id, supply.implementationAt(i))));
             }
             const drop = symbol(ctx.program, this.plan, ctx.id, site, supply.sourceType());
             appendRow(fields, concat("drop: ", (drop ?? "null")));
-            value = join3("({ ", join(fields, ", "), " })");
+            const moduleId = item(this.plan.entries, ctx.id).module;
+            const table = editRow(this.plan.modules, moduleId).methods(this.plan.prefix, join(fields, ", "));
+            value = join5("({ __proto__: ", table, ", value: ", value, " })");
         }
         if (observed && use.releaseKind() !== null && use.releaseRole() === "Temporary" && this.plan.diagnostic === null) {
             const direct = use.kind() === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"
@@ -376,13 +378,15 @@ export class Body {
         if (role === "Arithmetic") {
             const left = this.expression(ctx, children.at(0), null, false);
             const right = children.count() === 2 ? this.expression(ctx, children.at(1), null, false) : null;
-            return this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
+            const location = this.plan.faultSite(ctx.id, site, use.operator());
+            return this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right, location);
         }
         if (role === "Compound") {
             const address = emitAddress(this, ctx, children.at(0), true, use.updatePlace() === "Payload");
             const left = address.read();
             const right = this.expression(ctx, children.at(1), null, false);
-            const result = this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
+            const location = this.plan.faultSite(ctx.id, site, use.operator());
+            const result = this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right, location);
             return address.withSetup(join3(left, " = ", result));
         }
         if (role === "InitializeField" || role === "ReplaceField" || role === "ConditionalFieldWrite"
@@ -436,7 +440,8 @@ export class Body {
             const to = numeric(ctx.program.type(use.type()).value().kind());
             if (from === null || to === null) return this.fail(ctx, site, "Missing numeric conversion domain");
             const raw = this.expression(ctx, arg, null, false);
-            return this.plan.output(ctx.id).helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), raw);
+            const location = this.plan.faultSite(ctx.id, site, "Convert");
+            return this.plan.output(ctx.id).helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), raw, location);
         }
         if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
             const result = emitAddress(this, ctx, site, false, false);
@@ -480,7 +485,7 @@ export class Body {
             if (type.kind() === "Mutex") {
                 return this.plan.mutex(ctx.id, site, storage, "create", value);
             }
-            if (type.kind() === "Shared") return join3("({ value: ", value, ", owners: 1n })");
+            if (type.kind() === "Shared") return createShared(ctx.program, ctx.options.worker, this.plan.output(ctx.id), storage, value);
             if (type.kind() === "Atomic") {
                 const domain = ctx.program.type(storage).value().kind();
                 const scalar = numeric(domain);
@@ -501,9 +506,9 @@ export class Body {
             const operation = use.resourceOperation();
             if (operation === "Weaken") return handle;
             if (operation === "Upgrade") {
-                const upgrade = this.plan.output(ctx.id).helpers.define("upgrade", "handle",
-                    "    if (handle.owners === 0n) return null;\n    handle.owners += 1n;\n    return handle;");
-                return join4(upgrade, "(", handle, ")");
+                const weak = ctx.use(base).value().type();
+                const shared = concurrent(ctx.program, ctx.options.worker, ctx.program.type(weak).value().typeArgument(0));
+                return upgradeShared(this.plan.output(ctx.id), shared, handle);
             }
             if (operation === "Load") {
                 const read = join3("Atomics.load(", handle, ", 0)");

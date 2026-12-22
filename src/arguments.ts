@@ -1,10 +1,11 @@
+import { fault, faultParameters } from "./numbers.js";
 import type { ImplicitlyCopyable, mut, uint32 } from "./platform/core.js";
 import { symbol } from "./release.js";
 import { item, appendRow, createList, replaceRow, rowCount, type List } from "./platform/rows.js";
 import type { CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { parameter, resultHome, taggedPayload } from "./locations.js";
 import { input, ungroup } from "./plan.js";
-import { concat, join, join3, join4, join5, join6, quote } from "./text.js";
+import { concat, join, join3, join4, join5, quote } from "./text.js";
 import type { Frame } from "./frame.js";
 import type { Body } from "./body.js";
 
@@ -131,9 +132,10 @@ export function emitAddress(emitter: mut<Body>, ctx: Frame, site: NodeRef, repea
         const offset = emitter.temp();
         let checked = index;
         if (dynamic) {
-            const verify = emitter.plan.output(ctx.id).helpers.define("index", "array, index",
-                "    if (!(index >= 0 && index < array.length)) throw new RangeError(\"Bounds\");\n    return index;");
-            checked = join6(verify, "(", holder, ", ", index, ")");
+            const location = emitter.plan.faultSite(ctx.id, site, "Index");
+            const verify = emitter.plan.output(ctx.id).helpers.define("index", concat("array, index", faultParameters),
+                join3("    if (!(index >= 0 && index < array.length)) ", fault("Bounds"), "\n    return index;"));
+            checked = concat(join4(verify, "(", holder, ", "), join4(index, ", ", location, ")"));
         }
         return new Place(holder, offset, concat(join4(holder, " = ", base, ", "), join4(offset, " = ", checked, ", ")));
     }
