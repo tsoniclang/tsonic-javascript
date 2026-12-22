@@ -1,6 +1,7 @@
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
 import { JavaScriptDiagnostic, JavaScriptExport, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
+import { Releases } from "./release.js";
 import { Unions } from "./unions.js";
 import { Copies } from "./copy.js";
 import { Helpers } from "./numbers.js";
@@ -20,6 +21,7 @@ export class OutputModule {
     readonly published: string[] = [];
     readonly helpers: Helpers;
     readonly copies = new Copies();
+    readonly releases = new Releases();
     private readonly names = new Set<string>();
     private readonly links = new Map<string, string>();
 
@@ -76,6 +78,7 @@ export class Procedure {
     readonly name: string;
     readonly prefix: string;
     readonly parameters: string[] = [];
+    readonly parameterSites: NodeRef[] = [];
     readonly homes: Home[] = [];
     readonly result = new Home();
     private readonly loans = new Map<number, Home>();
@@ -107,6 +110,7 @@ export class Procedure {
             if (child.kind() !== "Parameter") continue;
             const name = this.node(child.children().at(0)).name();
             this.homes.push(new Home());
+            this.parameterSites.push(children.at(position));
             this.parameters.push(bindingName(name, plan.prefix + "arg", this.parameters.length));
         }
         if (this.parameters.length !== this.signature.parameterCount()) throw new Error("Crossed parameter positions");

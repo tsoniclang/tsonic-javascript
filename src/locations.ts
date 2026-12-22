@@ -88,7 +88,11 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
         const home = item(proc.homes, i);
         if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
     }
-    const pending = [proc.entry.body()];
+    const pending = [proc.entry.body(), ...proc.parameterSites];
+    const owner = proc.entry.containingType();
+    if (owner !== null && (proc.constructorBody || plan.use(proc, proc.entry.functionNode()).releaseKind() !== null)) {
+        proc.module.releases.symbol(plan, proc, proc.entry.functionNode(), owner);
+    }
     const nestedEnds: number[] = [];
     while (pending.length !== 0 && plan.diagnostic === null) {
         const site = pending.pop();
@@ -110,9 +114,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                     plan.slot(supply.requirementAt(slot));
                     indirect(plan.require(supply.implementationAt(slot)));
                 }
-                const source = plan.type(supply.sourceType());
-                const drop = source.kind() === "Nominal" ? source.dropEntry() : null;
-                if (drop !== null) plan.require(drop);
+                proc.module.releases.symbol(plan, proc, site, supply.sourceType());
             }
             if (role === "Comptime" || role === "StaticRead" || role === "ConstantRead") continue;
             if (role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "InitializeParameter") {
@@ -158,11 +160,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 }
             }
             if (use.releaseKind() !== null) {
-                const type = plan.type(use.releaseStorage());
-                if (type.kind() === "Nominal") {
-                    const drop = type.dropEntry();
-                    if (drop !== null) plan.require(drop);
-                }
+                proc.module.releases.symbol(plan, proc, site, use.releaseStorage());
             }
         }
         const children = proc.node(site).children();

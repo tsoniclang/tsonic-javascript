@@ -20,6 +20,7 @@ node dist/driver.js --out out/ramp --library examples/ramp.ts --export block128 
 node dist/driver.js --out out/geometry --library examples/geometry.ts --export areaOf
 node dist/driver.js --out out/transform --library examples/transform.ts --export translate --export scale
 node dist/driver.js --out out/measurement --library examples/measurement.ts --export percent
+node dist/driver.js --out out/session --library examples/session.ts --export record
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -34,7 +35,8 @@ mutable return. The points example copies a generic pair before shifting
 both points. The ramp library specializes a buffer loop for 128 binary32
 samples and exposes bounded access. Geometry dispatches through a checked
 interface. Transform passes and returns closures. Measurement distinguishes
-integer and floating-point cases and passes a writable payload. The application imports
+integer and floating-point cases and passes a writable payload. Session
+transfers an owner to a call whose later argument can fail. The application imports
 its dependencies from
 `module1.mjs`. Only `start.mjs` invokes the application entry.
 
