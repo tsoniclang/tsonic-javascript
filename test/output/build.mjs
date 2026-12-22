@@ -14,11 +14,11 @@ const entries = await compile(join(directory, "compiler"), directory, {
     bridges: [client],
     async extend(add, map) {
         for (const name of ["id", "arena", "id-list", "uint32-vector", "text-index"]) map("@base/" + name, "base/" + name + ".ts");
-        for (const name of ["strings", "unicode"]) map("@platform/" + name, "platform/" + name + ".ts");
+        for (const name of ["strings", "unicode", "list"]) map("@platform/" + name, "platform/" + name + ".ts");
         const format = formats();
         add(format.source, Buffer.from(format.text), format);
-        for (const folder of ["src/tree/", "src/printer/"]) {
-            for (const name of (await readdir(new URL(folder, root))).sort()) add(folder + name, await readFile(new URL(folder + name, root)));
+        for (const folder of ["src/tree/", "src/printer/", "src/runtime/", "src/project/"]) {
+            for (const name of (await readdir(new URL(folder, root))).sort()) if (name.endsWith(".ts")) add(folder + name, await readFile(new URL(folder + name, root)));
         }
         add(client, await readFile(new URL(client, root)));
     }

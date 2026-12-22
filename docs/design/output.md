@@ -152,7 +152,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | bindings.ts | an external declaration and the module function that implements it, with its evidence |
 | modules.ts | which source module becomes which output file |
 | links.ts | the names under which modules export to each other and to the caller; codes JS_NAME and JS_ROOT |
-| files.ts | printed modules, the runtime files that they use and everything those need |
+| files.ts | `JavaScriptFile`, and `RuntimeFiles`: the runtime files that the output uses and everything those need |
 | launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees |
 | manifest.ts | the data of `manifest.json` |
 | emission.ts | the result: a project or one diagnostic |

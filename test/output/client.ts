@@ -1,7 +1,10 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { mut, uint32 } from "tsonic/core";
+import { move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
+import { createList, rowAt, type List } from "@platform/list";
+import { JavaScriptFile, RuntimeFiles } from "../../src/project/files.js";
+import { addLauncher } from "../../src/project/launcher.js";
 import { printModule } from "../../src/printer/module.js";
 import { Binding, Label } from "../../src/tree/binding.js";
 import type { Block } from "../../src/tree/block.js";
@@ -9,6 +12,7 @@ import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, 
     Reference, Sequence, Unary, YieldValue, type Expression } from "../../src/tree/expression.js";
 import { intrinsicArray, intrinsicImul } from "../../src/tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, keywordEmpty, keywordNull, TextLiteral, TruthLiteral, WideLiteral } from "../../src/tree/literal.js";
+import { runtimeBounds, runtimeLock, runtimeShare } from "../../src/runtime/catalog.js";
 import { ConstantItem, Export, FunctionItem, Import, Reexport, StartItem } from "../../src/tree/module.js";
 import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorSubtract, operatorMultiply, operatorDivide,
     operatorRemainder, operatorPower, operatorBitAnd, operatorBitOr, operatorBitXor, operatorShiftLeft,
@@ -267,3 +271,29 @@ export function functionItem(builder: mut<Builder>, name: uint32, star: boolean,
     const routine = takeRoutine(builder, body);
     builder.tree.items.add(new FunctionItem(binding(name), form(star), routine));
 }
+
+// Files and launchers of a project.
+class Project {
+    files: List<JavaScriptFile>;
+    runtime: RuntimeFiles;
+
+    constructor() {
+        this.files = createList<JavaScriptFile>();
+        this.runtime = new RuntimeFiles();
+    }
+}
+
+export function launch(entry: string, name: string, worker: boolean): Project {
+    let made = new Project();
+    addLauncher(made.files, made.runtime, entry, name, worker);
+    return move(made);
+}
+export function useRuntime(project: mut<Project>): void {
+    project.runtime.use(runtimeLock.file);
+    project.runtime.use(runtimeBounds.file);
+    project.runtime.use(runtimeShare.file);
+}
+export function filePath(project: Project, position: uint32): string { return rowAt(project.files, position).path; }
+export function fileText(project: Project, position: uint32): string { return rowAt(project.files, position).text; }
+export function runtimeCount(project: Project): uint32 { return project.runtime.count(); }
+export function runtimeName(project: Project, position: uint32): string { return project.runtime.at(position); }
