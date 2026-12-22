@@ -1,15 +1,20 @@
+import { move, type ImplicitlyCopyable, type origins, type owned } from "./platform/core.js";
+import type { InputList } from "./platform/input.js";
+import type { List } from "./platform/rows.js";
+import type { Convention, JavaScriptArgument, JavaScriptResult, Profile, TargetCode } from "./platform/vocabulary.js";
+export type { JavaScriptArgument, JavaScriptResult, TargetCode } from "./platform/vocabulary.js";
 import type { DeclarationRef, EntryRef, ModuleKey, ModuleRef, NodeRef, Span } from "@tsonic/host";
 
 // Evidence covers the identified implementation and its complete load closure.
-export class LoadingEvidence {
+export class LoadingEvidence implements ImplicitlyCopyable {
     readonly artifact: string;
     readonly dependencyClosure: string;
     readonly importOnlyRun: string;
     readonly inert: boolean;
-    readonly profile: "Node" | "NodeWorker";
+    readonly profile: Profile;
 
     constructor(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean,
-        profile: "Node" | "NodeWorker" = "Node") {
+        profile: Profile) {
         this.profile = profile;
         this.artifact = artifact;
         this.dependencyClosure = dependencyClosure;
@@ -18,18 +23,18 @@ export class LoadingEvidence {
     }
 }
 
-export class JavaScriptBinding {
-    readonly declaration: DeclarationRef;
+export class JavaScriptBinding implements ImplicitlyCopyable {
+    readonly declaration: origins<DeclarationRef, DeclarationRef>;
     readonly revision: string;
     readonly specifier: string;
     readonly symbol: string;
     readonly evidence: LoadingEvidence;
-    readonly convention: "Values" | "Locations";
+    readonly convention: Convention;
 
-    constructor(declaration: DeclarationRef, revision: string, specifier: string, symbol: string, evidence: LoadingEvidence,
-        convention: "Values" | "Locations" = "Values") {
+    constructor(DeclarationRef: owned<DeclarationRef>, revision: string, specifier: string, symbol: string, evidence: LoadingEvidence,
+        convention: Convention) {
         this.convention = convention;
-        this.declaration = declaration;
+        this.declaration = DeclarationRef;
         this.revision = revision;
         this.specifier = specifier;
         this.symbol = symbol;
@@ -37,31 +42,31 @@ export class JavaScriptBinding {
     }
 }
 
-export class JavaScriptSelection {
-    readonly root: ModuleRef;
+export class JavaScriptSelection implements ImplicitlyCopyable {
+    readonly root: origins<ModuleRef, ModuleRef>;
     readonly name: string;
-    readonly entry: EntryRef | null;
+    readonly entry: origins<EntryRef | null, EntryRef>;
 
-    constructor(root: ModuleRef, name: string, entry: EntryRef | null = null) {
-        this.root = root;
+    constructor(ModuleRef: owned<ModuleRef>, name: string, EntryRef: owned<EntryRef | null>) {
+        this.root = ModuleRef;
         this.name = name;
-        this.entry = entry;
+        this.entry = EntryRef;
     }
 }
 
 export class NodeESM {
-    readonly selections: readonly JavaScriptSelection[];
-    readonly exports: readonly EntryRef[];
-    readonly bindings: readonly JavaScriptBinding[];
+    readonly selections: InputList<JavaScriptSelection>;
+    readonly exports: InputList<EntryRef>;
+    readonly bindings: InputList<JavaScriptBinding>;
 
     readonly worker: boolean;
 
-    constructor(exports: readonly EntryRef[], bindings: readonly JavaScriptBinding[], worker = false,
-        selections: readonly JavaScriptSelection[] = []) {
-        this.selections = selections;
+    constructor(exports: owned<InputList<EntryRef>>, bindings: owned<InputList<JavaScriptBinding>>, worker: boolean,
+        selections: owned<InputList<JavaScriptSelection>>) {
+        this.selections = move(selections);
         this.worker = worker;
-        this.exports = exports;
-        this.bindings = bindings;
+        this.exports = move(exports);
+        this.bindings = move(bindings);
     }
 }
 
@@ -77,66 +82,58 @@ export class JavaScriptFile {
     }
 }
 
-export type JavaScriptArgument = "Direct" | "Cell" | "Location";
-export type JavaScriptResult = "Direct" | "Location";
-
 export class JavaScriptExport {
-    readonly entry: EntryRef;
+    readonly entry: origins<EntryRef, EntryRef>;
     readonly module: string;
     readonly name: string;
 
-    readonly parameters: readonly JavaScriptArgument[];
+    readonly parameters: List<JavaScriptArgument>;
     readonly result: JavaScriptResult;
 
-    constructor(entry: EntryRef, module: string, name: string, parameters: readonly JavaScriptArgument[], result: JavaScriptResult) {
-        this.parameters = parameters;
+    constructor(EntryRef: owned<EntryRef>, module: string, name: string, parameters: owned<List<JavaScriptArgument>>, result: JavaScriptResult) {
+        this.parameters = move(parameters);
         this.result = result;
-        this.entry = entry;
+        this.entry = EntryRef;
         this.module = module;
         this.name = name;
     }
 }
 
 export class JavaScriptProject {
-    readonly files: readonly JavaScriptFile[];
-    readonly exports: readonly JavaScriptExport[];
+    readonly files: List<JavaScriptFile>;
+    readonly exports: List<JavaScriptExport>;
     readonly launcher: string | null;
-    readonly bindings: readonly JavaScriptBinding[];
+    readonly bindings: List<JavaScriptBinding>;
 
-    constructor(files: readonly JavaScriptFile[], exports: readonly JavaScriptExport[], launcher: string | null,
-        bindings: readonly JavaScriptBinding[]) {
-        this.files = files;
-        this.exports = exports;
+    constructor(files: owned<List<JavaScriptFile>>, exports: owned<List<JavaScriptExport>>, launcher: string | null,
+        bindings: owned<List<JavaScriptBinding>>) {
+        this.files = move(files);
+        this.exports = move(exports);
         this.launcher = launcher;
-        this.bindings = bindings;
+        this.bindings = move(bindings);
     }
 }
 
-export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_PROVIDER" | "JS_LOCATION" | "JS_OPERATION" | "JS_LIMIT";
-
-export class JavaScriptDiagnostic {
+export class JavaScriptDiagnostic implements ImplicitlyCopyable {
     readonly code: TargetCode;
     readonly message: string;
-    readonly node: NodeRef | null;
+    readonly node: origins<NodeRef | null, NodeRef>;
     readonly span: Span | null;
 
-    constructor(code: TargetCode, message: string, node: NodeRef | null, span: Span | null) {
+    constructor(code: TargetCode, message: string, NodeRef: owned<NodeRef | null>, span: Span | null) {
         this.code = code;
         this.message = message;
-        this.node = node;
+        this.node = NodeRef;
         this.span = span;
     }
 }
 
 export class JavaScriptEmission {
     readonly project: JavaScriptProject | null;
-    readonly diagnostic: JavaScriptDiagnostic | null;
+    readonly diagnostic: origins<JavaScriptDiagnostic | null, JavaScriptDiagnostic>;
 
-    private constructor(project: JavaScriptProject | null, diagnostic: JavaScriptDiagnostic | null) {
-        this.project = project;
-        this.diagnostic = diagnostic;
+    constructor(project: owned<JavaScriptProject | null>, JavaScriptDiagnostic: owned<JavaScriptDiagnostic | null>) {
+        this.project = move(project);
+        this.diagnostic = JavaScriptDiagnostic;
     }
-
-    static emitted(project: JavaScriptProject): JavaScriptEmission { return new JavaScriptEmission(project, null); }
-    static refused(diagnostic: JavaScriptDiagnostic): JavaScriptEmission { return new JavaScriptEmission(null, diagnostic); }
 }

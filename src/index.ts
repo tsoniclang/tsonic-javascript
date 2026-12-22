@@ -5,18 +5,18 @@ import { Plan } from "./plan.js";
 import { JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, type JavaScriptArgument, type NodeESM } from "./project.js";
 import { identifier, quote } from "./text.js";
 
-export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "./project.js";
+export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "./platform/defaults.js";
 export type { JavaScriptArgument, JavaScriptResult, JavaScriptDiagnostic, JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, TargetCode } from "./project.js";
 
 export function emitJavaScript(program: CheckedProgram, options: NodeESM): JavaScriptEmission {
     const plan = new Plan(program, options);
     plan.roots();
-    if (plan.diagnostic !== null) return JavaScriptEmission.refused(plan.diagnostic);
+    if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
     planLocations(plan);
-    if (plan.diagnostic !== null) return JavaScriptEmission.refused(plan.diagnostic);
+    if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
     for (const proc of plan.entries) {
         const text = new Body(plan, proc).render();
-        if (plan.diagnostic !== null) return JavaScriptEmission.refused(plan.diagnostic);
+        if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
         proc.module.definitions.push(text);
     }
     const exports: JavaScriptExport[] = [];
@@ -49,5 +49,5 @@ export function emitJavaScript(program: CheckedProgram, options: NodeESM): JavaS
             : "run();\n";
         files.push(new JavaScriptFile(launcher, head + "\n" + start, null));
     }
-    return JavaScriptEmission.emitted(new JavaScriptProject(files, exports, launcher, plan.bindings));
+    return new JavaScriptEmission(new JavaScriptProject(files, exports, launcher, plan.bindings), null);
 }

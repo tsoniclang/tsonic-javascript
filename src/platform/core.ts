@@ -5,3 +5,5 @@ export type borrow<Value> = Value;
 export type owned<Value> = Value;
 export const Error = globalThis.Error;
 export function move<Value>(value: owned<Value>): Value { return value; }
+export interface ImplicitlyCopyable {}
+export type origins<Value, _Source> = Value;

@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { ExternalModule, ExternalOperation, ExternalParameter, type CheckedProgram,
     type DeclarationRef, type ModuleKey } from "@tsonic/host";
 import { read } from "./plan.js";
-import { JavaScriptBinding, LoadingEvidence } from "./project.js";
+import { JavaScriptBinding, LoadingEvidence } from "./platform/defaults.js";
 
 type Key = (path: string) => ModuleKey;
 

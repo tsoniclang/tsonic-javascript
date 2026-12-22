@@ -1,6 +1,6 @@
 import { Error, type uint32 } from "./platform/core.js";
 import { binaryDigits, concat, decimal, integerDigits } from "./platform/format.js";
-import { appendText, createText, finishText, scalarAt, sliceUnits, startsAt, unicodeContinue, unicodeStart,
+import { appendText, createText, finishText, findUnits, scalarAt, sliceUnits, startsAt, unicodeContinue, unicodeStart,
     unitLength } from "./platform/characters.js";
 
 export { concat, decimal } from "./platform/format.js";
@@ -25,6 +25,22 @@ function slice(text: string, start: uint32, end: uint32): string {
     const part = sliceUnits(text, start, end);
     if (part === null) throw new Error("Invalid output slice");
     return part;
+}
+
+export function indent(body: string): string {
+    let start: uint32 = 0;
+    let parts = createText();
+    while (true) {
+        const next = findUnits(body, "\n", start);
+        if (next === null) {
+            if (start === 0) return body;
+            appendText(parts, slice(body, start, unitLength(body)));
+            return finishText(parts);
+        }
+        appendText(parts, slice(body, start, next + 1));
+        start = next + 1;
+        appendText(parts, "    ");
+    }
 }
 
 function escapeCode(value: uint32): string | null {

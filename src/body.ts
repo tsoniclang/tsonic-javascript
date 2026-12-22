@@ -1,12 +1,12 @@
 import { item } from "./platform/rows.js";
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
-import { deferred } from "./deferred.js";
+import { deferred, taskSource } from "./deferred.js";
 import { Construction } from "./construction.js";
 import { type Captures, ungroup } from "./capture.js";
 import { parameter, resultHome, taggedPayload } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
 import { input, type Home, type Plan, type Procedure } from "./plan.js";
-import { bindingName, decimal, quote } from "./text.js";
+import { bindingName, decimal, indent, quote } from "./text.js";
 
 // A compile-time description only. No runtime accessor object or delayed writeback.
 class Place {
@@ -398,11 +398,11 @@ export class Body {
         let result = code;
         if (parameters.length !== 0) {
             const content = block ? code.slice(1, -1).trimEnd() : "\n    " + nested.protect(0, "return " + code + ";");
-            result = "{" + lead + "\n    try {" + content.replaceAll("\n", "\n    ") + "\n    } finally {\n        "
+            result = "{" + lead + "\n    try {" + indent(content) + "\n    } finally {\n        "
                 + parameters.reverse().join("\n        ") + "\n    }\n}";
         } else if (block) result = "{" + lead + code.slice(1);
         else if (lead !== "") result = "{" + lead + "\n    " + nested.protect(0, "return " + code + ";") + "\n}";
-        const arrow = "((" + args.join(", ") + ") => " + result.replaceAll("\n", "\n    ") + ")";
+        const arrow = "((" + args.join(", ") + ") => " + indent(result) + ")";
         if (inputs.length === 0) return arrow;
         const fn = this.plan.prefix + "closure";
         const closure = releases.length === 0 ? arrow
@@ -971,7 +971,12 @@ export class Body {
         const lead = this.preamble(setup);
         const tail = this.proc.constructorBody ? "    return " + this.receiver + ";\n" : "";
         const content = "{" + lead + body.slice(1, -1) + tail + "}";
-        if (mode !== "Ordinary") return deferred(this.plan, this.proc, args, content);
-        return "function " + this.proc.name + "(" + args.join(", ") + ") " + content;
+        const parameters = args.join(", ");
+        if (mode === "Ordinary") return "function " + this.proc.name + "(" + parameters + ") " + content;
+        const frame = this.plan.prefix + "frame";
+        if (mode === "Generator") return deferred(this.proc.name, parameters, content, frame, null, null);
+        const release = this.proc.module.releases.symbol(this.plan, this.proc, entry.functionNode(), this.returnType);
+        const start = this.proc.module.helpers.define("startTask", "frame, release", taskSource());
+        return deferred(this.proc.name, parameters, content, frame, start, release);
     }
 }

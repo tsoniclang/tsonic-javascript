@@ -7,6 +7,10 @@ export function scalarAt(text: string, offset: uint32): uint32 | null { return t
 export function sliceUnits(text: string, start: uint32, end: uint32): string | null {
     return start > end || end > text.length ? null : text.slice(start, end);
 }
+export function findUnits(text: string, part: string, start: uint32): uint32 | null {
+    const offset = text.indexOf(part, start);
+    return offset < 0 ? null : offset;
+}
 export function startsAt(text: string, start: uint32, prefix: string): boolean { return text.startsWith(prefix, start); }
 export type TextPieces = string[];
 export function createText(): TextPieces { return []; }
