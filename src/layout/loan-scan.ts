@@ -15,6 +15,7 @@ import type { Program } from "@program/program";
 import { type borrow, is, move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Bodies } from "./bodies.js";
+import { Marks } from "./graph.js";
 import { Keys, keyVaries } from "./key.js";
 import { LoanGraph } from "./loan-graph.js";
 import { LoanNodes } from "./loan-nodes.js";
@@ -45,6 +46,19 @@ class LoanBody {
         const root = place.root;
         return is<Id<Slot>>(root) ? this.slot(root).type : this.program.rows.moduleConstants.at(root).type;
     }
+}
+
+// The slots into which the body puts another value. A capture among them is a variable like any other.
+function storedSlots(rows: BodyRows): Marks {
+    let result = new Marks(rows.slots.count());
+    for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
+        const operation = rows.operations.at(new Id<OperationRow>(position)).operation;
+        if (!is<Write>(operation)) continue;
+        const place = rows.places.at(operation.place);
+        const root = place.root;
+        if (is<Id<Slot>>(root) && place.steps.count === 0) result.set(root.position, 1);
+    }
+    return move(result);
 }
 
 // Reads every operation of a program that makes, passes on or uses a loan for change.
@@ -231,25 +245,14 @@ export class LoanScan {
     }
 
     private roles(this: mut<LoanScan>, at: LoanBody): void {
+        const stored = storedSlots(at.rows);
         for (let position: uint32 = 0; position < at.rows.slots.count(); position += 1) {
             const id = new Id<Slot>(position);
             const role = at.slot(id).role;
             const node = this.nodes.slots.at(at.body, id);
-            if (is<CaptureSlot>(role) && !this.stores(at, id)) this.graph.capture(node);
+            if (is<CaptureSlot>(role) && stored.at(position) === 0) this.graph.capture(node);
             else if (is<SlotUse>(role) && role.same(temporarySlot)) this.graph.temporary(node);
         }
-    }
-
-    // Whether the body puts another loan into the slot. Then the slot is a variable like any other.
-    private stores(at: LoanBody, slot: Id<Slot>): boolean {
-        for (let position: uint32 = 0; position < at.rows.operations.count(); position += 1) {
-            const operation = at.rows.operations.at(new Id<OperationRow>(position)).operation;
-            if (!is<Write>(operation)) continue;
-            const place = at.rows.places.at(operation.place);
-            const root = place.root;
-            if (is<Id<Slot>>(root) && root.same(slot) && place.steps.count === 0) return true;
-        }
-        return false;
     }
 
     private operations(this: mut<LoanScan>, at: LoanBody): void {
