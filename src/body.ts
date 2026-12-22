@@ -501,7 +501,7 @@ export class Body {
         if (role === "Closure") return this.arrow(use);
         if (role === "ExplicitMove") {
             const source = use.argumentAt(0);
-            if (this.proc.module.releases.symbol(this.plan, this.proc, site, use.type()) === null) return this.expression(source);
+            if (!this.proc.module.releases.prepare(this.plan, this.proc, site, use.type())) return this.expression(source);
             return this.take(this.address(source, true));
         }
         if (role === "MoveClosure" || role === "ExplicitCopy") return this.expression(use.argumentAt(0));

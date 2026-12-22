@@ -131,19 +131,24 @@ export class Mutexes {
         return layout;
     }
 
-    operation(plan: Plan, proc: Procedure, site: NodeRef, payload: TypeRef,
-        role: "create" | "acquire" | "unlock" | "dispose", value: string): string {
+    private storage(plan: Plan, proc: Procedure, site: NodeRef, payload: TypeRef): Storage | null {
         if (!plan.options.worker) {
             plan.refuse("JS_PROVIDER", "Synchronous mutex operations require the Node worker profile", proc, site);
-            return "";
+            return null;
         }
-        const layout = this.layout(plan, proc, site, payload, []);
+        return this.layout(plan, proc, site, payload, []);
+    }
+
+    dispose(plan: Plan, proc: Procedure, site: NodeRef, payload: TypeRef, release: string | null): string {
+        const layout = this.storage(plan, proc, site, payload);
+        return layout === null || release === null ? "" : release + "(" + layout.load + "(value.data, 0))";
+    }
+
+    operation(plan: Plan, proc: Procedure, site: NodeRef, payload: TypeRef,
+        role: "create" | "acquire" | "unlock", value: string): string {
+        const layout = this.storage(plan, proc, site, payload);
         if (layout === null) return "";
         const helpers = proc.module.helpers;
-        if (role === "dispose") {
-            const release = proc.module.releases.symbol(plan, proc, site, payload);
-            return release === null ? "" : release + "(" + layout.load + "(" + value + ".data, 0))";
-        }
         const suffix = decimal(this.layouts.indexOf(layout));
         if (role === "create") {
             const make = helpers.define("mutex" + suffix, "initial",

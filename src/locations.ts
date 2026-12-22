@@ -106,11 +106,11 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
     const pending = [proc.entry.body(), ...proc.parameterSites];
     if (proc.declaration.functionKind() === "Async") {
         const result = plan.type(proc.signature.resultType()).typeArgument(0);
-        proc.module.releases.symbol(plan, proc, proc.entry.functionNode(), result);
+        proc.module.releases.prepare(plan, proc, proc.entry.functionNode(), result);
     }
     const owner = proc.entry.containingType();
     if (owner !== null && (proc.constructorBody || plan.use(proc, proc.entry.functionNode()).releaseKind() !== null)) {
-        proc.module.releases.symbol(plan, proc, proc.entry.functionNode(), owner);
+        proc.module.releases.prepare(plan, proc, proc.entry.functionNode(), owner);
     }
     const arrows: NodeRef[] = [];
     while (pending.length !== 0 && plan.diagnostic === null) {
@@ -134,8 +134,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 const children = node.children();
                 for (let i = 0; i < use.captureCount(); i += 1) {
                     if (use.captureGrant(i) !== "Owned") continue;
-                    const release = proc.module.releases.symbol(plan, proc, site, use.captureStorage(i));
-                    if (release !== null) plan.registerEnvironment(use.type());
+                    if (proc.module.releases.prepare(plan, proc, site, use.captureStorage(i))) plan.registerEnvironment(use.type());
                 }
                 for (let i = 0; i < signature.parameterCount(); i += 1) {
                     if (signature.parameterAccess(i) === "MutArgument") variableHome(proc.loan(children.at(i)));
@@ -156,7 +155,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                     plan.slot(supply.requirementAt(slot));
                     indirect(plan.require(supply.implementationAt(slot)));
                 }
-                proc.module.releases.symbol(plan, proc, site, supply.sourceType());
+                proc.module.releases.prepare(plan, proc, site, supply.sourceType());
             }
             if (role === "Comptime" || role === "StaticRead" || role === "ConstantRead") continue;
             if (role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "InitializeParameter") {
@@ -218,7 +217,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 }
             }
             if (use.releaseKind() !== null) {
-                proc.module.releases.symbol(plan, proc, site, use.releaseStorage());
+                proc.module.releases.prepare(plan, proc, site, use.releaseStorage());
             }
         }
         const children = proc.node(site).children();
