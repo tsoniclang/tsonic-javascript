@@ -221,6 +221,11 @@ export class Body {
         return this.fail(site, "No zero storage for " + element);
     }
 
+    private take(origin: Place): string {
+        const saved = this.temp();
+        return "(" + origin.setup + saved + " = " + origin.read() + ", " + origin.read() + " = void 0, " + saved + ")";
+    }
+
     private acquire(value: string, release: string, transfers: string[] | null): string {
         const slot = this.temp();
         this.pending.push("if (" + slot + " !== void 0) { " + release + "(" + slot + "); " + slot + " = void 0; }");
@@ -232,7 +237,8 @@ export class Body {
         const value = this.expression(site, type);
         if (owned && !later) return value;
         const origin = ungroup(this.plan, this.proc, site);
-        if (!owned && (origin.releaseKind() === null || origin.releaseRole() !== "Temporary")) return value;
+        if (!owned && (origin.kind() === "Closure" || origin.kind() === "FunctionValue"
+            || origin.kind() === "ExternalValue" || origin.releaseKind() === null || origin.releaseRole() !== "Temporary")) return value;
         const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, type);
         return drop === null ? value : this.acquire(value, drop, owned ? transfers : null);
     }
@@ -250,7 +256,12 @@ export class Body {
             if (name === null) return "";
             target = name;
         } else if (role === "ValueCall") {
-            target = "(" + this.expression(use.callee()) + ")";
+            const expression = this.expression(use.callee());
+            if (this.plan.hasEnvironment(use.callableType()) || this.plan.hasEnvironment(this.use(use.callee()).type())) {
+                const value = this.temp();
+                setup = value + " = " + expression + ", ";
+                target = '(typeof ' + value + ' === "function" ? ' + value + " : " + value + ".invoke)";
+            } else target = "(" + expression + ")";
         } else if (role === "MethodCall" && use.endpoint() === "InterfaceEndpoint") {
             const receiver = use.receiver();
             if (receiver === null) return this.fail(site, "Missing interface receiver");
@@ -311,17 +322,17 @@ export class Body {
         nested.captures = this.captures;
         const inputs: string[] = [];
         const values: string[] = [];
+        const releases: string[] = [];
         if (use.captureCount() !== 0 && use.captureGrant(0) === "Owned") {
             const captured = new Captures(this.proc, this.plan.prefix, use, this.captures);
             nested.captures = captured;
             for (let i = 0; i < use.captureCount(); i += 1) {
-                const type = this.plan.type(use.captureStorage(i));
-                if ((type.kind() === "Nominal" && type.dropEntry() !== null) || type.kind() === "Shared" || type.kind() === "Weak") {
-                    return this.fail(use.node(), "Captured owner requires environment release");
-                }
-                const place = this.address(use.captureSite(i), false);
-                inputs.push(captured.name(i));
-                values.push(place.withSetup(place.read()));
+                const release = this.proc.module.releases.symbol(this.plan, this.proc, use.node(), use.captureStorage(i));
+                const place = this.address(use.captureSite(i), release !== null);
+                const input = captured.name(i);
+                inputs.push(input);
+                values.push(release === null ? place.withSetup(place.read()) : this.take(place));
+                if (release !== null) releases.push("if (" + input + " !== void 0) " + release + "(" + input + ");");
             }
         }
         const signature = this.plan.type(use.type());
@@ -349,7 +360,9 @@ export class Body {
             + nested.protect(0, "return " + code + ";") + "\n}";
         const arrow = "((" + args.join(", ") + ") => " + result.replaceAll("\n", "\n    ") + ")";
         if (inputs.length === 0) return arrow;
-        return "((" + inputs.join(", ") + ") => " + arrow + ")(" + values.join(", ") + ")";
+        const closure = releases.length === 0 ? arrow
+            : "({ invoke: " + arrow + ", release: () => { " + releases.reverse().join(" ") + " } })";
+        return "((" + inputs.join(", ") + ") => " + closure + ")(" + values.join(", ") + ")";
     }
 
     private expression(site: NodeRef, expected: TypeRef | null = null): string {
@@ -433,9 +446,7 @@ export class Body {
         if (role === "ExplicitMove") {
             const source = use.argumentAt(0);
             if (this.proc.module.releases.symbol(this.plan, this.proc, site, use.type()) === null) return this.expression(source);
-            const origin = this.address(source, true);
-            const saved = this.temp();
-            return "(" + origin.setup + saved + " = " + origin.read() + ", " + origin.read() + " = void 0, " + saved + ")";
+            return this.take(this.address(source, true));
         }
         if (role === "MoveClosure" || role === "ExplicitCopy") return this.expression(use.argumentAt(0));
         if (role === "Not") return "(!" + this.expression(children.at(0)) + ")";

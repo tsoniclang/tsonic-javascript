@@ -68,6 +68,8 @@ export class Releases {
                 const test = plan.unions.check(plan, arm, tagged, "value");
                 actions.push("if (" + test + ") " + release + "(" + (tagged ? "value.value" : "value") + ");");
             }
+        } else if (kind === "Callable") {
+            actions.push('if (typeof value !== "function") value.release();');
         } else if (kind === "Interface") {
             actions.push("if (value.drop !== null) value.drop(value.value);");
         } else if (kind === "Shared") {

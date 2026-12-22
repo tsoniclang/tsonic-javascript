@@ -128,6 +128,11 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 arrows.push(site);
                 const signature = plan.type(use.type());
                 const children = node.children();
+                for (let i = 0; i < use.captureCount(); i += 1) {
+                    if (use.captureGrant(i) !== "Owned") continue;
+                    const release = proc.module.releases.symbol(plan, proc, site, use.captureStorage(i));
+                    if (release !== null) plan.registerEnvironment(use.type());
+                }
                 for (let i = 0; i < signature.parameterCount(); i += 1) {
                     if (signature.parameterAccess(i) === "MutArgument") variableHome(proc.loan(children.at(i)));
                 }

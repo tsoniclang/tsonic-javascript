@@ -149,6 +149,15 @@ export class Plan {
     readonly entries: Procedure[] = [];
     readonly bindings: JavaScriptBinding[] = [];
     private readonly slots: DeclarationRef[] = [];
+    private readonly managed: TypeRef[] = [];
+
+    registerEnvironment(signature: TypeRef): void {
+        if (!this.hasEnvironment(signature)) this.managed.push(signature);
+    }
+
+    hasEnvironment(signature: TypeRef): boolean {
+        return this.managed.some(prior => prior.same(signature));
+    }
     private readonly fields: DeclarationRef[] = [];
     private readonly grants: Home[] = [];
     readonly prefix: string;

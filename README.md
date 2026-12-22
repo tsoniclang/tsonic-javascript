@@ -25,6 +25,7 @@ node dist/driver.js --out out/column --library examples/column.ts --export adjus
 node dist/driver.js --out out/meter --library examples/meter.ts --export meter --export observe --export update --export read --export retain --export close
 node dist/driver.js --out out/series --library examples/series.ts --export range --export offset
 node dist/driver.js --out out/selector --library examples/selector.ts --export amplify
+node dist/driver.js --out out/reader --library examples/reader.ts --export total
 node dist/driver.js --worker --out out/account --library examples/account.ts --export open --export pay --export available
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
@@ -53,6 +54,7 @@ launcher calls the selected main function.
 | Column | Retain a checked array location in a mutable view field. |
 | Meter | Retain, upgrade and close handles to a shared atomic scalar. |
 | Series | Produce a lazy sequence and await a task. |
+| Reader | Move a shared owner into a closure and release it with the closure. |
 | Selector | Pass and return a writable location through a callable. |
 | Account | Transfer a locked account between dedicated Node workers. |
 | App | Import the pixel constructor and function from the second module. |
@@ -83,6 +85,11 @@ storage and writes the selector to element zero of that array. Preserve the
 location for the lifetime of the returned loan. For example, `amplify`
 accepts a cell holding a channel followed by the gain, while `tick` accepts
 a pixel directly.
+
+An ordinary callable is a function. A closure that owns cleanup work
+carries `invoke` and `release` functions. The recipient of such an owned
+closure calls `release()` once after the final invocation. A borrowed
+recipient never takes over this responsibility.
 
 ## Worker mutexes
 
