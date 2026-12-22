@@ -11,7 +11,7 @@ import type { Run } from "@core/run";
 import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
-import { Inputs, resultOf } from "@program/inputs";
+import { Inputs, resultOf } from "@core/inputs";
 import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import { storageDepth } from "../layout/place.js";

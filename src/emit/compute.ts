@@ -2,7 +2,7 @@ import { Arithmetic, Bound, Compare, type Compute, Convert, Not, Test, Unary } f
 import { Id } from "@base/id";
 import type { OperationId } from "@core/operation";
 import type { Operand, Place } from "@core/place";
-import { resultOf } from "@program/inputs";
+import { resultOf } from "@core/inputs";
 import { typeAfter } from "../layout/place.js";
 import { ViewShape } from "../layout/shape.js";
 import { compareIdentity, NumericOperation, PlainSubject } from "@types/operators";
