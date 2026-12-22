@@ -28,7 +28,7 @@ On the changed source, the self-build checked 4,065 entries and used
 In this table, “pinned compiler” means the historical bootstrap used
 before the npm switch. The 0.2.0 package was built by that older emitter.
 It already applies constant sharing when generating applications or
-rebuilding itself. Source builds using [0.2.0 as their starting compiler](../../README.md#current-self-hosted-build)
+rebuilding itself. Source builds using [0.2.0 as their starting compiler](../../docs/rebuild.md)
 now contain the shared constants from the first generation.
 
 ### Isolated change
@@ -91,7 +91,7 @@ node test/cost/compiler.mjs .temp/first .temp/input
 
 The [test](../cost.test.mjs) checks observable behavior. The
 [runner](run.mjs) times the already emitted libraries. To time a compiler
-in the [clean directory](../../README.md#clean-rebuild), include
+in the [clean directory](../../docs/rebuild.md#without-a-checkout), include
 `test/cost/compiler.mjs` and `test/replay/projects.mjs` there and use
 `node test/cost/compiler.mjs emitted input`.
 
