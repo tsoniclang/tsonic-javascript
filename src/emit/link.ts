@@ -3,6 +3,7 @@ import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { concat } from "../platform/format.js";
 import type { InstanceId, ModuleConstantId } from "@core/key";
+import type { TypeId, TypeRow } from "@types/type-rows";
 import type { Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
@@ -30,6 +31,9 @@ export class Link {
     // One more than the position of a binding, or zero.
     private instances: Marks;
     private constants: Marks;
+    private copies: Marks;
+    // Types whose copy function is not written yet.
+    private uncopied: IdList<TypeRow>;
 
     constructor(module: Module, runtimeFolder: string) {
         this.tree = new Tree();
@@ -42,6 +46,8 @@ export class Link {
         this.siteBinding = null;
         this.instances = new Marks(0);
         this.constants = new Marks(0);
+        this.copies = new Marks(0);
+        this.uncopied = new IdList<TypeRow>();
     }
 
     item(this: mut<Link>, item: ModuleItem): void { appendRow(this.items, item); }
@@ -83,6 +89,20 @@ export class Link {
         this.instances.set(id.position, binding.position + 1);
         return binding;
     }
+
+    // The binding of the function that copies a value of the type. `emit/helper` writes the function.
+    copy(this: mut<Link>, type: TypeId): Id<Binding> {
+        this.copies.grow(type.position + 1);
+        const known = this.copies.at(type.position);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const binding = this.tree.bindings.add(new Binding("copy"));
+        this.copies.set(type.position, binding.position + 1);
+        this.uncopied.append(type);
+        return binding;
+    }
+
+    // A type whose copy function has to be written next, or null.
+    nextCopy(this: mut<Link>): TypeId | null { return this.uncopied.count() === 0 ? null : this.uncopied.pop(); }
 
     // A constant of a module, as an expression that can be used more than once.
     constant(this: mut<Link>, program: Program, id: ModuleConstantId): Id<Expression> {

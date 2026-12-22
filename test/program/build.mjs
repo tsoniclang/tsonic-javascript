@@ -45,6 +45,32 @@ class Code {
     // A new loan for change of a place, in a temporary.
     loan(place, type) { return this.lend(this.temporary(type, "change"), place); }
 
+    // An operand is a place, or a number as a constant.
+    reads(...operands) {
+        for (const operand of operands) {
+            if (typeof operand === "number") client.readsConstant(this.draft, client.wholeNumber(this.program.builder, operand >>> 0));
+            else client.readsPlace(this.draft, this.place(operand));
+        }
+    }
+    compute(result, name, left, right) { this.reads(left, right); client.computes(this.draft, result, name); return result; }
+    compare(result, name, left, right) { this.reads(left, right); client.compares(this.draft, result, name); return result; }
+    negate(result, operand) { this.reads(operand); client.negates(this.draft, result); return result; }
+    testArm(result, place, type) { client.testsArm(this.draft, result, this.place(place), type); return result; }
+
+    inside(write) { client.opens(this.draft); write(); client.ends(this.draft); }
+    // The operand of the test is read after the blocks are written, because the client gathers it last.
+    choose(test, yes, no = () => {}) { this.inside(yes); this.inside(no); this.reads(test); client.chooses(this.draft); }
+    loop(body, step = () => {}) {
+        const mark = client.loop(this.draft);
+        this.inside(() => body(mark));
+        this.inside(() => step(mark));
+        client.repeats(this.draft, mark);
+    }
+    leave(result, from) { this.write([result], from); client.returns(this.draft); }
+    end() { client.returns(this.draft); }
+    break(mark) { client.breaks(this.draft, mark); }
+    continue(mark) { client.continues(this.draft, mark); }
+
     take(inputs) { for (const input of inputs) client.take(this.draft, input); }
     call(target, inputs, result = -1) { this.take(inputs); client.callsInstance(this.draft, result + 1, target); }
     callValue(callee, inputs, result = -1) { this.take(inputs); client.callsValue(this.draft, result + 1, callee); }
@@ -93,6 +119,7 @@ export class Program {
     delivery(concrete, seen, members) { for (const member of members) client.member(this.builder, member); return client.delivery(this.builder, concrete, seen); }
     entry(name, instance) { client.entry(this.builder, name, instance); }
     code() { return new Code(this); }
+    print() { return client.print(client.program(this.builder)); }
     layout() {
         const layout = client.layout(client.program(this.builder));
         const ask = name => (...inputs) => client[name](layout, ...inputs);

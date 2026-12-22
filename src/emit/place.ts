@@ -161,6 +161,40 @@ function held(frame: mut<Frame>, source: Source, place: Place, position: uint32,
     return new Address(reached.value, member(frame.link.tree, reached.holder, keyField(source, type, step.position)), null);
 }
 
+// What a storage holds. A loan with a key that is passed has two parts.
+export class Stored implements ImplicitlyCopyable {
+    readonly value: ExpressionId;
+    readonly key: ExpressionId | null;
+
+    constructor(value: ExpressionId, key: ExpressionId | null) {
+        this.value = value;
+        this.key = key;
+    }
+}
+
+// The storage itself, also if it holds a loan. Both parts can be the target of an assignment.
+export function stored(frame: mut<Frame>, source: Source, id: PlaceId): Stored {
+    const place = source.place(id);
+    const count = place.steps.count;
+    const reached = walk(frame, source, place, count);
+    if (count !== 0 && !is<FieldStep>(stepAt(source.code.body.rows, place, count - 1))) return new Stored(reached.value, null);
+    const address = held(frame, source, place, count, reached);
+    return new Stored(reached.value, address === null ? null : address.key);
+}
+
+// Whether the place goes through a field that holds a loan with a key. Then the object of the field is needed twice.
+export function keyedField(source: Source, id: PlaceId): boolean {
+    const place = source.place(id);
+    for (let position: uint32 = 0; position < place.steps.count; position += 1) {
+        const step = stepAt(source.code.body.rows, place, position);
+        if (!is<FieldStep>(step)) continue;
+        const type = typeBefore(source, place, position);
+        const node = source.layout.loans.field(fieldAt(source.program, source.layout.shapes, type, step.position));
+        if (fieldRow(source, type, step.position).content.mutable() && source.layout.loans.addressed(node) && source.layout.loans.key(node) === null) return true;
+    }
+    return false;
+}
+
 // What the place holds. The same expression is the target of an assignment.
 export function placeValue(frame: mut<Frame>, source: Source, id: PlaceId): ExpressionId {
     const place = source.place(id);

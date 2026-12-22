@@ -1,0 +1,112 @@
+import { copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { compileClient } from "@tsonic/host/build";
+import { formats } from "../../scripts/target-sources.mjs";
+
+let client;
+
+// Compiles the client once for a test process.
+export async function load() { return client ??= await compileClient("test/project/client.ts", { contracts: [formats()] }); }
+
+// One body while it is written. `start` numbers the operations in the source: 1, 2, 3 and so on after the declaration.
+class Code {
+    constructor(project, module, start) { Object.assign(this, { project, module, start, draft: client.createDraft() }); }
+
+    node() { return client.site(this.project.rows, this.module, this.start += 1); }
+    call(instance, ...constants) { this.take(constants); client.callsInstance(this.draft, this.node(), instance); }
+    external(external, ...constants) { this.take(constants); client.callsExternal(this.draft, this.node(), external); }
+    take(constants) { for (const constant of constants) client.takeConstant(this.draft, constant); }
+    input(type, change = false) { return client.input(this.draft, type, change); }
+    output(type, change = false) { return client.output(this.draft, type, change); }
+    local(type) { return client.local(this.draft, type); }
+    replace(slot, type) { client.replaces(this.draft, this.node(), slot, type, client.temporary(this.draft, type)); }
+    read(constant, type) { client.reads(this.draft, this.node(), client.temporary(this.draft, type), constant, type); }
+    close(closure, slot, type) { client.closes(this.draft, this.node(), client.temporary(this.draft, this.project.arrow), closure, slot, type); }
+    show(delivery, value, seen) { client.shows(this.draft, this.node(), client.temporary(this.draft, seen), delivery, value); }
+    release(slot, type, plain = false) { client.releases(this.draft, slot, type, plain); }
+}
+
+export class Project {
+    constructor() {
+        this.rows = client.createProject();
+        this.choices = client.createChoices();
+        this.number = client.number(this.rows);
+        this.none = client.none(this.rows);
+        this.arrow = client.arrow(this.rows);
+        this.next = 0;
+    }
+
+    module(name) { return client.module(this.rows, name); }
+    // `write` fills the body and returns the slot of the result, if there is one. Functions start at 100, 200 and so on.
+    function(module, name, write = () => {}, task = false) {
+        const start = this.next += 100, code = new Code(this, module, start);
+        const node = client.site(this.rows, module, start), result = write(code) ?? -1;
+        return client.instance(this.rows, code.draft, client.define(module, name, node), result + 1, task);
+    }
+    // An arrow that captures a value of this type.
+    closure(module, type, write = () => {}) {
+        const code = new Code(this, module, this.next += 100);
+        client.captures(code.draft, type);
+        write(code);
+        return client.closure(this.rows, code.draft, client.site(this.rows, module, code.start));
+    }
+    external(module, name, { revision = "1", start = 0, change = false } = {}) {
+        const node = client.site(this.rows, module, start);
+        return client.external(this.rows, client.define(module, name, node), revision, start, change);
+    }
+    constant(module, name, type, value) {
+        return client.moduleConstant(this.rows, module, name, type, value, client.site(this.rows, module, 0));
+    }
+    functionValue(instance) { return client.functionValue(this.rows, this.arrow, instance); }
+    externalValue(external) { return client.externalValue(this.rows, this.arrow, external); }
+    aggregate(...parts) {
+        for (const part of parts) client.part(this.rows, part);
+        return client.aggregate(this.rows, this.none);
+    }
+    // A class that releases with a hook.
+    owner(name) { return client.owner(this.rows, name); }
+    hook(type, instance) { client.hook(this.rows, type, instance); }
+    face() { return client.face(this.rows); }
+    shown(concrete, seen, instance) { return client.shown(this.rows, concrete, seen, instance); }
+
+    entry(root, name, instance) { return client.entry(this.rows, root, name, instance); }
+    main(instance) { client.starts(this.rows, instance); }
+
+    choose(root, ...names) { for (const name of names) client.chooseName(this.choices, root, name); }
+    chooseEntry(entry) { client.chooseEntry(this.choices, entry); }
+    // An entry of the root, and the choice of its name.
+    publish(root, name, instance) { this.entry(root, name, instance); this.choose(root, name); }
+    bind(external, options = {}) {
+        const { revision = "1", specifier = "../provider.mjs", symbol = "run", locations = false, artifact = "a", closure = "c",
+            run = "r", inert = true, worker = false } = options;
+        client.bind(this.choices, external, revision, client.provider(specifier, symbol, locations),
+            client.evidence(artifact, closure, run, inert, worker));
+    }
+    emit(worker = false) { return client.emit(this.rows, this.choices, worker); }
+
+    done(worker) {
+        const { project, diagnostic } = this.emit(worker);
+        if (diagnostic !== null) throw new Error(diagnostic.code + " " + diagnostic.message);
+        return project;
+    }
+    refused(worker) {
+        const { project, diagnostic } = this.emit(worker);
+        if (project !== null) throw new Error("The project was emitted");
+        const { code, message, site } = diagnostic;
+        return code + " " + message + (site === null ? "" : " at " + site.source + "@" + site.start);
+    }
+}
+
+export const texts = project => Object.fromEntries(project.files.map(({ path, text }) => [path, text]));
+
+// Writes the output as `cli/publish.js` does, beside the providers, and returns the URL of a file of the output.
+export async function store(project, providers = {}) {
+    await mkdir(resolve(".temp"), { recursive: true });
+    const parent = await mkdtemp(resolve(".temp/project-")), out = join(parent, "out");
+    await mkdir(join(out, "runtime"), { recursive: true });
+    for (const [name, text] of Object.entries(providers)) await writeFile(join(parent, name), text);
+    for (const { path, text } of project.files) await writeFile(join(out, path), text);
+    for (const name of project.runtime) await copyFile(resolve("src/runtime", name), join(out, "runtime", name));
+    return name => pathToFileURL(join(out, name)).href;
+}

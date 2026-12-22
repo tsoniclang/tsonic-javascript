@@ -1,0 +1,120 @@
+import type { TypeId } from "@types/type-rows";
+import type { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { libraryShared, libraryWeak } from "@names/standard";
+import type { Program } from "@program/program";
+import { is, type mut, type uint32 } from "tsonic/core";
+import { Error } from "tsonic/resources";
+import type { Layout } from "../layout/layout.js";
+import { ArrayShape, ClassShape, ResourceShape, type Shape, UnionShape } from "../layout/shape.js";
+import { runtimeRetain } from "../runtime/catalog.js";
+import { Binding } from "../tree/binding.js";
+import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js";
+import { FunctionItem } from "../tree/module.js";
+import { plainRoutine, Routine } from "../tree/routine.js";
+import { If, Return, type Statement } from "../tree/statement.js";
+import { type ExpressionId, integer, invoke, invoke1, member, reference } from "./expression.js";
+import type { Link } from "./link.js";
+import { active } from "./union.js";
+
+// Whether a copy can be the value itself.
+function same(layout: Layout, type: TypeId): boolean {
+    if (layout.fixed.fixed(type)) return true;
+    const shape = layout.shapes.at(type);
+    return is<ResourceShape>(shape) && shape.library.same(libraryWeak);
+}
+
+// The function that copies a value which is not its own copy.
+function copier(link: mut<Link>, shape: Shape, type: TypeId): ExpressionId {
+    if (is<ClassShape>(shape) || is<UnionShape>(shape) || is<ArrayShape>(shape)) {
+        const own = link.copy(type);
+        return reference(link.tree, own);
+    }
+    if (!is<ResourceShape>(shape) || !shape.library.same(libraryShared)) throw new Error("The type has no copy");
+    const retain = link.runtime(runtimeRetain);
+    return reference(link.tree, retain);
+}
+
+// An independent value, or one more owner of a `Shared`.
+export function copied(link: mut<Link>, layout: Layout, type: TypeId, value: ExpressionId): ExpressionId {
+    if (same(layout, type)) return value;
+    const shape = layout.shapes.at(type);
+    if (!is<ArrayShape>(shape)) {
+        const callee = copier(link, shape, type);
+        return invoke1(link.tree, callee, value);
+    }
+    if (same(layout, shape.element)) {
+        const slice = member(link.tree, value, "slice");
+        return invoke(link.tree, slice, new IdList<Expression>());
+    }
+    const element = copier(link, layout.shapes.at(shape.element), shape.element);
+    const map = member(link.tree, value, "map");
+    return invoke1(link.tree, map, element);
+}
+
+// A new object with the same fields. A loan in a field stays the same loan.
+function copyClass(link: mut<Link>, program: Program, layout: Layout, shape: ClassShape, value: ExpressionId): ExpressionId {
+    let fields = new IdList<FieldValue>();
+    for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
+        const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position));
+        if (field.content.mutable()) throw new Error("A loan for change has no copy");
+        const old = member(link.tree, value, field.name);
+        const next = field.content.owned() ? copied(link, layout, field.type, old) : old;
+        fields.append(link.tree.fields.add(new FieldValue(field.name, next)));
+    }
+    const run = link.tree.fields.run(fields);
+    return link.tree.expressions.add(new ObjectBuild(null, run));
+}
+
+function taggedCopy(link: mut<Link>, layout: Layout, arm: TypeId, value: ExpressionId): ExpressionId {
+    let fields = new IdList<FieldValue>();
+    const tag = integer(link.tree, layout.tags.at(arm));
+    fields.append(link.tree.fields.add(new FieldValue("tag", tag)));
+    const old = member(link.tree, value, "value");
+    const next = copied(link, layout, arm, old);
+    fields.append(link.tree.fields.add(new FieldValue("value", next)));
+    const run = link.tree.fields.run(fields);
+    return link.tree.expressions.add(new ObjectBuild(null, run));
+}
+
+// An arm whose value is its own copy needs no test, because the union never changes: a write replaces it.
+function copyArm(link: mut<Link>, layout: Layout, union: TypeId, arm: TypeId, value: ExpressionId): Id<Statement> {
+    const test = active(link.tree, layout, union, value, arm);
+    const next = layout.shapes.tagged(union) ? taggedCopy(link, layout, arm, value) : copied(link, layout, arm, value);
+    let yes = new IdList<Statement>();
+    yes.append(link.tree.addStatement(new Return(next)));
+    const block = link.tree.block(yes);
+    return link.tree.addStatement(new If(test, block, null));
+}
+
+function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
+    const input = link.tree.bindings.add(new Binding("value"));
+    const value = reference(link.tree, input);
+    const shape = layout.shapes.at(type);
+    let statements = new IdList<Statement>();
+    let result = value;
+    if (is<ClassShape>(shape)) result = copyClass(link, program, layout, shape, value);
+    else if (is<ArrayShape>(shape)) result = copied(link, layout, type, value);
+    else if (is<UnionShape>(shape)) {
+        for (let position: uint32 = 0; position < shape.count; position += 1) {
+            const arm = program.types.alternative(type, position);
+            if (!same(layout, arm)) statements.append(copyArm(link, layout, type, arm, value));
+        }
+    }
+    statements.append(link.tree.addStatement(new Return(result)));
+    const body = link.tree.block(statements);
+    let inputs = new IdList<Binding>();
+    inputs.append(input);
+    const parameters = link.tree.bindings.run(inputs);
+    const binding = link.copy(type);
+    link.item(new FunctionItem(binding, plainRoutine, new Routine(parameters, body)));
+}
+
+// Writes the functions of all types that the module asked for. A function can ask for another one.
+export function writeHelpers(link: mut<Link>, program: Program, layout: Layout): void {
+    let type = link.nextCopy();
+    while (type !== null) {
+        writeCopy(link, program, layout, type);
+        type = link.nextCopy();
+    }
+}

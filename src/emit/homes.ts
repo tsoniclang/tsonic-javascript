@@ -5,7 +5,8 @@ import { ClosureBuild } from "@core/build";
 import type { ScopeMark } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
-import { ByArm, Release, type ReleaseStep } from "@core/release";
+import { Leave, ReturnExit } from "@core/control";
+import { ByArm, type Continuation, Release, type ReleaseStep } from "@core/release";
 import type { Run } from "@core/run";
 import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
@@ -94,6 +95,30 @@ export class Home implements ImplicitlyCopyable {
     }
 }
 
+// Whether every write of the result is followed by the return, and no finalizer runs in between.
+function returnsAtOnce(code: Verified, outline: Outline, result: SlotId): boolean {
+    const rows: borrow<BodyRows> = code.body.rows;
+    for (let position: uint32 = 0; position < code.facts.continuations.count(); position += 1) {
+        const value = code.facts.continuations.at(new Id<Continuation>(position)).value;
+        if (value !== null && value.same(result)) return false;
+    }
+    for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
+        const id = new Id<OperationRow>(position);
+        const operation = rows.operations.at(id).operation;
+        const other = resultOf(operation);
+        if (other !== null && other.same(result)) return false;
+        if (!is<Write>(operation)) continue;
+        const place = rows.places.at(operation.place);
+        const root = place.root;
+        if (!is<Id<Slot>>(root) || !root.same(result)) continue;
+        const next = outline.following(rows, id);
+        if (place.steps.count !== 0 || next === null) return false;
+        const following = rows.operations.at(next).operation;
+        if (!is<Leave>(following) || !is<ReturnExit>(following.exit)) return false;
+    }
+    return true;
+}
+
 // Finds the home of every slot. An input, the error of a handler and a nested temporary have none.
 export class Homes {
     // One more than the block of the first mention, or zero, and the position there.
@@ -104,6 +129,8 @@ export class Homes {
     private writers: Marks;
     private constants: Marks;
     private reads: Marks;
+    // Every write of the result slot is followed by the return.
+    private direct: SlotId | null;
 
     constructor(code: Verified, layout: Layout, outline: Outline, regions: Regions) {
         const slots = code.body.rows.slots.count();
@@ -114,11 +141,17 @@ export class Homes {
         this.writers = new Marks(slots);
         this.reads = new Marks(slots);
         this.constants = new Marks(slots);
+        this.direct = null;
         this.operations(code, levels);
         for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
             this.exits(code, layout, levels, new Id<ScopeMark>(position));
         }
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(levels, position)) this.constants.set(position, 1);
+        const result = code.body.result;
+        const direct = result !== null && this.reads.at(result.position) === 0 && returnsAtOnce(code, outline, result);
+        this.direct = direct ? result : null;
+        // The return reads it.
+        if (result !== null) this.reads.set(result.position, 1);
     }
 
     // Whether the only operation that writes the slot is where the slot is declared.
@@ -130,6 +163,12 @@ export class Homes {
 
     // Whether something uses the value after it was written.
     read(slot: SlotId): boolean { return this.reads.at(slot.position) !== 0; }
+
+    // Whether the value is written in the `return` and the slot has no variable.
+    returned(slot: SlotId): boolean { return this.direct !== null && this.direct.same(slot); }
+
+    // Whether an operation writes the slot. An input has its value before.
+    written(slot: SlotId): boolean { return this.writes.at(slot.position) !== 0; }
 
     // Null for a slot that no operation mentions.
     at(slot: SlotId): Home | null {
