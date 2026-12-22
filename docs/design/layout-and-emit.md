@@ -226,7 +226,7 @@ An arrow is emitted where it is built and uses the variables around it. There is
 
 **A value.** The expression of the copy or of the moved place is the variable itself if the variable is never assigned again and the copy is the value (cases 1 and 2 of section 2). Then the closure uses this variable. Every other value gets a constant before the closure. It is a `let` if the closure assigns it, and an array with one element if the closure needs its address.
 
-**Calls of a function value.** The callee is a loan of the place that has the function, or a temporary with a computed function (LLD 06, section 7 of the compiler). It is evaluated before the inputs. The frontend guarantees that nothing changes the place before the call, so the loan is written as the place: `k(next())`. If the loan has an address, the function is read from it: `it[key](next())`. The backend does not use which function is known to be called. `k(x)` is as short as a direct call, and all functions of one type take their inputs in the same form.
+**Calls of a function value.** The callee is a loan of the place that has the function, or a temporary with a computed function (LLD 06, section 7 of the compiler). It is evaluated before the inputs. The frontend guarantees that nothing changes the place before the call, so the loan is written as the place: `k(next())`. If the loan has an address, the function is read from it: `it[key](next())`. The backend does not use which function is known to be called (`ValueTarget.known`). `k(x)` is as short as a direct call, and all functions of one type take their inputs in the same form.
 
 **Release.** A closure that owns something with a release gets the function `release`, which releases the captures, the last one first:
 

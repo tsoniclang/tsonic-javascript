@@ -43,6 +43,9 @@ export class Flags {
     private used: Marks;
     // Releases on the exit of a scope inside the scope of their flag. The flag can be read again after them.
     private again: Marks;
+    // For each scope one more than its first flag that is read, and for each flag the next one of its scope. Zero is the end.
+    private begins: Marks;
+    private rest: Marks;
     private edges: List<FlagEdge>;
     // For each operation one more than its first edge, or zero.
     private first: Marks;
@@ -58,6 +61,8 @@ export class Flags {
         this.values = new IdList<Expression>();
         this.used = new Marks(source.code.facts.flags.count());
         this.again = new Marks(source.code.facts.releases.count());
+        this.begins = new Marks(source.code.body.rows.scopes.count());
+        this.rest = new Marks(source.code.facts.flags.count());
         for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) {
             this.exit(source, source.code.facts.exits.at(new Id<ScopeExit>(position)));
         }
@@ -68,6 +73,12 @@ export class Flags {
             const flag = source.code.facts.flags.at(id);
             this.list(source, id, flag.set, true);
             this.list(source, id, flag.clear, false);
+        }
+        for (let position = source.code.facts.flags.count(); position > 0; position -= 1) {
+            if (this.used.at(position - 1) === 0) continue;
+            const scope = source.code.facts.flags.at(new Id<Flag>(position - 1)).scope;
+            this.rest.set(position - 1, this.begins.at(scope.position));
+            this.begins.set(scope.position, position);
         }
     }
 
@@ -137,12 +148,10 @@ export class Flags {
 
     // Where the scope begins. In a loop that is once in each round.
     declare(frame: mut<Frame>, source: Source, scope: ScopeId): void {
-        for (let position: uint32 = 0; position < this.bindings.count(); position += 1) {
-            const flag = source.code.facts.flags.at(new Id<Flag>(position));
-            if (this.used.at(position) === 0 || !flag.scope.same(scope)) continue;
-            const binding = this.bindings.at(position);
+        for (let next = this.begins.at(scope.position); next !== 0; next = this.rest.at(next - 1)) {
+            const flag = source.code.facts.flags.at(new Id<Flag>(next - 1));
             const value = frame.link.tree.expressions.add(new TruthLiteral(flag.start));
-            frame.statement(new Variable(binding, value));
+            frame.statement(new Variable(this.bindings.at(next - 1), value));
         }
     }
 

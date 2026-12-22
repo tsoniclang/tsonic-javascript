@@ -7,6 +7,7 @@ export class Marks {
 
     constructor(count: uint32) {
         this.values = new Uint32Vector(0xffff_ffff);
+        this.values.reserve(count);
         this.grow(count);
     }
 
@@ -29,6 +30,7 @@ export class Graph {
         this.heads = new Uint32Vector(0xffff_ffff);
         this.targets = new Uint32Vector(0xffff_ffff);
         this.rest = new Uint32Vector(0xffff_ffff);
+        this.heads.reserve(count);
         for (let node: uint32 = 0; node < count; node += 1) this.heads.append(0);
     }
 

@@ -107,6 +107,15 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | A type error behind an operand that never returns | The end of the function is not reached, so no result is missing there. | case `failure/paths:nothing-follows-operand-never-returns-9` |
 | What a finalizer changes holds after the `try` | The finalizer runs last. The fact from before it can be wrong. | cases `failure/facts:finalizer-changes-holds-afterwards-5` and `-7` |
 | `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver-points-to-unknown-escapes-and-the-first` and `-2` |
+| A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/retention:function-can-keep-view-only-1` |
+| A function cannot return a closure whose release uses a loan | The type of a function does not say what its release reads, so a caller could change that value too early. | `test/verify` of the compiler; no older test returns such a closure |
+| A captured value that is missing at the end of an arrow | The end of the body is the point where the captures have to be whole again. | cases `closures/captures:capture-whole-after-each-call-4` and `closure-without-move-cannot-take-2` |
+| If an arrow has a finding, the name | The second finding only follows from the first. | case `closures/arrow-control:loop-rechecks-delayed-constant-demand-2` |
+| Returning an arrow that changes a local | Types are checked before ownership, and a function with a finding there is not checked for ownership. | cases `closures/captures:move-takes-every-used-variable-8` and `ownership/terminal-ownership:mandatory-owner-cannot-be-captured` |
+| FINISH02 for a value that is overwritten | The declaration says what is lost. The write is already the place of the finding. | cases `ownership/terminal-ownership:mandatory-owner-cannot-be-overwritten` and `classes/hook-declarations:finish-method-cannot-replace-receiver-2` |
+| DROP03 for a hook that hands its receiver on | The place shows the value that has to change. | cases `ownership/terminal-ownership:active-drop-receiver-cannot-be-more-more` and `-more-more-more` |
+| A hole in the receiver of a method call | The place is the expression with the hole and nothing else. | cases `ownership/nested-fields:nested-field-holes-reject-ancestor-3` and `loans/access:lifetime-runs-through-all-arguments-4` |
+| An access in a branch that never returns | No path has both the access and the call. | cases `ownership/owned-choices:prior-exclusive-grant-blocks-only-8` and `inactive-call-still-checks-own-2` |
 
 The last entry of the list says that any other difference is a defect.
 
