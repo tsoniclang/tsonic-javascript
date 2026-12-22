@@ -75,3 +75,23 @@ export function nodeOptions(entries: owned<InputList<EntryRef>>, providers: owne
     selections: owned<InputList<JavaScriptSelection>>): NodeESM {
     return new NodeESM(move(entries), move(providers), false, move(selections));
 }
+
+export function externalSite(program: CheckedProgram, index: uint32): SourceSite | null {
+    const row = program.declaration(program.declarations().at(index));
+    const declaration = row.value();
+    const contract = declaration.external();
+    if (contract === null) return null;
+    return new SourceSite(program.source(declaration.module()).value().key().module(), contract.start());
+}
+
+export function projectProvider(program: CheckedProgram, index: uint32, revision: string, specifier: string, symbol: string,
+    artifact: string, closure: string, witness: string, inert: boolean, worker: boolean, locations: boolean): JavaScriptBinding {
+    const evidence = new LoadingEvidence(artifact, closure, witness, inert, worker ? "NodeWorker" : "Node");
+    return new JavaScriptBinding(program.declarations().at(index), revision, specifier, symbol, evidence,
+        locations ? "Locations" : "Values");
+}
+
+export function projectOptions(providers: owned<InputList<JavaScriptBinding>>, selections: owned<InputList<JavaScriptSelection>>,
+    worker: boolean, entries: owned<InputList<EntryRef>>): NodeESM {
+    return new NodeESM(move(entries), move(providers), worker, move(selections));
+}

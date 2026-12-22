@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const driver = fileURLToPath(new URL("driver.js", import.meta.resolve("@tsonic/javascript")));
 
 export function sandbox(files = {}) {
-    const parent = resolve(process.env.TMPDIR || ".temp");
+    const parent = resolve(process.env.TSONIC_CASE_DIR || process.env.TMPDIR || ".temp");
     mkdirSync(parent, { recursive: true });
     const cwd = mkdtempSync(join(parent, "tsonic-js-"));
     write(cwd, "package.json", '{"type":"module","private":true}');
@@ -26,6 +26,12 @@ export function run(cwd, args, { env = {}, status = 0 } = {}) {
     assert.ifError(result.error);
     assert.equal(result.status, status, args.join(" ") + "\n" + result.stdout + result.stderr);
     if (status === 0) assert.equal(result.stderr, "");
+    if (process.env.TSONIC_CASE_DIR && existsSync(join(cwd,"case.json"))) {
+        const { NODE_V8_COVERAGE, ...overrides } = env;
+        const row = {args, env:overrides, coverage:Boolean(NODE_V8_COVERAGE), status,
+            stdout:result.stdout, stderr:result.stderr.replaceAll(cwd, "<project>")};
+        appendFileSync(join(cwd,"runs.jsonl"),JSON.stringify(row)+"\n");
+    }
     return result;
 }
 
@@ -58,6 +64,10 @@ export function compile(files, options = {}) {
     for (const name of names ?? []) args.push("--export", name);
     args.push(...Object.keys(files).filter(file => file !== root));
     const { stdout, stderr } = run(cwd, args, { status: reject ? 1 : 0 });
+    if (process.env.TSONIC_CASE_DIR) {
+        write(cwd,"case.json",JSON.stringify({root, files:[root,...Object.keys(files).filter(f=>f!==root)],
+            names, worker:!!worker, contracts, bindings, accepted:!reject, diagnostic:stderr}));
+    }
     const out = join(cwd, "out");
     if (reject) {
         assert.equal(stdout, "");

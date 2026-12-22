@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { traced } from "./support/trace.mjs";
 
@@ -43,10 +42,10 @@ test("strong copies, transfer, live upgrade and final release refer to a single 
         events(7);
         assert.equal(api.acquire(weak), null);
     `);
-    // This is the exact local module emitted before introducing the worker count.
-    const bytes = readFileSync(output.cwd + "/out/" + output.manifest.entries[0].module);
-    assert.equal(createHash("sha256").update(bytes).digest("hex"),
-        "0ffb77eb643b9d168a30941b0e7538b711caf498aa95ca60068482862eff0864");
+    const code = readFileSync(output.cwd + "/out/" + output.manifest.entries[0].module, "utf8");
+    assert.match(code, /owners: 1n/);
+    assert.doesNotMatch(code, /BigUint64Array|markAsUncloneable|compareExchange|owners.*SharedArrayBuffer/);
+    assert.equal(code.match(/new SharedArrayBuffer/g)?.length, 1, "only the atomic payload");
 });
 
 // Hold the final hook open in one round. The weak observer can then
@@ -112,7 +111,7 @@ test("shared count serializes final release and upgrade in separate workers", ()
             const exits = Promise.all([once(a,"exit"),once(b,"exit")]);
             const outcomes = new Set();
             try {
-                for (let i = 0; i < 67; i++) {
+                for (let i = 0; i < 1027 && (i < 67 || outcomes.size < 2); i++) {
                     const mode = ["upgrade","release","during"][i] ?? "race";
                     const owner = api.create(41);
                     const posted = api.duplicate(owner);
@@ -132,7 +131,7 @@ test("shared count serializes final release and upgrade in separate workers", ()
                     assert.deepEqual(first, won ? [] : [mode === "during" ? 99 : 42]);
                     assert.deepEqual(second, won ? [43] : []);
                     assert.equal(api.acquire(weak), null);
-                    outcomes.add(won);
+                    if (mode === "race") outcomes.add(won);
                 }
                 assert.equal(outcomes.size,2);
             } finally {
@@ -192,4 +191,34 @@ test("posting nested handles moves the record once, failed cloning leaves local 
             assert.equal(api.acquire(inner), null);
         }
     `, {worker:true});
+});
+
+test("generic construction, copy, upgrade and drop agree on a closed worker layout", () => {
+    traced(handles + `
+        class Box<T> { value:T; constructor(v:owned<T>) { this.value=move(v); } }
+        function make<T>(v:owned<T>):Shared<T> { return new Shared<T>(move(v)); }
+        function dup<T>(s:Shared<T>):Shared<T> { return copy(s); }
+        function up<T>(w:Weak<T>):Shared<T>|null { return w.upgrade(); }
+        function finish<T>(s:owned<Shared<T>>):void {}
+        export function wrap():Shared<Box<Item>> { return make(new Box<Item>(new Item(5))); }
+        export function retain(s:Shared<Box<Item>>):Shared<Box<Item>> { return dup(s); }
+        export function weak(s:Shared<Box<Item>>):Weak<Box<Item>> { return s.weak(); }
+        export function get(w:Weak<Box<Item>>):Shared<Box<Item>>|null { return up(w); }
+        export function close(s:owned<Shared<Box<Item>>>):void { finish(move(s)); }
+    `, ["wrap","retain","weak","get","close"], `
+        const s=api.wrap();
+        const count=s.owners;
+        const weak=structuredClone(api.weak(s));
+        const second=structuredClone(api.retain(s));
+        assert.equal(Atomics.load(count,0),2n);
+        const last=api.get(weak);
+        assert.equal(Atomics.load(count,0),3n);
+        api.close(s);
+        api.close(second);
+        events();
+        api.close(last);
+        assert.equal(Atomics.load(count,0),0n);
+        assert.equal(api.get(weak),null);
+        events(5);
+    `,{worker:true});
 });

@@ -354,7 +354,8 @@ fresh directory alongside the exported `input/src`, `input/project.json`
 and the complete `.temp/first` output renamed to `emitted`.
 
 - All portable `src/*.ts` files in the package and `compiler/input.ts`
-- `scripts/check-frontend.mjs`, `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
+- `scripts/check-frontend.mjs`, `scripts/load-compiler.mjs`,
+  `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
   `scripts/target-sources.mjs` and `scripts/platform-files.mjs`
 - `runtime/node.json`, `dist/publish.js` and a `package.json` containing
   `{"type":"module","private":true}`
@@ -387,11 +388,29 @@ The clean runs used an empty command search path with global module search
 and TypeScript stripping disabled. Use the same Node version, OS and
 architecture to reproduce the provider witness in the manifest.
 
-The positive self-build establishes compiler reproduction on those inputs.
-A subsequent clean package run against frontend `872dab366` passed 23
-execution checks, including the recorder, refusal controls, exceptional
-cleanup, matrix multiplication and both launch profiles. The emitted
-compiler still needs to reproduce those results. Combinations of owned
-captures, worker contention and cost comparisons remain open. Worker mutexes
-support the storage shapes described above. Full G05 acceptance and
-retirement of the seed build remain open.
+### Checking ordinary projects with the rebuilt compiler
+
+The [replay guide](test/replay/README.md) explains how to preserve the
+input bytes, limits, bindings and execution commands. The new compiler
+checked [frontend `266da0629`](https://github.com/tsoniclang/tsonic/tree/266da06298dad0796b16c1093ea60231b6f2f5f3)
+together with the target. Each generation accepted 235 modules, 7,287
+declarations and 4,052 entries. All 226 files matched, including 210
+ESM modules, the manifest and the providers for 102 bindings. Replacing
+the result of `fits` with `return width;` gave `BODY02` at line 4,
+column 12 of `model/range.ts` with both compilers.
+
+| Observation | Seed | Rebuilt |
+| --- | ---: | ---: |
+| Accepted source projects | 1,240 | 1,240 |
+| Rejected with diagnostics | 1,706 | 1,706 |
+| Stopped by limits across ten dimensions | 18,091 | 18,091 |
+| Invalid typed inputs | 19 | 19 |
+| JS projects emitted / refused | 78 / 28 | 78 / 28 |
+| Runtime observations | 105 | 105 |
+
+All ordered source summaries and generated files matched. Each runtime
+client ran in a fresh process. The replay checks observable results,
+release traces, failure sites, launch profiles and worker coordination.
+The host package separately checks malformed JavaScript object shapes
+and the complete public reader interface. The seed remains available
+for recovery pending a separate retirement decision.
