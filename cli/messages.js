@@ -21,6 +21,8 @@ const messages = {
     SYN08: "Check the digits and separators in this numeric literal.",
     SYN09: "Close the string literal before the end of the line.",
     SYN10: "Use a valid escape sequence in this string.",
+    SYN11: "Unknown string escape. Use the character directly or double the backslash.",
+    SYN12: "Start the return value on the same line as return, or write return; for a bare return.",
 
     BIND01: "This name is already declared in the same scope.",
     BIND02: "No type with this name is visible here.",

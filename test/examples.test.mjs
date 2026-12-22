@@ -147,3 +147,10 @@ test("the drop diagnostic also explains failure leaving cleanup", () => {
         export function main():void {}
     `}, {reject:/DROP03.*prevent errors from escaping/});
 });
+
+test("driver points to unknown escapes and the first token of a split return", () => {
+    compile({"main.ts":'export function main():void {\n  "a\\q";\n}'},
+        {reject:/main\.ts:2:5 SYN11.*Unknown string escape.*double the backslash/});
+    compile({"main.ts":"export function main():void {\n  return\n  1;\n}"},
+        {reject:/main\.ts:3:3 SYN12.*same line as return.*return; for a bare return/});
+});

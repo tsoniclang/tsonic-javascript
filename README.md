@@ -101,6 +101,12 @@ frontend supplies them. The default budget allows 200 diagnostics. Place
 `--diagnostics COUNT` before `--out` to
 change the budget. A limit refusal reports the operation and its cost.
 
+Source builds add two diagnostics after `0.2.0`. `SYN11` points to an unknown
+escape such as `\q`. Write `q` for the letter or `\\q` to keep the backslash.
+`SYN12` points to a return value that starts on the next line. Start a
+multiline value with `return (` on one line. [Compile and run both examples](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/language.md#try-both-rules)
+from the [example source](https://github.com/tsoniclang/tsonic/blob/main/docs/examples/syntax.ts).
+
 ## Generated projects
 
 Use the module named in each manifest entry. Loading an application module
@@ -399,7 +405,7 @@ diff -qr rebuilt repeated
 
 ### Current self-hosted build
 
-The current pair checks 236 modules with 7,377 declarations and 4,065
+The current pair checks 236 modules with 7,383 declarations and 4,066
 entries. It emits 211 ESM modules with 102 required bindings. The
 manifest and provider library bring the total to 227 files. All 227
 match in `.temp/initial`, `.temp/first` and each later rebuild. The
@@ -408,11 +414,12 @@ manifest SHA-256 is
 
 The npm compiler already applies the [constant sharing rule](src/constants.ts).
 `dist/compiler` now matches `.temp/initial` and every later rebuild.
-Compared with the compiler shipped inside 0.2.0, 122 modules now share
-2,127 private constants across 3,420 arguments. Expanding them reproduces
-the previous bytes exactly. The manifest and provider files are unchanged.
+At the switch to the npm bootstrap, before the new syntax checks, 122
+modules shared 2,127 private constants across 3,420 arguments. Expanding
+them reproduced the compiler shipped inside 0.2.0 byte for byte. The
+manifest and provider files stayed unchanged.
 
-The npm-based build passed 913 frontend and 116 JavaScript checks.
+The source build passed 918 frontend and 117 JavaScript checks.
 The [recovery guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#recover-the-archive)
 uses the [release metadata](docs/recovery/0.2.0) to recreate the tarball.
 The earlier cutover repeated 751 checks against an installed host. The
