@@ -1,54 +1,106 @@
 import { Id } from "@base/id";
-import { rootScope, type ScopeMark } from "@core/marks";
+import type { IdList } from "@base/id-list";
+import type { Body } from "@core/body";
+import type { ScopeId, ScopeMark } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
-import type { borrow, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
+import { written } from "../layout/order.js";
 import { type Outline, Spot } from "./outline.js";
 import type { Regions } from "./regions.js";
 
-// The blocks of a body together with the regions of its scopes. A region has the number of its scope after all blocks.
+// The blocks of the output while a body is written: the blocks of the core without the bodies of scopes, which add no
+// braces, and the regions of the scopes. A region has the number of its scope after all blocks. A position in a block is
+// the place of an operation in the order in which the whole body is written.
 export class Levels {
-    private readonly outline: borrow<Outline, outline>;
-    private readonly regions: borrow<Regions, regions>;
+    // How many blocks the core has.
+    private readonly blocks: uint32;
+    // By operation: its place in the written order, and its block. Then the operation at each place.
+    private ranks: Marks;
+    private inside: Marks;
+    private readonly order: IdList<OperationRow>;
+    // By block: the position in the block around it, and how many are around it.
+    private outer: Marks;
+    private places: Marks;
     private depths: Marks;
 
-    constructor(outline: Outline, regions: Regions, scopes: uint32) {
-        this.outline = outline;
-        this.regions = regions;
-        this.depths = new Marks(outline.count() + scopes);
-        this.depths.set(outline.count() + rootScope().position, 1);
-        for (let block: uint32 = 1; block < outline.count(); block += 1) {
-            const around = this.around(new Spot(block, 0));
-            const depth = this.depths.at(around.block) + 1;
-            this.depths.set(block, depth);
-            const scope = outline.scopeOf(block);
-            if (scope !== null) this.depths.set(outline.count() + scope.position, depth + 1);
+    constructor(outline: Outline, regions: Regions, body: Body) {
+        const count = outline.count() + body.rows.scopes.count();
+        this.blocks = outline.count();
+        this.order = written(body.rows, body.root);
+        this.ranks = new Marks(body.rows.operations.count());
+        this.inside = new Marks(body.rows.operations.count());
+        this.outer = new Marks(count);
+        this.places = new Marks(count);
+        this.depths = new Marks(count);
+        for (let place: uint32 = 0; place < this.order.count(); place += 1) this.ranks.set(this.order.at(place).position, place);
+        // A block has a larger number than the one around it.
+        for (let block: uint32 = 0; block < outline.count(); block += 1) this.operations(outline, regions, body, block);
+    }
+
+    // The block of the output for what no region of this block contains.
+    private merged(this: mut<Levels>, outline: Outline, block: uint32): uint32 {
+        const owner = outline.owner(block);
+        if (owner === 0) return block;
+        const around = this.operation(new Id<OperationRow>(owner - 1));
+        if (outline.scopeOf(block) !== null) return around.block;
+        this.nest(block, around);
+        return block;
+    }
+
+    private nest(this: mut<Levels>, block: uint32, around: Spot): void {
+        this.outer.set(block, around.block);
+        this.places.set(block, around.position);
+        const depth = this.depths.at(around.block) + 1;
+        this.depths.set(block, depth);
+    }
+
+    private operations(this: mut<Levels>, outline: Outline, regions: Regions, body: Body, block: uint32): void {
+        const level = this.merged(outline, block);
+        const scope = outline.scopeOf(block);
+        const region = scope === null ? null : regions.at(scope);
+        for (let position: uint32 = 0; position < outline.size(block); position += 1) {
+            const id = outline.operation(body.rows, new Spot(block, position));
+            if (scope === null || region === null || position < region.first || position > region.last) {
+                this.inside.set(id.position, level);
+                continue;
+            }
+            const number = this.blocks + scope.position;
+            const start = new Spot(level, this.ranks.at(id.position));
+            if (position === region.first) this.nest(number, start);
+            this.inside.set(id.position, number);
         }
     }
 
-    count(): uint32 { return this.depths.count(); }
+    operation(id: OperationId): Spot { return new Spot(this.inside.at(id.position), this.ranks.at(id.position)); }
 
-    // The innermost block or region of a position in a block.
-    private innermost(spot: Spot): Spot {
-        const scope = this.outline.scopeOf(spot.block);
-        if (scope === null || this.regions.around(this.outline, spot) === null) return spot;
-        return new Spot(this.outline.count() + scope.position, spot.position);
+    // The operation at a position.
+    at(spot: Spot): OperationId { return this.order.at(spot.position); }
+
+    // The scope whose `try` begins at this position, if the position is not in that `try`.
+    begins(spot: Spot): ScopeId | null {
+        const block = this.operation(this.at(spot)).block;
+        return block === spot.block ? null : new Id<ScopeMark>(block - this.blocks);
     }
 
-    operation(id: OperationId): Spot { return this.innermost(this.outline.spot(id)); }
-
     // The position in the next block outside.
-    around(spot: Spot): Spot {
-        const blocks = this.outline.count();
-        if (spot.block < blocks) return this.operation(new Id<OperationRow>(this.outline.owner(spot.block) - 1));
-        const region = this.regions.at(new Id<ScopeMark>(spot.block - blocks));
-        return region === null ? spot : new Spot(region.block, region.first);
+    around(spot: Spot): Spot { return new Spot(this.outer.at(spot.block), this.places.at(spot.block)); }
+
+    // Whether the first block is the second one, or only regions are between them.
+    opens(outer: uint32, inner: uint32): boolean {
+        let block = inner;
+        while (block !== outer) {
+            if (block < this.blocks) return false;
+            block = this.outer.at(block);
+        }
+        return true;
     }
 
     // The position from which the `catch` or `finally` of the scope sees the slots of this one.
-    outside(scope: Id<ScopeMark>, spot: Spot): Spot {
-        const region = this.regions.at(scope);
-        return region === null ? spot : this.join(spot, new Spot(region.block, region.first));
+    outside(scope: ScopeId, spot: Spot): Spot {
+        const region = this.blocks + scope.position;
+        // Only a region has a block around it.
+        return this.depths.at(region) === 0 ? spot : this.join(spot, new Spot(this.outer.at(region), this.places.at(region)));
     }
 
     // The first of two positions in the innermost block that contains both.

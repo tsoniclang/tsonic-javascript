@@ -93,12 +93,12 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Copy.** Three cases, by the closed type:
 1. Numbers, text and other values without parts that change: the value itself.
-2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
+2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well. An object of a temporary is complete at its `Complete`. The object of a constructor, `body.result`, is under construction in the whole body, because a finalizer can still write a field after a `return`. If the constructor hands out the object as a whole, by a copy or a loan, a write of a field in this body counts as a change.
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
 
 `emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
 
-**Test of an arm.** In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
+**Test of an arm.** The arms of a generic union can have become one type. Then the place has no arm to test, and the answer is written as `true` or `false`: whether the operation names that type. A value that was computed only for this test is still computed. Otherwise the place is a union. In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
 
 **Constants.** A function is used by its binding. A number, a text and a union without a tag that holds one of these are written in place. An object, an array or a union with a tag is one constant of the module in cases 1 and 2, with the wanted name `constant`; objects inside it are written inside its literal. In case 3 every use builds a new object. A constant of the source is always one constant of its own module, and its value is written in its declaration. A filled array is written as in `ArrayFill`; if some elements differ, `change` of the runtime sets them, as in `change(new Uint8Array(1000), [5, 9], [1, 2])`.
 
@@ -270,20 +270,21 @@ There is no recursion over expressions. The printer does recurse, so an expressi
 - If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
 - `break` and `continue` name a label only if another loop is in between.
 
-**Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first.
+**Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first. The object of a constructor that is one literal ends at the `Leave`, so it is written in the `return` too.
 
-`Begin`, the writes to its fields and `Complete` become one object literal if
+The construction of an object ends with its `Complete`, or for the object of a constructor with a `Leave` that returns. `Begin`, the writes to its fields and the end become one object literal if
 - the object has a field, and every field is written once, in the order of the class;
-- these operations are all in one block, and no `try` ends between a write and `Complete`;
-- nothing else mentions the object before `Complete`: no operation reads it, and no release that does something needs one of its fields.
+- these operations are all in one block in the sense of the next section, also if they are in different scopes, and no `try` ends between a write and the end;
+- nothing else mentions the object before the end: no operation reads it, and no release that does something needs one of its fields;
+- the end is not a `Leave` in a `Protect` with a finalizer, which could still write a field.
 
-If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. `Complete` takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, `Complete` is the operation that writes the slot.
+If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. The end takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, the end is the operation that writes the slot.
 
 Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
 
 **Where a slot is declared.** `emit/homes` decides it before the first statement is written.
 
-- Every operation belongs to a block. The body of a scope, both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The operations that the `try` of a scope contains are a block as well, inside the body of the scope.
+- Every operation belongs to a block. Both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The body of a scope belongs to the block around it, because a scope adds no braces: the frontend makes one for every full expression, and a value of it is often used after it. Only the operations that the `try` of a scope contains are a block, inside the one of the scope. `emit/levels` computes this.
 - A slot is mentioned where an operation reads or writes it, and where a release needs it. A release on a normal way out is at the operation that leaves. A release in a `catch` or `finally` is outside the `try`.
 - The slot is declared in the innermost block that contains all its mentions, before the first operation there that contains one.
 - It is a `const` if it is written once and that operation is where it is declared. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.

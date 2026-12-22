@@ -86,7 +86,7 @@ function store(frame: mut<Frame>, source: Source, homes: Homes, operation: Write
 function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Write): void {
     const node = storageNode(source, operation.place);
     if (homes.literal(id)) {
-        // `Complete` takes the values of all fields.
+        // The end of the literal takes the values of all fields.
         const part = incoming(frame, source, operation.value, node);
         frame.push(part.value);
         const key = part.key;

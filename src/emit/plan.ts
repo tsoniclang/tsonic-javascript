@@ -1,6 +1,7 @@
 import { move } from "tsonic/core";
 import { Exits } from "./exits.js";
 import { Homes } from "./homes.js";
+import { Levels } from "./levels.js";
 import { Outline } from "./outline.js";
 import { Regions } from "./regions.js";
 import type { Source } from "./source.js";
@@ -10,13 +11,16 @@ export class Plan {
     readonly outline: Outline;
     readonly exits: Exits;
     readonly regions: Regions;
+    readonly levels: Levels;
     readonly homes: Homes;
 
     constructor(source: Source) {
         const outline = new Outline(source.code.body);
         const exits = new Exits(source.code, source.layout.releasing, outline);
         const regions = new Regions(source.code, outline, exits);
-        this.homes = new Homes(source, outline, exits, regions);
+        const levels = new Levels(outline, regions, source.code.body);
+        this.homes = new Homes(source, outline, exits, levels);
+        this.levels = move(levels);
         this.outline = move(outline);
         this.exits = move(exits);
         this.regions = move(regions);

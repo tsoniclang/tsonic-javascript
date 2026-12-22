@@ -1,6 +1,7 @@
 import { IdList } from "@base/id-list";
 import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Widen } from "@core/build";
 import type { OperationId } from "@core/operation";
+import type { SlotId } from "@core/slot";
 import type { TypeId } from "@types/type-rows";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
@@ -58,17 +59,16 @@ function begin(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId,
     give(frame, source, homes, operation.result, new Stored(value, null));
 }
 
-// The writes left the values of a literal among the open expressions.
-function complete(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Complete): void {
-    if (!homes.literal(id)) return;
-    const type = source.slot(operation.object).type;
+// The end of a literal. The writes left the values of its fields among the open expressions.
+export function finish(frame: mut<Frame>, source: Source, homes: Homes, object: SlotId): void {
+    const type = source.slot(object).type;
     let count = classShape(source, type).layout.fields.count;
     for (let position: uint32 = 0; position < classShape(source, type).layout.fields.count; position += 1) {
         if (fieldKeyed(source, type, position)) count += 1;
     }
     frame.take(count);
     const value = fieldsOf(frame, source, type, true);
-    give(frame, source, homes, operation.object, new Stored(value, null));
+    give(frame, source, homes, object, new Stored(value, null));
 }
 
 function elements(frame: mut<Frame>, source: Source, operation: ArrayBuild): ExpressionId {
@@ -85,7 +85,7 @@ export function build(frame: mut<Frame>, source: Source, homes: Homes, id: Opera
     if (is<Begin>(operation)) {
         begin(frame, source, homes, id, operation);
     } else if (is<Complete>(operation)) {
-        complete(frame, source, homes, id, operation);
+        if (homes.literal(id)) finish(frame, source, homes, operation.object);
     } else if (is<ArrayBuild>(operation)) {
         const value = elements(frame, source, operation);
         give(frame, source, homes, operation.result, new Stored(value, null));

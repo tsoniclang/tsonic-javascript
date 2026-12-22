@@ -2,14 +2,18 @@ import { Arithmetic, Bound, Compare, type Compute, Convert, Not, Test, Unary } f
 import { Id } from "@base/id";
 import type { OperationId } from "@core/operation";
 import type { Operand, Place } from "@core/place";
+import type { Slot } from "@core/slot";
+import type { TypeId } from "@types/type-rows";
 import { resultOf } from "@core/inputs";
 import { typeAfter } from "../layout/place.js";
-import { ViewShape } from "../layout/shape.js";
+import { UnionShape, ViewShape } from "../layout/shape.js";
 import { compareIdentity, NumericOperation, PlainSubject } from "@types/operators";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { runtimeBounds } from "../runtime/catalog.js";
 import { Reference } from "../tree/expression.js";
+import { TruthLiteral } from "../tree/literal.js";
 import { operatorGreaterEqual, operatorNot, operatorOr } from "../tree/operator.js";
+import { Evaluate } from "../tree/statement.js";
 import { binary, type ExpressionId, member, unary } from "./expression.js";
 import { FaultSite, type Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
@@ -34,11 +38,25 @@ function compared(frame: mut<Frame>, source: Source, compare: Compare, value: Op
     return is<ViewShape>(source.layout.shapes.at(type)) ? member(frame.link.tree, result, "value") : result;
 }
 
+// Whether the operation asks for this type.
+function names(source: Source, operation: Test, type: TypeId): boolean {
+    for (let position: uint32 = 0; position < operation.arms.count; position += 1) {
+        if (source.code.body.rows.pool.at(operation.arms, position).same(type)) return true;
+    }
+    return false;
+}
+
 function test(frame: mut<Frame>, source: Source, operation: Test): ExpressionId {
     const place = source.place(operation.place);
     const union = typeAfter(source.code.body.rows, place, place.steps.count, source.rootType(place));
     let value = placeValue(frame, source, operation.place);
     const arms = operation.arms;
+    if (!is<UnionShape>(source.layout.shapes.at(union))) {
+        const root = place.root;
+        // A place that is only read has no effect. A nested value is computed here.
+        if (is<Id<Slot>>(root) && source.nested(root) && !frame.stable(value)) frame.statement(new Evaluate(value));
+        return frame.link.tree.expressions.add(new TruthLiteral(names(source, operation, union)));
+    }
     const twice = arms.count > 1 || testsTwice(source.layout, union, source.code.body.rows.pool.at(arms, 0));
     // A variable cannot change inside one expression.
     if (twice && !is<Reference>(frame.link.tree.expressions.at(value))) value = frame.keep(value, null);

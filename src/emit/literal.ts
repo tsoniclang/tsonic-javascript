@@ -1,7 +1,9 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import type { Body } from "@core/body";
 import { Begin, Complete } from "@core/build";
-import type { OperationId, OperationRow } from "@core/operation";
+import { Leave, ReturnExit } from "@core/control";
+import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type PlaceId } from "@core/place";
 import { ByArm, Release, type ReleaseStep, type ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
@@ -24,7 +26,14 @@ function width(layout: Layout, begin: Begin): uint32 {
     return is<ClassShape>(shape) ? shape.layout.fields.count : 0;
 }
 
-// Finds the objects that are written as one literal: `Begin`, a write of each field in order, `Complete`.
+// The object whose construction ends with the operation, or null. A return ends the one of a constructor. In another
+// function it gives the result, which nothing builds.
+export function finished(body: Body, operation: Operation): SlotId | null {
+    if (is<Complete>(operation)) return operation.object;
+    return is<Leave>(operation) && is<ReturnExit>(operation.exit) ? body.result : null;
+}
+
+// Finds the objects that are written as one literal: `Begin`, a write of each field in order, and the end.
 export class Literals {
     // By operation: is it one of the operations that build a literal.
     private parts: Marks;
@@ -58,7 +67,7 @@ export class Literals {
                 continue;
             }
             const kept = this.continued(code, id);
-            if (is<Complete>(operation) && kept !== null) this.complete(levels, outline, id, kept);
+            if (kept !== null && !is<Write>(operation)) this.complete(code, levels, outline, id, kept);
             inputs.read(code.body.rows, operation);
             for (let input: uint32 = 0; input < inputs.count(); input += 1) {
                 const slot = inputs.at(input).slot;
@@ -82,9 +91,7 @@ export class Literals {
     // The object that this operation goes on building, or null.
     private continued(this: mut<Literals>, code: Verified, id: OperationId): SlotId | null {
         const operation = code.body.rows.operations.at(id).operation;
-        let object: SlotId | null = null;
-        if (is<Complete>(operation)) object = operation.object;
-        else if (is<Write>(operation)) object = this.written(code, id, operation);
+        const object = is<Write>(operation) ? this.written(code, id, operation) : finished(code.body, operation);
         if (object === null) return null;
         const last = this.last.at(object.position);
         if (last === 0) return null;
@@ -110,17 +117,15 @@ export class Literals {
     }
 
     // A name that a write inside a `try` gives to a value is not visible outside of it.
-    private complete(this: mut<Literals>, levels: Levels, outline: Outline, id: OperationId, object: SlotId): void {
+    private complete(this: mut<Literals>, code: Verified, levels: Levels, outline: Outline, id: OperationId, object: SlotId): void {
         this.last.set(object.position, 0);
-        if (this.done.at(object.position) !== this.fields.at(object.position)) return;
+        if (this.done.at(object.position) !== this.fields.at(object.position) || outline.finalized(code.body.rows, id)) return;
         const block = levels.operation(id).block;
-        const outer = outline.spot(id).block;
         for (let part = this.prior.at(id.position); part !== 0; part = this.prior.at(part - 1)) {
-            const operation = new Id<OperationRow>(part - 1);
-            if (outline.spot(operation).block !== outer) return;
+            const inside = levels.operation(new Id<OperationRow>(part - 1)).block;
+            // `Begin` writes nothing, so a `try` can end after it.
             const begins = this.prior.at(part - 1) === 0;
-            const inside = levels.operation(operation).block;
-            if (!begins && inside !== block && inside !== outer) return;
+            if (!levels.opens(inside, block) && !(begins && levels.opens(block, inside))) return;
         }
         for (let part = id.position + 1; part !== 0; part = this.prior.at(part - 1)) this.parts.set(part - 1, 1);
     }

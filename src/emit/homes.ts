@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { BodyRows } from "@core/body";
-import { ClosureBuild, Complete } from "@core/build";
+import type { Body, BodyRows } from "@core/body";
+import { ClosureBuild } from "@core/build";
 import type { ScopeMark } from "@core/marks";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
@@ -16,10 +16,9 @@ import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from 
 import { Marks } from "../layout/graph.js";
 import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
-import { Levels } from "./levels.js";
-import { Literals } from "./literal.js";
+import type { Levels } from "./levels.js";
+import { finished, Literals } from "./literal.js";
 import { type Outline, Spot } from "./outline.js";
-import type { Regions } from "./regions.js";
 import type { Source } from "./source.js";
 
 // Where a slot is declared, and how.
@@ -47,8 +46,8 @@ function assigned(source: Source, id: PlaceId): SlotId | null {
     return depth === 1 && named !== null ? assigned(source, named) : null;
 }
 
-// Whether every write of the result is followed by the return, and no finalizer runs in between.
-function returnsAtOnce(code: Verified, outline: Outline, result: SlotId): boolean {
+// Whether every write of the result is followed by the return, and no finalizer runs in between. A literal ends there.
+function returnsAtOnce(code: Verified, outline: Outline, literals: Literals, result: SlotId): boolean {
     const rows: borrow<BodyRows> = code.body.rows;
     for (let position: uint32 = 0; position < code.facts.continuations.count(); position += 1) {
         const value = code.facts.continuations.at(new Id<Continuation>(position)).value;
@@ -57,6 +56,10 @@ function returnsAtOnce(code: Verified, outline: Outline, result: SlotId): boolea
     for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
         const id = new Id<OperationRow>(position);
         const operation = rows.operations.at(id).operation;
+        if (literals.has(id)) {
+            const built = builtObject(code.body, operation);
+            if (built === null || built.same(result)) continue;
+        }
         const other = resultOf(operation);
         if (other !== null && other.same(result)) return false;
         if (!is<Write>(operation)) continue;
@@ -85,10 +88,9 @@ export class Homes {
     // Every write of the result slot is followed by the return.
     private direct: SlotId | null;
 
-    constructor(source: Source, outline: Outline, exits: Exits, regions: Regions) {
+    constructor(source: Source, outline: Outline, exits: Exits, levels: Levels) {
         const code: borrow<Verified> = source.code;
         const slots = code.body.rows.slots.count();
-        const levels = new Levels(outline, regions, code.body.rows.scopes.count());
         this.blocks = new Marks(slots);
         this.positions = new Marks(slots);
         this.writes = new Marks(slots);
@@ -103,7 +105,7 @@ export class Homes {
         }
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(levels, position)) this.constants.set(position, 1);
         const result = code.body.result;
-        const direct = result !== null && this.reads.at(result.position) === 0 && returnsAtOnce(code, outline, result);
+        const direct = result !== null && this.reads.at(result.position) === 0 && returnsAtOnce(code, outline, this.literals, result);
         this.direct = direct ? result : null;
         // The return reads it.
         if (result !== null) this.reads.set(result.position, 1);
@@ -168,12 +170,12 @@ export class Homes {
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
             inputs.read(rows, operation);
-            const object = this.literals.has(id) ? builtObject(rows, operation) : null;
+            const object = this.literals.has(id) ? builtObject(code.body, operation) : null;
             for (let input: uint32 = 0; input < inputs.count(); input += 1) {
                 const slot = inputs.at(input).slot;
                 if (object === null || !slot.same(object)) this.use(source, slot, levels, spot);
             }
-            if (is<Complete>(operation) && object !== null) this.write(object, levels, id);
+            if (object !== null && !is<Write>(operation)) this.write(object, levels, id);
             if (is<ClosureBuild>(operation)) this.captures(source, levels, operation, spot);
             const result = resultOf(operation);
             if (result !== null && !this.literals.has(id)) this.write(result, levels, id);
@@ -248,9 +250,8 @@ export class Homes {
 }
 
 // The object that an operation of a literal builds. `Begin` reads nothing.
-function builtObject(rows: BodyRows, operation: Operation): SlotId | null {
-    if (is<Complete>(operation)) return operation.object;
-    if (!is<Write>(operation)) return null;
-    const root = rows.places.at(operation.place).root;
+function builtObject(body: Body, operation: Operation): SlotId | null {
+    if (!is<Write>(operation)) return finished(body, operation);
+    const root = body.rows.places.at(operation.place).root;
     return is<Id<Slot>>(root) ? root : null;
 }
