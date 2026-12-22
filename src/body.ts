@@ -2,9 +2,9 @@ import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host
 import { deferred } from "./deferred.js";
 import { Construction } from "./construction.js";
 import { Captures } from "./capture.js";
-import { parameter, taggedPayload, ungroup } from "./locations.js";
+import { parameter, resultHome, taggedPayload, ungroup } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
-import { input, type Plan, type Procedure } from "./plan.js";
+import { input, type Home, type Plan, type Procedure } from "./plan.js";
 import { bindingName, decimal, item, quote } from "./text.js";
 
 // A compile-time description only. No runtime accessor object or delayed writeback.
@@ -47,12 +47,14 @@ export class Body {
     private nested = false;
     private construction: Construction | null = null;
     private returnType: TypeRef;
+    private returnHome: Home;
 
     constructor(plan: Plan, proc: Procedure) {
         this.plan = plan;
         this.proc = proc;
         this.receiver = plan.prefix + "self";
         this.returnType = proc.entry.resultType();
+        this.returnHome = proc.result;
     }
 
     private use(site: NodeRef): CheckedUse { return this.plan.use(this.proc, site); }
@@ -82,7 +84,11 @@ export class Body {
 
     private variable(use: CheckedUse): Place {
         const role = use.kind();
-        if (role === "Receiver" || role === "ReceiverCopy") return new Place(this.receiver, null, "");
+        if (role === "Receiver" || role === "ReceiverCopy") {
+            const home = this.proc.receiverHome;
+            const selector = home.dynamic || home.selector === null ? this.plan.prefix + "receiverKey" : home.selector;
+            return new Place(this.receiver, home.indirect ? selector : null, "");
+        }
         if (role === "ParameterRead" || role === "ParameterPlace" || role === "ParameterCopy") {
             const position = parameter(use);
             const name = input(this.proc, position);
@@ -106,9 +112,9 @@ export class Body {
         if (captured !== undefined && captured !== null) return new Place(captured, null, "");
         const role = use.kind();
         const children = this.proc.node(use.node()).children();
-        if (role === "SourceCall" || role === "MethodCall" && use.endpoint() === "SourceEndpoint") {
-            const home = this.plan.require(use.entry()).result;
-            if (!home.indirect) return new Place(this.invocation(use), null, "");
+        if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
+            const home = resultHome(this.plan, use);
+            if (home === null || !home.indirect) return new Place(this.invocation(use), null, "");
             if (!home.dynamic && home.selector !== null) return new Place(this.invocation(use), home.selector, "");
             this.keyBuffer = true;
             const buffer = this.plan.prefix + "keys";
@@ -258,7 +264,12 @@ export class Body {
             target = this.plan.call(this.proc, callee.ref);
             if (role === "MethodCall") {
                 const receiver = use.receiver();
-                if (receiver !== null) args.push(this.argument(receiver, this.use(receiver).type(),
+                if (receiver !== null && callee.receiverHome.indirect) {
+                    const place = this.address(receiver, false, use.receiverPlace() === "Payload");
+                    if (place.key === null) return this.fail(receiver, "Receiver requires a caller location");
+                    args.push(place.withSetup(place.base));
+                    if (callee.receiverHome.dynamic || callee.receiverHome.selector === null) args.push(place.key);
+                } else if (receiver !== null) args.push(this.argument(receiver, this.use(receiver).type(),
                     use.receiverAccess() === "Owned", use.argumentCount() !== 0, transfers));
             }
         }
@@ -270,7 +281,6 @@ export class Body {
                     index + 1 !== use.argumentCount(), transfers));
                 continue;
             }
-            if (role === "ExternalCall") return this.fail(site, "Mutable external input needs a provider location convention");
             const home = callee === null ? null : item(callee.homes, index);
             if (home !== null && !home.indirect) {
                 args.push(this.expression(actual));
@@ -316,7 +326,7 @@ export class Body {
         }
         const signature = this.plan.type(use.type());
         nested.returnType = signature.resultType();
-        if (signature.resultAccess() === "Mut") return this.fail(use.node(), "Mutable callable result needs an address");
+        nested.returnHome = this.proc.loan(use.node());
         const children = this.proc.node(use.node()).children();
         const args: string[] = [];
         const setup: string[] = [];
@@ -330,13 +340,14 @@ export class Body {
                 nested.aliases.push(new Alias(binding, new Place(name, key, "")));
             } else if (this.proc.isBoxed(binding)) setup.push(name + " = [" + name + "];");
         }
+        if (nested.returnHome.indirect) args.push(this.plan.prefix + "out");
         const body = children.at(children.count() - 1);
         const block = this.proc.node(body).kind() === "Block";
-        const code = block ? nested.statement(body, "") : nested.expression(body, nested.returnType);
+        const code = block ? nested.statement(body, "") : nested.returned(body);
         const lead = nested.preamble(setup);
         const result = block ? "{" + lead + code.slice(1) : lead === "" ? code : "{" + lead + "\n    "
             + nested.protect(0, "return " + code + ";") + "\n}";
-        const arrow = "((" + args.join(", ") + ") => " + result + ")";
+        const arrow = "((" + args.join(", ") + ") => " + result.replaceAll("\n", "\n    ") + ")";
         if (inputs.length === 0) return arrow;
         return "((" + inputs.join(", ") + ") => " + arrow + ")(" + values.join(", ") + ")";
     }
@@ -503,12 +514,11 @@ export class Body {
             if (from === null || to === null) return this.fail(site, "Missing numeric conversion domain");
             return helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), this.expression(arg));
         }
-        if (role === "SourceCall" || role === "MethodCall" && use.endpoint() === "SourceEndpoint") {
+        if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
             const result = this.address(site, false);
             return result.withSetup(result.read());
         }
-        if (role === "MethodCall" || role === "ValueCall" || role === "ExternalCall"
-            || role === "Construct" || role === "OperatorCall") return this.invocation(use);
+        if (role === "Construct" || role === "OperatorCall") return this.invocation(use);
         if (role === "FunctionValue") return this.plan.call(this.proc, use.entry());
         if (role === "ExternalValue") return this.plan.provider(this.proc, use) ?? "";
         if (role === "FinFrom") {
@@ -663,6 +673,17 @@ export class Body {
         return this.protect(first, text);
     }
 
+    private returned(site: NodeRef): string {
+        const result = this.returnHome;
+        if (!result.indirect) return this.expression(site, this.returnType);
+        const address = this.address(site, false, true);
+        if (address.key === null) return this.fail(site, "Mutable result needs a stable home");
+        if (!result.dynamic && result.selector !== null) return address.withSetup(address.base);
+        const base = this.temp();
+        return "(" + address.setup + base + " = " + address.base + ", " + this.plan.prefix
+            + "out[0] = " + address.key + ", " + base + ")";
+    }
+
     private control(site: NodeRef, indent: string): string {
         const node = this.proc.node(site);
         const syntax = node.kind();
@@ -672,16 +693,7 @@ export class Body {
         const parts = node.children();
         if (role === "Return") {
             if (parts.count() === 0) return !this.nested && this.proc.constructorBody ? "return " + this.receiver + ";" : "return;";
-            const result = this.proc.result;
-            if (!this.nested && result.indirect) {
-                const address = this.address(parts.at(0), false, true);
-                if (address.key === null) return this.fail(site, "Mutable result needs a stable home");
-                if (!result.dynamic && result.selector !== null) return "return " + address.withSetup(address.base) + ";";
-                const base = this.temp();
-                return "return (" + address.setup + base + " = " + address.base + ", " + this.plan.prefix
-                    + "out[0] = " + address.key + ", " + base + ");";
-            }
-            return "return " + this.expression(parts.at(0), this.returnType) + ";";
+            return "return " + this.returned(parts.at(0)) + ";";
         }
         if (role === "Yield") return "yield " + this.expression(parts.at(0), this.returnType) + ";";
         if (role === "Throw") return "throw " + this.expression(parts.at(0)) + ";";
@@ -730,7 +742,11 @@ export class Body {
         if (mode !== "Ordinary") this.returnType = this.plan.type(this.proc.signature.resultType()).typeArgument(0);
         const args: string[] = [];
         const setup: string[] = [];
-        if (this.proc.receiver) args.push(this.receiver);
+        if (this.proc.receiver) {
+            args.push(this.receiver);
+            const home = this.proc.receiverHome;
+            if (home.indirect && (home.dynamic || home.selector === null)) args.push(this.plan.prefix + "receiverKey");
+        }
         if (this.proc.constructorBody) {
             const owner = entry.containingType();
             if (owner === null) return this.fail(entry.functionNode(), "Missing constructor class");

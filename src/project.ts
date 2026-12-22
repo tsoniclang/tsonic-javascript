@@ -21,8 +21,11 @@ export class JavaScriptBinding {
     readonly specifier: string;
     readonly symbol: string;
     readonly evidence: LoadingEvidence;
+    readonly convention: "Values" | "Locations";
 
-    constructor(declaration: DeclarationRef, revision: string, specifier: string, symbol: string, evidence: LoadingEvidence) {
+    constructor(declaration: DeclarationRef, revision: string, specifier: string, symbol: string, evidence: LoadingEvidence,
+        convention: "Values" | "Locations" = "Values") {
+        this.convention = convention;
         this.declaration = declaration;
         this.revision = revision;
         this.specifier = specifier;
@@ -56,12 +59,20 @@ export class JavaScriptFile {
     }
 }
 
+export type JavaScriptArgument = "Direct" | "Cell" | "Location";
+export type JavaScriptResult = "Direct" | "Location";
+
 export class JavaScriptExport {
     readonly entry: EntryRef;
     readonly module: string;
     readonly name: string;
 
-    constructor(entry: EntryRef, module: string, name: string) {
+    readonly parameters: readonly JavaScriptArgument[];
+    readonly result: JavaScriptResult;
+
+    constructor(entry: EntryRef, module: string, name: string, parameters: readonly JavaScriptArgument[], result: JavaScriptResult) {
+        this.parameters = parameters;
+        this.result = result;
         this.entry = entry;
         this.module = module;
         this.name = name;

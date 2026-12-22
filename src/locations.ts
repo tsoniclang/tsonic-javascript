@@ -14,6 +14,21 @@ export function ungroup(plan: Plan, proc: Procedure, start: NodeRef): CheckedUse
     return use;
 }
 
+export function resultHome(plan: Plan, use: CheckedUse): Home | null {
+    const role = use.kind();
+    if (role === "SourceCall" || (role === "MethodCall" && use.endpoint() === "SourceEndpoint")) {
+        return plan.require(use.entry()).result;
+    }
+    if (role !== "ValueCall" && role !== "ExternalCall" && role !== "MethodCall") return null;
+    return plan.type(use.callableType()).resultAccess() === "Mut" ? variableHome(new Home()) : null;
+}
+
+function variableHome(home: Home): Home {
+    home.indirect = true;
+    home.dynamic = true;
+    return home;
+}
+
 class Connection {
     readonly proc: Procedure;
     readonly actual: CheckedUse;
@@ -29,12 +44,12 @@ class Connection {
             this.incoming = plan.grant(actual.declaration());
         } else if (actual.kind() === "LocalRead" || actual.kind() === "LocalPlace") {
             if (actual.localAccess() === "Mut") this.incoming = proc.loan(actual.local());
-        } else if (actual.kind() === "SourceCall" || actual.kind() === "MethodCall" && actual.endpoint() === "SourceEndpoint") {
-            this.incoming = plan.require(actual.entry()).result;
+        } else if (actual.kind() === "Receiver") {
+            this.incoming = proc.receiverHome;
         } else if (actual.kind() === "ParameterRead" || actual.kind() === "ParameterPlace") {
             const index = parameter(actual);
             if (proc.signature.parameterAccess(index) === "MutArgument") this.incoming = item(proc.homes, index);
-        }
+        } else this.incoming = resultHome(plan, actual);
     }
 }
 
@@ -76,11 +91,9 @@ function retain(plan: Plan, proc: Procedure, input: CheckedUse): string | null {
 }
 
 function indirect(proc: Procedure): void {
+    if (proc.signature.resultAccess() === "Mut") variableHome(proc.result);
     for (let i = 0; i < proc.homes.length; i += 1) {
-        if (proc.signature.parameterAccess(i) !== "MutArgument") continue;
-        const home = item(proc.homes, i);
-        home.indirect = true;
-        home.dynamic = true;
+        if (proc.signature.parameterAccess(i) === "MutArgument") variableHome(item(proc.homes, i));
     }
 }
 
@@ -91,6 +104,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
         const home = item(proc.homes, i);
         if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
     }
+    if (proc.exported && proc.signature.resultAccess() === "Mut") variableHome(proc.result);
     const pending = [proc.entry.body(), ...proc.parameterSites];
     if (proc.declaration.functionKind() === "Async") {
         const result = plan.type(proc.signature.resultType()).typeArgument(0);
@@ -100,17 +114,29 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
     if (owner !== null && (proc.constructorBody || plan.use(proc, proc.entry.functionNode()).releaseKind() !== null)) {
         proc.module.releases.symbol(plan, proc, proc.entry.functionNode(), owner);
     }
-    const nestedEnds: number[] = [];
+    const arrows: NodeRef[] = [];
     while (pending.length !== 0 && plan.diagnostic === null) {
         const site = pending.pop();
         if (site === undefined) throw new Error("Missing pending site");
         const node = proc.node(site);
-        while (nestedEnds.length > 0 && item(nestedEnds, nestedEnds.length - 1) <= node.span().start()) nestedEnds.pop();
+        while (arrows.length > 0 && proc.node(item(arrows, arrows.length - 1)).span().end() <= node.span().start()) arrows.pop();
         const checked = plan.program.use(site, proc.entry.context());
         if (checked.ok()) {
             const use = checked.value();
             const role = use.kind();
-            if (role === "Closure") nestedEnds.push(node.span().end());
+            if (role === "Closure") {
+                arrows.push(site);
+                const signature = plan.type(use.type());
+                const children = node.children();
+                for (let i = 0; i < signature.parameterCount(); i += 1) {
+                    if (signature.parameterAccess(i) === "MutArgument") variableHome(proc.loan(children.at(i)));
+                }
+                if (signature.resultAccess() === "Mut") {
+                    const home = variableHome(proc.loan(site));
+                    const body = children.at(children.count() - 1);
+                    if (proc.node(body).kind() !== "Block") connect(plan, proc, body, home, links);
+                }
+            }
             const supply = use.interfaceDelivery();
             if (supply !== null) {
                 if (!supply.closed()) {
@@ -149,19 +175,20 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
             if ((role === "ReplaceLocal" || role === "ConditionalLocalWrite") && use.localAccess() === "Mut") {
                 proc.loan(use.local()).indirect = true;
             }
-            if (role === "Return" && nestedEnds.length === 0 && proc.signature.resultAccess() === "Mut") {
+            if (role === "Return" && arrows.length > 0) {
+                const home = proc.loan(item(arrows, arrows.length - 1));
+                if (home.indirect) connect(plan, proc, node.children().at(0), home, links);
+            } else if (role === "Return" && proc.signature.resultAccess() === "Mut") {
                 const kind = plan.type(proc.signature.resultType()).kind();
                 if (kind !== "Nominal" && kind !== "FixedArray") proc.result.indirect = true;
                 connect(plan, proc, proc.node(site).children().at(0), proc.result, links);
             }
             if (role === "ExternalCall" || role === "ExternalValue") plan.provider(proc, use);
             if (role === "FunctionValue") indirect(plan.require(use.entry()));
-            if (role === "ValueCall" || (role === "MethodCall" && use.endpoint() === "InterfaceEndpoint")) {
+            if (role === "ValueCall" || role === "ExternalCall" || (role === "MethodCall" && use.endpoint() === "InterfaceEndpoint")) {
                 for (let i = 0; i < use.argumentCount(); i += 1) {
                     if (use.argumentAccess(i) !== "MutArgument") continue;
-                    const home = new Home();
-                    home.dynamic = true;
-                    home.indirect = true;
+                    const home = variableHome(new Home());
                     connect(plan, proc, use.argumentAt(i), home, links, use.argumentPlace(i) === "Payload");
                 }
             } else if (role === "SourceCall" || role === "MethodCall" || role === "OperatorCall" || role === "OperatorUpdate"
@@ -171,6 +198,10 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                     return;
                 }
                 const callee = plan.require(use.entry());
+                if (role === "MethodCall" && use.receiverAccess() === "Mut") {
+                    const receiver = use.receiver();
+                    if (receiver !== null) connect(plan, proc, receiver, callee.receiverHome, links, use.receiverPlace() === "Payload");
+                }
                 for (let index = 0; index < use.argumentCount(); index += 1) {
                     if (use.argumentAccess(index) === "MutArgument") {
                         connect(plan, proc, use.argumentAt(index), item(callee.homes, index), links, use.argumentPlace(index) === "Payload");

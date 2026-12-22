@@ -54,7 +54,7 @@ function select(program: CheckedProgram, root: ModuleKey, names: string[]): Entr
     });
 }
 
-async function publish(destination: string, project: JavaScriptProject): Promise<void> {
+async function publish(destination: string, project: JavaScriptProject, worker: boolean): Promise<void> {
     const paths = new Set<string>();
     for (const file of project.files) {
         if (!/^(?:module[0-9]+|start)\.mjs$/.test(file.path) || paths.has(file.path)) {
@@ -68,6 +68,9 @@ async function publish(destination: string, project: JavaScriptProject): Promise
     const staging = await mkdtemp(directory + ".tmp-");
     try {
         for (const file of project.files) await writeFile(join(staging, file.path), file.text, { flag: "wx" });
+        const entries = project.exports.map(({ module, name, parameters, result }) => ({ module, name, parameters, result }));
+        const manifest = { profile: worker ? "NodeWorker" : "Node", launcher: project.launcher, entries };
+        await writeFile(join(staging, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
         await rename(staging, directory);
     } catch (error) {
         await rm(staging, { recursive: true, force: true });
@@ -117,7 +120,7 @@ async function compile(args: string[]): Promise<void> {
         return;
     }
     if (!emission.project) throw new Error("Missing emission result");
-    await publish(directory, emission.project);
+    await publish(directory, emission.project, worker);
 }
 
 compile(process.argv.slice(2)).catch((error: unknown) => {

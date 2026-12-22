@@ -1,6 +1,6 @@
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
-import { JavaScriptDiagnostic, JavaScriptExport, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
+import { JavaScriptDiagnostic, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
 import { Mutexes } from "./mutex.js";
 import { Releases } from "./release.js";
 import { Unions } from "./unions.js";
@@ -83,6 +83,7 @@ export class Procedure {
     readonly parameterSites: NodeRef[] = [];
     readonly homes: Home[] = [];
     readonly result = new Home();
+    readonly receiverHome = new Home();
     private readonly loans = new Map<number, Home>();
     readonly constructorBody: boolean;
     readonly receiver: boolean;
@@ -146,7 +147,6 @@ export class Plan {
     readonly options: NodeESM;
     readonly modules: OutputModule[] = [];
     readonly entries: Procedure[] = [];
-    readonly exports: JavaScriptExport[] = [];
     readonly bindings: JavaScriptBinding[] = [];
     private readonly slots: DeclarationRef[] = [];
     private readonly fields: DeclarationRef[] = [];
@@ -259,7 +259,6 @@ export class Plan {
         }
         proc.module.published.push(name);
         proc.exported = true;
-        this.exports.push(new JavaScriptExport(proc.ref, proc.module.path, name));
     }
 
     call(caller: Procedure, ref: EntryRef): string {
@@ -285,6 +284,15 @@ export class Plan {
         }
         if (selected === null || selected.revision !== contract.revision()) {
             this.refuse("JS_PROVIDER", "Expected a binding for " + declaration.name() + " at " + contract.revision(), proc, use.node());
+            return null;
+        }
+        const signature = this.type(declaration.declaredType());
+        let mutable = signature.resultAccess() === "Mut";
+        for (let i = 0; i < signature.parameterCount(); i += 1) {
+            if (signature.parameterAccess(i) === "MutArgument") mutable = true;
+        }
+        if (mutable && selected.convention !== "Locations") {
+            this.refuse("JS_PROVIDER", "Mutable operation requires a Locations binding for " + declaration.name(), proc, use.node());
             return null;
         }
         const evidence = selected.evidence;

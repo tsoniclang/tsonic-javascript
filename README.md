@@ -24,6 +24,7 @@ node dist/driver.js --out out/session --library examples/session.ts --export rec
 node dist/driver.js --out out/column --library examples/column.ts --export adjust
 node dist/driver.js --out out/meter --library examples/meter.ts --export meter --export observe --export update --export read --export retain --export close
 node dist/driver.js --out out/series --library examples/series.ts --export range --export offset
+node dist/driver.js --out out/selector --library examples/selector.ts --export amplify
 node dist/driver.js --worker --out out/account --library examples/account.ts --export open --export pay --export available
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
@@ -52,6 +53,7 @@ launcher calls the selected main function.
 | Column | Retain a checked array location in a mutable view field. |
 | Meter | Retain, upgrade and close handles to a shared atomic scalar. |
 | Series | Produce a lazy sequence and await a task. |
+| Selector | Pass and return a writable location through a callable. |
 | Account | Transfer a locked account between dedicated Node workers. |
 | App | Import the pixel constructor and function from the second module. |
 
@@ -63,6 +65,24 @@ its synchronous prefix at creation. Register one `take(callback)` to receive
 a microtask with `{ ok, value }`. A failed outcome carries the error in
 `value`. Calling `close()` before delivery cancels outstanding work and
 releases any undelivered result.
+
+## Calling exports
+
+The driver writes a `manifest.json` alongside each project's ESM modules.
+It identifies the profile, launcher and library entry conventions.
+
+| Parameter | How the caller supplies it |
+| --- | --- |
+| Direct | Pass the value in one argument. |
+| Cell | Pass a stable single-element array. The callee can replace element zero. |
+| Location | Pass two consecutive arguments, the owning storage and a field name or element index. |
+
+A direct result is the returned JavaScript value. For a location result,
+supply one additional final array argument. The function returns the base
+storage and writes the selector to element zero of that array. Preserve the
+location for the lifetime of the returned loan. For example, `amplify`
+accepts a cell holding a channel followed by the gain, while `tick` accepts
+a pixel directly.
 
 ## Worker mutexes
 
@@ -86,7 +106,13 @@ accepted checked program. For applications pass an empty entry list. For a
 library select concrete public entry references from its root modules.
 Supply foreign bindings by declaration with the checked contract revision,
 the ESM import, and evidence covering inert loading of its dependency tree.
-The file driver handles source-only projects.
+The file driver handles source-only projects. Mutable foreign operations
+require explicit `"Locations"` as the last argument of `JavaScriptBinding`.
+The provider receives each mutable argument as a base and selector and
+returns mutable results using the trailing output convention above.
+A foreign binding must respect the source ownership and failure contracts
+even if it throws. Loading evidence is supplied by the provider and is never
+inferred by executing its module during compilation.
 
 A successful emission supplies the files, selected exports, required
 bindings and optional launcher through `result.project`. A target refusal
@@ -97,8 +123,7 @@ separate from the pure target API.
 
 The production build and source-to-ESM path cover the examples above.
 Runtime behavior, provider conformance and full-language acceptance remain
-unverified. The compiler does not yet support every worker storage shape,
-mutable external arguments, or all combinations of owned closure captures
-and mutable callable results. Pending results replaced by a finalizer and
+unverified. The compiler does not yet support every worker storage shape
+or all combinations of owned closure captures. Pending results replaced by a finalizer and
 complex temporary cleanup still require review. No worker handoff or
 self-hosted compiler rebuild is claimed.
