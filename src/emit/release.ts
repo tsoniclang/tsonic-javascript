@@ -3,7 +3,6 @@ import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import { type Edge, wayClosed, wayCompleted, type EdgeWay, wayFailed, wayReleased } from "@core/edge";
 import type { OperationId } from "@core/operation";
-
 import { ByArm, ByFlag, Either, type Flag, type FlagId, Release, type ReleaseStep } from "@core/release";
 import type { Run } from "@core/run";
 import { libraryGuard, librarySequence, libraryShared, libraryTask } from "@names/standard";
@@ -17,7 +16,7 @@ import { Marks } from "../layout/graph.js";
 import type { Layout } from "../layout/layout.js";
 import { typeAfter } from "../layout/place.js";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
-import { runtimeLeave } from "../runtime/catalog.js";
+import { runtimeLeave, runtimeUnlock } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { keywordEmpty, keywordNull, TruthLiteral } from "../tree/literal.js";
@@ -198,8 +197,22 @@ function releaseElements(link: mut<Link>, program: Program, layout: Layout, shap
     return chain.finish(link.tree);
 }
 
+// unlock(guard, store) writes the value back and lets the next one in.
+function releaseGuard(link: mut<Link>, shape: ResourceShape, value: ExpressionId): IdList<Statement> {
+    const payload = shape.payload;
+    if (payload === null) throw new Error("A guard without a value");
+    const store = link.store(payload);
+    const unlock = link.runtime(runtimeUnlock);
+    const callee = reference(link.tree, unlock);
+    let inputs = new IdList<Expression>();
+    inputs.append(value);
+    inputs.append(reference(link.tree, store));
+    const call = invoke(link.tree, callee, inputs);
+    return one(link.tree, new Evaluate(call));
+}
+
 function releaseResource(link: mut<Link>, program: Program, layout: Layout, shape: ResourceShape, value: ExpressionId): IdList<Statement> {
-    if (shape.library.same(libraryGuard)) throw new Error("The release of a guard is not written yet");
+    if (shape.library.same(libraryGuard)) return releaseGuard(link, shape, value);
     if (!shape.library.same(libraryShared)) throw new Error("A resource without a release");
     const leave = link.runtime(runtimeLeave);
     const callee = reference(link.tree, leave);

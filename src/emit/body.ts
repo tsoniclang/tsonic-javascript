@@ -2,11 +2,12 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Block } from "@core/block";
 import type { Build } from "@core/build";
+import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
 import { BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope } from "@core/control";
 import { type EdgeWay, wayNo, wayYes } from "@core/edge";
 import type { ScopeId, ScopeMark } from "@core/marks";
-import type { OperationId } from "@core/operation";
+import type { Operation, OperationId } from "@core/operation";
 import { type Slot, type SlotId, SlotUse } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
 import { Inputs } from "@program/inputs";
@@ -17,6 +18,8 @@ import { Binding, type Label } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { Routine } from "../tree/routine.js";
+import { build, reusesValue } from "./build.js";
+import { call, reusesInput } from "./call.js";
 import { compute } from "./compute.js";
 import { afterTest, branch, choice, headTest, Loops, repeat, separated, stepValue } from "./control.js";
 import { Exits, needed } from "./exits.js";
@@ -115,7 +118,7 @@ class Writer {
     constructor(frame: mut<Frame>, source: Source, outline: Outline, exits: Exits, regions: Regions) {
         this.frame = frame;
         this.source = source;
-        const homes = new Homes(source.code, outline, exits, regions);
+        const homes = new Homes(source.code, source.layout, outline, exits, regions);
         this.declarations = new Declarations(source, outline, regions, homes);
         this.homes = move(homes);
         this.scopes = new Scopes(source, outline, exits, regions);
@@ -196,20 +199,28 @@ class Writer {
 
     private leaves(id: OperationId): boolean { return is<Leave>(this.source.code.body.rows.operations.at(id).operation); }
 
+    // Whether the operation uses a value that it takes more than once.
+    private reuses(operation: Operation): boolean {
+        if (is<Transfer>(operation)) return reusesObject(this.source, operation);
+        if (is<Build>(operation)) return reusesValue(this.source, operation);
+        return is<Call>(operation) && reusesInput(operation);
+    }
+
     private simple(this: mut<Writer>, id: OperationId): void {
         const row = this.source.code.body.rows.operations.at(id);
         const operation = row.operation;
-        if (is<Transfer>(operation) && reusesObject(this.source, operation)) this.frame.flush();
+        if (this.reuses(operation)) this.frame.flush();
         this.take(id);
         if (is<Write>(operation) && this.replaces(id)) {
             const value = writtenValue(this.frame, this.source, operation);
             const released = this.scopes.previous(this.frame, id);
             const old = new Replaced(move(released), this.scopes.previousThrows(id));
             replace(this.frame, this.source, this.homes, operation, value, old);
-        } else if (is<Transfer>(operation)) transfer(this.frame, this.source, this.homes, operation);
+        } else if (is<Transfer>(operation)) transfer(this.frame, this.source, this.homes, id, operation);
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
-        else if (is<Build>(operation)) throw new Error("Building is not written yet");
-        else throw new Error("Calls are not written yet");
+        else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
+        else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
+        else throw new Error("Expected an operation without blocks");
     }
 
     // Whether the write releases the value that was there.

@@ -6,10 +6,11 @@ import { printModule } from "../printer/module.js";
 import type { Tree } from "../tree/tree.js";
 import { type Profile, profileWorker, selectBindings } from "./bindings.js";
 import { JavaScriptDiagnostic } from "./diagnostic.js";
-import { type Publication, selectExports } from "./exports.js";
+import { selectExports } from "./exports.js";
 import { JavaScriptFile, RuntimeFiles } from "./files.js";
 import { addLauncher, launcherPath } from "./launcher.js";
 import { Links } from "./links.js";
+import { checkLocks } from "./locks.js";
 import { bindingRows, exportRows, type JavaScriptBinding, type JavaScriptExport } from "./manifest.js";
 import { OutputModules } from "./modules.js";
 import type { JavaScriptOptions } from "./options.js";
@@ -68,33 +69,39 @@ function runtimeNames(runtime: RuntimeFiles): List<string> {
     return move(names);
 }
 
-function write(program: Program, links: Links, publications: List<Publication>, options: JavaScriptOptions, emit: EmitModule): JavaScriptEmission {
-    const layout = new Layout(program);
+// The output files, or the first problem.
+function translate(program: Program, layout: Layout, links: Links, runtime: mut<RuntimeFiles>,
+    emit: EmitModule): List<JavaScriptFile> | JavaScriptDiagnostic {
     let files = createList<JavaScriptFile>();
-    let runtime = new RuntimeFiles();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
         const tree = emit(program, layout, links, file, runtime);
-        if (is<JavaScriptDiagnostic>(tree)) return refused(tree);
+        if (is<JavaScriptDiagnostic>(tree)) return tree;
         appendRow(files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
     }
-    const application = program.main !== null;
-    if (application) {
-        const main = rowAt(publications, 0);
-        addLauncher(files, runtime, links.modules.path(main.module), main.name, options.profile.same(profileWorker));
-    }
-    const startup = new Startup(options.profile, application ? launcherPath : null);
-    const exports = exportRows(program, layout, links, publications);
-    const bindings = bindingRows(program, links.bindings.rows);
-    return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null);
+    return move(files);
 }
 
 export function emitProject(program: Program, options: JavaScriptOptions, emit: EmitModule): JavaScriptEmission {
     const publications = selectExports(program, options);
     if (is<JavaScriptDiagnostic>(publications)) return refused(publications);
     const reach = new Reach(program, publications.rows);
-    const bindings = selectBindings(program, reach.externals, reach.origins, options.bindings, options.profile);
-    if (is<JavaScriptDiagnostic>(bindings)) return refused(bindings);
+    const supplied = selectBindings(program, reach.externals, reach.origins, options.bindings, options.profile);
+    if (is<JavaScriptDiagnostic>(supplied)) return refused(supplied);
     const modules = new OutputModules(program, publications.rows, reach);
-    const links = new Links(program, publications.rows, reach, move(modules), move(bindings));
-    return write(program, links, publications.rows, options, emit);
+    const links = new Links(program, publications.rows, reach, move(modules), move(supplied));
+    const layout = new Layout(program);
+    const lock = checkLocks(program, layout, reach, options.profile);
+    if (lock !== null) return refused(lock);
+    let runtime = new RuntimeFiles();
+    let files = translate(program, layout, links, runtime, emit);
+    if (is<JavaScriptDiagnostic>(files)) return refused(files);
+    const application = program.main !== null;
+    if (application) {
+        const main = rowAt(publications.rows, 0);
+        addLauncher(files, runtime, links.modules.path(main.module), main.name, options.profile.same(profileWorker));
+    }
+    const startup = new Startup(options.profile, application ? launcherPath : null);
+    const exports = exportRows(program, layout, links, publications.rows);
+    const bindings = bindingRows(program, links.bindings.rows);
+    return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null);
 }

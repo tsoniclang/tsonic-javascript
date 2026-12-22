@@ -4,7 +4,7 @@ import { PairIndex } from "@base/pair-index";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild, InterfaceBuild } from "@core/build";
-import { Call, EvaluationTarget, RequirementTarget } from "@core/call";
+import { builtLock, builtMutex, BuiltInTarget, Call, EvaluationTarget, RequirementTarget } from "@core/call";
 import { AggregateConstant, CallableConstant, type ConstantId } from "@core/constant";
 import type { ClosureKey, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
 import type { OperationRow } from "@core/operation";
@@ -36,7 +36,11 @@ export class Reach {
     // In the order of the first use, with the operation that uses each.
     externals: IdList<ExternalKey>;
     origins: List<Origin>;
+    // Each type of `Mutex` that is created or locked, with the first operation that does it.
+    mutexes: IdList<TypeRow>;
+    mutexOrigins: List<Origin>;
     private knownExternals: Marks;
+    private knownMutexes: Marks;
     // Bodies in the order in which they were found, with the module that their code is in.
     private bodies: Uint32Vector;
     private homes: IdList<ModuleKey>;
@@ -52,7 +56,10 @@ export class Reach {
         this.linkedConstants = new Marks(program.rows.moduleConstants.count());
         this.externals = new IdList<ExternalKey>();
         this.origins = createList<Origin>();
+        this.mutexes = new IdList<TypeRow>();
+        this.mutexOrigins = createList<Origin>();
         this.knownExternals = new Marks(program.rows.externals.count());
+        this.knownMutexes = new Marks(program.types.count());
         this.bodies = new Uint32Vector(0xffff_ffff);
         this.homes = new IdList<ModuleKey>();
         this.released = new PairIndex();
@@ -84,6 +91,14 @@ export class Reach {
         this.knownExternals.set(id.position, 1);
         this.externals.append(id);
         appendRow(this.origins, origin);
+    }
+
+    private resource(this: mut<Reach>, target: BuiltInTarget, origin: Origin): void {
+        const used = target.operation.same(builtMutex) || target.operation.same(builtLock);
+        if (!used || this.knownMutexes.at(target.type.position) !== 0) return;
+        this.knownMutexes.set(target.type.position, 1);
+        this.mutexes.append(target.type);
+        appendRow(this.mutexOrigins, origin);
     }
 
     // The module of the constant builds it once, or every module that uses it builds its own.
@@ -159,6 +174,7 @@ export class Reach {
             const target = operation.target;
             if (is<Id<InstanceKey>>(target)) this.instance(program, from, target);
             else if (is<Id<ExternalKey>>(target)) this.external(target, row.origin);
+            else if (is<BuiltInTarget>(target)) this.resource(target, row.origin);
             else if (is<RequirementTarget>(target) || is<EvaluationTarget>(target)) throw new Error("An open call in a program");
         } else if (is<ClosureBuild>(operation)) this.closure(program, rows, from, operation);
         else if (is<InterfaceBuild>(operation)) this.delivery(program, from, operation.delivery);

@@ -16,6 +16,8 @@ class Code {
     node() { return client.site(this.project.rows, this.module, this.start += 1); }
     call(instance, ...constants) { this.take(constants); client.callsInstance(this.draft, this.node(), instance); }
     external(external, ...constants) { this.take(constants); client.callsExternal(this.draft, this.node(), external); }
+    // Creates or locks a value in shared memory.
+    lock(type, creates = false) { client.locks(this.draft, this.node(), creates, type); }
     take(constants) { for (const constant of constants) client.takeConstant(this.draft, constant); }
     input(type, change = false) { return client.input(this.draft, type, change); }
     output(type, change = false) { return client.output(this.draft, type, change); }
@@ -64,6 +66,12 @@ export class Project {
         for (const part of parts) client.part(this.rows, part);
         return client.aggregate(this.rows, this.none);
     }
+    get words() { return client.words(this.rows); }
+    mutex(type) { return client.mutexOf(this.rows, type); }
+    shared(type) { return client.counted(this.rows, type); }
+    numbers(length) { return client.row(this.rows, client.large(this.rows), length); }
+    holder(type, change = false) { return client.holder(this.rows, type, change); }
+    endless() { return client.endless(this.rows); }
     // A class that releases with a hook.
     owner(name) { return client.owner(this.rows, name); }
     hook(type, instance) { client.hook(this.rows, type, instance); }

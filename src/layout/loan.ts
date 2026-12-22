@@ -1,7 +1,9 @@
 import type { Id } from "@base/id";
+import type { InstanceId } from "@core/key";
 import type { SlotId } from "@core/slot";
 import type { Field } from "@program/layout";
 import type { Program } from "@program/program";
+import type { TypeId } from "@types/type-rows";
 import { move, type uint32 } from "tsonic/core";
 import type { Bodies } from "./bodies.js";
 import { Marks } from "./graph.js";
@@ -28,6 +30,26 @@ export class Loans {
     slot(body: uint32, slot: SlotId): uint32 { return this.scan.nodes.slots.at(body, slot); }
 
     field(field: Id<Field>): uint32 { return this.scan.nodes.field(field); }
+
+    // The inputs of a function, of a function type and of a function in an interface. What code outside the program defines is one node.
+    input(program: Program, bodies: Bodies, id: InstanceId, position: uint32): uint32 {
+        return this.scan.nodes.slots.listed(program, bodies, bodies.instance(id), false, position);
+    }
+    functionInput(type: TypeId, position: uint32): uint32 { return this.scan.nodes.functionInput(type, position); }
+    functionResult(program: Program, type: TypeId): uint32 { return this.scan.nodes.functionResult(program, type); }
+    outside(): uint32 { return this.scan.nodes.outside; }
+
+    // The result follows the inputs. Null if no class is seen through the interface.
+    member(type: TypeId, member: uint32, position: uint32): uint32 | null {
+        const first = this.scan.nodes.member(type, member);
+        return first === null ? null : first + position;
+    }
+
+    // The loan inside a value of an interface. Null if no class is seen through it.
+    view(type: TypeId): uint32 | null {
+        const node = this.scan.nodes.view(type);
+        return node === 0 ? null : node;
+    }
 
     // Whether the loan is a base and a key. Otherwise it is the object itself.
     addressed(node: uint32): boolean { return this.scan.graph.needs.at(node) !== 0; }

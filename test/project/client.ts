@@ -3,7 +3,7 @@ import { IdList } from "@base/id-list";
 import { Table } from "@base/table";
 import { Body, BodyRows } from "@core/body";
 import { Capture, ClosureBuild, InterfaceBuild } from "@core/build";
-import { Call, type Target } from "@core/call";
+import { builtLock, builtMutex, BuiltInTarget, Call, type Target } from "@core/call";
 import { AggregateConstant, CallableConstant, type Constant, TextConstant } from "@core/constant";
 import type { ClosureKey, DeliveryKey, ExternalKey, InstanceId, InstanceKey, ModuleConstantKey } from "@core/key";
 import { ScopeMark } from "@core/marks";
@@ -24,6 +24,7 @@ import type { ParameterRule } from "@source/parameter";
 import type { ModuleKey } from "@source/project";
 import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
+import { kindNominal } from "@types/domains";
 import { Types } from "@types/formation";
 import { mutablePassing, ownedPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
@@ -31,7 +32,8 @@ import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence
     ProviderFunction } from "../../src/project/bindings.js";
 import { emitProject, type JavaScriptEmission } from "../../src/project/emission.js";
 import { type ExportChoice, ExportName, JavaScriptOptions } from "../../src/project/options.js";
-import { Builder, callable, cleanup, delivery, int32, member, nothing, record, view } from "../program/client.js";
+import { absence, array, Builder, callable, cleanup, declared, delivery, field, float64, int32, layoutOf, member, mutex, nothing, record, shared,
+    text, typeItem, union, view } from "../program/client.js";
 import { emitCalls } from "./emitter.js";
 
 // A program with several modules, written from plain numbers. Every operation and declaration has a node of its own.
@@ -73,7 +75,28 @@ export function number(project: mut<Project>): uint32 { return int32(project.bui
 export function none(project: mut<Project>): uint32 { return nothing(project.builder); }
 export function arrow(project: mut<Project>): uint32 {
     const result = nothing(project.builder);
-    return callable(project.builder, result);
+    return callable(project.builder, result, 2);
+}
+// Contents of a `Mutex`.
+export function words(project: mut<Project>): uint32 { return text(project.builder); }
+export function large(project: mut<Project>): uint32 { return float64(project.builder); }
+export function mutexOf(project: mut<Project>, type: uint32): uint32 { return mutex(project.builder, type); }
+export function counted(project: mut<Project>, type: uint32): uint32 { return shared(project.builder, type); }
+export function row(project: mut<Project>, element: uint32, length: uint32): uint32 { return array(project.builder, element, length); }
+export function holder(project: mut<Project>, type: uint32, change: boolean): uint32 {
+    field(project.builder, "value", type, change ? 1 : 2);
+    return record(project.builder, "Holder");
+}
+// A class that contains itself, or nothing.
+export function endless(project: mut<Project>): uint32 {
+    const type = declared(project.builder, kindNominal);
+    const nothing = absence(project.builder);
+    typeItem(project.builder, nothing);
+    typeItem(project.builder, type.position);
+    const inside = union(project.builder);
+    field(project.builder, "next", inside, 2);
+    layoutOf(project.builder, type, "Endless");
+    return type.position;
 }
 export function owner(project: mut<Project>, name: string): uint32 { return record(project.builder, name); }
 export function hook(project: mut<Project>, type: uint32, instance: uint32): void { cleanup(project.builder, type, instance + 1); }
@@ -166,6 +189,9 @@ function calls(draft: mut<Draft>, node: uint32, target: Target): void {
     const inputs = draft.code.pool.run(draft.taken);
     draft.taken.clear();
     add(draft, node, new Call(null, target, inputs));
+}
+export function locks(draft: mut<Draft>, node: uint32, creates: boolean, type: uint32): void {
+    calls(draft, node, new BuiltInTarget(creates ? builtMutex : builtLock, typeAt(type)));
 }
 export function callsInstance(draft: mut<Draft>, node: uint32, instance: uint32): void { calls(draft, node, instanceAt(instance)); }
 export function callsExternal(draft: mut<Draft>, node: uint32, external: uint32): void { calls(draft, node, new Id<ExternalKey>(external)); }

@@ -1,9 +1,9 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { BodyRows } from "@core/body";
-import { ClosureBuild } from "@core/build";
+import { ClosureBuild, Complete } from "@core/build";
 import type { ScopeMark } from "@core/marks";
-import type { OperationId, OperationRow } from "@core/operation";
+import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
 import { Leave, ReturnExit } from "@core/control";
 import { ByArm, type Continuation, Release, type ReleaseStep } from "@core/release";
@@ -15,64 +15,11 @@ import { Inputs, resultOf } from "@program/inputs";
 import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import type { Exits } from "./exits.js";
+import type { Layout } from "../layout/layout.js";
+import { Levels } from "./levels.js";
+import { Literals } from "./literal.js";
 import { type Outline, Spot } from "./outline.js";
 import type { Regions } from "./regions.js";
-
-// The blocks of a body together with the regions of its scopes. A region has the number of its scope after all blocks.
-class Levels {
-    private readonly outline: borrow<Outline, outline>;
-    private readonly regions: borrow<Regions, regions>;
-    private depths: Marks;
-
-    constructor(outline: Outline, regions: Regions, scopes: uint32) {
-        this.outline = outline;
-        this.regions = regions;
-        this.depths = new Marks(outline.count() + scopes);
-        for (let block: uint32 = 1; block < outline.count(); block += 1) {
-            const around = this.around(new Spot(block, 0));
-            const depth = this.depths.at(around.block) + 1;
-            this.depths.set(block, depth);
-            const scope = outline.scopeOf(block);
-            if (scope !== null) this.depths.set(outline.count() + scope.position, depth + 1);
-        }
-    }
-
-    count(): uint32 { return this.depths.count(); }
-
-    // The innermost block or region of a position in a block.
-    private innermost(spot: Spot): Spot {
-        const scope = this.outline.scopeOf(spot.block);
-        if (scope === null || this.regions.around(this.outline, spot) === null) return spot;
-        return new Spot(this.outline.count() + scope.position, spot.position);
-    }
-
-    operation(id: OperationId): Spot { return this.innermost(this.outline.spot(id)); }
-
-    // The position in the next block outside.
-    around(spot: Spot): Spot {
-        const blocks = this.outline.count();
-        if (spot.block < blocks) return this.operation(new Id<OperationRow>(this.outline.owner(spot.block) - 1));
-        const region = this.regions.at(new Id<ScopeMark>(spot.block - blocks));
-        return region === null ? spot : new Spot(region.block, region.first);
-    }
-
-    // The position from which the `catch` or `finally` of the scope sees the slots of this one.
-    outside(scope: Id<ScopeMark>, spot: Spot): Spot {
-        const region = this.regions.at(scope);
-        return region === null ? spot : this.join(spot, new Spot(region.block, region.first));
-    }
-
-    // The first of two positions in the innermost block that contains both.
-    join(left: Spot, right: Spot): Spot {
-        let first = left;
-        let second = right;
-        while (first.block !== second.block) {
-            if (this.depths.at(first.block) >= this.depths.at(second.block)) first = this.around(first);
-            else second = this.around(second);
-        }
-        return first.position <= second.position ? first : second;
-    }
-}
 
 // Where a slot is declared, and how.
 export class Home implements ImplicitlyCopyable {
@@ -120,10 +67,11 @@ export class Homes {
     private writers: Marks;
     private constants: Marks;
     private reads: Marks;
+    private readonly literals: Literals;
     // Every write of the result slot is followed by the return.
     private direct: SlotId | null;
 
-    constructor(code: Verified, outline: Outline, exits: Exits, regions: Regions) {
+    constructor(code: Verified, layout: Layout, outline: Outline, exits: Exits, regions: Regions) {
         const slots = code.body.rows.slots.count();
         const levels = new Levels(outline, regions, code.body.rows.scopes.count());
         this.blocks = new Marks(slots);
@@ -132,6 +80,7 @@ export class Homes {
         this.writers = new Marks(slots);
         this.reads = new Marks(slots);
         this.constants = new Marks(slots);
+        this.literals = new Literals(code, layout, outline, levels);
         this.direct = null;
         this.operations(code, levels);
         for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
@@ -151,6 +100,9 @@ export class Homes {
         const written = levels.operation(new Id<OperationRow>(this.writers.at(slot) - 1));
         return written.block + 1 === this.blocks.at(slot) && written.position === this.positions.at(slot);
     }
+
+    // Whether the operation is a part of an object that is written as one literal.
+    literal(id: OperationId): boolean { return this.literals.has(id); }
 
     // Whether something uses the value after it was written.
     read(slot: SlotId): boolean { return this.reads.at(slot.position) !== 0; }
@@ -197,10 +149,15 @@ export class Homes {
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
             inputs.read(rows, operation);
-            for (let input: uint32 = 0; input < inputs.count(); input += 1) this.use(inputs.at(input).slot, levels, spot);
+            const object = this.literals.has(id) ? builtObject(rows, operation) : null;
+            for (let input: uint32 = 0; input < inputs.count(); input += 1) {
+                const slot = inputs.at(input).slot;
+                if (object === null || !slot.same(object)) this.use(slot, levels, spot);
+            }
+            if (is<Complete>(operation) && object !== null) this.write(object, levels, id);
             if (is<ClosureBuild>(operation)) this.captures(rows, levels, operation, spot);
             const result = resultOf(operation);
-            if (result !== null) this.write(result, levels, id);
+            if (result !== null && !this.literals.has(id)) this.write(result, levels, id);
             if (is<Write>(operation)) {
                 const place = rows.places.at(operation.place);
                 const root = place.root;
@@ -257,4 +214,12 @@ export class Homes {
             }
         }
     }
+}
+
+// The object that an operation of a literal builds. `Begin` reads nothing.
+function builtObject(rows: BodyRows, operation: Operation): SlotId | null {
+    if (is<Complete>(operation)) return operation.object;
+    if (!is<Write>(operation)) return null;
+    const root = rows.places.at(operation.place).root;
+    return is<Id<Slot>>(root) ? root : null;
 }

@@ -1,0 +1,63 @@
+import { Id } from "@base/id";
+import { PairIndex } from "@base/pair-index";
+import type { DeliveryId, DeliveryKey, InstanceId } from "@core/key";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import type { Program } from "@program/program";
+import type { TypeId } from "@types/type-rows";
+import type { mut, uint32 } from "tsonic/core";
+import { concat, decimal } from "../platform/format.js";
+import { Marks } from "./graph.js";
+
+// The name of the function that releases the value in a table.
+export const releaseName = "release";
+
+// How the functions of an interface are called. The first class that is seen through it gives the names for all.
+export class Views {
+    // By interface type: one more than its first delivery, or zero.
+    private first: Marks;
+    private members: PairIndex;
+    private names: List<string>;
+
+    constructor(program: Program) {
+        this.first = new Marks(program.types.count());
+        this.members = new PairIndex();
+        this.names = createList<string>();
+        for (let position: uint32 = 0; position < program.rows.deliveries.count(); position += 1) {
+            const seen = program.rows.deliveries.at(new Id<DeliveryKey>(position)).seen.position;
+            if (this.first.at(seen) !== 0) continue;
+            this.first.set(seen, position + 1);
+            this.table(program, new Id<DeliveryKey>(position));
+        }
+    }
+
+    private table(this: mut<Views>, program: Program, id: DeliveryId): void {
+        const row = program.rows.deliveries.at(id);
+        const start = rowCount(this.names);
+        for (let position: uint32 = 0; position < row.functions.count; position += 1) {
+            const wanted = program.rows.instances.at(program.rows.pool.at(row.functions, position)).name;
+            let name = wanted;
+            for (let number: uint32 = 1; this.taken(start, name); number += 1) name = concat(concat(wanted, "_"), decimal(number));
+            this.members.insert(row.seen.position, position, rowCount(this.names));
+            appendRow(this.names, name);
+        }
+    }
+
+    private taken(start: uint32, name: string): boolean {
+        if (name === releaseName) return true;
+        for (let position = start; position < rowCount(this.names); position += 1) if (rowAt(this.names, position) === name) return true;
+        return false;
+    }
+
+    // Null if no class is seen through the interface. Then it has no value, and a call of it never runs.
+    name(seen: TypeId, position: uint32): string | null {
+        const row = this.members.lookup(seen.position, position);
+        return row === null ? null : rowAt(this.names, row);
+    }
+
+    // One of the functions at this position. All of them have the same inputs and result.
+    function(program: Program, seen: TypeId, position: uint32): InstanceId | null {
+        const first = this.first.at(seen.position);
+        if (first === 0) return null;
+        return program.rows.pool.at(program.rows.deliveries.at(new Id<DeliveryKey>(first - 1)).functions, position);
+    }
+}

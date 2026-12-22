@@ -55,16 +55,19 @@ This is the complete list of the files in `src`. There is one backend and no pat
         loan-nodes.ts         one number for each storage that can hold a loan
         loan-scan.ts          the operations that make, pass on or use a loan
         loan.ts               the answers about loans
+        memory.ts             the size of a type in shared memory
         order.ts              the operations of a body as they are written
         place.ts              steps and types of a place
         release.ts            types that have something to release
         shape.ts              the form of each closed type
         thread.ts             objects between threads (not written yet)
         union.ts              the tag of each arm
+        view.ts               the names in the tables of an interface
       emit/                   from operations to the tree
+        array.ts              fixed arrays
         body.ts               one body, operation by operation
-        build.ts              objects, arrays, closures, interface values, unions (not written yet)
-        call.ts               calls (not written yet)
+        build.ts              objects, and which file builds the other values
+        call.ts               calls
         compute.ts            arithmetic, comparison, tests and their operands
         constant.ts           constants
         control.ts            branches, loops, written `try`, ways out
@@ -72,7 +75,10 @@ This is the complete list of the files in `src`. There is one backend and no pat
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type
         homes.ts              where each slot is declared
+        levels.ts             blocks and `try` blocks as one tree
         link.ts               bindings for what a module refers to
+        literal.ts            which objects are written as one literal
+        memory.ts             load and store in shared memory
         module.ts             one output module (not written yet)
         number.ts             arithmetic, comparison, conversion
         outline.ts            the blocks of a body as a tree
@@ -88,6 +94,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         suspend.ts            tasks and sequences (not written yet)
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
+        view.ts               interface values and their tables
       project/                from modules to files
         bindings.ts           external functions and what implements them
         diagnostic.ts         why a program cannot be emitted
@@ -96,6 +103,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         files.ts              output files and runtime files
         launcher.ts           `start.mjs` and `worker.mjs`
         links.ts              names between modules
+        locks.ts              whether the output can use a `Mutex`
         manifest.ts           `manifest.json`
         modules.ts            which module becomes which file
         operands.ts           the constants that an operation reads
@@ -258,13 +266,14 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | operands.ts | the constants and module constants that one operation reads | what the blocks inside it read |
 | bindings.ts | an external declaration and the module function that implements it, with its evidence; code JS_PROVIDER | loading or running it |
 | modules.ts | which source module becomes which output file, and what is defined in it | |
+| locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
 | links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
 | files.ts | `JavaScriptFile`, and `RuntimeFiles`: the runtime files that the output uses and everything those need | |
 | launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees | |
 | manifest.ts | the data of `manifest.json` | writing it |
 | emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 
-    options -> exports -> reach -> bindings, modules -> links -> emit, printer -> files, manifest
+    options -> exports -> reach -> bindings, modules -> links -> layout -> locks -> emit, printer -> files, manifest
 
 Every step before `emit` is finished for the whole program first. If one of them finds an error, nothing is emitted.
 
@@ -304,6 +313,16 @@ Something is **linked** if a module other than its own needs it. A hook is neede
 | Missing P loading evidence for N | evidence for the other thread |
 | Incomplete Node loading evidence for N | not inert, or a text without content |
 
+**Locks.** `Reach` collects the first operation that creates or locks each type of `Mutex`. The operation is the place of the message.
+
+| Code | Message | Case |
+| --- | --- | --- |
+| JS_PROVIDER | Synchronous mutex operations require the Node worker profile | output for the main thread |
+| JS_PROVIDER | Worker mutex needs finite inline storage | a class that contains itself, or more than 128 types inside each other |
+| JS_PROVIDER | Worker mutex cannot transfer a loan or an unresolved field | a field holds a loan |
+| JS_PROVIDER | Worker mutex has no transferable layout for K | a text, a function, an interface or a resource |
+| JS_LIMIT | Worker mutex payload exceeds the supported buffer size | more than 2^32 - 8 bytes |
+
 **Output modules.** A module becomes a file if a selected export belongs to it or if it defines a function or a module constant that is needed. The files are `module0.mjs`, `module1.mjs` and so on in the order of the program.
 
 **Link names.** The name that a module exports is data of the tree (`Export { binding, name }`), and importers use the same text. The name inside the module can differ. So modules can be printed in any order.
@@ -329,7 +348,7 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 
 ## 6. Rules covered
 
-JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_LIMIT for depth and for nested types in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
+JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for depth and for nested types in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
 
 ## 7. Tests
 

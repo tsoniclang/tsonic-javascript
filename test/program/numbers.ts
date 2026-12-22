@@ -5,21 +5,26 @@ import type { Place } from "@core/place";
 import type { Slot } from "@core/slot";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
     domainUInt8, type NumericDomain } from "@names/standard";
-import { Module } from "@program/boundary";
+import { createList } from "@platform/list";
+import type { Program } from "@program/program";
 import { opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opRemainder, opShiftLeft, opShiftRight,
     opSubtract, type NumericOperator } from "@syntax/operators";
 import { modeChecked, modeWrapping } from "@types/operators";
-import type { mut, uint32 } from "tsonic/core";
+import { move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { reference } from "../../src/emit/expression.js";
 import { FaultSite, Frame } from "../../src/emit/frame.js";
 import { Link } from "../../src/emit/link.js";
 import { arithmetic, convert, single } from "../../src/emit/number.js";
+import type { ExternalBinding } from "../../src/project/bindings.js";
+import type { Links } from "../../src/project/links.js";
 import { printModule } from "../../src/printer/module.js";
 import { Binding } from "../../src/tree/binding.js";
 import { Export, FunctionItem } from "../../src/tree/module.js";
 import { plainRoutine, Routine } from "../../src/tree/routine.js";
 import { Return } from "../../src/tree/statement.js";
+import { createBuilder, createDraft, instance, nothing, program } from "./client.js";
+import { connect } from "./links.js";
 
 function domain(name: string): NumericDomain {
     if (name === "int8") return domainInt8;
@@ -51,7 +56,22 @@ function operator(name: string): NumericOperator {
     throw new Error("Unknown operator");
 }
 
-export function createModule(): Link { return new Link(new Module("app", "main", "src/main.ts"), "./runtime/"); }
+// A program without content. The functions of the test are added to its module.
+class App {
+    readonly program: Program;
+    readonly links: Links;
+
+    constructor() {
+        let builder = createBuilder();
+        const type = nothing(builder);
+        instance(builder, createDraft(), "main", 0, type, 2);
+        this.program = program(move(builder));
+        this.links = connect(this.program, createList<ExternalBinding>());
+    }
+}
+
+export function createApp(): App { return new App(); }
+export function createModule(app: App): Link { return new Link(app.program, app.links, 0); }
 
 function publish(link: mut<Link>, name: string, body: Routine): void {
     const binding = link.tree.bindings.add(new Binding(name));

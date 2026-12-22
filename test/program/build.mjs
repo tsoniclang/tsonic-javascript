@@ -125,16 +125,26 @@ class Code {
         }
     }
 
-    take(inputs) { for (const input of inputs) client.take(this.draft, input); }
-    call(target, inputs, result = -1) { this.take(inputs); client.callsInstance(this.draft, result + 1, target); }
-    callValue(callee, inputs, result = -1) { this.take(inputs); client.callsValue(this.draft, result + 1, callee); }
-    callMember(member, inputs, result = -1) { this.take(inputs); client.callsMember(this.draft, result + 1, member); }
+    take(inputs) { for (const input of inputs) typeof input === "object" ? client.takeConstant(this.draft, input.constant) : client.take(this.draft, input); }
+    // A constant as an input is written { constant }.
+    callExternal(target, inputs, result = -1) { this.take(inputs); client.callsExternal(this.draft, result + 1, target); return result; }
+    callConstant(callee, inputs, result = -1) { this.take(inputs); client.callsConstant(this.draft, result + 1, callee); return result; }
+    builtIn(name, type, inputs, result = -1) { this.take(inputs); client.callsBuiltIn(this.draft, result + 1, name, type); return result; }
+    items(result, elements) { this.take(elements); client.buildsArray(this.draft, result, this.types[result]); return result; }
+    fill(result) { client.fillsArray(this.draft, result, this.types[result]); return result; }
+    widen(result, from, value) { this.take([value]); client.widens(this.draft, result, from, this.types[result]); return result; }
+    writeConstant(place, constant) { client.writesConstant(this.draft, this.place(place), constant); }
+    // The value of a constant of the module.
+    constant(result, constant) { client.copies(this.draft, result, client.constantPlace(this.draft, constant, this.types[result])); return result; }
+    call(target, inputs, result = -1) { this.take(inputs); client.callsInstance(this.draft, result + 1, target); return result; }
+    callValue(callee, inputs, result = -1) { this.take(inputs); client.callsValue(this.draft, result + 1, callee); return result; }
+    callMember(member, inputs, result = -1) { this.take(inputs); client.callsMember(this.draft, result + 1, member); return result; }
     // `captures` is a list of [value, place].
     close(result, body, captures) {
         for (const [from, place] of captures) client.capture(this.draft, from, this.place(place));
         client.closes(this.draft, result, body);
     }
-    show(result, delivery, from, content = "change") { client.shows(this.draft, result, delivery, from, mode[content]); }
+    show(result, delivery, from, content = "change") { client.shows(this.draft, result, delivery, from, mode[content]); return result; }
 
     done(name, result = -1, type = this.program.nothing, content = "value") {
         return client.instance(this.program.builder, this.draft, name, result + 1, result < 0 ? type : this.types[result], mode[content]);
@@ -153,11 +163,16 @@ export class Program {
     array(element, length) { return client.array(this.builder, element, length); }
     shared(payload) { return client.shared(this.builder, payload); }
     task(payload) { return client.task(this.builder, payload); }
+    weak(payload) { return client.weak(this.builder, payload); }
+    atomic(payload) { return client.atomic(this.builder, payload); }
+    mutex(payload) { return client.mutex(this.builder, payload); }
+    guard(payload) { return client.guard(this.builder, payload); }
+    failure() { return client.failure(this.builder); }
     view() { return client.view(this.builder); }
     // An input is a type, or [type, content].
-    callable(inputs, result = this.nothing) {
+    callable(inputs, result = this.nothing, content = "value") {
         for (const input of inputs) { const [type, content] = [input, "value"].flat(); client.parameter(this.builder, type, mode[content]); }
-        return client.callable(this.builder, result);
+        return client.callable(this.builder, result, mode[content]);
     }
     record(name, fields) {
         for (const [field, input] of Object.entries(fields)) {
@@ -173,7 +188,29 @@ export class Program {
     delivery(concrete, seen, members) { for (const member of members) client.member(this.builder, member); return client.delivery(this.builder, concrete, seen); }
     entry(name, instance) { client.entry(this.builder, name, instance); }
     code() { return new Code(this); }
-    print() { return client.print(client.program(this.builder)); }
+    // The output modules as a list of { path, text }.
+    files() {
+        const files = client.print(this.builder);
+        return Array.from({ length: client.fileCount(files) }, (_, at) => ({ path: client.filePath(files, at), text: client.fileText(files, at) }));
+    }
+    // How many operations of the function build an object as one literal.
+    literals(instance) { return client.literals(client.program(this.builder), instance); }
+    print() { return this.files()[0].text; }
+    module(name) { client.module(this.builder, name); }
+    // Constants. The parts are constants.
+    number(value) { return client.wholeNumber(this.builder, value >>> 0); }
+    truthValue(value) { return client.truthValue(this.builder, value); }
+    textValue(value) { return client.textValue(this.builder, value); }
+    absent() { return client.absentValue(this.builder); }
+    functionValue(type, target) { return client.functionValue(this.builder, type, target); }
+    externalValue(type, target) { return client.externalValue(this.builder, type, target); }
+    aggregate(type, parts) { for (const part of parts) client.component(this.builder, part); return client.aggregate(this.builder, type); }
+    constant(name, type, value) { return client.moduleConstant(this.builder, name, type, value); }
+    external(name, specifier, inputs, result = this.nothing, content = "value") {
+        const draft = client.createDraft();
+        for (const input of inputs) { const [type, content] = [input, "value"].flat(); client.input(draft, type, mode[content]); }
+        return client.external(this.builder, draft, name, specifier, result, mode[content]);
+    }
     layout() {
         const layout = client.layout(client.program(this.builder));
         const ask = name => (...inputs) => client[name](layout, ...inputs);
