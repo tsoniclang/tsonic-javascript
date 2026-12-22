@@ -3,12 +3,14 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Accepted, checkSource, EvaluationLimits, Invalid, Limited, ModuleKey, ProjectLimits,
-    ProjectRoot, SourceInput, SourceProject, type Outcome } from "@tsonic/host";
+    ProjectRoot, SourceInput, SourceProject, type ChargeSite, type Diagnostic, type Location, type Outcome } from "@tsonic/host";
 import { emitJavaScript, JavaScriptSelection, NodeESM, type JavaScriptProject } from "./index.js";
 
-const usage = "Usage: tsonic-js [--worker] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
-const limits = new ProjectLimits(4096, 64 * 1024 * 1024, 4_000_000, 200, 512, 500_000_000,
-    100_000, new EvaluationLimits(10_000_000, 256, 32 * 1024 * 1024));
+const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
+function projectLimits(count: number): ProjectLimits {
+    return new ProjectLimits(4096, 64 * 1024 * 1024, 4_000_000, count, 512, 500_000_000,
+        100_000, new EvaluationLimits(10_000_000, 256, 32 * 1024 * 1024));
+}
 
 function key(path: string): ModuleKey {
     const local = relative(process.cwd(), resolve(path));
@@ -16,17 +18,43 @@ function key(path: string): ModuleKey {
     return new ModuleKey("project", local.split(sep).join("/"));
 }
 
+function position(site: Diagnostic | Location): string {
+    return site.diagnosticPath() + ":" + (site.line() + 1) + ":" + (site.column() + 1);
+}
+
 function report(outcome: Outcome): void {
     if (outcome.kind() === Invalid) {
-        const issue = outcome.inputIssues().at(0);
-        console.error(issue.code(), issue.field(), issue.diagnosticPath() ?? "");
+        const issues = outcome.inputIssues();
+        for (let i = 0; i < issues.count(); i += 1) {
+            const issue = issues.at(i);
+            console.error(issue.code(), issue.field(), issue.diagnosticPath() ?? issue.key()?.module() ?? "");
+        }
     } else if (outcome.kind() === Limited) {
-        console.error("Frontend limit exceeded", outcome.limit().dimension());
+        const failure = outcome.limit();
+        const site = failure.site();
+        console.error("Frontend", failure.kind(), "exceeded for", failure.dimension(), "during", site.operation(),
+            "used", failure.used(), "requested", failure.requested(), "limit", failure.ceiling());
+        for (let current: ChargeSite | null = site; current !== null; current = current.request()) {
+            const key = current.key();
+            const span = current.span();
+            if (key !== null) console.error("  at", key.module() + (span === null ? "" : "@" + span.start()));
+        }
     } else {
         const diagnostics = outcome.diagnostics();
         for (let i = 0; i < diagnostics.count(); i += 1) {
             const issue = diagnostics.at(i);
-            console.error(issue.diagnosticPath() + ":" + issue.line() + ":" + issue.column(), issue.code());
+            const parts = [position(issue), issue.code()];
+            const spelling = issue.spelling();
+            const production = issue.production();
+            const expected = issue.expected();
+            const actual = issue.actual();
+            if (spelling !== null) parts.push(JSON.stringify(spelling));
+            if (production !== null) parts.push("in", production);
+            if (expected !== null) parts.push("expected", String(expected));
+            if (actual !== null) parts.push("found", String(actual));
+            console.error(parts.join(" "));
+            const related = issue.related();
+            for (let n = 0; n < related.count(); n += 1) console.error("  related", position(related.at(n)));
         }
     }
 }
@@ -58,7 +86,16 @@ async function publish(destination: string, project: JavaScriptProject, worker: 
 
 async function compile(args: string[]): Promise<void> {
     const worker = args[0] === "--worker";
-    const [out, directory, mode, file, ...sources] = worker ? args.slice(1) : args;
+    let offset = worker ? 1 : 0;
+    let count = 200;
+    if (args[offset] === "--diagnostics") {
+        const value = args[offset + 1];
+        if (!value || !/^[1-9][0-9]*$/.test(value) || Number(value) > 0xffffffff) throw new Error(usage);
+        count = Number(value);
+        offset += 2;
+    }
+    const limits = projectLimits(count);
+    const [out, directory, mode, file, ...sources] = args.slice(offset);
     if (out !== "--out" || !directory || (mode !== "--library" && mode !== "--app") || !file) throw new Error(usage);
     const names: string[] = [];
     while (sources[0] === "--export") {

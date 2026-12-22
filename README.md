@@ -37,6 +37,12 @@ by all other project sources under the current working directory. Repeat
 `--export NAME` for additional library functions. The installed command is
 `tsonic-js`.
 
+Source diagnostics use one-based lines and columns. The driver includes
+the spelling, expected and actual values and related locations when the
+frontend supplies them. The default budget allows 200 diagnostics. Place
+`--diagnostics COUNT` after any `--worker` flag and before `--out` to
+change the budget. A limit refusal reports the operation and its cost.
+
 ## Generated projects
 
 Each library publishes the selected functions from `module0.mjs`. Importing
