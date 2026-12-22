@@ -4,7 +4,7 @@ import { numeric, type Helpers } from "./numbers.js";
 import type { Unions } from "./unions.js";
 import { type mut, type uint32 } from "./platform/core.js";
 import { createList, appendRow, item, type List, rowCount } from "./platform/rows.js";
-import { concat, decimal, join, join3, join4, join5, quote } from "./text.js";
+import { concat, decimal, fieldKey, join, join3, join4, join5, quote } from "./text.js";
 
 function intern(rows: mut<List<TypeRef>>, ref: TypeRef): uint32 {
     const next = rowCount(rows);
@@ -114,8 +114,8 @@ export class Copies {
                 for (let slot: uint32 = 0; slot < type.fieldCount(); slot += 1) {
                     const declaration = program.declaration(type.fieldAt(slot));
                     const field = declaration.value();
-                    const key = join3("[", quote(field.name()), "]");
-                    const child = concat("value", key);
+                    const key = fieldKey(field.name());
+                    const child = join3("value[", quote(field.name()), "]");
                     const storage = type.fieldType(slot);
                     if (field.fieldAccess() === "Read") appendRow(fields, join3(key, ": ", child));
                     else if (field.fieldAccess() !== "Value" || storage === null) {

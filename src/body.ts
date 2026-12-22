@@ -9,7 +9,7 @@ import { deferred, taskSource } from "./deferred.js";
 import { Construction } from "./construction.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
 import { input, ungroup, type Plan } from "./plan.js";
-import { bindingName, concat, decimal, indent, interior, join, join3, join4, join5, join6, joinReversed, quote, slice } from "./text.js";
+import { bindingName, concat, decimal, fieldKey, indent, interior, join, join3, join4, join5, join6, joinReversed, quote, slice } from "./text.js";
 import { Place, Alias, emitVariable, emitAddress, emitTake, emitAcquire, emitArgument, emitHandoff, emitInvocation } from "./arguments.js";
 import { type PendingResult, emitBindingCleanup, emitProtect, emitStatement, emitReturned } from "./statements.js";
 import { concurrent, createShared, upgradeShared } from "./shared.js";
@@ -94,10 +94,10 @@ export class Body {
             if (layout.fieldCount() !== value.count()) return this.fail(ctx, site, "Inconsistent constant layout");
             let fields = createList<string>();
             for (let i: uint32 = 0; i < layout.fieldCount(); i += 1) {
-                const key = quote(ctx.program.declaration(layout.fieldAt(i)).value().name());
+                const key = fieldKey(ctx.program.declaration(layout.fieldAt(i)).value().name());
                 const field = layout.fieldType(i);
                 if (field === null) return this.fail(ctx, site, "Unresolved constant field");
-                appendRow(fields, join4("[", key, "]: ", this.constant(ctx, site, value.at(i), field)));
+                appendRow(fields, join3(key, ": ", this.constant(ctx, site, value.at(i), field)));
             }
             return join3("({ ", join(fields, ", "), " })");
         }
@@ -249,14 +249,15 @@ export class Body {
         const supply = use.interfaceDelivery();
         if (supply !== null && this.plan.diagnostic === null) {
             let fields = createList<string>();
-            appendRow(fields, concat("value: ", value));
             for (let i: uint32 = 0; i < supply.slotCount(); i += 1) {
                 const key = this.plan.slot(supply.requirementAt(i));
                 appendRow(fields, join3(key, ": ", this.plan.call(ctx.id, supply.implementationAt(i))));
             }
             const drop = symbol(ctx.program, this.plan, ctx.id, site, supply.sourceType());
             appendRow(fields, concat("drop: ", (drop ?? "null")));
-            value = join3("({ ", join(fields, ", "), " })");
+            const moduleId = item(this.plan.entries, ctx.id).module;
+            const table = editRow(this.plan.modules, moduleId).methods(this.plan.prefix, join(fields, ", "));
+            value = join5("({ __proto__: ", table, ", value: ", value, " })");
         }
         if (observed && use.releaseKind() !== null && use.releaseRole() === "Temporary" && this.plan.diagnostic === null) {
             const direct = use.kind() === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"

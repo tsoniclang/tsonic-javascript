@@ -53,7 +53,7 @@ export async function targets(api, corpus, output) {
         if (!row.accepted) {
             refused++;
             assert.ok(!target?.output,name);
-            const code=summary.target?.code ?? summary.issues?.[0]?.code;
+            const code=summary.target?.code ?? summary.issue ?? summary.issues?.[0]?.code;
             assert.ok(code && row.diagnostic.includes(code),name+" "+JSON.stringify(summary));
             continue;
         }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile, stat } from "node:fs/promises";
 import { bindingSite } from "./compiler.js";
+import { explanation } from "./messages.js";
 import { publish } from "./publish.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { Accepted, checkSource, EvaluationLimits, Invalid, Limited, ModuleKey, ProjectLimits,
@@ -30,7 +31,7 @@ function report(outcome: Outcome): void {
         const issues = outcome.inputIssues();
         for (let i = 0; i < issues.count(); i += 1) {
             const issue = issues.at(i);
-            console.error(issue.code(), issue.field(), issue.diagnosticPath() ?? issue.key()?.module() ?? "");
+            console.error(issue.code(), issue.field(), issue.diagnosticPath() ?? issue.key()?.module() ?? "", explanation(issue.code()));
         }
     } else if (outcome.kind() === Limited) {
         const failure = outcome.limit();
@@ -55,6 +56,7 @@ function report(outcome: Outcome): void {
             if (production !== null) parts.push("in", production);
             if (expected !== null) parts.push("expected", String(expected));
             if (actual !== null) parts.push("found", String(actual));
+            parts.push(explanation(issue.code()));
             console.error(parts.join(" "));
             const related = issue.related();
             for (let n = 0; n < related.count(); n += 1) console.error("  related", position(related.at(n)));

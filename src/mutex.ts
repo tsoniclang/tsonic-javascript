@@ -6,7 +6,7 @@ import type { Unions } from "./unions.js";
 import type { TargetCode } from "./project.js";
 import { type ImplicitlyCopyable, type mut, type uint32 } from "./platform/core.js";
 import { type List, createList, appendRow, popRow, rowCount, item } from "./platform/rows.js";
-import { concat, decimal, join, join3, join4, join5, join6, quote, slice } from "./text.js";
+import { concat, decimal, fieldKey, join, join3, join4, join5, join6, quote, slice } from "./text.js";
 import { unitLength } from "./platform/characters.js";
 
 // The payload is resident in shared memory while unlocked. A successful
@@ -134,7 +134,7 @@ export class Mutexes {
                 if (child === null) return null;
                 const key = join3("[", quote(field.name()), "]");
                 const args = concat("view, offset + ", decimal(size));
-                appendRow(fields, join6(key, ": ", child.load, "(", args, ")"));
+                appendRow(fields, join6(fieldKey(field.name()), ": ", child.load, "(", args, ")"));
                 appendRow(stores, join6(child.store, "(", args, ", value", key, ");"));
                 if (size > 0xffff_fff8 - child.size) return this.tooLarge();
                 size += child.size;
