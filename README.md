@@ -4,7 +4,7 @@ This package turns an accepted Tsonic program into standalone Node ESM source.
 It consumes the installed public API of `@tsonic/host`. Emitted modules have
 no compiler dependency.
 
-[First library](#call-your-first-library) · [Examples](#generated-projects) · [Calling convention](#calling-exports) · [Embedding](#embedding) · [Rebuild](#rebuild-the-javascript-compiler)
+[First library](#call-your-first-library) · [Examples](#generated-projects) · [Calling convention](#calling-exports) · [Embedding](#embedding) · [Rebuild](#rebuild-the-javascript-compiler) · [Costs](test/cost/README.md) · [Limits](#limits-of-this-result)
 
 ## Call your first library
 
@@ -83,6 +83,9 @@ by all other project sources under the current working directory. Repeat
 `--export NAME` for additional library functions. The installed command is
 `tsonic-js`.
 
+The CLI pairs each frontend code with a [short explanation](src/messages.ts).
+For instance, `DROP03` can indicate a damaged receiver or an error escaping
+cleanup. Inspect the highlighted expression and related sites.
 Source diagnostics use one-based lines and columns. The driver includes
 the spelling, expected and actual values and related locations when the
 frontend supplies them. The default budget allows 200 diagnostics. Place
@@ -187,6 +190,13 @@ functions passed in by a provider or library caller. Reserve the own
 property `release` for that cleanup operation.
 
 ## Worker ownership
+
+**Only post documented worker handles.** An interface value cannot be
+transferred. Its method table and cleanup live on the prototype. Node can
+silently copy only the payload. For example, `structuredClone` on both
+suppliers in the [dispatch case](test/dispatch.test.mjs) produced
+`{ value: {} }` with neither the method nor the drop hook. A successful
+clone alone tells you nothing about whether a value can be transferred.
 
 For cross-worker ownership, compile a library with `--worker` and load **the
 same build** on each participating Node worker. Pass the handles supplied
@@ -390,27 +400,39 @@ architecture to reproduce the provider witness in the manifest.
 
 ### Checking ordinary projects with the rebuilt compiler
 
-The [replay guide](test/replay/README.md) explains how to preserve the
-input bytes, limits, bindings and execution commands. The new compiler
-checked [frontend `266da0629`](https://github.com/tsoniclang/tsonic/tree/266da06298dad0796b16c1093ea60231b6f2f5f3)
-together with the target. Each generation accepted 235 modules, 7,287
-declarations and 4,052 entries. All 226 files matched, including 210
-ESM modules, the manifest and the providers for 102 bindings. Replacing
-the result of `fits` with `return width;` gave `BODY02` at line 4,
-column 12 of `model/range.ts` with both compilers.
+On 22 December 2026 [frontend `6d8543d72`](https://github.com/tsoniclang/tsonic/tree/6d8543d7278b5901400040101dc6cdf2eec25a52) and
+[target `ef5b8df`](https://github.com/tsoniclang/tsonic-javascript/tree/ef5b8df65345deaf6440e1c672035b8addc502e4) passed both strict builds, 908 frontend checks
+and 115 JavaScript checks. A consumer installed the host archive and
+repeated 749 of the frontend checks. [Replay these programs](test/replay/README.md)
+to compare a new compiler with the seed.
+
+Each generation accepted 235 modules, 7,290 declarations and 4,047 entries.
+All 226 files matched through three rebuilds, including 210 ESM modules,
+the manifest and providers for 102 bindings. Replacing the result of
+`fits` with `return width;` gave `BODY02` at `model/range.ts:4:12` with
+both compilers. The Linux x64 manifest SHA-256 was
+`06dcdce72f66f0793f79121738b759bdbe43981934b7a51c131d2ee6304eaeee`.
 
 | Observation | Seed | Rebuilt |
 | --- | ---: | ---: |
-| Accepted source projects | 1,240 | 1,240 |
-| Rejected with diagnostics | 1,706 | 1,706 |
-| Stopped by limits across ten dimensions | 18,091 | 18,091 |
-| Invalid typed inputs | 19 | 19 |
-| JS projects emitted / refused | 78 / 28 | 78 / 28 |
-| Runtime observations | 105 | 105 |
+| Source summaries excluding budget refusals | 3,003 | 3,003 |
+| Accepted / rejected / invalid within those summaries | 1,278 / 1,706 / 19 | 1,278 / 1,706 / 19 |
+| Budget refusals across ten dimensions | 18,091 | 18,091 |
+| JS projects emitted / refused | 98 / 31 | 98 / 31 |
+| Runtime observations | 125 | 125 |
 
-All ordered source summaries and generated files matched. Each runtime
-client ran in a fresh process. The replay checks observable results,
-release traces, failure sites, launch profiles and worker coordination.
-The host package separately checks malformed JavaScript object shapes
-and the complete public reader interface. The seed remains available
-for recovery pending a separate retirement decision.
+The seed and rebuilt compiler agreed on all ordered summaries and every
+emitted file. Fresh processes checked behavior, release traces, failure
+sites, launch profiles and worker coordination. See the [measurements](test/cost/README.md)
+for all fourteen operations. The rebuilt compiler checked and emitted in
+4.39 s at the median against 4.54 s for the seed. The separate check
+allocated 4.10 GB against 1.36 GB.
+
+### Limits of this result
+
+- The runs used Linux x64 and Node 26.13.1. The declared Node minimum of 22.18 was untested in this verification.
+- [Worker ownership](#worker-ownership) requires the same build on both agents and a transferable payload throughout. Worker mutexes require a [supported fixed layout](#worker-mutexes). A receiver that dies before releasing a transferred owner leaks that owner.
+- For F01, G01 and G03, complete typed traversal and direct storage tests ran on the seed. Rebuilt evidence comes from project summaries, identical emission, platform observations and the clean rebuild. Malformed JavaScript object tests belong to the host package.
+- A generic `Pair` forwarding ambiguous input lifetimes needs explicit origins for each field. A returned callable or interface may retain its input. Use an owned flag such as `owned<boolean>` when a factory must be independent.
+- Advance and close a sequence from the JavaScript host. Source can catch and propagate an opaque `Error`. Read failure details in the host. Fixed arrays support construction, move and indexed access. Explicit and implicit array copying are refused.
+- The seed remains available for recovery and comparison. Retiring it requires a separate decision. Dynamic `dyn` dispatch and native targets are outside this result.

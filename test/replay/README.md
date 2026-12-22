@@ -54,7 +54,7 @@ Each source record contains an input digest and the public outcome.
 Accepted projects include the module and declaration counts and ordered
 entry names and result kinds. Other records preserve diagnostic details,
 input failures or the first budget refusal. Full typed traversal runs in
-the [public frontend client](https://github.com/tsoniclang/tsonic/tree/266da06298dad0796b16c1093ea60231b6f2f5f3/test/contracts).
+the [public frontend client](https://github.com/tsoniclang/tsonic/tree/6d8543d7278b5901400040101dc6cdf2eec25a52/test/contracts).
 The summaries alone cannot establish the correctness of every checked use.
 
 Every successful target case compares its entire output to the original
