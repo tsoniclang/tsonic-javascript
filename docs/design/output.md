@@ -392,9 +392,10 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 3. **Names.** Reserved words, invalid identifiers, roots of intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones or temporaries, an arrow that refers to a later binding of an enclosing block.
 4. **Runtime.** Each file directly in Node, including two threads for `mutex` and `shared-worker`.
 5. **Catalog.** Equal to the exports of the files.
-6. **Project.** Programs built by hand, each with only what the rule is about: every message of section 5, what is reached and what is not, link names that collide, exports of another module, and the manifest. A small function takes the place of `emit`; the files are loaded in Node.
-7. **Exports, end to end.** R458 and R459 with the command, so the same test runs with the previous and the new backend.
-8. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
+6. **Project.** Programs built by hand, each with only what the rule is about: every message of section 5, what is reached and what is not, link names that collide, exports of another module, and the manifest. The files are loaded in Node.
+7. **Whole programs.** The other tests in `test/*.test.mjs` use the command and run its output.
+8. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
+9. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
 
 ## 8. Open
 
@@ -404,3 +405,5 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 Differences from 0.2.0 that are intended. The comparison of both compilers names them, and any other difference is a defect.
 
 1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
+2. An escape in a string that the language does not know is refused with SYN11. 0.2.0 accepted `"a\q"`.
+3. A value on the line after `return` is refused with SYN12. 0.2.0 took it as a bare `return` and a further statement.
