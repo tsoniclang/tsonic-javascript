@@ -7,21 +7,23 @@ import { ArrayBuild, Begin, Capture, ClosureBuild, Complete, InterfaceBuild } fr
 import { Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { Arithmetic, Compare, compareIdentity, Not, NumericOperation, relationEqual, relationLess, Test } from "@core/compute";
 import { type Constant, ScalarConstant } from "@core/constant";
-import { BreakExit, Choose, ContinueExit, Leave, Loop, returnExit } from "@core/control";
+import { BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, returnExit, Scope, ThrowExit } from "@core/control";
+import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayNo, wayReleased, wayYes } from "@core/edge";
 import { Block } from "@core/block";
 import type { ClosureKey, DeliveryKey, InstanceKey } from "@core/key";
 import { LoopMark, ScopeMark } from "@core/marks";
 import { type Operation, OperationRow } from "@core/operation";
 import { Origin, roleWritten } from "@core/origin";
 import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
-import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
+import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, SlotUse, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Write } from "@core/transfer";
-import type { Continuation, LivePlace, ReleaseStep } from "@core/release";
+import { always, ByArm, ByFlag, type Continuation, Either, Flag, type LivePlace, Release, type ReleaseStep, ScopeExit } from "@core/release";
+import type { Run } from "@core/run";
 import { Facts, OperationFacts, Verified } from "@core/verified";
 import type { Declaration } from "@names/declaration";
 import { domainInt32, domainUInt32 } from "@names/standard";
 import { Uint32Vector } from "@base/uint32-vector";
-import { appendRow, createList, type List, popRow } from "@platform/list";
+import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
 import { modeChecked } from "@types/operators";
 import { Delivery, Entry, Module, Site } from "@program/boundary";
@@ -177,8 +179,26 @@ export class Draft {
     firsts: Uint32Vector;
     counts: Uint32Vector;
     operands: List<Operand>;
+    // What verify would have found out.
+    facts: Facts;
+    released: IdList<ReleaseStep>;
+    runs: List<Run<ReleaseStep>>;
+    exits: IdList<ScopeExit>;
+    edges: IdList<Edge>;
+    set: Run<Edge> | null;
+    // For each operation one more than the run of its previous value, and whether it completes.
+    previous: Uint32Vector;
+    completes: Uint32Vector;
 
     constructor() {
+        this.facts = new Facts();
+        this.released = new IdList<ReleaseStep>();
+        this.runs = createList<Run<ReleaseStep>>();
+        this.exits = new IdList<ScopeExit>();
+        this.edges = new IdList<Edge>();
+        this.set = null;
+        this.previous = new Uint32Vector(0xffff_ffff);
+        this.completes = new Uint32Vector(0xffff_ffff);
         this.starts = new Uint32Vector(0xffff_ffff);
         this.firsts = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
@@ -345,6 +365,85 @@ export function shows(draft: mut<Draft>, result: uint32, delivery: uint32, value
     add(draft, new InterfaceBuild(slotAt(result), new Id<DeliveryKey>(delivery), slotAt(value), passing(mode)));
 }
 
+// Scopes, and what they release.
+export function scope(draft: mut<Draft>): uint32 { return draft.code.scopes.add(new ScopeMark()).position; }
+export function scoped(draft: mut<Draft>, mark: uint32): void {
+    const body = lastBlock(draft);
+    add(draft, new Scope(new Id<ScopeMark>(mark), body));
+}
+export function protects(draft: mut<Draft>, error: uint32, pending: uint32): void {
+    let finalizer: Finalizer | null = null;
+    if (pending !== 0) finalizer = new Finalizer(slotAt(pending - 1), lastBlock(draft));
+    let handler: Handler | null = null;
+    if (error !== 0) handler = new Handler(slotAt(error - 1), lastBlock(draft));
+    const body = lastBlock(draft);
+    add(draft, new Protect(body, handler, finalizer));
+}
+export function raises(draft: mut<Draft>, error: uint32): void { add(draft, new Leave(new ThrowExit(slotAt(error)))); }
+export function errorSlot(draft: mut<Draft>, type: uint32): uint32 { return addSlot(draft, new SlotUse("error"), type, 2).position; }
+export function lastOperation(draft: Draft): uint32 { return draft.code.operations.count() - 1; }
+
+// `flag` is one more than a flag, or zero. An arm is one more than a type.
+export function release(draft: mut<Draft>, source: uint32, type: uint32, flag: uint32, arm: uint32): uint32 {
+    if (arm !== 0) {
+        let arms = new IdList<TypeRow>();
+        arms.append(typeAt(arm - 1));
+        const run = draft.facts.pool.run(arms);
+        return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), new ByArm(placeAt(source), run), false)).position;
+    }
+    if (flag !== 0) return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), new ByFlag(new Id<Flag>(flag - 1)), false)).position;
+    return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), always, false)).position;
+}
+export function either(draft: mut<Draft>, flag: uint32, first: uint32, second: uint32): uint32 {
+    const yes = rowAt(draft.runs, first);
+    const no = rowAt(draft.runs, second);
+    return draft.facts.releases.add(new Either(new Id<Flag>(flag), yes, no)).position;
+}
+export function step(draft: mut<Draft>, release: uint32): void { draft.released.append(new Id<ReleaseStep>(release)); }
+export function steps(draft: mut<Draft>): uint32 {
+    const run = draft.facts.pool.run(draft.released);
+    draft.released.clear();
+    appendRow(draft.runs, run);
+    return rowCount(draft.runs) - 1;
+}
+function way(name: string): EdgeWay {
+    if (name === "completed") return wayCompleted;
+    if (name === "failed") return wayFailed;
+    if (name === "closed") return wayClosed;
+    if (name === "left") return wayLeft;
+    if (name === "yes") return wayYes;
+    return name === "no" ? wayNo : wayReleased;
+}
+export function exit(draft: mut<Draft>, mark: uint32, operation: uint32, name: string, run: uint32): void {
+    const edge = new Edge(new Id<OperationRow>(operation), way(name));
+    const list = rowAt(draft.runs, run);
+    draft.exits.append(draft.facts.exits.add(new ScopeExit(new Id<ScopeMark>(mark), edge, list)));
+}
+// All exits of the next scope are there.
+export function exits(draft: mut<Draft>): void {
+    const run = draft.facts.pool.run(draft.exits);
+    draft.exits.clear();
+    draft.facts.scopes.append(run);
+}
+export function edge(draft: mut<Draft>, operation: uint32, name: string): void {
+    draft.edges.append(draft.facts.edges.add(new Edge(new Id<OperationRow>(operation), way(name))));
+}
+export function flagSet(draft: mut<Draft>): void {
+    draft.set = draft.facts.pool.run(draft.edges);
+    draft.edges.clear();
+}
+export function flagClear(draft: mut<Draft>): void {
+    const clear = draft.facts.pool.run(draft.edges);
+    draft.edges.clear();
+    const set = draft.set;
+    if (set === null) return;
+    draft.facts.flags.add(new Flag(set, clear));
+}
+export function operationFacts(draft: mut<Draft>, previous: uint32, completes: boolean): void {
+    draft.previous.append(previous);
+    draft.completes.append(completes ? 1 : 0);
+}
+
 // Functions. `result` is one more than the position of a slot, or zero.
 function signature(builder: mut<Builder>, draft: Draft, type: uint32, mode: uint32): CallSignature {
     let inputs = new IdList<Input>();
@@ -364,13 +463,20 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
     const code = move(draft.code);
     draft.code = move(empty);
     const body = new Body(move(code), inputs, captures, result === 0 ? null : slotAt(result - 1), root);
-    // Nothing is released, and nothing waits.
-    let facts = new Facts();
+    // Nothing waits, and nothing is released if the test does not say it.
+    const none = new Facts();
+    let facts = move(draft.facts);
+    draft.facts = move(none);
     const releases = facts.pool.run(new IdList<ReleaseStep>());
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
     for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
-        facts.operations.append(new OperationFacts(true, true, releases, live, continuations));
+        let known: uint32 = 0;
+        if (position < draft.previous.count()) known = draft.previous.at(position);
+        const completes = position >= draft.completes.count() || draft.completes.at(position) !== 0;
+        let previous = releases;
+        if (known !== 0) previous = rowAt(draft.runs, known - 1);
+        facts.operations.append(new OperationFacts(true, completes, previous, live, continuations));
     }
     return new Verified(move(body), move(facts));
 }

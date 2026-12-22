@@ -69,6 +69,10 @@ export class Frame {
             this.taken.append(value);
         }
         this.open.truncate(start);
+        // A block inside a `try` can use names that were given before it.
+        if (start >= this.base()) return;
+        const last = this.bases.count() - 1;
+        this.bases.replace(last, start);
     }
 
     next(this: mut<Frame>): ExpressionId {
@@ -82,6 +86,12 @@ export class Frame {
         const row = this.link.tree.expressions.at(value);
         if (is<Reference>(row)) return this.constant(row.binding);
         return is<IntegerLiteral>(row) || is<TextLiteral>(row) || is<TruthLiteral>(row) || is<WideLiteral>(row) || is<FloatLiteral>(row);
+    }
+
+    // Whether the value means the same outside of a block that began with so many bindings.
+    outlives(value: ExpressionId, bindings: uint32): boolean {
+        const row = this.link.tree.expressions.at(value);
+        return this.stable(value) && (!is<Reference>(row) || row.binding.position < bindings);
     }
 
     constant(binding: Id<Binding>): boolean {
@@ -133,6 +143,12 @@ export class Frame {
     statement(this: mut<Frame>, statement: Statement): void {
         this.flush();
         this.append(statement);
+    }
+
+    // A statement that is in the tree already.
+    include(this: mut<Frame>, statement: Id<Statement>): void {
+        this.flush();
+        this.statements.append(statement);
     }
 
     // The value under a name, so that it can be used more than once.

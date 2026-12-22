@@ -40,6 +40,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/build | objects, arrays, closures, interface values, widening | |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
+| emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
+| emit/cases | the different lists of one region, and the number of each exit | statements |
 | emit/release | a list of releases as statements, the release function of a type, the variables of flags | when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/suspend | tasks and sequences, `Await`, `Yield` | |
@@ -241,20 +243,22 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 - A `finally` reaches to the end of its scope. After it the owners would be gone, but the operations that follow can still use them.
 - If a `return`, `break` or `continue` goes through the `finally` of an inner scope, the scopes around it release in a `finally` as well. In place they would release before the inner one.
 - If a release in place can throw and is inside the `try` of the same scope, the number is set to the empty list before it.
+- If a `Leave` goes out of a written `try` that has a handler, and one of the releases there can throw, the scopes outside of this `try` release in a `finally`. In place, the handler would catch an error of a scope that is outside of it, or it would run after the outer owners are gone.
+- The core gives an operation a `released` edge if a release after it can fail. For the scopes around, it is a failure like any other, and their numbers are set before that release. If the closed types have nothing to close there, the edge is left out.
 
 **Values across the `try`.** Open expressions get their names before the `try`. A value that is computed inside and used after it gets a `let` before the `try` and an assignment at its end.
 
-**The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone.
+**The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone. A loop, and a written `try`, forget the number only if an operation inside has another one.
 
 **A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. `layout/release` marks the types that contain one. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
     try { task.close(); } finally { close(file); }
 
-The error of a close is passed on. It does not enter a written handler of the same body as a failure of a statement would, because it is outside the `try` of that handler or has no edge into it. Every other release cannot throw and is written without protection.
+The error of a close is passed on, and a written handler catches it like any other error. It replaces an error that was on its way. Every other release cannot throw and is written without protection.
 
 **A move** is the value of the place. Nothing is written into the place, because the facts say which owners are left. A `Move`, `Copy` or `Write` of a storage that holds a loan with a key moves both values.
 
-**A store.** The new value is computed first, then the destination, once. The previous value is released after that, and then the new one is stored. If the computation fails, the old value is still there.
+**A store.** The new value is computed first, then the previous one is released, and then the new one is stored. If the computation fails, the old value is still there. If the release can throw, the store is in a `finally`, because after an error the place holds the new value.
 
 **Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation. After it the variable gets back the value it had, from a constant. The variables are declared as `false` at the beginning of the function.
 

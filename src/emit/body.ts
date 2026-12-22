@@ -4,12 +4,13 @@ import type { Block } from "@core/block";
 import type { Build } from "@core/build";
 import type { Compute } from "@core/compute";
 import { BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope } from "@core/control";
+import { type EdgeWay, wayNo, wayYes } from "@core/edge";
+import type { ScopeId, ScopeMark } from "@core/marks";
 import type { OperationId } from "@core/operation";
-import type { ScopeExit } from "@core/release";
 import { type Slot, type SlotId, SlotUse } from "@core/slot";
-import type { Transfer } from "@core/transfer";
+import { type Transfer, Write } from "@core/transfer";
 import { Inputs } from "@program/inputs";
-import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { type borrow, is, move, type mut, type origins, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Marks } from "../layout/graph.js";
 import { Binding, type Label } from "../tree/binding.js";
@@ -18,39 +19,61 @@ import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type St
 import { Routine } from "../tree/routine.js";
 import { compute } from "./compute.js";
 import { afterTest, branch, choice, headTest, Loops, repeat, separated, stepValue } from "./control.js";
+import { Exits, needed } from "./exits.js";
 import { type ExpressionId, integer, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { Homes } from "./homes.js";
-import { Outline } from "./outline.js";
+import { Outline, Spot } from "./outline.js";
 import { operand, taken } from "./place.js";
-import { needed, Regions } from "./regions.js";
+import { finallyForm, Regions } from "./regions.js";
 import { assign, declare, hold, keyName } from "./result.js";
+import { Scopes } from "./scope.js";
 import type { Source } from "./source.js";
-import { reusesObject, transfer } from "./transfer.js";
+import { replace, Replaced, reusesObject, transfer, writtenValue } from "./transfer.js";
 
 // For each operation the slots that are declared before it, as a list through the slots.
 class Declarations {
     // One more than a slot, or zero.
     private first: Marks;
     private next: Marks;
+    // For each scope the slots that are declared before its `try`.
+    private outside: Marks;
 
-    constructor(source: Source, outline: Outline, homes: Homes) {
+    constructor(source: Source, outline: Outline, regions: Regions, homes: Homes) {
         const slots = source.code.body.rows.slots.count();
         this.first = new Marks(source.code.body.rows.operations.count());
         this.next = new Marks(slots);
+        this.outside = new Marks(source.code.body.rows.scopes.count());
         for (let position = slots; position > 0; position -= 1) {
             const slot = new Id<Slot>(position - 1);
             if (!declared(source, homes, slot)) continue;
             const home = homes.at(slot);
             if (home === null || home.constant) continue;
-            const operation = outline.operation(source.code.body.rows, home.spot);
-            this.next.set(slot.position, this.first.at(operation.position));
-            this.first.set(operation.position, position);
+            this.add(source, outline, regions, slot, home.spot);
         }
     }
 
-    run(frame: mut<Frame>, source: Source, operation: OperationId): void {
-        let link = this.first.at(operation.position);
+    private add(this: mut<Declarations>, source: Source, outline: Outline, regions: Regions, slot: SlotId, spot: Spot): void {
+        const blocks = outline.count();
+        if (spot.block < blocks) {
+            const scope = regions.around(outline, spot) === null ? null : outline.scopeOf(spot.block);
+            if (scope !== null) {
+                this.next.set(slot.position, this.outside.at(scope.position));
+                this.outside.set(scope.position, slot.position + 1);
+                return;
+            }
+        }
+        const block = spot.block < blocks ? spot.block : outline.scope(new Id<ScopeMark>(spot.block - blocks));
+        const operation = outline.operation(source.code.body.rows, new Spot(block, spot.position));
+        this.next.set(slot.position, this.first.at(operation.position));
+        this.first.set(operation.position, slot.position + 1);
+    }
+
+    before(frame: mut<Frame>, source: Source, operation: OperationId): void { this.run(frame, source, this.first.at(operation.position)); }
+    beforeScope(frame: mut<Frame>, source: Source, scope: ScopeId): void { this.run(frame, source, this.outside.at(scope.position)); }
+
+    private run(frame: mut<Frame>, source: Source, start: uint32): void {
+        let link = start;
         while (link !== 0) {
             declare(frame, source, new Id<Slot>(link - 1));
             link = this.next.at(link - 1);
@@ -81,7 +104,7 @@ class Part {
 class Writer {
     frame: mut<Frame, frame>;
     private readonly source: borrow<Source, source>;
-    private readonly regions: Regions;
+    private scopes: origins<Scopes, source | outline | exits | regions>;
     private readonly homes: Homes;
     private readonly declarations: Declarations;
     private inputs: Inputs;
@@ -89,15 +112,13 @@ class Writer {
     // Where a returned loan puts its key.
     private out: Id<Binding> | null;
 
-    constructor(frame: mut<Frame>, source: Source) {
+    constructor(frame: mut<Frame>, source: Source, outline: Outline, exits: Exits, regions: Regions) {
         this.frame = frame;
         this.source = source;
-        const outline = new Outline(source.code.body);
-        const regions = new Regions(source.code, source.layout.releasing, outline);
-        const homes = new Homes(source.code, source.layout, outline, regions);
-        this.declarations = new Declarations(source, outline, homes);
+        const homes = new Homes(source.code, outline, exits, regions);
+        this.declarations = new Declarations(source, outline, regions, homes);
         this.homes = move(homes);
-        this.regions = move(regions);
+        this.scopes = new Scopes(source, outline, exits, regions);
         this.inputs = new Inputs();
         this.loops = new Loops(source.code.body.rows.loops.count());
         this.out = null;
@@ -131,10 +152,14 @@ class Writer {
         return move(result);
     }
 
-    block(this: mut<Writer>, block: Block): void {
-        for (let position: uint32 = 0; position < block.count; position += 1) {
+    start(this: mut<Writer>): void { this.scopes.flags.declare(this.frame, this.source); }
+
+    block(this: mut<Writer>, block: Block): void { this.range(block, 0, block.count); }
+
+    private range(this: mut<Writer>, block: Block, first: uint32, end: uint32): void {
+        for (let position = first; position < end; position += 1) {
             const id = this.source.code.body.rows.operation(block, position);
-            this.declarations.run(this.frame, this.source, id);
+            this.declarations.before(this.frame, this.source, id);
             this.operation(id);
         }
     }
@@ -158,46 +183,113 @@ class Writer {
 
     private operation(this: mut<Writer>, id: OperationId): void {
         if (!this.structured(id)) {
+            this.scopes.before(this.frame, id);
             this.simple(id);
+            this.scopes.after(this.frame, id);
             return;
         }
+        if (this.leaves(id)) this.scopes.leaving(this.frame, id);
         this.take(id);
         this.control(id);
+        if (!this.leaves(id)) this.scopes.after(this.frame, id);
     }
+
+    private leaves(id: OperationId): boolean { return is<Leave>(this.source.code.body.rows.operations.at(id).operation); }
 
     private simple(this: mut<Writer>, id: OperationId): void {
         const row = this.source.code.body.rows.operations.at(id);
         const operation = row.operation;
         if (is<Transfer>(operation) && reusesObject(this.source, operation)) this.frame.flush();
         this.take(id);
-        if (is<Transfer>(operation)) transfer(this.frame, this.source, this.homes, id, operation);
+        if (is<Write>(operation) && this.replaces(id)) {
+            const value = writtenValue(this.frame, this.source, operation);
+            const released = this.scopes.previous(this.frame, id);
+            const old = new Replaced(move(released), this.scopes.previousThrows(id));
+            replace(this.frame, this.source, this.homes, operation, value, old);
+        } else if (is<Transfer>(operation)) transfer(this.frame, this.source, this.homes, operation);
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
         else if (is<Build>(operation)) throw new Error("Building is not written yet");
         else throw new Error("Calls are not written yet");
     }
 
+    // Whether the write releases the value that was there.
+    private replaces(id: OperationId): boolean {
+        return needed(this.source.code, this.source.layout.releasing, this.source.code.facts.operations.at(id).previous);
+    }
+
     private control(this: mut<Writer>, id: OperationId): void {
         const operation = this.source.code.body.rows.operations.at(id).operation;
         if (is<Scope>(operation)) this.scope(operation);
-        else if (is<Choose>(operation)) this.choose(operation);
-        else if (is<Loop>(operation)) this.loop(operation);
-        else if (is<Protect>(operation)) this.protect(operation);
+        else if (is<Choose>(operation)) this.choose(id, operation);
+        else if (is<Loop>(operation)) this.loop(id, operation);
+        else if (is<Protect>(operation)) this.protect(id, operation);
         else if (is<Leave>(operation)) this.leave(operation);
         else throw new Error("Tasks and sequences are not written yet");
     }
 
     private scope(this: mut<Writer>, scope: Scope): void {
-        const exits = this.source.code.facts.scopes.at(scope.mark);
-        for (let position: uint32 = 0; position < exits.count; position += 1) {
-            const exit = this.source.code.facts.exits.at(this.source.code.facts.pool.at<ScopeExit>(exits, position));
-            if (needed(this.source.code, this.source.layout.releasing, exit.releases)) throw new Error("Releases are not written yet");
+        const region = this.scopes.region(scope.mark);
+        const count = scope.body.count;
+        if (region === null) {
+            this.block(scope.body);
+            this.end(scope);
+            return;
         }
-        this.block(scope.body);
+        this.range(scope.body, 0, region.first);
+        this.declarations.beforeScope(this.frame, this.source, scope.mark);
+        this.scopes.enter(this.frame, scope.mark, region);
+        const bindings = this.frame.link.tree.bindings.count();
+        this.range(scope.body, region.first, region.last + 1);
+        const whole = region.last + 1 === count;
+        if (whole && region.form.same(finallyForm)) this.end(scope);
+        let body = this.opened();
+        const results = this.results(body, bindings);
+        this.scopes.leave(this.frame, body.statements);
+        for (let position: uint32 = 0; position < results.count(); position += 1) this.frame.push(results.at(position));
+        if (whole && region.form.same(finallyForm)) return;
+        this.range(scope.body, region.last + 1, count);
+        this.end(scope);
     }
 
-    private part(this: mut<Writer>, block: Block): Part {
+    private end(this: mut<Writer>, scope: Scope): void {
+        if (scope.body.count === 0) return;
+        const last = this.source.code.body.rows.operation(scope.body, scope.body.count - 1);
+        this.scopes.end(this.frame, scope.mark, last);
+    }
+
+    // A variable for each value of the block, which is assigned at its end.
+    private results(this: mut<Writer>, body: mut<Part>, bindings: uint32): IdList<Expression> {
+        let results = new IdList<Expression>();
+        for (let position: uint32 = 0; position < body.values.count(); position += 1) {
+            const value = body.values.at(position);
+            if (this.frame.outlives(value, bindings)) {
+                results.append(value);
+                continue;
+            }
+            const target = this.result();
+            const row = this.store(target, value);
+            body.statements.append(row);
+            results.append(target);
+        }
+        return move(results);
+    }
+
+    private result(this: mut<Writer>): ExpressionId {
+        const binding = this.frame.link.tree.bindings.add(new Binding(null));
+        this.frame.statement(new Variable(binding, null));
+        this.frame.settle(binding);
+        return reference(this.frame.link.tree, binding);
+    }
+
+    private part(this: mut<Writer>, id: OperationId, way: EdgeWay, block: Block): Part {
         this.frame.enter();
+        this.scopes.flags.on(this.frame, id, way);
         this.block(block);
+        return this.opened();
+    }
+
+    // The block that ends here: its statements and its open expressions.
+    private opened(this: mut<Writer>): Part {
         let values = new IdList<Expression>();
         while (this.frame.pending() !== 0) values.append(this.frame.pop());
         values.reverse();
@@ -205,10 +297,16 @@ class Writer {
         return new Part(move(statements), move(values));
     }
 
-    private choose(this: mut<Writer>, choose: Choose): void {
+    private choose(this: mut<Writer>, id: OperationId, choose: Choose): void {
         const test = operand(this.frame, this.source, choose.test);
-        const yes = this.part(choose.yes);
-        const no = this.part(choose.no);
+        const before = this.scopes.numbersHere();
+        const yes = this.part(id, wayYes, choose.yes);
+        const after = this.scopes.numbersHere();
+        this.scopes.restore(before);
+        const no = this.part(id, wayNo, choose.no);
+        // A side that does not end here has no say.
+        if (!this.completes(choose.no)) this.scopes.restore(after);
+        else if (this.completes(choose.yes)) this.scopes.join(after);
         const count = yes.values.count();
         if (count !== no.values.count()) throw new Error("Only one side of a branch has a value");
         if (count === 0) {
@@ -226,16 +324,19 @@ class Writer {
         this.join(test, move(yes), move(no));
     }
 
+    private completes(block: Block): boolean {
+        if (block.count === 0) return true;
+        const last = this.source.code.body.rows.operation(block, block.count - 1);
+        return this.source.code.facts.operations.at(last).completes;
+    }
+
     // The value of a branch with statements gets a variable.
     private join(this: mut<Writer>, test: ExpressionId, yes: owned<Part>, no: owned<Part>): void {
         let results = new IdList<Expression>();
         for (let position: uint32 = 0; position < yes.values.count(); position += 1) {
-            const binding = this.frame.link.tree.bindings.add(new Binding(null));
-            this.frame.statement(new Variable(binding, null));
-            const target = reference(this.frame.link.tree, binding);
+            const target = this.result();
             yes.statements.append(this.store(target, yes.values.at(position)));
             no.statements.append(this.store(target, no.values.at(position)));
-            this.frame.settle(binding);
             results.append(target);
         }
         branch(this.frame, test, yes.statements, no.statements);
@@ -253,13 +354,18 @@ class Writer {
         return this.frame.leave();
     }
 
-    private loop(this: mut<Writer>, loop: Loop): void {
+    private loop(this: mut<Writer>, id: OperationId, loop: Loop): void {
         this.loops.enter(loop.mark);
+        const before = this.scopes.numbersHere();
+        // The step comes after any `continue`, and the body after any step.
+        this.scopes.meet(id, before);
         const step = this.statements(loop.step);
         const value = stepValue(this.frame.link.tree, step);
         const separate = value === null && step.count() !== 0;
         const inner: Id<Label> | null = separate ? this.loops.separate(this.frame.link.tree, loop.mark) : null;
+        this.scopes.meet(id, before);
         const whole = this.statements(loop.body);
+        this.scopes.meet(id, before);
         const test = headTest(this.frame.link.tree, whole);
         const body = test === null ? move(whole) : afterTest(whole);
         this.loops.leave();
@@ -272,8 +378,10 @@ class Writer {
         repeat(this.frame, label, test, null, both);
     }
 
-    private protect(this: mut<Writer>, protect: Protect): void {
+    private protect(this: mut<Writer>, id: OperationId, protect: Protect): void {
+        const before = this.scopes.numbersHere();
         const inside = this.statements(protect.body);
+        this.scopes.meet(id, before);
         const body = this.frame.link.tree.block(inside);
         const handler = protect.handler;
         const finalizer = protect.finalizer;
@@ -288,8 +396,10 @@ class Writer {
             hold(this.frame, this.source, handler.error, value);
             this.block(handler.body);
             handled = this.frame.leave();
+            this.scopes.meet(id, before);
         }
         const last = finalizer === null ? new IdList<Statement>() : this.statements(finalizer.body);
+        this.scopes.meet(id, before);
         const end = this.frame.link.tree.block(last);
         if (handler === null) {
             this.frame.statement(new Guarded(body, new Finalized(end)));
@@ -339,8 +449,12 @@ class Writer {
 
 // The parameters and the statements of a function that is neither a task nor a sequence.
 export function writeBody(frame: mut<Frame>, source: Source): Routine {
-    let writer = new Writer(frame, source);
+    const outline = new Outline(source.code.body);
+    const exits = new Exits(source.code, source.layout.releasing, outline);
+    const regions = new Regions(source.code, outline, exits);
+    let writer = new Writer(frame, source, outline, exits, regions);
     const inputs = writer.parameters();
+    writer.start();
     writer.block(source.code.body.root);
     const body = writer.frame.finish();
     const parameters = writer.frame.link.tree.bindings.run(inputs);

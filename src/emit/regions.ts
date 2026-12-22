@@ -1,15 +1,15 @@
 import { Id } from "@base/id";
 import { Protect } from "@core/control";
-import { type Edge, wayClosed, wayFailed, wayLeft } from "@core/edge";
-import type { ScopeMark } from "@core/marks";
+import { type Edge, wayClosed, wayLeft } from "@core/edge";
+import type { ScopeId } from "@core/marks";
 import type { OperationRow } from "@core/operation";
-import { Release, type ReleaseStep } from "@core/release";
+import type { ReleaseStep, ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import type { Verified } from "@core/verified";
-import { appendRow, createList, type List, rowAt } from "@platform/list";
+import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
 import { type ImplicitlyCopyable, is, type uint32 } from "tsonic/core";
-import type { Releasing } from "../layout/release.js";
-import type { Outline } from "./outline.js";
+import { type Exits, failure } from "./exits.js";
+import type { Outline, Spot } from "./outline.js";
 
 class Form implements ImplicitlyCopyable {
     readonly label: string;
@@ -40,47 +40,86 @@ export class Region implements ImplicitlyCopyable {
     }
 }
 
-// Whether a release does something in this program.
-export function active(releasing: Releasing, step: ReleaseStep): boolean {
-    return !is<Release>(step) || (!step.plain && releasing.has(step.type));
-}
-
-// Whether the list has a release that does something.
-export function needed(code: Verified, releasing: Releasing, releases: Run<ReleaseStep>): boolean {
-    for (let position: uint32 = 0; position < releases.count; position += 1) {
-        const id = code.facts.pool.at(releases, position);
-        const step = code.facts.releases.at(id);
-        if (active(releasing, step)) return true;
-    }
-    return false;
-}
-
+// The regions of all scopes. An inner scope comes first, because its form decides about the ones around it.
 export class Regions {
     private rows: List<Region | null>;
 
-    constructor(code: Verified, releasing: Releasing, outline: Outline) {
+    constructor(code: Verified, outline: Outline, exits: Exits) {
         this.rows = createList<Region | null>();
-        for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
-            const scope = new Id<ScopeMark>(position);
-            const row = region(code, releasing, outline, scope);
-            appendRow(this.rows, row);
+        for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) appendRow<Region | null>(this.rows, null);
+        for (let block = outline.count(); block > 0; block -= 1) {
+            const scope = outline.scopeOf(block - 1);
+            if (scope === null) continue;
+            const row = this.region(code, outline, exits, scope);
+            replaceRow<Region | null>(this.rows, scope.position, row);
         }
     }
 
-    at(scope: Id<ScopeMark>): Region | null { return rowAt(this.rows, scope.position); }
+    at(scope: ScopeId): Region | null { return rowAt(this.rows, scope.position); }
+
+    // The region that contains the position, or null.
+    around(outline: Outline, spot: Spot): Region | null {
+        const scope = outline.scopeOf(spot.block);
+        const region = scope === null ? null : this.at(scope);
+        return region === null || spot.position < region.first || spot.position > region.last ? null : region;
+    }
+
+    private region(code: Verified, outline: Outline, exits: Exits, scope: ScopeId): Region | null {
+        const block = outline.scope(scope);
+        const run = code.facts.scopes.at(scope);
+        let result: Region | null = null;
+        for (let position: uint32 = 0; position < run.count; position += 1) {
+            const id = code.facts.pool.at(run, position);
+            if (!exits.matters(id)) continue;
+            const edge = code.facts.exits.at(id).edge;
+            const form = this.formOf(code, outline, exits, block, edge);
+            if (form !== null) result = extend(result, block, outline.inBlock(edge.operation, block), form);
+        }
+        if (result === null) return null;
+        const whole = result.form.same(finallyForm) || sameList(code, outline, exits, run, result);
+        return whole ? new Region(block, result.first, outline.size(block) - 1, finallyForm) : result;
+    }
+
+    // The form that the edge needs, or null if its releases can be written in place.
+    private formOf(code: Verified, outline: Outline, exits: Exits, block: uint32, edge: Edge): Form | null {
+        if (failure(code, edge)) return catchForm;
+        if (edge.way.same(wayClosed)) return finallyForm;
+        return edge.way.same(wayLeft) && this.crosses(code, outline, exits, block, edge) ? finallyForm : null;
+    }
+
+    // Whether a finalizer runs between the operation and the end of the scope, a written one or that of an inner scope,
+    // or whether a handler in between could catch an error of the releases.
+    private crosses(code: Verified, outline: Outline, exits: Exits, block: uint32, edge: Edge): boolean {
+        let spot = outline.spot(edge.operation);
+        while (spot.block !== block) {
+            const region = this.around(outline, spot);
+            if (region !== null && region.form.same(finallyForm)) return true;
+            const owner = new Id<OperationRow>(outline.owner(spot.block) - 1);
+            const operation = code.body.rows.operations.at(owner).operation;
+            // The finalizer does not run again when it leaves by itself.
+            if (is<Protect>(operation) && operation.finalizer !== null && !last(outline, spot.block, owner)) return true;
+            if (is<Protect>(operation) && operation.handler !== null && spot.block === outline.inside(owner)
+                && exits.endThrows(edge.operation)) return true;
+            spot = outline.spot(owner);
+        }
+        return false;
+    }
 }
 
-function region(code: Verified, releasing: Releasing, outline: Outline, scope: Id<ScopeMark>): Region | null {
-    const block = outline.scope(scope);
-    const exits = code.facts.scopes.at(scope);
-    let result: Region | null = null;
-    for (let position: uint32 = 0; position < exits.count; position += 1) {
-        const exit = code.facts.exits.at(code.facts.pool.at(exits, position));
-        if (!needed(code, releasing, exit.releases)) continue;
-        const form = formOf(code, outline, block, exit.edge);
-        if (form !== null) result = extend(result, block, inside(outline, block, exit.edge), form);
+// Whether every way out of the scope is in the region or after it, and has the same list. One of them is not a failure.
+function sameList(code: Verified, outline: Outline, exits: Exits, run: Run<ScopeExit>, region: Region): boolean {
+    let list: Run<ReleaseStep> | null = null;
+    let normal = false;
+    for (let position: uint32 = 0; position < run.count; position += 1) {
+        const id = code.facts.pool.at(run, position);
+        if (!exits.happens(id)) continue;
+        const exit = code.facts.exits.at(id);
+        if (list === null) list = exit.releases;
+        else if (exit.releases.first !== list.first || exit.releases.count !== list.count) return false;
+        if (outline.inBlock(exit.edge.operation, region.block) < region.first) return false;
+        if (!failure(code, exit.edge)) normal = true;
     }
-    return result;
+    return normal;
 }
 
 function extend(known: Region | null, block: uint32, position: uint32, form: Form): Region {
@@ -90,34 +129,7 @@ function extend(known: Region | null, block: uint32, position: uint32, form: For
     return new Region(block, first, last, known.form.same(finallyForm) ? finallyForm : form);
 }
 
-// The form that the edge needs, or null if its releases can be written in place.
-function formOf(code: Verified, outline: Outline, block: uint32, edge: Edge): Form | null {
-    if (edge.way.same(wayFailed)) return catchForm;
-    if (edge.way.same(wayClosed)) return finallyForm;
-    return edge.way.same(wayLeft) && crosses(code, outline, block, edge) ? finallyForm : null;
-}
-
-// Whether a written finalizer runs between the operation and the end of the scope.
-function crosses(code: Verified, outline: Outline, block: uint32, edge: Edge): boolean {
-    let spot = outline.spot(edge.operation);
-    while (spot.block !== block) {
-        const owner = new Id<OperationRow>(outline.owner(spot.block) - 1);
-        const operation = code.body.rows.operations.at(owner).operation;
-        // The finalizer does not run again when it leaves by itself.
-        if (is<Protect>(operation) && operation.finalizer !== null && !last(outline, spot.block, owner)) return true;
-        spot = outline.spot(owner);
-    }
-    return false;
-}
-
 // Whether the block is the last one of its operation. In a `Protect` with a finalizer that is the finalizer.
 function last(outline: Outline, block: uint32, owner: Id<OperationRow>): boolean {
     return block + 1 === outline.count() || outline.owner(block + 1) !== owner.position + 1;
-}
-
-// The position in the block of the operation that contains the edge.
-function inside(outline: Outline, block: uint32, edge: Edge): uint32 {
-    let spot = outline.spot(edge.operation);
-    while (spot.block !== block) spot = outline.spot(new Id<OperationRow>(outline.owner(spot.block) - 1));
-    return spot.position;
 }

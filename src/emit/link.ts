@@ -34,6 +34,8 @@ export class Link {
     private copies: Marks;
     // Types whose copy function is not written yet.
     private uncopied: IdList<TypeRow>;
+    private releases: Marks;
+    private unreleased: IdList<TypeRow>;
 
     constructor(module: Module, runtimeFolder: string) {
         this.tree = new Tree();
@@ -48,6 +50,8 @@ export class Link {
         this.constants = new Marks(0);
         this.copies = new Marks(0);
         this.uncopied = new IdList<TypeRow>();
+        this.releases = new Marks(0);
+        this.unreleased = new IdList<TypeRow>();
     }
 
     item(this: mut<Link>, item: ModuleItem): void { appendRow(this.items, item); }
@@ -100,6 +104,19 @@ export class Link {
         this.uncopied.append(type);
         return binding;
     }
+
+    // The binding of the function that releases a value of the type. `emit/release` writes the function.
+    release(this: mut<Link>, type: TypeId): Id<Binding> {
+        this.releases.grow(type.position + 1);
+        const known = this.releases.at(type.position);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const binding = this.tree.bindings.add(new Binding("release"));
+        this.releases.set(type.position, binding.position + 1);
+        this.unreleased.append(type);
+        return binding;
+    }
+
+    nextRelease(this: mut<Link>): TypeId | null { return this.unreleased.count() === 0 ? null : this.unreleased.pop(); }
 
     // A type whose copy function has to be written next, or null.
     nextCopy(this: mut<Link>): TypeId | null { return this.uncopied.count() === 0 ? null : this.uncopied.pop(); }

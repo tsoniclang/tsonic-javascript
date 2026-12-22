@@ -1,9 +1,10 @@
+import { Id } from "@base/id";
 import { Uint32Vector } from "@base/uint32-vector";
 import { Block } from "@core/block";
 import type { Body, BodyRows } from "@core/body";
 import { Choose, Loop, Protect, Scope } from "@core/control";
-import type { ScopeId } from "@core/marks";
-import type { Operation, OperationId } from "@core/operation";
+import type { ScopeId, ScopeMark } from "@core/marks";
+import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 
@@ -26,8 +27,9 @@ export class Outline {
     private owners: Uint32Vector;
     // For each operation with blocks the number of its first one.
     private contents: Marks;
-    // For each scope the number of its body.
+    // For each scope the number of its body, and for each block one more than its scope, or zero.
     private scopes: Marks;
+    private marks: Uint32Vector;
     // Blocks whose operations have no number yet.
     private firsts: Uint32Vector;
     private counts: Uint32Vector;
@@ -38,6 +40,7 @@ export class Outline {
         this.contents = new Marks(body.rows.operations.count());
         this.owners = new Uint32Vector(0xffff_ffff);
         this.scopes = new Marks(body.rows.scopes.count());
+        this.marks = new Uint32Vector(0xffff_ffff);
         this.firsts = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
         this.add(body.root, 0);
@@ -45,6 +48,7 @@ export class Outline {
     }
 
     count(): uint32 { return this.owners.count(); }
+    size(block: uint32): uint32 { return this.counts.at(block); }
     spot(operation: OperationId): Spot { return new Spot(this.blocks.at(operation.position), this.positions.at(operation.position)); }
 
     // The operation at a position of a block.
@@ -66,8 +70,33 @@ export class Outline {
     owner(block: uint32): uint32 { return this.owners.at(block); }
     scope(scope: ScopeId): uint32 { return this.scopes.at(scope.position); }
 
+    // The scope whose body is this block, or null.
+    scopeOf(block: uint32): ScopeId | null {
+        const mark = this.marks.at(block);
+        return mark === 0 ? null : new Id<ScopeMark>(mark - 1);
+    }
+
+    // The position in the block of the operation that contains this one.
+    inBlock(operation: OperationId, block: uint32): uint32 {
+        let spot = this.spot(operation);
+        while (spot.block !== block) spot = this.spot(new Id<OperationRow>(this.owner(spot.block) - 1));
+        return spot.position;
+    }
+
+    // Whether the operation is one of the blocks of the other, at any depth.
+    contains(outer: OperationId, operation: OperationId): boolean {
+        let block = this.spot(operation).block;
+        while (block !== 0) {
+            const owner = this.owner(block) - 1;
+            if (owner === outer.position) return true;
+            block = this.blocks.at(owner);
+        }
+        return false;
+    }
+
     private add(this: mut<Outline>, block: Block, owner: uint32): void {
         this.owners.append(owner);
+        this.marks.append(0);
         this.firsts.append(block.first);
         this.counts.append(block.count);
     }
@@ -89,6 +118,7 @@ export class Outline {
             const next = this.owners.count();
             this.scopes.set(operation.mark.position, next);
             this.add(operation.body, owner);
+            this.marks.replace(next, operation.mark.position + 1);
         } else if (is<Choose>(operation)) {
             this.add(operation.yes, owner);
             this.add(operation.no, owner);

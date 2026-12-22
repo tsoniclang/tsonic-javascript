@@ -10,7 +10,7 @@ const mode = { read: 0, change: 1, value: 2 };
 
 // One function while it is written. A place is [slot, ...steps], a step is made by `field`, `element`, `arm` or `target`.
 class Code {
-    constructor(program) { this.program = program; this.draft = client.createDraft(); this.types = []; }
+    constructor(program) { this.program = program; this.draft = client.createDraft(); this.types = []; this.steps = new Map(); this.known = new Map(); this.lists = new Map(); }
 
     slot(kind, type, content) {
         const position = client[kind](this.draft, type, mode[content]);
@@ -66,10 +66,64 @@ class Code {
         this.inside(() => step(mark));
         client.repeats(this.draft, mark);
     }
-    leave(result, from) { this.write([result], from); client.returns(this.draft); }
-    end() { client.returns(this.draft); }
-    break(mark) { client.breaks(this.draft, mark); }
-    continue(mark) { client.continues(this.draft, mark); }
+    leave(result, from) { this.write([result], from); return this.end(); }
+    end() { client.returns(this.draft); return this.last(); }
+    break(mark) { client.breaks(this.draft, mark); return this.last(); }
+    continue(mark) { client.continues(this.draft, mark); return this.last(); }
+
+    // The number of the operation that was written last.
+    last() { return client.lastOperation(this.draft); }
+    scope(body) {
+        const mark = client.scope(this.draft);
+        this.inside(() => body(mark));
+        client.scoped(this.draft, mark);
+        return mark;
+    }
+    protect(body, handler, finalizer) {
+        const error = handler ? client.errorSlot(this.draft, this.program.text) : -1, pending = finalizer ? client.errorSlot(this.draft, this.program.text) : -1;
+        this.inside(body);
+        if (handler) this.inside(() => handler(error));
+        if (finalizer) this.inside(finalizer);
+        client.protects(this.draft, error + 1, pending + 1);
+        return this.last();
+    }
+    raise(error) { client.raises(this.draft, error); return this.last(); }
+
+    // What verify finds out. A release is { place, type, flag, arm } or { flag, first, second }; an edge is [operation, way].
+    // Equal releases and equal lists have the same number.
+    release(step) {
+        const list = step.first ? [step.first, step.second].map(steps => this.list(steps)) : [this.places(step.place), step.type, (step.flag ?? -1) + 1, (step.arm ?? -1) + 1];
+        const key = (step.first ? "either " + step.flag + " " : "") + list;
+        if (!this.steps.has(key)) this.steps.set(key, step.first ? client.either(this.draft, step.flag, ...list) : client.release(this.draft, ...list));
+        return this.steps.get(key);
+    }
+    places(place) {
+        const key = JSON.stringify(place);
+        if (!this.known.has(key)) this.known.set(key, this.place(place));
+        return this.known.get(key);
+    }
+    list(steps) {
+        const all = steps.map(step => this.release(step)), key = String(all);
+        if (!this.lists.has(key)) { for (const step of all) client.step(this.draft, step); this.lists.set(key, client.steps(this.draft)); }
+        return this.lists.get(key);
+    }
+    // `exits` has a list of [operation, way, steps] for each scope.
+    facts({ exits = [], flags = [], previous = new Map(), open = new Set() }) {
+        for (const [mark, list] of exits.entries()) {
+            for (const [operation, way, steps] of list) client.exit(this.draft, mark, operation, way, this.list(steps));
+            client.exits(this.draft);
+        }
+        for (const { set, clear } of flags) {
+            for (const edge of set) client.edge(this.draft, ...edge);
+            client.flagSet(this.draft);
+            for (const edge of clear) client.edge(this.draft, ...edge);
+            client.flagClear(this.draft);
+        }
+        const last = this.last();
+        for (let position = 0; position <= last; position += 1) {
+            client.operationFacts(this.draft, previous.has(position) ? this.list(previous.get(position)) + 1 : 0, !open.has(position));
+        }
+    }
 
     take(inputs) { for (const input of inputs) client.take(this.draft, input); }
     call(target, inputs, result = -1) { this.take(inputs); client.callsInstance(this.draft, result + 1, target); }

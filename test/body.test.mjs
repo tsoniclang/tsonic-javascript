@@ -1,23 +1,7 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { before, test } from "node:test";
-import { arm, field, load, Program, target } from "./program/build.mjs";
-
-let number = 0;
-before(async () => {
-    await load();
-    await mkdir(".temp/bodies/runtime", { recursive: true });
-    await cp("src/runtime", ".temp/bodies/runtime", { recursive: true, filter: path => !path.endsWith(".ts") });
-    await writeFile(".temp/bodies/package.json", '{ "type": "module" }');
-});
-
-// The functions of the program as a module, and its text.
-async function run(program) {
-    const text = program.print(), path = resolve(".temp/bodies/case" + (number += 1) + ".js");
-    await writeFile(path, text);
-    return { text, api: await import(path + "?" + process.pid) };
-}
+import { test } from "node:test";
+import { Program, target } from "./program/build.mjs";
+import { random, run } from "./program/run.mjs";
 
 test("a temporary is written where it is used, and a returned value in the return", async () => {
     const program = new Program(), { int32 } = program;
@@ -101,9 +85,6 @@ test("the test of an arm fits the form of the union", async () => {
     const { api } = await run(program);
     for (const [name, , , samples] of cases) for (const [value, wanted] of samples) assert.equal(api[name](value), wanted, name);
 });
-
-// The same numbers in every run.
-function* random(seed) { for (let state = seed >>> 0; ;) { state = Math.imul(state ^ state >>> 15, 0x2c1b3c6d) + 0x9e3779b9 >>> 0; yield (state ^ state >>> 13) >>> 0; } }
 
 class Left { constructor(kind, mark, value) { this.kind = kind; this.mark = mark; this.value = value; } }
 

@@ -78,9 +78,11 @@ This is the complete list of the files in `src`. There is one backend and no pat
         outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
         regions.ts            which operations of a scope a `try` contains
-        release.ts            a list of releases as statements, and its flags (not written yet)
+        exits.ts              the exits of each operation, and which releases can fail
+        cases.ts              the different lists of a region, and their numbers
+        release.ts            a list of releases as statements, and its flags
         result.ts             the way from an operation to the slot of its result
-        scope.ts              releases on each way out (not written yet)
+        scope.ts              releases on each way out
         source.ts             the body that is translated and the answers about it
         storage.ts            where the slots of a body are
         suspend.ts            tasks and sequences (not written yet)

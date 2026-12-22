@@ -15,6 +15,7 @@ import { plainRoutine, Routine } from "../tree/routine.js";
 import { If, Return, type Statement } from "../tree/statement.js";
 import { type ExpressionId, integer, invoke, invoke1, member, reference } from "./expression.js";
 import type { Link } from "./link.js";
+import { writeRelease } from "./release.js";
 import { active } from "./union.js";
 
 // Whether a copy can be the value itself.
@@ -112,9 +113,12 @@ function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: Type
 
 // Writes the functions of all types that the module asked for. A function can ask for another one.
 export function writeHelpers(link: mut<Link>, program: Program, layout: Layout): void {
-    let type = link.nextCopy();
-    while (type !== null) {
-        writeCopy(link, program, layout, type);
-        type = link.nextCopy();
+    let copy = link.nextCopy();
+    let release = link.nextRelease();
+    while (copy !== null || release !== null) {
+        if (copy !== null) writeCopy(link, program, layout, copy);
+        if (release !== null) writeRelease(link, program, layout, release);
+        copy = link.nextCopy();
+        release = link.nextRelease();
     }
 }

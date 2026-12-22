@@ -14,33 +14,26 @@ import type { Verified } from "@core/verified";
 import { Inputs, resultOf } from "@program/inputs";
 import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
-import type { Layout } from "../layout/layout.js";
+import type { Exits } from "./exits.js";
 import { type Outline, Spot } from "./outline.js";
-import { needed, type Regions } from "./regions.js";
+import type { Regions } from "./regions.js";
 
 // The blocks of a body together with the regions of its scopes. A region has the number of its scope after all blocks.
 class Levels {
     private readonly outline: borrow<Outline, outline>;
     private readonly regions: borrow<Regions, regions>;
-    // For each block one more than its scope, or zero.
-    private scopes: Marks;
     private depths: Marks;
 
     constructor(outline: Outline, regions: Regions, scopes: uint32) {
         this.outline = outline;
         this.regions = regions;
-        this.scopes = new Marks(outline.count());
-        for (let position: uint32 = 0; position < scopes; position += 1) {
-            const block = outline.scope(new Id<ScopeMark>(position));
-            this.scopes.set(block, position + 1);
-        }
         this.depths = new Marks(outline.count() + scopes);
         for (let block: uint32 = 1; block < outline.count(); block += 1) {
             const around = this.around(new Spot(block, 0));
             const depth = this.depths.at(around.block) + 1;
             this.depths.set(block, depth);
-            const scope = this.scopes.at(block);
-            if (scope !== 0) this.depths.set(outline.count() + scope - 1, depth + 1);
+            const scope = outline.scopeOf(block);
+            if (scope !== null) this.depths.set(outline.count() + scope.position, depth + 1);
         }
     }
 
@@ -48,11 +41,9 @@ class Levels {
 
     // The innermost block or region of a position in a block.
     private innermost(spot: Spot): Spot {
-        const scope = this.scopes.at(spot.block);
-        if (scope === 0) return spot;
-        const region = this.regions.at(new Id<ScopeMark>(scope - 1));
-        if (region === null || spot.position < region.first || spot.position > region.last) return spot;
-        return new Spot(this.outline.count() + scope - 1, spot.position);
+        const scope = this.outline.scopeOf(spot.block);
+        if (scope === null || this.regions.around(this.outline, spot) === null) return spot;
+        return new Spot(this.outline.count() + scope.position, spot.position);
     }
 
     operation(id: OperationId): Spot { return this.innermost(this.outline.spot(id)); }
@@ -132,7 +123,7 @@ export class Homes {
     // Every write of the result slot is followed by the return.
     private direct: SlotId | null;
 
-    constructor(code: Verified, layout: Layout, outline: Outline, regions: Regions) {
+    constructor(code: Verified, outline: Outline, exits: Exits, regions: Regions) {
         const slots = code.body.rows.slots.count();
         const levels = new Levels(outline, regions, code.body.rows.scopes.count());
         this.blocks = new Marks(slots);
@@ -144,7 +135,7 @@ export class Homes {
         this.direct = null;
         this.operations(code, levels);
         for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
-            this.exits(code, layout, levels, new Id<ScopeMark>(position));
+            this.exits(code, exits, levels, new Id<ScopeMark>(position));
         }
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(levels, position)) this.constants.set(position, 1);
         const result = code.body.result;
@@ -239,11 +230,12 @@ export class Homes {
     }
 
     // A release in place is at the operation that leaves. The `try` has all the others after it.
-    private exits(this: mut<Homes>, code: Verified, layout: Layout, levels: Levels, scope: Id<ScopeMark>): void {
-        const exits = code.facts.scopes.at(scope);
-        for (let position: uint32 = 0; position < exits.count; position += 1) {
-            const exit = code.facts.exits.at(code.facts.pool.at(exits, position));
-            if (!needed(code, layout.releasing, exit.releases)) continue;
+    private exits(this: mut<Homes>, code: Verified, exits: Exits, levels: Levels, scope: Id<ScopeMark>): void {
+        const run = code.facts.scopes.at(scope);
+        for (let position: uint32 = 0; position < run.count; position += 1) {
+            const id = code.facts.pool.at(run, position);
+            if (!exits.matters(id)) continue;
+            const exit = code.facts.exits.at(id);
             const spot = levels.operation(exit.edge.operation);
             this.releases(code, levels, exit.releases, levels.outside(scope, spot));
         }
