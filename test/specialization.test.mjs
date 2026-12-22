@@ -182,3 +182,22 @@ test("ordinary calls and user operators only fault when reached, even when they 
         assert.throws(() => api.skip(true), {category:"ShiftRange"});
     `);
 });
+
+test("downstream specializations evaluate a static expression separately for each width", () => {
+    const files = {
+        "library.ts": `
+            export function offset<N extends comptime<uint32>>(): uint32 {
+                return comptime(N + 1);
+            }
+        `,
+        "main.ts": `
+            import { offset } from "./library.js";
+            export function first(): uint32 { return offset<4>(); }
+            export function second(): uint32 { return offset<8>(); }
+        `,
+    };
+    exercise(compile(files, { names: ["first", "second"] }), `
+        assert.equal(api.first(), 5);
+        assert.equal(api.second(), 9);
+    `);
+});
