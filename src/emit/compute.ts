@@ -38,7 +38,7 @@ function compared(frame: mut<Frame>, source: Source, compare: Compare, value: Op
     return is<ViewShape>(source.layout.shapes.at(type)) ? member(frame.link.tree, result, "value") : result;
 }
 
-// Whether the operation asks for this type.
+// Whether the operation names this type. It can name none.
 function names(source: Source, operation: Test, type: TypeId): boolean {
     for (let position: uint32 = 0; position < operation.arms.count; position += 1) {
         if (source.code.body.rows.pool.at(operation.arms, position).same(type)) return true;
@@ -51,7 +51,7 @@ function test(frame: mut<Frame>, source: Source, operation: Test): ExpressionId 
     const union = typeAfter(source.code.body.rows, place, place.steps.count, source.rootType(place));
     let value = placeValue(frame, source, operation.place);
     const arms = operation.arms;
-    if (!is<UnionShape>(source.layout.shapes.at(union))) {
+    if (arms.count === 0 || !is<UnionShape>(source.layout.shapes.at(union))) {
         const root = place.root;
         // A place that is only read has no effect. A nested value is computed here.
         if (is<Id<Slot>>(root) && source.nested(root) && !frame.stable(value)) frame.statement(new Evaluate(value));
