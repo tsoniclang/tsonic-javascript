@@ -51,7 +51,7 @@ export function lasting(source: Source, homes: Homes, id: PlaceId, borrows: bool
     const root = place.root;
     if (!is<Id<Slot>>(root)) return false;
     const depth = storageDepth(source.code.body.rows, source.layout.shapes, place, source.rootType(place));
-    if (source.slot(root).content.owned()) return borrows && depth === 0;
+    if (source.slot(root).content.owned()) return depth === 0;
     if (!is<CaptureSlot>(source.slot(root).role) || homes.written(root)) return false;
     if (!borrows) return depth === 0;
     return depth === 1 && is<TargetStep>(stepAt(source.code.body.rows, place, 0));
