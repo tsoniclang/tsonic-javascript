@@ -45,11 +45,15 @@ import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPass
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { emitModule } from "../../src/emit/module.js";
 import { Layout } from "../../src/layout/layout.js";
+import { concat, decimal } from "../../src/platform/format.js";
+import { printModule } from "../../src/printer/module.js";
 import { conventionLocations, ExternalBinding, LoadingEvidence, profileWorker, ProviderFunction } from "../../src/project/bindings.js";
-import type { JavaScriptFile } from "../../src/project/files.js";
+import { JavaScriptDiagnostic } from "../../src/project/diagnostic.js";
+import { JavaScriptFile, RuntimeFiles } from "../../src/project/files.js";
 import { connect } from "./links.js";
-import { literalParts, moduleText } from "./output.js";
+import { literalParts } from "./output.js";
 
 // Writes a program from plain numbers. A list is gathered first and taken by the next row that needs it.
 // A mode is 0 for a loan to read, 1 for a loan to change and 2 for a value.
@@ -658,22 +662,52 @@ export function external(builder: mut<Builder>, draft: Draft, name: string, spec
     return position;
 }
 
+// The output of a test program, or why there is none. One of `files` and `diagnostic` is empty.
+export class Output {
+    files: List<JavaScriptFile>;
+    runtime: RuntimeFiles;
+    diagnostic: JavaScriptDiagnostic | null;
+
+    constructor() {
+        this.files = createList<JavaScriptFile>();
+        this.runtime = new RuntimeFiles();
+        this.diagnostic = null;
+    }
+}
+
 // The text of each output module. All functions of the program are exported under their names.
-export function print(builder: owned<Builder>): List<JavaScriptFile> {
+export function print(builder: owned<Builder>): Output {
     const none = createList<ExternalBinding>();
     const bindings = move(builder.bindings);
     builder.bindings = move(none);
     const whole = program(move(builder));
     const links = connect(whole, bindings);
     const layout = new Layout(whole);
-    let files = createList<JavaScriptFile>();
-    for (let file: uint32 = 0; file < links.modules.count(); file += 1) appendRow(files, moduleText(whole, layout, links, file));
-    return move(files);
+    let output = new Output();
+    for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
+        const tree = emitModule(whole, layout, links, file, output.runtime);
+        if (is<JavaScriptDiagnostic>(tree)) {
+            output.diagnostic = tree;
+            return move(output);
+        }
+        appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
+    }
+    return move(output);
 }
 
-export function fileCount(files: List<JavaScriptFile>): uint32 { return rowCount(files); }
-export function filePath(files: List<JavaScriptFile>, position: uint32): string { return rowAt(files, position).path; }
-export function fileText(files: List<JavaScriptFile>, position: uint32): string { return rowAt(files, position).text; }
+export function fileCount(output: Output): uint32 { return rowCount(output.files); }
+export function filePath(output: Output, position: uint32): string { return rowAt(output.files, position).path; }
+export function fileText(output: Output, position: uint32): string { return rowAt(output.files, position).text; }
+export function runtimeCount(output: Output): uint32 { return output.runtime.count(); }
+export function runtimeName(output: Output, position: uint32): string { return output.runtime.at(position); }
+// The code, the message and the place, or null.
+export function refused(output: Output): string | null {
+    const diagnostic = output.diagnostic;
+    if (diagnostic === null) return null;
+    const problem = concat(concat(diagnostic.code, " "), diagnostic.message);
+    const site = diagnostic.site;
+    return site === null ? problem : concat(concat(problem, " "), concat(concat(site.source, ":"), decimal(site.start)));
+}
 
 // How many operations of a function belong to a literal.
 export function literals(program: Program, instance: uint32): uint32 {

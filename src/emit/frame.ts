@@ -65,8 +65,17 @@ export class Frame {
 
     // Adds an expression that a later operation takes with `take`.
     push(this: mut<Frame>, value: ExpressionId): void {
-        const height = this.stable(value) ? 0 : this.height + 1;
-        this.add(height > highest ? this.keep(value, null) : value, height > highest ? 0 : height);
+        if (this.stable(value)) {
+            this.add(value, 0);
+            return;
+        }
+        const height = this.height + 1;
+        if (height <= highest) {
+            this.add(value, height);
+            return;
+        }
+        const name = this.keep(value, null);
+        this.add(name, 0);
     }
 
     private add(this: mut<Frame>, value: ExpressionId, height: uint32): void {

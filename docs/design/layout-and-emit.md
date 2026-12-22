@@ -368,7 +368,7 @@ The body becomes a generator function. `Await` is `yield task`, `Yield` is `yiel
 
 A generator that has not started has no block to run, so closing it would release nothing. A sequence therefore begins with `Start`. Here it is a first `yield`, and the function calls `next()` once before it returns the generator. Closing it then runs the blocks around `Start`. If nothing has to be released there, closing a generator that has not started is already correct.
 
-`writeBody(frame, source, form)` returns the form of the output function with its routine. Functions and closures use it in the same way; a closure is never a sequence.
+`writeBody(frame, source, plan, form)` returns the form of the output function with its routine. Functions and closures use it in the same way; a closure is never a sequence.
 
 ## 8. Modules
 

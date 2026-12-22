@@ -10,7 +10,7 @@ import type { Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId, TypeRow } from "@types/type-rows";
-import { type borrow, type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
+import type { borrow, ImplicitlyCopyable, mut, uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Marks } from "../layout/graph.js";
 import { codeLimit, JavaScriptDiagnostic, siteOf } from "../project/diagnostic.js";
@@ -100,7 +100,7 @@ export class Link {
     private tables: Known;
     private values: Known;
     // By binding: is it never assigned again.
-    private constant: Marks;
+    private unassigned: Marks;
     private runtimeFiles: List<RuntimeFile>;
     private work: Work;
     // The first limit that is exceeded.
@@ -126,7 +126,7 @@ export class Link {
         this.stores = new Known();
         this.tables = new Known();
         this.values = new Known();
-        this.constant = new Marks(0);
+        this.unassigned = new Marks(0);
         this.runtimeFiles = createList<RuntimeFile>();
         this.work = new Work(null, 0);
         this.problem = null;
@@ -137,12 +137,12 @@ export class Link {
 
     // Whether the binding is never assigned again: everything that the module declares, and what `settle` was called for.
     settled(binding: Id<Binding>): boolean {
-        return binding.position < this.constant.count() && this.constant.at(binding.position) !== 0;
+        return binding.position < this.unassigned.count() && this.unassigned.at(binding.position) !== 0;
     }
 
     settle(this: mut<Link>, binding: Id<Binding>): void {
-        this.constant.grow(binding.position + 1);
-        this.constant.set(binding.position, 1);
+        this.unassigned.grow(binding.position + 1);
+        this.unassigned.set(binding.position, 1);
     }
 
     private declare(this: mut<Link>, name: string): Id<Binding> {
@@ -330,7 +330,7 @@ export class Link {
     }
 
     // The whole module: imports first, then everything else in the order in which it was added.
-    finish(this: mut<Link>): Tree {
+    finish(this: mut<Link>): void {
         for (let position: uint32 = 0; position < rowCount(this.imports); position += 1) {
             const row = rowAt(this.imports, position);
             this.tree.items.add(row);
@@ -339,9 +339,5 @@ export class Link {
             const row = rowAt(this.items, position);
             this.tree.items.add(row);
         }
-        const empty = new Tree();
-        const tree = move(this.tree);
-        this.tree = move(empty);
-        return move(tree);
     }
 }

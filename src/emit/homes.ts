@@ -181,7 +181,9 @@ export class Homes {
             if (!is<Id<Slot>>(root) || !source.slot(root).content.owned() || source.boxed(root)) continue;
             if (storageDepth(rows, source.layout.shapes, place, source.slot(root).type) !== 0) continue;
             const node = source.layout.loans.capture(source.program, source.layout.bodies, build.body, position);
-            if (source.layout.loans.replaced(node)) this.writes.set(root.position, this.writes.at(root.position) + 1);
+            if (!source.layout.loans.replaced(node)) continue;
+            const count = this.writes.at(root.position) + 1;
+            this.writes.set(root.position, count);
         }
     }
 

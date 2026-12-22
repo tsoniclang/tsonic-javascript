@@ -68,11 +68,11 @@ This is the complete list of the files in `src`. There is one backend and no pat
         body.ts               one body, operation by operation
         build.ts              objects, and which file builds the other values
         call.ts               calls
-        closure.ts            what a closure uses, and its release (not written yet)
+        closure.ts            what a closure uses, and its release
         compute.ts            arithmetic, comparison, tests and their operands
         constant.ts           constants
         control.ts            branches, loops, written `try`, ways out
-        depth.ts              how deep the blocks of a body are nested (not written yet)
+        depth.ts              how deep the blocks of a body are nested
         expression.ts         short functions that add an expression
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type
@@ -81,11 +81,11 @@ This is the complete list of the files in `src`. There is one backend and no pat
         link.ts               bindings for what a module refers to
         literal.ts            which objects are written as one literal
         memory.ts             load and store in shared memory
-        module.ts             one output module (not written yet)
+        module.ts             one output module
         number.ts             arithmetic, comparison, conversion
         outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
-        plan.ts               what is known about a body before it is written (not written yet)
+        plan.ts               what is known about a body before it is written
         regions.ts            which operations of a scope a `try` contains
         exits.ts              the exits of each operation, and which releases can fail
         cases.ts              the different lists of a region, and their numbers

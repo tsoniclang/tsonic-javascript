@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Block } from "@core/block";
-import type { Build } from "@core/build";
+import { type Build, ClosureBuild } from "@core/build";
 import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
 import { BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope } from "@core/control";
@@ -10,6 +10,8 @@ import type { ScopeId, ScopeMark } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
 import { type Slot, type SlotId, SlotUse } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
+import type { Verified } from "@core/verified";
+import type { List } from "@platform/list";
 import type { BodyForm } from "@program/function";
 import { Inputs } from "@program/inputs";
 import { type borrow, is, move, type mut, type origins, type owned, type uint32 } from "tsonic/core";
@@ -21,18 +23,20 @@ import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type St
 import { Routine } from "../tree/routine.js";
 import { build, reusesValue } from "./build.js";
 import { call, reusesInput } from "./call.js";
+import { type Captured, captured, closureValue, install } from "./closure.js";
 import { compute } from "./compute.js";
 import { afterTest, branch, choice, headTest, Loops, repeat, separated, stepValue } from "./control.js";
-import { Exits, needed } from "./exits.js";
+import { type Exits, needed } from "./exits.js";
 import { type ExpressionId, integer, reference } from "./expression.js";
-import type { Frame } from "./frame.js";
-import { Homes } from "./homes.js";
-import { Outline, Spot } from "./outline.js";
-import { operand, taken } from "./place.js";
-import { finallyForm, Regions } from "./regions.js";
-import { assign, declare, hold, keyName } from "./result.js";
+import { Frame } from "./frame.js";
+import type { Homes } from "./homes.js";
+import { type Outline, Spot } from "./outline.js";
+import { operand, Stored, taken } from "./place.js";
+import { Plan } from "./plan.js";
+import { finallyForm, type Regions } from "./regions.js";
+import { assign, declare, give, hold, keyName } from "./result.js";
 import { Scopes } from "./scope.js";
-import type { Source } from "./source.js";
+import { Source } from "./source.js";
 import { around, suspend, waits, type Written } from "./suspend.js";
 import { replace, Replaced, reusesObject, transfer, writtenValue } from "./transfer.js";
 
@@ -91,7 +95,7 @@ function declared(source: Source, homes: Homes, slot: SlotId): boolean {
     const role = source.slot(slot).role;
     if (!is<SlotUse>(role)) return false;
     if (role.label === "error" || homes.returned(slot)) return false;
-    return !source.nested(slot) && homes.read(slot);
+    return !source.nested(slot) && !source.lent(slot) && homes.read(slot);
 }
 
 // A block that is complete: its statements, and the parts of the value that a branch ends with.
@@ -109,23 +113,22 @@ class Part {
 class Writer {
     frame: mut<Frame, frame>;
     private readonly source: borrow<Source, source>;
-    private readonly exits: borrow<Exits, exits>;
-    private scopes: origins<Scopes, source | outline | exits | regions>;
-    private readonly homes: Homes;
+    private readonly exits: borrow<Exits, plan>;
+    private scopes: origins<Scopes, source | plan>;
+    private readonly homes: borrow<Homes, plan>;
     private readonly declarations: Declarations;
     private inputs: Inputs;
     private loops: Loops;
     // Where a returned loan puts its key.
     private out: Id<Binding> | null;
 
-    constructor(frame: mut<Frame>, source: Source, outline: Outline, exits: Exits, regions: Regions) {
+    constructor(frame: mut<Frame>, source: Source, plan: Plan) {
         this.frame = frame;
         this.source = source;
-        this.exits = exits;
-        const homes = new Homes(source.code, source.layout, outline, exits, regions);
-        this.declarations = new Declarations(source, outline, regions, homes);
-        this.homes = move(homes);
-        this.scopes = new Scopes(source, outline, exits, regions);
+        this.exits = plan.exits;
+        this.homes = plan.homes;
+        this.declarations = new Declarations(source, plan.outline, plan.regions, plan.homes);
+        this.scopes = new Scopes(source, plan.outline, plan.exits, plan.regions);
         this.inputs = new Inputs();
         this.loops = new Loops(source.code.body.rows.loops.count());
         this.out = null;
@@ -225,9 +228,22 @@ class Writer {
             replace(this.frame, this.source, this.homes, operation, value, old);
         } else if (is<Transfer>(operation)) transfer(this.frame, this.source, this.homes, id, operation);
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
+        else if (is<ClosureBuild>(operation)) this.closure(operation);
         else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
         else suspend(this.frame, this.source, this.homes, this.exits, id);
+    }
+
+    // The body of a closure has a frame of its own and uses the variables of this one.
+    private closure(this: mut<Writer>, operation: ClosureBuild): void {
+        const source: borrow<Source> = this.source;
+        const code: borrow<Verified> = source.program.rows.closures.at(operation.body).code;
+        const inside = new Source(source.program, source.layout, code, source.layout.bodies.closure(operation.body));
+        const plan = new Plan(inside);
+        const captures = captured(this.frame, source, inside, plan.homes, operation);
+        const written = arrow(this.frame, inside, plan, captures, source.program.rows.closures.at(operation.body).form);
+        const value = closureValue(this.frame, inside, captures, written.routine, source.slot(operation.result).name);
+        give(this.frame, source, this.homes, operation.result, new Stored(value, null));
     }
 
     // Whether the write releases the value that was there.
@@ -465,16 +481,19 @@ class Writer {
     }
 }
 
+function arrow(frame: mut<Frame>, inside: Source, plan: Plan, captures: List<Captured>, form: BodyForm): Written {
+    let own = new Frame(frame.link, inside.code.body.rows.slots.count());
+    install(own, captures);
+    return writeBody(own, inside, plan, form);
+}
+
 // The function of the output for a body of this form.
-export function writeBody(frame: mut<Frame>, source: Source, form: BodyForm): Written {
-    const outline = new Outline(source.code.body);
-    const exits = new Exits(source.code, source.layout.releasing, outline);
-    const regions = new Regions(source.code, outline, exits);
-    let writer = new Writer(frame, source, outline, exits, regions);
+export function writeBody(frame: mut<Frame>, source: Source, plan: Plan, form: BodyForm): Written {
+    let writer = new Writer(frame, source, plan);
     const inputs = writer.parameters();
     writer.start();
     writer.block(source.code.body.root);
     const body = writer.frame.finish();
     const parameters = writer.frame.link.tree.bindings.run(inputs);
-    return around(frame.link, source, exits, form, new Routine(parameters, body));
+    return around(frame.link, source, plan.exits, form, new Routine(parameters, body));
 }
