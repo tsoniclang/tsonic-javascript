@@ -37,7 +37,7 @@ recording. Reuse that directory for both generations.
 
 ## Compare checking and emission
 
-Follow the [rebuild instructions](../../README.md#rebuild-the-javascript-compiler)
+Follow the [rebuild instructions](../../docs/rebuild.md)
 first. In this example `.temp/first` is a successor of the installed compiler.
 
 ```sh
@@ -65,7 +65,7 @@ exit status, stdout, stderr and the recorder's function counts. Compare
 the summaries between runs. V8 coverage files include process IDs and
 timestamps and are consumed by the harness.
 
-For a [clean rebuild](../../README.md#clean-rebuild), copy only
+For a [clean rebuild](../../docs/rebuild.md#without-a-checkout), copy only
 `run.mjs`, `projects.mjs`, `source.mjs`, `targets.mjs` and `platform.mjs`
 into `test/replay` in the clean tree. Repeat the
 three emitted commands with the clean compiler and input paths, the same
