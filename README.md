@@ -104,8 +104,8 @@ change the budget. A limit refusal reports the operation and its cost.
 Source builds add two diagnostics after `0.2.0`. `SYN11` points to an unknown
 escape such as `\q`. Write `q` for the letter or `\\q` to keep the backslash.
 `SYN12` points to a return value that starts on the next line. Start a
-multiline value with `return (` on one line. For the complete rules, see
-the [language guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/language.md).
+multiline value with `return (` on one line. [Compile and run both examples](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/language.md#try-both-rules)
+from the [example source](https://github.com/tsoniclang/tsonic/blob/main/docs/examples/syntax.ts).
 
 ## Generated projects
 
