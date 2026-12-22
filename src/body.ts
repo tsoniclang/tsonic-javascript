@@ -5,7 +5,7 @@ import { deferred, taskSource } from "./deferred.js";
 import { Construction } from "./construction.js";
 import { parameter, resultHome, taggedPayload } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
-import { input, ungroup, type Home, type Plan, type Procedure } from "./plan.js";
+import { input, ungroup, type Plan, type Procedure } from "./plan.js";
 import { bindingName, decimal, indent, quote } from "./text.js";
 
 // A compile-time description only. No runtime accessor object or delayed writeback.
@@ -64,7 +64,7 @@ export class Body {
     private continueLabel: string | null = null;
     private construction: Construction | null = null;
     private returnType: TypeRef;
-    private returnHome: Home;
+    private returnHome: number;
     private ownedResult: boolean;
     private region: PendingResult | null = null;
 
@@ -97,21 +97,21 @@ export class Body {
     }
 
     private selector(position: number): string {
-        const home = item(this.proc.homes, position);
+        const home = this.plan.homes.at(item(this.proc.homes, position));
         return home.dynamic || home.selector === null ? this.plan.prefix + "key" + decimal(position) : home.selector;
     }
 
     private variable(use: CheckedUse): Place {
         const role = use.kind();
         if (role === "Receiver" || role === "ReceiverCopy") {
-            const home = this.proc.receiverHome;
+            const home = this.plan.homes.at(this.proc.receiverHome);
             const selector = home.dynamic || home.selector === null ? this.plan.prefix + "receiverKey" : home.selector;
             return new Place(this.receiver, home.indirect ? selector : null, "");
         }
         if (role === "ParameterRead" || role === "ParameterPlace" || role === "ParameterCopy") {
             const position = parameter(use);
             const name = input(this.proc, position);
-            if (item(this.proc.homes, position).indirect) return new Place(name, this.selector(position), "");
+            if (this.plan.homes.at(item(this.proc.homes, position)).indirect) return new Place(name, this.selector(position), "");
             return new Place(name, this.proc.boxedParameters.has(position) ? "0" : null, "");
         }
         const binding = use.local();
@@ -132,7 +132,8 @@ export class Body {
         const role = use.kind();
         const children = this.proc.node(use.node()).children();
         if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
-            const home = resultHome(this.plan, use);
+            const result = resultHome(this.plan, use);
+            const home = result === null ? null : this.plan.homes.at(result);
             if (home === null || !home.indirect) return new Place(this.invocation(use), null, "");
             if (!home.dynamic && home.selector !== null) return new Place(this.invocation(use), home.selector, "");
             this.keyBuffer = true;
@@ -161,7 +162,7 @@ export class Body {
             const field = this.plan.declaration(use.declaration()).name();
             const key = quote(field);
             if (use.fieldAccess() === "Mut" && (role !== "FieldPlace" || use.fieldInstallation() === "Value")) {
-                const grant = this.plan.grant(use.declaration());
+                const grant = this.plan.homes.at(this.plan.grant(use.declaration()));
                 if (grant.indirect) {
                     const dynamic = grant.dynamic || grant.selector === null;
                     const holder = repeat || dynamic ? this.temp() : base;
@@ -308,11 +309,11 @@ export class Body {
             target = this.plan.call(this.proc, callee.ref);
             if (role === "MethodCall") {
                 const receiver = use.receiver();
-                if (receiver !== null && callee.receiverHome.indirect) {
+                if (receiver !== null && this.plan.homes.at(callee.receiverHome).indirect) {
                     const place = this.address(receiver, false, use.receiverPlace() === "Payload");
                     if (place.key === null) return this.fail(receiver, "Receiver requires a caller location");
                     args.push(place.withSetup(place.base));
-                    if (callee.receiverHome.dynamic || callee.receiverHome.selector === null) args.push(place.key);
+                    if (this.plan.homes.at(callee.receiverHome).dynamic || this.plan.homes.at(callee.receiverHome).selector === null) args.push(place.key);
                 } else if (receiver !== null) args.push(this.argument(receiver, this.use(receiver).type(),
                     use.receiverAccess() === "Owned", use.argumentCount() !== 0, transfers));
             }
@@ -325,7 +326,7 @@ export class Body {
                     index + 1 !== use.argumentCount(), transfers));
                 continue;
             }
-            const home = callee === null ? null : item(callee.homes, index);
+            const home = callee === null ? null : this.plan.homes.at(item(callee.homes, index));
             if (home !== null && !home.indirect) {
                 args.push(this.expression(actual));
                 continue;
@@ -366,7 +367,7 @@ export class Body {
         }
         const signature = this.plan.type(use.type());
         nested.returnType = signature.resultType();
-        nested.returnHome = this.proc.loan(use.node());
+        nested.returnHome = this.proc.loan(this.plan, use.node());
         nested.ownedResult = signature.resultAccess() === "Value";
         const children = this.proc.node(use.node()).children();
         const args: string[] = [];
@@ -389,7 +390,7 @@ export class Body {
                 }
             }
         }
-        if (nested.returnHome.indirect) args.push(this.plan.prefix + "out");
+        if (this.plan.homes.at(nested.returnHome).indirect) args.push(this.plan.prefix + "out");
         const body = children.at(children.count() - 1);
         const block = this.proc.node(body).kind() === "Block";
         const code = block ? nested.statement(body, "") : nested.returned(body);
@@ -581,7 +582,7 @@ export class Body {
             const destination = ungroup(this.plan, this.proc, children.at(0));
             const storage = destination.storageType();
             if (destination.kind() === "FieldPlace" && destination.fieldInstallation() === "Mut") {
-                const grant = this.plan.grant(destination.declaration());
+                const grant = this.plan.homes.at(this.plan.grant(destination.declaration()));
                 if (grant.indirect) {
                     const dynamic = grant.dynamic || grant.selector === null;
                     const target = this.address(children.at(0), dynamic);
@@ -714,10 +715,10 @@ export class Body {
         let bindings = name;
         let assignment: string;
         let immutable = node.kind() === "Const" && use.releaseKind() === null;
-        if (use.localAccess() === "Mut" && this.proc.loan(site).indirect) {
+        if (use.localAccess() === "Mut" && this.plan.homes.at(this.proc.loan(this.plan, site)).indirect) {
             const location = this.address(source, false, true);
             if (location.key === null) return new Initializer(this.fail(source, "Borrowed initializer requires addressable storage"), false);
-            const home = this.proc.loan(site);
+            const home = this.plan.homes.at(this.proc.loan(this.plan, site));
             const fixed = !home.dynamic && home.selector !== null;
             const key = fixed ? location.key : this.plan.prefix + "slot" + decimal(node.span().start());
             this.aliases.push(new Alias(site, new Place(name, key, "")));
@@ -801,7 +802,7 @@ export class Body {
     }
 
     private returned(site: NodeRef): string {
-        const result = this.returnHome;
+        const result = this.plan.homes.at(this.returnHome);
         if (!result.indirect) {
             const expression = this.expression(site, this.returnType);
             if (this.region === null || !this.ownedResult) return expression;
@@ -952,7 +953,7 @@ export class Body {
         const setup: string[] = [];
         if (this.proc.receiver) {
             args.push(this.receiver);
-            const home = this.proc.receiverHome;
+            const home = this.plan.homes.at(this.proc.receiverHome);
             if (home.indirect && (home.dynamic || home.selector === null)) args.push(this.plan.prefix + "receiverKey");
         }
         if (this.proc.constructorBody) {
@@ -979,12 +980,12 @@ export class Body {
         }
         for (let i = 0; i < this.proc.parameters.length; i += 1) {
             const name = input(this.proc, i);
-            const home = item(this.proc.homes, i);
+            const home = this.plan.homes.at(item(this.proc.homes, i));
             args.push(name);
             if (home.indirect && (home.dynamic || home.selector === null)) args.push(this.selector(i));
             if (this.proc.boxedParameters.has(i)) setup.push(name + " = [" + name + "];");
         }
-        const result = this.proc.result;
+        const result = this.plan.homes.at(this.proc.result);
         if (result.indirect && (result.dynamic || result.selector === null)) args.push(this.plan.prefix + "out");
         let body = this.statement(entry.body(), "");
         if (this.construction !== null) body = this.construction.protect(body, setup);

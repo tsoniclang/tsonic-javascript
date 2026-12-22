@@ -1,3 +1,4 @@
+import { Homes } from "./homes.js";
 import type { MutexOperation } from "./platform/vocabulary.js";
 import { Imports } from "./imports.js";
 import { item } from "./platform/rows.js";
@@ -61,19 +62,8 @@ export class OutputModule {
     }
 }
 
-export class Home {
-    indirect = false;
-    // A constant selector can be omitted from the physical arguments.
-    selector: string | null = null;
-    dynamic = false;
-
-    include(selector: string | null): void {
-        if (selector === null || (this.selector !== null && this.selector !== selector)) this.dynamic = true;
-        else this.selector = selector;
-    }
-}
-
 export class Procedure {
+    readonly id: number;
     readonly ref: EntryRef;
     readonly entry: CheckedEntry;
     readonly module: OutputModule;
@@ -83,11 +73,11 @@ export class Procedure {
     readonly prefix: string;
     readonly parameters: string[] = [];
     readonly parameterSites: NodeRef[] = [];
-    readonly homes: Home[] = [];
-    readonly result = new Home();
-    readonly receiverHome = new Home();
+    readonly homes: number[] = [];
+    readonly result: number;
+    readonly receiverHome: number;
     readonly environments = new Captures();
-    private readonly loans = new Map<number, Home>();
+    private readonly loans = new Map<number, number>();
     readonly constructorBody: boolean;
     readonly receiver: boolean;
     readonly boxed: NodeRef[] = [];
@@ -104,7 +94,10 @@ export class Procedure {
     constructor(plan: Plan, ref: EntryRef, entry: CheckedEntry, declaration: CheckedDeclaration,
         module: OutputModule, slot: number) {
         this.ref = ref;
+        this.id = slot;
         this.prefix = plan.prefix;
+        this.result = plan.homes.create();
+        this.receiverHome = plan.homes.create();
         this.entry = entry;
         this.declaration = declaration;
         this.module = module;
@@ -122,7 +115,7 @@ export class Procedure {
             const child = this.node(children.at(position));
             if (child.kind() !== "Parameter") continue;
             const name = this.node(child.children().at(0)).name();
-            this.homes.push(new Home());
+            this.homes.push(plan.homes.create());
             this.parameterSites.push(children.at(position));
             this.parameters.push(bindingName(name, plan.prefix + "arg", this.parameters.length));
         }
@@ -139,11 +132,11 @@ export class Procedure {
         return slot === null ? null : this.environments.at(slot);
     }
 
-    loan(site: NodeRef): Home {
+    loan(plan: Plan, site: NodeRef): number {
         const position = this.node(site).span().start();
         let home = this.loans.get(position);
         if (home === undefined) {
-            home = new Home();
+            home = plan.homes.create();
             this.loans.set(position, home);
         }
         return home;
@@ -233,6 +226,7 @@ class Unit {
 }
 
 export class Plan {
+    readonly homes = new Homes();
     readonly publications: Publication[] = [];
     readonly program: CheckedProgram;
     readonly unions = new Unions();
@@ -243,7 +237,7 @@ export class Plan {
     readonly bindings: JavaScriptBinding[] = [];
     private readonly slots: DeclarationRef[] = [];
     private readonly fields: DeclarationRef[] = [];
-    private readonly grants: Home[] = [];
+    private readonly grants: number[] = [];
     readonly prefix: string;
     diagnostic: JavaScriptDiagnostic | null = null;
     main: Procedure | null = null;
@@ -290,10 +284,10 @@ export class Plan {
     declaration(ref: DeclarationRef): CheckedDeclaration { return read(this.program.declaration(ref)); }
     type(ref: TypeRef): CheckedType { return read(this.program.type(ref)); }
 
-    grant(field: DeclarationRef): Home {
+    grant(field: DeclarationRef): number {
         const prior = this.fields.findIndex(known => known.same(field));
         if (prior >= 0) return item(this.grants, prior);
-        const grant = new Home();
+        const grant = this.homes.create();
         this.fields.push(field);
         this.grants.push(grant);
         return grant;

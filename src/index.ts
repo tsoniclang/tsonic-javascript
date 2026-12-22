@@ -22,10 +22,12 @@ export function emitJavaScript(program: CheckedProgram, options: NodeESM): JavaS
     const exports: JavaScriptExport[] = [];
     for (const publication of plan.publications) {
         const { module, proc, name } = publication;
-        const parameters = proc.homes.map((home): JavaScriptArgument =>
-            !home.indirect ? "Direct" : home.dynamic || home.selector === null ? "Location" : "Cell");
+        const parameters = proc.homes.map((slot): JavaScriptArgument => {
+            const home = plan.homes.at(slot);
+            return !home.indirect ? "Direct" : home.dynamic || home.selector === null ? "Location" : "Cell";
+        });
         exports.push(new JavaScriptExport(proc.ref, module.path, name, parameters,
-            proc.result.indirect ? "Location" : "Direct"));
+            plan.homes.at(proc.result).indirect ? "Location" : "Direct"));
         const local = module === proc.module ? proc.name : proc.linkName();
         const alias = name === local ? "" : " as " + (identifier(name) ? name : quote(name));
         const from = module === proc.module ? "" : " from " + quote("./" + proc.module.path);
