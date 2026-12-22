@@ -253,3 +253,56 @@ test("a value that waits to be returned is released if the finalizer leaves by i
         if (!throws) assert.equal(result.number, 2);
     }
 });
+
+// try { for (let round = 0; round < 1; round += 1) { try { using child; await gate; } finally { using other; break; } } fail(); } catch { report(9); }
+for (const way of ["break", "continue"]) test(`a finalizer that leaves with ${way} ends the closing at the loop, and not before`, async () => {
+    const { program, int32, log, task } = start(), code = program.code().suspends("task"), text = code.input(log, "change");
+    const [gate, first, second] = [task, task, task].map(type => code.input(type)), most = code.input(int32), out = code.output(int32);
+    const rounds = code.local(int32), child = code.local(task), other = code.local(task), take = from => code.move(code.temporary(task), [from]);
+    const owns = slot => [{ place: [slot], type: task }];
+    let wait, left;
+    code.protect(() => {
+        code.compute(rounds, "Subtract", 0, 0);
+        code.loop(mark => {
+            code.choose([code.compare(code.temporary(program.truth), "less", [rounds], 1)], () => {}, () => code.break(mark));
+            code.protect(() => code.scope(() => {
+                code.write([child], take(first));
+                wait = code.await(take(gate));
+            }), undefined, () => code.scope(() => {
+                code.write([other], take(second));
+                left = code[way](mark);
+            }));
+        }, () => code.write([rounds], code.compute(code.temporary(int32), "Add", [rounds], 1)));
+        code.compute(code.local(int32), "Add", [most], 1);
+    }, () => code.write([text, target(log), field(0, int32)], code.compute(code.temporary(int32), "Add", 4, 5)));
+    code.leave(out, code.compute(code.temporary(int32), "Add", 1, 1));
+    code.facts({ exits: [[[wait, "closed", owns(child)], [wait, "failed", owns(child)], [wait, "completed", owns(child)]], [[left, "left", owns(other)]]] });
+    code.done("run", out);
+    const { api, text: printed } = await run(program), { seen, log: sink, task: make } = host();
+    const close = (a, b) => seen(() => api.run(sink, { ...make(1), take() {} }, make(2, a), make(3, b), 0x7fffffff).close());
+    assert.deepEqual(close(false, false), [1, 2, 3, 9]);
+    assert.deepEqual(close(true, false), [1, 2, 3, 9]);
+    assert.deepEqual(close(false, true), [1, 2, 3, "closing 3"]);
+    assert.match(printed, /if \(closing\)/);
+});
+
+// try { try { await gate; } finally { for (;;) { try {} finally { break; } } using other; } } catch { report(9); }
+test("leaving a loop inside a finalizer does not end the closing", async () => {
+    const { program, int32, log, task } = start(), code = program.code().suspends("task"), text = code.input(log, "change");
+    const gate = code.input(task), second = code.input(task), out = code.output(int32), other = code.local(task);
+    let wait, last;
+    code.protect(() => code.protect(() => { wait = code.await(code.move(code.temporary(task), [gate])); }, undefined, () => {
+        code.loop(mark => code.protect(() => {}, undefined, () => code.break(mark)));
+        code.scope(() => {
+            code.write([other], code.move(code.temporary(task), [second]));
+            last = code.last();
+        });
+    }), () => code.write([text, target(log), field(0, int32)], code.compute(code.temporary(int32), "Add", 4, 5)));
+    code.leave(out, code.compute(code.temporary(int32), "Add", 1, 1));
+    code.facts({ exits: [[[last, "completed", [{ place: [other], type: task }]]]] });
+    code.done("run", out);
+    const { api } = await run(program), { seen, log: sink, task: make } = host();
+    const close = broken => seen(() => api.run(sink, { ...make(1), take() {} }, make(2, broken)).close());
+    assert.deepEqual(close(false), [1, 2]);
+    assert.deepEqual(close(true), [1, 2, "closing 2"]);
+});
