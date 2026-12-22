@@ -593,7 +593,12 @@ export class Body {
                 ? this.proc.module.releases.symbol(this.plan, this.proc, site, storage) : null;
             const address = this.address(children.at(0), release !== null);
             const value = this.expression(children.at(1), storage);
-            const installed = duty === "Installation" && this.construction !== null ? this.construction.record(destination) : "";
+            let installed = "";
+            if (duty === "Installation" && this.construction !== null) {
+                const owner = this.proc.entry.containingType();
+                if (owner === null) return this.fail(site, "Missing installation owner");
+                installed = this.construction.record(this.plan.type(owner), destination);
+            }
             const target = address.read();
             if (release !== null) {
                 const next = this.temp();
@@ -955,7 +960,17 @@ export class Body {
             }
             setup.push("const " + this.receiver + " = " + initial + ";");
             const drop = this.proc.module.releases.symbol(this.plan, this.proc, entry.functionNode(), owner);
-            if (drop !== null) this.construction = new Construction(this.plan, this.proc, this.receiver, layout, drop);
+            if (drop !== null) {
+                let construction = new Construction(this.plan.prefix, this.receiver, drop);
+                for (let i = 0; i < layout.fieldCount(); i += 1) {
+                    const field = this.plan.declaration(layout.fieldAt(i));
+                    const storage = layout.fieldType(i);
+                    const release = storage !== null && field.fieldAccess() === "Value"
+                        ? this.proc.module.releases.symbol(this.plan, this.proc, entry.functionNode(), storage) : null;
+                    construction.add(field.name(), release);
+                }
+                this.construction = construction;
+            }
         }
         for (let i = 0; i < this.proc.parameters.length; i += 1) {
             const name = input(this.proc, i);

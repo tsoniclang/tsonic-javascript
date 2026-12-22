@@ -1,3 +1,4 @@
+import { item, rowCount, type List } from "./platform/rows.js";
 import { Error, type uint32 } from "./platform/core.js";
 import { binaryDigits, concat, decimal, integerDigits } from "./platform/format.js";
 import { appendText, createText, finishText, findUnits, scalarAt, sliceUnits, startsAt, unicodeContinue, unicodeStart,
@@ -21,7 +22,16 @@ export function join6(a: string, b: string, c: string, d: string, e: string, f: 
     return concat(join3(a, b, c), join3(d, e, f));
 }
 
-function slice(text: string, start: uint32, end: uint32): string {
+export function join(parts: List<string>, delimiter: string): string {
+    let result = createText();
+    for (let i: uint32 = 0; i < rowCount(parts); i += 1) {
+        if (i !== 0) appendText(result, delimiter);
+        appendText(result, item(parts, i));
+    }
+    return finishText(result);
+}
+
+export function slice(text: string, start: uint32, end: uint32): string {
     const part = sliceUnits(text, start, end);
     if (part === null) throw new Error("Invalid output slice");
     return part;
