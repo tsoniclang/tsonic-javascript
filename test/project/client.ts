@@ -12,7 +12,7 @@ import { ScopeMark } from "@core/marks";
 import { type Operation, OperationRow } from "@core/operation";
 import { Origin, roleWritten } from "@core/origin";
 import { type Place, Place as PlaceRow, type Step, type Taken, TargetStep } from "@core/place";
-import { always, Release } from "@core/release";
+import { always, Release, type ScopeExit } from "@core/release";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Copy, Write } from "@core/transfer";
 import { Facts, Verified } from "@core/verified";
@@ -178,6 +178,7 @@ class Draft {
 
     constructor() {
         this.code = new BodyRows();
+        this.code.scopes.add(new ScopeMark());
         this.facts = new Facts();
         this.inputs = new IdList<Slot>();
         this.captures = new IdList<Slot>();
@@ -279,6 +280,7 @@ function finish(draft: owned<Draft>, result: Id<Slot> | null): Verified {
     let facts = move(draft.facts);
     draft.facts = move(noFacts);
     plainFacts(facts, code.operations.count());
+    facts.scopes.append(facts.pool.run(new IdList<ScopeExit>()));
     return new Verified(new Body(move(code), inputs, captures, result, root), move(facts));
 }
 
