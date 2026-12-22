@@ -80,18 +80,18 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         suspend.ts            tasks and sequences (not written yet)
         transfer.ts           moves, copies, loans, stores (not written yet)
       project/                from modules to files
-        bindings.ts           external functions and what implements them (not written yet)
-        diagnostic.ts         why a program cannot be emitted (not written yet)
-        emission.ts           the result (not written yet)
-        exports.ts            the functions that the caller can use (not written yet)
+        bindings.ts           external functions and what implements them
+        diagnostic.ts         why a program cannot be emitted
+        emission.ts           the result
+        exports.ts            the functions that the caller can use
         files.ts              output files and runtime files
         launcher.ts           `start.mjs` and `worker.mjs`
-        links.ts              names between modules (not written yet)
-        manifest.ts           `manifest.json` (not written yet)
-        modules.ts            which module becomes which file (not written yet)
-        operands.ts           the constants that an operation reads (not written yet)
-        options.ts            what the caller selects (not written yet)
-        reach.ts              what the exported functions need (not written yet)
+        links.ts              names between modules
+        manifest.ts           `manifest.json`
+        modules.ts            which module becomes which file
+        operands.ts           the constants that an operation reads
+        options.ts            what the caller selects
+        reach.ts              what the exported functions need
 
 Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file. The files directly in `src`, except `index.ts`, belong to the previous backend. They are removed when `emit` and `project` replace them.
 
