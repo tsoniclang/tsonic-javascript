@@ -399,7 +399,10 @@ class Writer {
         const before = this.scopes.numbersHere();
         // The step comes after any `continue`, and the body after any step.
         this.scopes.meet(id, before);
-        const step = this.statements(loop.step);
+        this.frame.enter();
+        this.closing.beforeStep(this.frame, loop.mark);
+        this.block(loop.step);
+        const step = this.frame.leave();
         const value = stepValue(this.frame.link.tree, step);
         const separate = value === null && step.count() !== 0;
         const inner: Id<Label> | null = separate ? this.loops.separate(this.frame.link.tree, loop.mark) : null;
@@ -412,10 +415,11 @@ class Writer {
         const label = this.loops.label(loop.mark);
         if (inner === null) {
             repeat(this.frame, label, test, value, body);
-            return;
+        } else {
+            const both = separated(this.frame.link.tree, inner, body, step);
+            repeat(this.frame, label, test, null, both);
         }
-        const both = separated(this.frame.link.tree, inner, body, step);
-        repeat(this.frame, label, test, null, both);
+        this.closing.afterLoop(this.frame, loop.mark);
     }
 
     private protect(this: mut<Writer>, id: OperationId, protect: Protect): void {

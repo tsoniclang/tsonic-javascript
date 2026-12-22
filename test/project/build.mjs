@@ -7,7 +7,7 @@ import { formats } from "../../scripts/target-sources.mjs";
 let client;
 
 // Compiles the client once for a test process.
-export async function load() { return client ??= await compileClient("test/project/client.ts", { contracts: [formats()] }); }
+export async function load() { return client ??= await compileClient("test/project/client.ts", { contracts: [formats()], roots: ["src/index.ts"] }); }
 
 // One body while it is written. `start` numbers the operations in the source: 1, 2, 3 and so on after the declaration.
 class Code {
@@ -37,7 +37,8 @@ class Code {
 export class Project {
     constructor() {
         this.rows = client.createProject();
-        this.choices = client.createChoices();
+        // For each selection what it does to the options, which know the thread first.
+        this.choices = [];
         this.number = client.number(this.rows);
         this.none = client.none(this.rows);
         this.arrow = client.arrow(this.rows);
@@ -91,17 +92,22 @@ export class Project {
     entry(root, name, instance) { return client.entry(this.rows, root, name, instance); }
     main(instance) { client.starts(this.rows, instance); }
 
-    choose(root, ...names) { for (const name of names) client.chooseName(this.choices, root, name); }
-    chooseEntry(entry) { client.chooseEntry(this.choices, entry); }
+    choose(root, ...names) { for (const name of names) this.choices.push(options => client.selectName(options, root, name)); }
+    chooseEntry(entry) { this.choices.push(options => client.selectEntry(options, entry)); }
     // An entry of the root, and the choice of its name.
     publish(root, name, instance) { this.entry(root, name, instance); this.choose(root, name); }
     bind(external, options = {}) {
         const { revision = "1", specifier = "../provider.mjs", symbol = "run", locations = false, artifact = "a", closure = "c",
             run = "r", inert = true, worker = false } = options;
-        client.bind(this.choices, external, revision, client.provider(specifier, symbol, locations),
-            client.evidence(artifact, closure, run, inert, worker));
+        this.choices.push(options => client.bindExternal(options, external, revision, client.providerFunction(specifier, symbol, locations),
+            client.loadingEvidence(artifact, closure, run, inert, worker)));
     }
-    emit(worker = false) { return client.emit(this.rows, this.choices, worker); }
+    emit(worker = false) {
+        const options = client.createOptions(worker);
+        for (const choose of this.choices) choose(options);
+        return client.emit(this.rows, options);
+    }
+    externals() { return client.externalSites(this.rows); }
 
     done(worker) {
         const { project, diagnostic } = this.emit(worker);

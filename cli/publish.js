@@ -1,44 +1,44 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-export async function publish(destination, project, worker, site, runtime = new Map()) {
-    const paths = new Set();
+import { fileURLToPath } from "node:url";
 
-    for (const file of project.files) {
-        if (!/^(?:module[0-9]+|start|worker)\.mjs$/.test(file.path) || paths.has(file.path)) {
-            throw new Error("Invalid or duplicate ESM output path: " + file.path);
-        }
-        paths.add(file.path);
+const library = fileURLToPath(new URL("runtime/", import.meta.url));
+
+function checked(names, form) {
+    const seen = new Set();
+    for (const name of names) {
+        if (!form.test(name) || seen.has(name)) throw new Error("Invalid or duplicate output path: " + name);
+        seen.add(name);
     }
+    return names;
+}
+
+// Writes a project into a new folder and returns the paths of its files. The folder appears complete or not at all.
+// `source` is the folder with the runtime files, and `extra` has further files by their path.
+export async function publish(destination, project, { source = library, extra = new Map() } = {}) {
+    checked(project.files.map(file => file.path), /^(?:module[0-9]+|start|worker)\.mjs$/);
+    checked(project.runtime, /^[a-z-]+\.mjs$/);
+    checked([...extra.keys()], /^(?:platform\.mjs|platform\/(?:[a-z]+\.js|package\.json))$/);
     const directory = resolve(destination);
     if (existsSync(directory)) throw new Error("Output path already exists: " + directory);
     await mkdir(dirname(directory), { recursive: true });
     const staging = await mkdtemp(directory + ".tmp-");
+    const write = async (path, contents) => {
+        await mkdir(dirname(join(staging, path)), { recursive: true });
+        await writeFile(join(staging, path), contents, { flag: "wx" });
+    };
     try {
-        for (const file of project.files) await writeFile(join(staging, file.path), file.text, { flag: "wx" });
-        if (runtime.size !== 0) {
-            await mkdir(join(staging, "platform"));
-            for (const [name, contents] of runtime) {
-                if (!/^(?:platform\.mjs|platform\/(?:[a-z]+\.js|package\.json))$/.test(name)) {
-                    throw new Error("Invalid runtime path " + name);
-                }
-                await writeFile(join(staging, name), contents, { flag: "wx" });
-            }
-        }
-        const entries = project.exports.map(({ module, name, parameters, result }) => ({ module, name, parameters, result }));
-        const bindings = project.bindings.map(binding => {
-            const { source, start } = site(binding);
-            const { revision, specifier, symbol, convention, evidence } = binding;
-            const { artifact, dependencyClosure, importOnlyRun, inert, profile } = evidence;
-            return { source, start, revision, specifier, symbol, convention,
-                evidence: { artifact, dependencyClosure, importOnlyRun, inert, profile } };
-        });
-        const manifest = { profile: worker ? "NodeWorker" : "Node", launcher: project.launcher, entries, bindings };
-        await writeFile(join(staging, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
+        for (const { path, text } of project.files) await write(path, text);
+        for (const [path, contents] of extra) await write(path, contents);
+        if (project.runtime.length !== 0) await mkdir(join(staging, "runtime"));
+        for (const name of project.runtime) await copyFile(join(source, name), join(staging, "runtime", name));
+        const { profile, launcher, exports: entries, bindings } = project;
+        await write("manifest.json", JSON.stringify({ profile, launcher, entries, bindings }, null, 2) + "\n");
         await rename(staging, directory);
     } catch (error) {
         await rm(staging, { recursive: true, force: true });
         throw error;
     }
-    for (const file of project.files) console.log(join(directory, file.path));
+    return project.files.map(file => join(directory, file.path));
 }
