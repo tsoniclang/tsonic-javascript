@@ -192,46 +192,82 @@ affirm `inert` as true. These are provider guarantees backed by a separate
 conformance run. The compiler checks the supplied metadata and includes
 the required bindings in the output manifest.
 
-## Build the frontend compiler
+## Rebuild the JavaScript compiler
 
-Build the two sibling packages first. Run these commands from the JS
-target repository with fresh output directories.
+Build the two sibling packages first as described above. From the target
+repository, choose fresh output directories and run the following commands.
 
 ```sh
 mkdir -p .temp
-node ../tsonic/scripts/frontend-project.mjs .temp/frontend-input
-node scripts/verify-platform.mjs .temp/frontend-input .temp/node-runtime
-node scripts/build-frontend.mjs .temp/frontend-input .temp/node-runtime .temp/frontend
-node scripts/check-frontend.mjs .temp/frontend-input .temp/frontend
+node ../tsonic/scripts/frontend-project.mjs .temp/input
+node scripts/verify-platform.mjs .temp/input .temp/runtime
+node scripts/build-frontend.mjs .temp/input .temp/runtime .temp/seed --target
+node scripts/check-frontend.mjs .temp/input .temp/seed --target .temp/first
+diff -qr .temp/seed .temp/first
+node scripts/check-frontend.mjs .temp/input .temp/first --target .temp/second
+diff -qr .temp/first .temp/second
 ```
 
-The first command after directory creation exports the frontend's ordinary
-library roots, source bytes, external declarations and Node primitives.
-The verification command checks the pinned declaration and file digests
-in `runtime/node.json` before importing the runtime alone in a fresh Node
-process. The approved graph loads definitions, private identity storage
-and character patterns. It performs no application IO, starts no threads
-and installs no application callbacks. Review changes to the entire graph
-and its effects before updating these digests. A silent import by itself
-is insufficient.
+The frontend export contains portable source, library roots, external
+declarations and Node primitives. The target adds its portable bodies,
+four formatting functions and the typed compiler entry points. Both
+generations use the same ordinary project and public `checkSource` and
+`emitJavaScript` functions. The seed packages produce the first compiler
+in `.temp/seed`. Each subsequent command runs the preceding emitted compiler
+and writes a fresh ESM project. A matching comparison prints nothing.
 
-The build checks the public program, matches every provider symbol and
-physical parameter count, then emits `checkSource` and the compiler's
-public input and result functions. It includes the verified platform
-files with the output. The last command constructs the same project using
-those emitted functions, with no import of either seed package. Compare
-the reported module, declaration and entry counts with the first build.
+The provider check pins declaration and implementation digests in
+`runtime/node.json` and imports the runtime alone in a fresh Node process.
+The reviewed graph loads definitions, private identity storage and character
+patterns. It does no application IO, starts no threads and installs no
+application callbacks. Review the graph and its effects before updating
+digests. Silence on import alone cannot establish these properties.
+The compiler matches export names and physical argument counts before
+emission. Each rebuild checks its own bundled providers again.
 
-For a combined source check, append `--target` to the last command. This
-includes the actual emitter bodies and their platform declarations. It
-reports file, line, column and diagnostic code for rejected sources.
-This check currently diagnoses the remaining target migration work.
+Omit `--target` from the seed build for a frontend-only compiler.
+Run `node scripts/check-frontend.mjs .temp/input .temp/seed` to check that
+frontend. Adding `--target` without a destination checks the combined
+source without emitting files.
 
-## Verification and limits
+### Clean rebuild
 
-The emitted frontend has accepted its own source and the portable input
-adapter. The JS emitter still requires the seed to build, so this covers
-the frontend part of self-hosting. Example runtime behavior and full
-language acceptance remain unverified. The compiler does not yet support
-every worker storage shape or all combinations of owned closure captures.
-Complex temporary cleanup still requires review.
+Take the following files from the installed JavaScript package into a
+fresh directory alongside the exported `input/src`, `input/project.json`
+and the complete `.temp/first` output renamed to `emitted`.
+
+- All portable `src/*.ts` files in the package and `compiler/input.ts`
+- `scripts/check-frontend.mjs`, `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
+  `scripts/target-sources.mjs` and `scripts/platform-files.mjs`
+- `runtime/node.json`, `dist/publish.js` and a `package.json` containing
+  `{"type":"module","private":true}`
+
+The sole file from `dist` writes files and manifests using Node's filesystem
+API. The emitted compiler reads source as data. No package installation,
+TypeScript compiler, or seed compiler is needed in this directory.
+
+```sh
+node scripts/check-frontend.mjs input emitted --target rebuilt
+diff -qr emitted rebuilt
+node scripts/check-frontend.mjs input rebuilt --target repeated
+diff -qr rebuilt repeated
+```
+
+### Verified scope on 2026-12-22
+
+Frontend `3eb015979` and target `da58915` built from fresh local packages
+using Node v26.13.1 on Linux x64. Each compiler accepted 191 modules,
+7,175 declarations and 3,963 entries. The runtime exposed 102 verified
+functions, of which 101 were needed. The compiler emitted 166 ESM modules.
+All 182 files including the manifest and provider files matched byte for
+byte across the seed output, first self-build and two clean rebuilds.
+The clean runs used an empty command search path with global module search
+and TypeScript stripping disabled. Use the same Node version, OS and
+architecture to reproduce the provider witness in the manifest.
+
+The positive self-build establishes compiler reproduction on those inputs.
+Application execution, source rejection controls, provider refusal cases,
+exceptional cleanup, combinations of owned captures, worker contention
+and cost comparisons still need independent verification. Worker mutexes
+support the storage shapes described above. Full G05 acceptance and
+retirement of the seed build remain open.
