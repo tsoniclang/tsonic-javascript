@@ -38,7 +38,7 @@ A file is `corpus/<group>/<name>.json`. The group is the test file that the prog
 | `runs` | rows `{ arguments, environment }`: what to run with Node in the folder after the output was written |
 | `recorded` | the outcome with 0.2.0 |
 
-A script imports the output, calls it and tests the results. A test that fails is a run that fails, so the empty output and the status 0 of most runs contain what the script has tested.
+A script imports the output, calls it and tests the results. `./out/@entry` in a script stands for the module of the first entry in the manifest, because a compiler is free to name the output modules. A script that only loads every module names them by number. A test that fails is a run that fails, so the empty output and the status 0 of most runs contain what the script has tested.
 
 The programs are those of the whole-program tests, and those contain every file of `examples`. Two differences between a test and its case:
 - The provider for the C function `abs` is written in JavaScript in the corpus. The provider is not what is compared, and a case then needs no C compiler.
@@ -60,7 +60,7 @@ Three groups are written for the comparison, because no test had such a program:
 | `limited` | status 1, and the error output begins with a limit of the frontend that is exceeded | `dimension` |
 | `failed` | everything else: another status, a signal, the time limit, or a text that is not a diagnostic | `error` |
 
-- `manifest` is the content of `manifest.json`.
+- `manifest` is the content of `manifest.json`. The modules of its entries are numbered in the order in which the entries name them.
 - A row of `runs` is `{ status, output, error }`. `error` is the first line of the error output that names an error, or null. The other lines contain paths and positions in the output, which are not compared.
 - A row of `diagnostics` is `{ code, place }` in the order of the command. `place` is `path:line:column` for a diagnostic of the frontend, `path@offset` for one of the emission, or null. The explanation is not part of it, because its wording is free. Related places are not part of it either.
 

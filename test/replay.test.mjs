@@ -40,6 +40,22 @@ test("an accepted program has its manifest and the output of every run", async (
     });
 });
 
+test("a script finds the module of the first entry, and the names of the modules do not matter", async () => {
+    const script = 'import { answer } from "./out/@entry"; console.log(answer);';
+    const source = `
+        import { mkdirSync, writeFileSync } from "node:fs";
+        mkdirSync("out");
+        const entry = (module, name) => ({ module, name, parameters: [], result: "Direct" });
+        const entries = [entry("module2.mjs", "answer"), entry("module0.mjs", "other"), entry("module2.mjs", "again")];
+        writeFileSync("out/manifest.json", JSON.stringify({ profile: "Node", launcher: null, entries, bindings: [] }));
+        writeFileSync("out/module2.mjs", "export const answer = 42;");
+    `;
+    const found = await outcome({ arguments: ["--out", "out", "main.mjs"], files: { "main.mjs": source, "run.mjs": script },
+        runs: [{ arguments: ["run.mjs"], environment: {} }] }, driver, join(folder, "case" + (count += 1)));
+    assert.deepEqual(found.manifest.entries.map(entry => entry.module), ["module0.mjs", "module1.mjs", "module0.mjs"]);
+    assert.deepEqual(found.runs, [{ status: 0, output: "42\n", error: null }]);
+});
+
 test("a refused program has its codes and places in order", async () => {
     assert.deepEqual(await result(refusing("main.ts:2:5 SYN11 explained", "  related main.ts:1:1", "a/b.ts:1:7 BODY02 \"x\" explained",
         "main.ts@30 JS_NAME explained", " JS_ROOT explained", "IN05 utf8 main.ts explained")), {

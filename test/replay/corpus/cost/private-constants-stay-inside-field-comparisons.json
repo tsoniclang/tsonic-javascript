@@ -13,7 +13,7 @@
   ],
   "files": {
     "main.ts": "\n        class Tag implements ImplicitlyCopyable {\n            readonly code: uint32;\n            constructor(code: uint32) { this.code = code; }\n            matches(other: Tag): boolean { return this.code === other.code; }\n            forward(other: Tag): Tag { return other; }\n        }\n        const value = new Tag(42);\n        export function compare(x: Tag, y: Tag): boolean { return x.matches(value) && y.matches(value); }\n        export function fresh(): Tag { return value; }\n        export function through(x: Tag): Tag { return x.forward(value); }\n    ",
-    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/module0.mjs\";\n\n        const x = api.fresh();\n        const y = api.through(x);\n        assert.notEqual(x, y);\n        assert.equal(api.compare(x, y), true);\n        x.code = y.code = 0;\n        assert.equal(api.compare(x, y), false);\n        assert.equal(api.compare(api.fresh(), api.through(x)), true);\n        assert.equal(api.fresh().code, 42);\n        assert.equal(api.through(x).code, 42);\n    "
+    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/@entry\";\n\n        const x = api.fresh();\n        const y = api.through(x);\n        assert.notEqual(x, y);\n        assert.equal(api.compare(x, y), true);\n        x.code = y.code = 0;\n        assert.equal(api.compare(x, y), false);\n        assert.equal(api.compare(api.fresh(), api.through(x)), true);\n        assert.equal(api.fresh().code, 42);\n        assert.equal(api.through(x).code, 42);\n    "
   },
   "runs": [
     {
