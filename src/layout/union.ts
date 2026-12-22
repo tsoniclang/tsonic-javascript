@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import type { TypeDomain, TypeId } from "@base/ids";
+import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Program } from "@program/program";
 import type { mut, uint32 } from "tsonic/core";
 import { Marks } from "./graph.js";
@@ -14,7 +14,7 @@ export class Tags {
         this.numbers = new Marks(program.types.count());
         this.last = 0;
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
-            const type = new Id<TypeDomain>(position);
+            const type = new Id<TypeRow>(position);
             if (shapes.closed(type) && shapes.tagged(type)) this.union(program, shapes, type);
         }
     }

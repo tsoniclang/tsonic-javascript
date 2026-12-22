@@ -25,11 +25,14 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/layout | `Layout`, which holds the answers of the files above | |
 | emit/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
 | emit/storage | for each slot the expression of its variable, its key and its array. These expressions can be used more than once. | |
+| emit/outline | the blocks of a body as a tree: the block and position of each operation, the operation that contains each block | |
+| emit/regions | for each scope the operations that its `try` contains, and whether it is a `catch` or a `finally` | the statements |
 | emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
 | emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports and exports this needs | names, which the printer chooses |
 | emit/expression | short functions that add one expression to the tree | |
 | emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
 | emit/place | a place as an expression, or as base and key | |
+| emit/result | gives the value of an operation to its slot: an open expression, a declaration, an assignment or a statement | |
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/number | arithmetic, comparison, conversion and their checks | |
 | emit/build | objects, arrays, closures, interface values, widening | |
@@ -144,9 +147,32 @@ There is no recursion over expressions, so a chain of any length works.
 | slot written several times, or first in an inner block | `let name` before the operation that contains the first write |
 | result not used | `…;` |
 
-`Choose` whose result is nested, and whose blocks produce no statement, becomes `test ? a : b`, `test && b` or `test || b`. If a block needs a statement, it is an `if` with assignments. `Loop` is a `for (;;)`; if its body begins with a test that leaves the loop, the test moves into the head. If the step needs a statement, the body gets a label and `continue` becomes `break` of the label.
+**Branches.** The two blocks of a `Choose` are translated first, each into a list of its own. Open expressions from before the `Choose` stay open meanwhile.
+
+- If the result is nested and neither block has a statement, the values become `test ? a : b`, `test && b` or `test || b`.
+- Otherwise the open expressions get their names, then comes an `if`. A nested result gets a `let` before it, and each block ends with an assignment.
+
+**Loops.** `Loop` is a `for (;;)`.
+
+- The step is translated before the body. If it has only expressions, it goes into the head. If it needs a statement, the body gets a label, `ContinueExit` is a `break` of that label, and the step follows the body.
+- If the body begins with an `if` that does nothing but leave this loop, its test moves into the head.
+- `break` and `continue` name a label only if another loop is in between.
+
+**Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first.
 
 `Begin`, the writes to its fields and `Complete` become one object literal, if the fields are written in their order and each value is an open expression or a variable. Otherwise the object starts with all fields as `void 0` and gets them one by one. Both have the same shape for the engine.
+
+**Where a slot is declared.** `emit/homes` decides it before the first statement is written.
+
+- Every operation belongs to a block. The body of a scope, both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The operations that the `try` of a scope contains are a block as well, inside the body of the scope.
+- A slot is mentioned where an operation reads or writes it, and where a release needs it. A release on a normal way out is at the operation that leaves. A release in a `catch` or `finally` is outside the `try`.
+- The slot is declared in the innermost block that contains all its mentions, before the first operation there that contains one.
+- It is a `const` if it is written once and that operation is where it is declared. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
+- A slot that is never read gets no variable. Its operation becomes a statement.
+- An input is a parameter, and the error of a handler is the binding of the `catch`. A slot whose value every write passes directly to a return needs no variable.
+- A loan with a key that is passed has two variables with the same declaration.
+
+A scope or a `Choose` without a `try` or `if` adds no braces, so its declarations are in the block around it. The printer keeps the names apart.
 
 A check needs its value twice, so the value gets a name:
 
@@ -184,7 +210,7 @@ A release that is plain is skipped: the garbage collector does it. What remains 
     }
     return combine(input, size);
 
-If the operations in the `try` have different lists, a variable remembers which one applies. It is a number that is assigned before an operation whose list differs from the one before. The lists are merged into one sequence, and each release is tested against the number:
+If the operations in the `try` have different lists, a variable remembers which one applies. It is a number that is assigned before an operation whose list differs from the one before. After a join, and at the beginning of a loop, the number is known only if it is the same on every way; otherwise it is assigned again. The lists are merged into one sequence, and each release is tested against the number:
 
     } catch (error) {
         if (state > 0) close(second);
@@ -192,7 +218,7 @@ If the operations in the `try` have different lists, a variable remembers which 
         throw error;
     }
 
-If the lists have no common order, the handler has one branch for each list.
+Such a sequence exists if every list is the end of the next longer one. Otherwise the handler has one branch for each list.
 
 **`finally` instead of `catch`.** Used in three cases, and then it covers the normal ways out too:
 1. all edges out of the scope have the same list, which gives the shortest code;

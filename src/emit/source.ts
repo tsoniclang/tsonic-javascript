@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import type { TypeId } from "@base/ids";
+import type { TypeId } from "@types/type-rows";
 import type { ModuleConstantKey } from "@core/key";
 import type { Place, PlaceId } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";

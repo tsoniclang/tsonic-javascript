@@ -1,4 +1,4 @@
-import type { TypeId } from "@base/ids";
+import type { TypeId } from "@types/type-rows";
 import type { BodyRows } from "@core/body";
 import { ArmStep, ElementStep, FieldStep, type Place, type Step, TargetStep } from "@core/place";
 import type { Field } from "@program/layout";

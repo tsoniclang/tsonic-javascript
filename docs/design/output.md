@@ -69,11 +69,14 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         expression.ts         short functions that add an expression
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type (not written yet)
-        homes.ts              where each slot is declared (not written yet)
+        homes.ts              where each slot is declared
         link.ts               bindings for what a module refers to
         module.ts             one output module (not written yet)
         number.ts             arithmetic, comparison, conversion
+        outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
+        regions.ts            which operations of a scope a `try` contains
+        result.ts             the way from an operation to the slot of its result (not written yet)
         scope.ts              releases on each way out (not written yet)
         source.ts             the body that is translated and the answers about it
         storage.ts            where the slots of a body are
