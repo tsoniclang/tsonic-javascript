@@ -12,6 +12,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/union | which unions carry a tag, the tag of each arm | tests as code |
 | layout/fixed | types whose objects never change after they are complete | |
 | layout/release | types that have something to release, closures that own something | the order, which is in `Program` |
+| layout/view | for each interface the names of the functions in its tables | the functions themselves |
+| layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
 | layout/thread | whether an object can be posted to a worker, or needs shared memory | whether the program may do so, which the frontend decides |
 | layout/graph | `Graph`: edges between numbers. `Marks`: a number for each position, which can spread along the edges | what the numbers mean |
 | layout/bodies | one number for each body (instances, then closures) and for each slot | |
@@ -27,8 +29,10 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/storage | for each slot the expression of its variable, its key and its array. These expressions can be used more than once. | |
 | emit/outline | the blocks of a body as a tree: the block and position of each operation, the operation that contains each block | |
 | emit/regions | for each scope the operations that its `try` contains, and whether it is a `catch` or a `finally` | the statements |
+| emit/levels | the blocks of `outline` and the `try` blocks of `regions` as one tree | |
+| emit/literal | which operations build an object as one literal | writing it |
 | emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
-| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports and exports this needs | names, which the printer chooses |
+| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers are not written yet | names, which the printer chooses; how a helper is written |
 | emit/expression | short functions that add one expression to the tree | |
 | emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
 | emit/place | a place as an expression, or as base and key | |
@@ -36,13 +40,16 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/union | the test whether an arm is active, and `Widen` | |
 | emit/number | arithmetic, comparison, conversion and their checks | |
-| emit/build | objects, arrays, closures, interface values, widening | |
+| emit/build | objects, arrays, closures, and which file builds the other values | |
+| emit/array | an array from its elements, or with the zero value of its type | |
+| emit/view | interface values, their tables, and how a function gets the value inside | |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/scope | what a scope releases on each way out | |
 | emit/suspend | tasks and sequences, `Await`, `Yield` | |
 | emit/constant | constants as expressions, and constants of a module | |
-| emit/helper | functions for one type: copy, release, load and store in shared memory | |
+| emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
+| emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory`, tables and shared constants. | |
 | emit/body | one body: operations in order | |
 | emit/module | the tree of one output module | file names and link names |
 
@@ -79,7 +86,18 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Test of an arm.** In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
 
-A constant with parts is one constant of the module in cases 1 and 2. In case 3 every use builds a new object.
+**Constants.** A function is used by its binding. A number, a text and a union without a tag that holds one of these are written in place. An object, an array or a union with a tag is one constant of the module in cases 1 and 2, with the wanted name `constant`; objects inside it are written inside its literal. In case 3 every use builds a new object. A constant of the source is always one constant of its own module, and its value is written in its declaration.
+
+**Fixed arrays.** From elements: `new Int32Array([a, b])` or `[a, b]`. With the zero value: `new Int32Array(4)`, `new Array(4).fill(false)`, or `fill(null)` for a type with absence. No other type has a zero value.
+
+**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
+
+    const Circle_table = { draw: draw, release: close };
+    shape.table.draw(shape.value, 3);
+
+`value` is the object of the class. There is one exception: if a function behind the interface replaces its receiver as a whole, it needs an address. Then `value` is the base in every value of this interface, and the key is a third field `key`, unless the loan graph knows it. A value that is not a loan for change is put into an array with one element and has the key 0. The object is then `shape.value[shape.key]`.
+
+**Shared memory.** The value of a `Mutex` is stored without gaps, little endian: numbers in their width, a boolean in 1 byte, a `Fin` in 4, the fields of a class and the elements of an array one after the other. A union has the position of its arm in 1 byte (2 for more than 256 arms, 4 for more than 65536), then the arm; its size is that of the largest arm. For each type with parts there are two functions, `load(view, offset)` and `store(view, offset, value)`. A type that does not have a fixed size is refused before anything is emitted (see `locks` in [output.md](output.md)).
 
 ## 3. Loans
 
@@ -106,6 +124,18 @@ This is computed backward along the edges until nothing changes. So a function g
 
 **Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward: no key yet, one constant, or different ones. Typical is `"value"` or one field name.
 
+An interface value is a node of its own, one for each interface, because the function gets the loan inside the value and not a loan of the value. The node passes its loan on to the receivers of the functions. A call through an interface therefore makes no edge from its first input.
+
+**Passing a loan on.** The storage that takes a loan can need less than the one that gives it. The three cases are the same for a store, a move, an input and a result:
+
+| Taken by | From an address |
+| --- | --- |
+| a loan that is direct | `base[key]` |
+| an address with a known key | the base |
+| an address with a passed key | the base and the key, as a literal if the giver knows it |
+
+A direct loan never goes into an address, because then its own node would need one.
+
 **Where a place is.**
 
 | End of the place | Base | Key |
@@ -120,7 +150,22 @@ This is computed backward along the edges until nothing changes. So a function g
 
 A slot is kept in such an array only if a loan with an address starts at the slot itself and does not only go into a closure. A closure uses the variable of the function around it.
 
-A loan with an address in a field takes two fields. The second has the name of the field with `_key`, and a number if a written field has that name. A result with an address returns the base and puts the key into element 0 of an array that is passed as the last input, the convention external functions have already. The caller creates one such array per activation.
+A loan with an address in a field takes two fields. The second has the name of the field with `_key`, and a number if a written field has that name. A result with an address returns the base and puts the key into element 0 of an array that is passed as the last input, the convention external functions have already. The caller creates one such array per activation, `const keys = []` at the beginning of the body, and reads it directly after the call: `find(row, keys)[keys[0]]`.
+
+**Calls.** The function comes first, then the inputs in their order. A loan with a passed key is two inputs.
+
+| Target | Output |
+| --- | --- |
+| instance, external function | the binding from `emit/link` |
+| function value | the value |
+| position of an interface | `shape.table.draw(shape.value, …)`. The interface value is used twice, so it gets a name first. |
+| create `Shared`, `Atomic`, `Mutex` | `share(value)`, `createAtomic(Int32Array, value)`, `createMutex(size, store, value)` |
+| create `Error` | `new Error(text)` |
+| `weaken`, `upgrade` | the same object, `upgrade(handle)` |
+| `load`, `store` | `Atomics.load(cell, 0)`, with `!== 0` for a boolean; `Atomics.store(cell, 0, value)` |
+| `lock` | `lock(mutex, load, "Lock", site, start, end)` |
+
+If the function returns a loan with a passed key, it gets the array for the key also if the result is not used.
 
 ## 4. Closures
 
@@ -165,7 +210,14 @@ There is no recursion over expressions, so a chain of any length works.
 
 **Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first.
 
-`Begin`, the writes to its fields and `Complete` become one object literal, if the fields are written in their order and each value is an open expression or a variable. Otherwise the object starts with all fields as `void 0` and gets them one by one. Both have the same shape for the engine.
+`Begin`, the writes to its fields and `Complete` become one object literal if
+- the object has a field, and every field is written once, in the order of the class;
+- these operations are all in one block, and no `try` ends between a write and `Complete`;
+- nothing else mentions the object before `Complete`: no operation reads it, and no release that does something needs one of its fields.
+
+`emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. `Complete` takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, `Complete` is the operation that writes the slot.
+
+Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
 
 **Where a slot is declared.** `emit/homes` decides it before the first statement is written.
 
@@ -256,7 +308,9 @@ A generator that has not started has no block to run, so closing it would releas
 
 ## 8. Modules
 
-A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`. An external function is imported from its provider.
+A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`. An external function is imported from its provider. A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name.
+
+For each type function, table and shared constant it returns a binding at the first request and remembers that it has to be written. `emit/helper` writes them after the bodies, until nothing is left.
 
 The type functions of `emit/helper` are not exported. Each module has its own, only for the types it needs.
 
@@ -268,7 +322,7 @@ The type functions of `emit/helper` are not exported. Each module has its own, o
 
 ## 10. Tests
 
-1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node.
+1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit` does this for objects, arrays, interface values, constants and calls in bodies with one block, before `emit/body` exists.
 2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter.
 3. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
    Releases that throw are part of it: the others still run, and the first error arrives.
