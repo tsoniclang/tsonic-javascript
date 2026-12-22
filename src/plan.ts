@@ -386,6 +386,11 @@ export class Plan {
             return null;
         }
         const evidence = selected.evidence;
+        const profile = this.options.worker ? "NodeWorker" : "Node";
+        if (evidence.profile !== profile) {
+            this.refuse("JS_PROVIDER", "Missing " + profile + " loading evidence for " + declaration.name(), proc, use.node());
+            return null;
+        }
         if (!evidence.inert || !evidence.artifact.trim() || !evidence.dependencyClosure.trim() || !evidence.importOnlyRun.trim()
             || !selected.symbol.trim() || !selected.specifier.trim()) {
             this.refuse("JS_PROVIDER", "Incomplete Node loading evidence for " + declaration.name(), proc, use.node());

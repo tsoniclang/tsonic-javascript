@@ -3,10 +3,12 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Accepted, checkSource, EvaluationLimits, Invalid, Limited, ModuleKey, ProjectLimits,
-    ProjectRoot, SourceInput, SourceProject, type ChargeSite, type Diagnostic, type Location, type Outcome } from "@tsonic/host";
+    ProjectRoot, SourceInput, SourceProject, type ChargeSite, type CheckedProgram, type Diagnostic, type Location, type Outcome } from "@tsonic/host";
+import { contracts, providers, requiredBinding } from "./manifests.js";
 import { emitJavaScript, JavaScriptSelection, NodeESM, type JavaScriptProject } from "./index.js";
 
-const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
+const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
+
 function projectLimits(count: number): ProjectLimits {
     return new ProjectLimits(4096, 64 * 1024 * 1024, 4_000_000, count, 512, 500_000_000,
         100_000, new EvaluationLimits(10_000_000, 256, 32 * 1024 * 1024));
@@ -59,7 +61,7 @@ function report(outcome: Outcome): void {
     }
 }
 
-async function publish(destination: string, project: JavaScriptProject, worker: boolean): Promise<void> {
+async function publish(destination: string, program: CheckedProgram, project: JavaScriptProject, worker: boolean): Promise<void> {
     const paths = new Set<string>();
     for (const file of project.files) {
         if (!/^(?:module[0-9]+|start)\.mjs$/.test(file.path) || paths.has(file.path)) {
@@ -74,7 +76,8 @@ async function publish(destination: string, project: JavaScriptProject, worker: 
     try {
         for (const file of project.files) await writeFile(join(staging, file.path), file.text, { flag: "wx" });
         const entries = project.exports.map(({ module, name, parameters, result }) => ({ module, name, parameters, result }));
-        const manifest = { profile: worker ? "NodeWorker" : "Node", launcher: project.launcher, entries };
+        const bindings = project.bindings.map(binding => requiredBinding(program, binding));
+        const manifest = { profile: worker ? "NodeWorker" : "Node", launcher: project.launcher, entries, bindings };
         await writeFile(join(staging, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
         await rename(staging, directory);
     } catch (error) {
@@ -85,14 +88,28 @@ async function publish(destination: string, project: JavaScriptProject, worker: 
 }
 
 async function compile(args: string[]): Promise<void> {
-    const worker = args[0] === "--worker";
-    let offset = worker ? 1 : 0;
+    let worker = false;
+    let offset = 0;
     let count = 200;
-    if (args[offset] === "--diagnostics") {
-        const value = args[offset + 1];
-        if (!value || !/^[1-9][0-9]*$/.test(value) || Number(value) > 0xffffffff) throw new Error(usage);
-        count = Number(value);
-        offset += 2;
+    let contractFile: string | null = null;
+    let providerFile: string | null = null;
+    const seen = new Set<string>();
+    while (offset < args.length && args[offset] !== "--out") {
+        const option = args[offset];
+        if (!option || seen.has(option)) throw new Error(usage);
+        seen.add(option);
+        offset += 1;
+        if (option === "--worker") {
+            worker = true;
+            continue;
+        }
+        const value = args[offset];
+        if (!value || value.startsWith("--")) throw new Error(usage);
+        offset += 1;
+        if (option === "--contracts") contractFile = value;
+        else if (option === "--providers") providerFile = value;
+        else if (option === "--diagnostics" && /^[1-9][0-9]*$/.test(value) && Number(value) <= 0xffffffff) count = Number(value);
+        else throw new Error(usage);
     }
     const limits = projectLimits(count);
     const [out, directory, mode, file, ...sources] = args.slice(offset);
@@ -110,6 +127,7 @@ async function compile(args: string[]): Promise<void> {
     const inputs: SourceInput[] = [];
     let remaining = limits.bytes();
     if (sources.length >= limits.modules()) throw new Error("Too many source modules");
+    const modules = contractFile === null ? null : await contracts(contractFile, key, limits.bytes());
     for (const path of [file, ...sources]) {
         const identity = key(path);
         const info = await stat(path);
@@ -117,8 +135,11 @@ async function compile(args: string[]): Promise<void> {
         const bytes = await readFile(path);
         remaining -= bytes.length;
         if (remaining < 0) throw new Error("Source byte limit exceeded");
-        inputs.push(new SourceInput(identity, identity.module(), path, bytes));
+        const contract = modules?.get(identity.module()) ?? null;
+        inputs.push(new SourceInput(identity, identity.module(), path, bytes, contract));
+        modules?.delete(identity.module());
     }
+    if (modules !== null && modules.size !== 0) throw new Error("Contract module missing from sources " + modules.keys().next().value);
     const outcome = checkSource(new SourceProject(root, inputs, [], limits, true));
     if (outcome.kind() !== Accepted) {
         report(outcome);
@@ -127,7 +148,8 @@ async function compile(args: string[]): Promise<void> {
     }
     const program = outcome.program();
     const selections = names.map(name => new JavaScriptSelection(program.root().libraryModule(0), name));
-    const emission = emitJavaScript(program, new NodeESM([], [], worker, selections));
+    const bindings = providerFile === null ? [] : await providers(program, providerFile, key, limits.bytes());
+    const emission = emitJavaScript(program, new NodeESM([], bindings, worker, selections));
     if (emission.diagnostic !== null) {
         const { code, message, span } = emission.diagnostic;
         console.error(span === null ? "" : span.key().module() + "@" + span.start(), code, message);
@@ -135,7 +157,7 @@ async function compile(args: string[]): Promise<void> {
         return;
     }
     if (!emission.project) throw new Error("Missing emission result");
-    await publish(directory, emission.project, worker);
+    await publish(directory, program, emission.project, worker);
 }
 
 compile(process.argv.slice(2)).catch((error: unknown) => {

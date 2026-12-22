@@ -6,8 +6,11 @@ export class LoadingEvidence {
     readonly dependencyClosure: string;
     readonly importOnlyRun: string;
     readonly inert: boolean;
+    readonly profile: "Node" | "NodeWorker";
 
-    constructor(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean) {
+    constructor(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean,
+        profile: "Node" | "NodeWorker" = "Node") {
+        this.profile = profile;
         this.artifact = artifact;
         this.dependencyClosure = dependencyClosure;
         this.importOnlyRun = importOnlyRun;

@@ -41,7 +41,7 @@ by all other project sources under the current working directory. Repeat
 Source diagnostics use one-based lines and columns. The driver includes
 the spelling, expected and actual values and related locations when the
 frontend supplies them. The default budget allows 200 diagnostics. Place
-`--diagnostics COUNT` after any `--worker` flag and before `--out` to
+`--diagnostics COUNT` before `--out` to
 change the budget. A limit refusal reports the operation and its cost.
 
 ## Generated projects
@@ -133,7 +133,8 @@ Type-only exports cannot provide a callable entry.
 
 Supply foreign bindings by declaration with the checked contract revision,
 the ESM import, and evidence covering inert loading of its dependency tree.
-The file driver handles source-only projects. Mutable foreign operations
+Pass `NodeWorker` to the final argument of `LoadingEvidence` for a worker
+binding. The default is `Node`. Mutable foreign operations
 require explicit `"Locations"` as the last argument of `JavaScriptBinding`.
 The provider receives each mutable argument as a base and selector and
 returns mutable results using the trailing output convention above.
@@ -145,6 +146,42 @@ A successful emission supplies the files, selected exports, required
 bindings and optional launcher through `result.project`. A target refusal
 supplies `result.diagnostic`. Source checking and file publication are
 separate from the pure target API.
+
+## External declarations on the command line
+
+Use `--contracts contracts.json --providers providers.json` before `--out`.
+Include each declaration source in the normal input list. Paths are relative
+to the project directory. Both files are UTF-8 JSON. The driver checks
+source before reading providers. It never imports a provider.
+
+The contracts file has a `modules` list. Each item supplies the `source`
+path, a `revision`, the exact declaration `text` including its line endings,
+and an ordered `operations` list. The frontend checks this text against
+the input file. An operation has these fields.
+
+| Field | Accepted values |
+| --- | --- |
+| `start` | Zero-based UTF-16 offset of the declaration, including its export keyword |
+| `failure` | `Never` or `MayFail` |
+| `affinity` | `Independent` or `CallingThread` |
+| `reentrant` | Boolean |
+| `obligation` | Text or null |
+| `parameters` | One record per input, in signature order |
+
+Each parameter supplies `normalWrite` and `failureWrite` (each `None`,
+`Contents` or `Replace`), boolean `retained`, `callback` (`Never`,
+`DuringCall` or `Retained`), `condition` (`None`, `ExcludeSignedMinimum`
+or `Residual`) and `obligation` (text or null).
+
+The providers file has a `bindings` list. Identify each declaration by
+`source`, `start` and contract `revision`. Supply its ESM `specifier`,
+exported `symbol`, `convention` (`Values` or `Locations`) and `evidence`.
+Relative ESM specifiers resolve from the generated module. Evidence must
+identify the `artifact`, `dependencyClosure` and `importOnlyRun` with
+nonempty strings, specify the `profile` (`Node` or `NodeWorker`) and
+affirm `inert` as true. These are provider guarantees backed by a separate
+conformance run. The compiler checks the supplied metadata and includes
+the required bindings in the output manifest.
 
 ## Verification and limits
 
