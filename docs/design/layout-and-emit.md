@@ -248,7 +248,8 @@ There is no recursion over expressions. The printer does recurse, so an expressi
 | --- | --- |
 | result nested | part of a larger expression |
 | result not nested, written once | `const name = …` |
-| slot written several times, or first in an inner block | `let name` before the operation that contains the first write |
+| slot written several times, first where it is declared | `let name = …` |
+| slot written first in an inner block | `let name` before the operation that contains the first write |
 | result not used | `…;` |
 
 **Blocks.** `emit/body` calls itself for a block inside an operation; the depth is limited (section 9). The files `control`, `scope` and `suspend` get blocks that are complete and put them together, so they do not know `body`. Each block has its own statements and its own open expressions. A statement in it gives names only to the open expressions of that block. Those of the block around it get their names before the operation that contains the block, if it becomes a statement.
@@ -287,7 +288,7 @@ Otherwise the object starts with all fields as `void 0`, and gets them one by on
 - Every operation belongs to a block. Both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The body of a scope belongs to the block around it, because a scope adds no braces: the frontend makes one for every full expression, and a value of it is often used after it. Only the operations that the `try` of a scope contains are a block, inside the one of the scope. `emit/levels` computes this.
 - A slot is mentioned where an operation reads or writes it, and where a release needs it. A release on a normal way out is at the operation that leaves. A release in a `catch` or `finally` is outside the `try`.
 - The slot is declared in the innermost block that contains all its mentions, before the first operation there that contains one.
-- It is a `const` if it is written once and that operation is where it is declared. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
+- It is a `const` if it is written once and that operation is where it is declared. If it is written more often and the first write is where it is declared, it is a `let` with that value. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
 - A slot that is never read gets no variable. Its operation becomes a statement.
 - An input is a parameter, and the error of a handler is the binding of the `catch`. A slot whose value every write passes directly to a return needs no variable.
 - A loan with a key that is passed has two variables with the same declaration.

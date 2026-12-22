@@ -53,7 +53,7 @@ test("a loan of a variable is the variable", async () => {
     finish(code, "sum", add(code, [code.callValue(again, [], code.temporary(int32))], [sum]));
     const { text, api } = await run(program);
     assert.equal(api.sum(10), 31);
-    assert.match(text, /let \$2;/);
+    assert.match(text, /let \$2 = \S+;/);
     assert.doesNotMatch(text, /\[|const \$\d+ = \$\d+;/);
 });
 
