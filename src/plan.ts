@@ -35,6 +35,8 @@ export class OutputModule {
         return selected;
     }
 
+    shadows(name: string): boolean { return this.names.has(name); }
+
     link(specifier: string, name: string, prefix: string): string {
         const key = quote(specifier) + quote(name);
         const existing = this.links.get(key);
@@ -71,6 +73,7 @@ export class Procedure {
     readonly declaration: CheckedDeclaration;
     readonly signature: CheckedType;
     readonly name: string;
+    readonly prefix: string;
     readonly parameters: string[] = [];
     readonly homes: Home[] = [];
     readonly result = new Home();
@@ -84,6 +87,7 @@ export class Procedure {
 
     constructor(plan: Plan, ref: EntryRef, slot: number) {
         this.ref = ref;
+        this.prefix = plan.prefix;
         this.entry = read(plan.program.entry(ref));
         this.declaration = plan.declaration(this.entry.declaration());
         this.module = plan.module(this.declaration.module());
@@ -136,6 +140,7 @@ export class Plan {
     readonly entries: Procedure[] = [];
     readonly exports: JavaScriptExport[] = [];
     readonly bindings: JavaScriptBinding[] = [];
+    private readonly slots: DeclarationRef[] = [];
     readonly prefix: string;
     diagnostic: JavaScriptDiagnostic | null = null;
     main: Procedure | null = null;
@@ -144,7 +149,7 @@ export class Plan {
         this.program = program;
         this.options = options;
         const modules = program.modules();
-        let width = 0;
+        const reserved = new Set<string>();
         for (let index = 0; index < modules.count(); index += 1) {
             const unit = read(program.source(modules.at(index)));
             const nodes = unit.nodes();
@@ -152,12 +157,15 @@ export class Plan {
                 const node = read(unit.node(nodes.at(i)));
                 if (node.kind() !== "BindingName" && node.kind() !== "ReceiverName") continue;
                 const name = node.name();
-                let n = 0;
-                while (name.charAt(n) === "$") n += 1;
-                if (n > width) width = n;
+                if (name.charAt(0) !== "$") continue;
+                reserved.add("$");
+                const separator = name.indexOf("_");
+                if (separator >= 0) reserved.add(name.slice(0, separator + 1));
             }
         }
-        this.prefix = "$".repeat(width + 1);
+        let prefix = "$";
+        for (let n = 0; reserved.has(prefix); n += 1) prefix = "$" + decimal(n) + "_";
+        this.prefix = prefix;
     }
 
     refuse(code: TargetCode, message: string, proc: Procedure | null, site: NodeRef | null): void {
@@ -169,6 +177,13 @@ export class Plan {
     use(proc: Procedure, site: NodeRef): CheckedUse { return read(this.program.use(site, proc.entry.context())); }
     declaration(ref: DeclarationRef): CheckedDeclaration { return read(this.program.declaration(ref)); }
     type(ref: TypeRef): CheckedType { return read(this.program.type(ref)); }
+
+    slot(ref: DeclarationRef): string {
+        const prior = this.slots.findIndex(known => known.same(ref));
+        if (prior >= 0) return "m" + decimal(prior);
+        this.slots.push(ref);
+        return "m" + decimal(this.slots.length - 1);
+    }
 
     module(ref: ModuleRef): OutputModule {
         for (const known of this.modules) if (known.ref.same(ref)) return known;
@@ -264,4 +279,7 @@ export class Plan {
     }
 }
 
-export function input(proc: Procedure, position: number): string { return item(proc.parameters, position); }
+export function input(proc: Procedure, position: number): string {
+    const name = item(proc.parameters, position);
+    return proc.module.shadows(name) ? proc.prefix + "input" + decimal(position) : name;
+}

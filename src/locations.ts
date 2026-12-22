@@ -1,5 +1,5 @@
 import type { CheckedUse, NodeRef } from "@tsonic/host";
-import { type Home, type Plan, type Procedure } from "./plan.js";
+import { Home, type Plan, type Procedure } from "./plan.js";
 import { item, quote } from "./text.js";
 
 export function parameter(use: CheckedUse): number {
@@ -64,21 +64,48 @@ function retain(plan: Plan, proc: Procedure, input: CheckedUse): string | null {
     return null;
 }
 
+function indirect(proc: Procedure): void {
+    for (let i = 0; i < proc.homes.length; i += 1) {
+        if (proc.signature.parameterAccess(i) !== "MutArgument") continue;
+        const home = item(proc.homes, i);
+        home.indirect = true;
+        home.dynamic = true;
+    }
+}
+
 function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
     for (let i = 0; i < proc.homes.length; i += 1) {
         if (proc.signature.parameterAccess(i) !== "MutArgument") continue;
         const kind = plan.type(proc.signature.parameterType(i)).kind();
         const home = item(proc.homes, i);
-        home.indirect = kind !== "Nominal" && kind !== "FixedArray";
+        if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
     }
     const pending = [proc.entry.body()];
+    const nestedEnds: number[] = [];
     while (pending.length !== 0 && plan.diagnostic === null) {
         const site = pending.pop();
         if (site === undefined) throw new Error("Missing pending site");
+        const node = proc.node(site);
+        while (nestedEnds.length > 0 && item(nestedEnds, nestedEnds.length - 1) <= node.span().start()) nestedEnds.pop();
         const checked = plan.program.use(site, proc.entry.context());
         if (checked.ok()) {
             const use = checked.value();
             const role = use.kind();
+            if (role === "Closure") nestedEnds.push(node.span().end());
+            const supply = use.interfaceDelivery();
+            if (supply !== null) {
+                if (!supply.closed()) {
+                    plan.refuse("JS_OPERATION", "Open interface delivery", proc, site);
+                    return;
+                }
+                for (let slot = 0; slot < supply.slotCount(); slot += 1) {
+                    plan.slot(supply.requirementAt(slot));
+                    indirect(plan.require(supply.implementationAt(slot)));
+                }
+                const source = plan.type(supply.sourceType());
+                const drop = source.kind() === "Nominal" ? source.dropEntry() : null;
+                if (drop !== null) plan.require(drop);
+            }
             if (role === "Comptime" || role === "StaticRead" || role === "ConstantRead") continue;
             if (role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "InitializeParameter") {
                 const index = parameter(use);
@@ -94,14 +121,22 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
             if ((role === "ReplaceLocal" || role === "ConditionalLocalWrite") && use.localAccess() === "Mut") {
                 proc.loan(use.local()).indirect = true;
             }
-            if (role === "Return" && proc.signature.resultAccess() === "Mut") {
+            if (role === "Return" && nestedEnds.length === 0 && proc.signature.resultAccess() === "Mut") {
                 const kind = plan.type(proc.signature.resultType()).kind();
                 if (kind !== "Nominal" && kind !== "FixedArray") proc.result.indirect = true;
                 connect(plan, proc, proc.node(site).children().at(0), proc.result, links);
             }
             if (role === "ExternalCall" || role === "ExternalValue") plan.provider(proc, use);
-            if (role === "FunctionValue") plan.require(use.entry());
-            if (role === "SourceCall" || role === "MethodCall" || role === "OperatorCall" || role === "OperatorUpdate"
+            if (role === "FunctionValue") indirect(plan.require(use.entry()));
+            if (role === "ValueCall" || (role === "MethodCall" && use.endpoint() === "InterfaceEndpoint")) {
+                for (let i = 0; i < use.argumentCount(); i += 1) {
+                    if (use.argumentAccess(i) !== "MutArgument") continue;
+                    const home = new Home();
+                    home.dynamic = true;
+                    home.indirect = true;
+                    connect(plan, proc, use.argumentAt(i), home, links);
+                }
+            } else if (role === "SourceCall" || role === "MethodCall" || role === "OperatorCall" || role === "OperatorUpdate"
                 || (role === "Construct" && use.initializer() !== null)) {
                 if (role === "MethodCall" && use.endpoint() !== "SourceEndpoint") {
                     plan.refuse("JS_OPERATION", "Unresolved method delivery " + use.endpoint(), proc, site);
