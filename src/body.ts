@@ -568,8 +568,14 @@ export class Body {
             const target = address.read();
             if (release !== null) {
                 const next = this.temp();
-                return "(" + address.setup + next + " = " + value + ", " + target + " !== void 0 && " + release + "("
-                    + target + "), " + target + " = " + next + installed + ")";
+                const start = "(" + address.setup + next + " = " + value + ", ";
+                const replace = release + "(" + target + "), " + target + " = " + next;
+                if (duty === "Installation" && role === "ConditionalFieldWrite") {
+                    const key = quote(this.plan.declaration(destination.declaration()).name());
+                    const present = "Object.hasOwn(" + address.base + ", " + key + ") && " + target + " !== void 0";
+                    return start + present + " ? (" + replace + ") : (" + target + " = " + next + installed + "))";
+                }
+                return start + target + " !== void 0 && " + replace + ")";
             }
             const assignment = address.withSetup(target + " = " + value);
             return installed === "" ? assignment : "(" + assignment + installed + ")";
