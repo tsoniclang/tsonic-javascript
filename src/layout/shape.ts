@@ -82,10 +82,13 @@ export class ResourceShape implements ImplicitlyCopyable {
 export class UnionShape implements ImplicitlyCopyable {
     readonly count: uint32;
     readonly tagged: boolean;
+    // Absence is an arm.
+    readonly nullable: boolean;
 
-    constructor(count: uint32, tagged: boolean) {
+    constructor(count: uint32, tagged: boolean, nullable: boolean) {
         this.count = count;
         this.tagged = tagged;
+        this.nullable = nullable;
     }
 }
 
@@ -106,6 +109,13 @@ function plainForm(kind: Kind): Form {
 }
 
 export function wide(domain: NumericDomain): boolean { return domain.same(domainInt64) || domain.same(domainUInt64); }
+
+function nullable(types: Types, union: TypeId): boolean {
+    for (let position: uint32 = 0; position < types.alternativeCount(union); position += 1) {
+        if (formOf(types.at(types.alternative(union, position)).shape).same(formNull)) return true;
+    }
+    return false;
+}
 
 // Two arms with the same form need a tag.
 function ambiguous(types: Types, union: TypeId): boolean {
@@ -144,7 +154,7 @@ function shapeOf(program: Program, type: TypeId): Shape | null {
     const shape = row.shape;
     if (is<Primitive>(shape)) return plainShape(shape.domain);
     if (is<LibraryType>(shape)) return libraryShape(types, type, shape.family);
-    if (is<UnionType>(shape)) return new UnionShape(types.alternativeCount(type), ambiguous(types, type));
+    if (is<UnionType>(shape)) return new UnionShape(types.alternativeCount(type), ambiguous(types, type), nullable(types, type));
     if (is<Signature>(shape)) return new FunctionShape();
     if (is<InterfaceType>(shape)) return new ViewShape();
     if (!is<ClassType>(shape)) return null;

@@ -1,0 +1,81 @@
+import { IdList } from "@base/id-list";
+import type { Widen } from "@core/build";
+import type { TypeId } from "@types/type-rows";
+import type { Program } from "@program/program";
+import { is, type mut, type uint32 } from "tsonic/core";
+import { Error } from "tsonic/resources";
+import type { Layout } from "../layout/layout.js";
+import { formNull, formObject, UnionShape } from "../layout/shape.js";
+import { Choice, FieldValue, ObjectBuild } from "../tree/expression.js";
+import { keywordNull } from "../tree/literal.js";
+import { operatorAnd, operatorEqual, operatorNotEqual, operatorTypeof } from "../tree/operator.js";
+import type { Tree } from "../tree/tree.js";
+import { binary, type ExpressionId, integer, member, text, unary } from "./expression.js";
+
+export function present(tree: mut<Tree>, value: ExpressionId): ExpressionId {
+    const nothing = tree.expressions.add(keywordNull);
+    return binary(tree, operatorNotEqual, value, nothing);
+}
+
+// Whether the arm is active. The value can be used more than once.
+export function active(tree: mut<Tree>, layout: Layout, union: TypeId, value: ExpressionId, arm: TypeId): ExpressionId {
+    const form = layout.shapes.form(arm);
+    if (form.same(formNull)) {
+        const nothing = tree.expressions.add(keywordNull);
+        return binary(tree, operatorEqual, value, nothing);
+    }
+    const shape = layout.shapes.at(union);
+    if (!is<UnionShape>(shape)) throw new Error("Expected a union");
+    const absent = shape.nullable;
+    if (shape.tagged) {
+        const tag = member(tree, value, "tag");
+        const wanted = integer(tree, layout.tags.at(arm));
+        const same = binary(tree, operatorEqual, tag, wanted);
+        if (!absent) return same;
+        const there = present(tree, value);
+        return binary(tree, operatorAnd, there, same);
+    }
+    if (absent && shape.count === 2) return present(tree, value);
+    const kind = unary(tree, operatorTypeof, value);
+    const wanted = text(tree, form.label);
+    const same = binary(tree, operatorEqual, kind, wanted);
+    // `typeof null` is "object" as well.
+    if (!absent || !form.same(formObject)) return same;
+    const there = present(tree, value);
+    return binary(tree, operatorAnd, there, same);
+}
+
+// A value of one arm in a union with tags.
+function tagged(tree: mut<Tree>, tag: uint32, value: ExpressionId): ExpressionId {
+    let fields = new IdList<FieldValue>();
+    const number = integer(tree, tag);
+    fields.append(tree.fields.add(new FieldValue("tag", number)));
+    fields.append(tree.fields.add(new FieldValue("value", value)));
+    const run = tree.fields.run(fields);
+    return tree.expressions.add(new ObjectBuild(null, run));
+}
+
+// Whether `widen` uses the value more than once.
+export function widensByArm(layout: Layout, operation: Widen): boolean {
+    const from = layout.shapes.at(operation.from);
+    return is<UnionShape>(from) && !from.tagged && layout.shapes.tagged(operation.to);
+}
+
+function widenArm(tree: mut<Tree>, layout: Layout, arm: TypeId, value: ExpressionId): ExpressionId {
+    return layout.shapes.form(arm).same(formNull) ? value : tagged(tree, layout.tags.at(arm), value);
+}
+
+export function widen(tree: mut<Tree>, program: Program, layout: Layout, operation: Widen, value: ExpressionId): ExpressionId {
+    if (!layout.shapes.tagged(operation.to) || layout.shapes.tagged(operation.from)) return value;
+    if (!widensByArm(layout, operation)) return widenArm(tree, layout, operation.from, value);
+    let position = program.types.alternativeCount(operation.from) - 1;
+    let result = widenArm(tree, layout, program.types.alternative(operation.from, position), value);
+    while (position !== 0) {
+        position -= 1;
+        const arm = program.types.alternative(operation.from, position);
+        const test = active(tree, layout, operation.from, value, arm);
+        const yes = widenArm(tree, layout, arm, value);
+        result = tree.expressions.add(new Choice(test, yes, result));
+    }
+    return result;
+}

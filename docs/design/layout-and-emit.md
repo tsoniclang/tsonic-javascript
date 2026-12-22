@@ -34,6 +34,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/place | a place as an expression, or as base and key | |
 | emit/result | gives the value of an operation to its slot: an open expression, a declaration, an assignment or a statement | |
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
+| emit/union | the test whether an arm is active, and `Widen` | |
 | emit/number | arithmetic, comparison, conversion and their checks | |
 | emit/build | objects, arrays, closures, interface values, widening | |
 | emit/call | calls, inputs, results | |
@@ -73,6 +74,10 @@ An interface value was an object with the table as its prototype. Measured with 
 1. Numbers, text and other values without parts that change: the value itself.
 2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
+
+`emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
+
+**Test of an arm.** In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
 
 A constant with parts is one constant of the module in cases 1 and 2. In case 3 every use builds a new object.
 
@@ -232,6 +237,8 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
     try { task.close(); } finally { close(file); }
 
 The error of a close is passed on. It does not enter a written handler of the same body as a failure of a statement would, because it is outside the `try` of that handler or has no edge into it. Every other release cannot throw and is written without protection.
+
+**A move** is the value of the place. Nothing is written into the place, because the facts say which owners are left. A `Move`, `Copy` or `Write` of a storage that holds a loan with a key moves both values.
 
 **A store.** The new value is computed first, then the destination, once. The previous value is released after that, and then the new one is stored. If the computation fails, the old value is still there.
 
