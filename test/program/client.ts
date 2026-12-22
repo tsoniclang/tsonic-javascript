@@ -533,12 +533,12 @@ export function flagSet(draft: mut<Draft>): void {
     draft.set = draft.facts.pool.run(draft.changes);
     draft.changes.clear();
 }
-export function flagClear(draft: mut<Draft>, scope: uint32): void {
+export function flagClear(draft: mut<Draft>, scope: uint32, start: boolean): void {
     const clear = draft.facts.pool.run(draft.changes);
     draft.changes.clear();
     const set = draft.set;
     if (set === null) return;
-    draft.facts.flags.add(new Flag(new Id<ScopeMark>(scope), set, clear));
+    draft.facts.flags.add(new Flag(new Id<ScopeMark>(scope), start, set, clear));
 }
 export function operationFacts(draft: mut<Draft>, previous: uint32, completes: boolean): void {
     draft.previous.append(previous);
