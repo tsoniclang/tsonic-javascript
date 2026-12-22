@@ -1,3 +1,4 @@
+import { concurrent } from "./shared.js";
 import type { CheckedProgram, TypeRef } from "@tsonic/host";
 import { numeric, type Helpers } from "./numbers.js";
 import type { Unions } from "./unions.js";
@@ -89,7 +90,7 @@ export class Copies {
         return join4(this.require(ref), "(", source, ")");
     }
 
-    emit(this: mut<Copies>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, ref: TypeRef, source: string): string {
+    emit(this: mut<Copies>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, ref: TypeRef, source: string, worker: boolean): string {
         const start = rowCount(this.types);
         const expression = this.component(program, unions, ref, source);
         for (let i: uint32 = start; i < rowCount(this.types); i += 1) {
@@ -101,7 +102,8 @@ export class Copies {
             if (kind === "Weak") {
                 copied = "value";
             } else if (kind === "Shared") {
-                helpers.define(concat("copy", decimal(i)), "value", "    value.owners += 1n;\n    return value;");
+                helpers.define(concat("copy", decimal(i)), "value", concurrent(program, worker, type.typeArgument(0))
+                    ? "    Atomics.add(value.owners, 0, 1n);\n    return value;" : "    value.owners += 1n;\n    return value;");
                 continue;
             } else if (kind === "FixedArray") {
                 const element = type.typeArgument(0);

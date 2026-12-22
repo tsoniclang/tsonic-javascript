@@ -1,3 +1,4 @@
+import { concurrent } from "./shared.js";
 import { concat, join3, join4 } from "./text.js";
 import type { CheckedProgram, NodeRef, TypeRef } from "@tsonic/host";
 import type { OutputModule } from "./procedure.js";
@@ -137,8 +138,12 @@ function resolve(program: CheckedProgram, plan: mut<Plan>, proc: uint32, site: N
         appendRow(actions, "if (value.drop !== null) value.drop(value.value);");
     } else if (kind === "Shared") {
         const child = component(program, plan, proc, site, type.typeArgument(0), row, depth);
-        appendRow(actions, "value.owners -= 1n;");
-        appendRow(actions, "if (value.owners !== 0n) return;");
+        if (concurrent(program, plan.options.worker, type.typeArgument(0))) {
+            appendRow(actions, "if (Atomics.sub(value.owners, 0, 1n) !== 1n) return;");
+        } else {
+            appendRow(actions, "value.owners -= 1n;");
+            appendRow(actions, "if (value.owners !== 0n) return;");
+        }
         if (child !== null) appendRow(actions, "const payload = value.value;");
         appendRow(actions, "value.value = void 0;");
         if (child !== null) appendRow(actions, concat(child, "(payload);"));

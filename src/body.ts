@@ -12,6 +12,7 @@ import { input, ungroup, type Plan } from "./plan.js";
 import { bindingName, concat, decimal, indent, interior, join, join3, join4, join5, join6, joinReversed, quote, slice } from "./text.js";
 import { Place, Alias, emitVariable, emitAddress, emitTake, emitAcquire, emitArgument, emitHandoff, emitInvocation } from "./arguments.js";
 import { type PendingResult, emitBindingCleanup, emitProtect, emitStatement, emitReturned } from "./statements.js";
+import { concurrent, createShared, upgradeShared } from "./shared.js";
 import { Frame } from "./frame.js";
 
 export class Body {
@@ -241,7 +242,7 @@ export class Body {
         if (copy && this.plan.diagnostic === null) {
             const moduleId = item(this.plan.entries, ctx.id).module;
             let module: mut<OutputModule> = editRow(this.plan.modules, moduleId);
-            value = module.copies.emit(ctx.program, this.plan.unions, module.helpers, type, raw);
+            value = module.copies.emit(ctx.program, this.plan.unions, module.helpers, type, raw, ctx.options.worker);
             const error = module.copies.error;
             if (error !== null) return this.fail(ctx, site, error);
         }
@@ -483,7 +484,7 @@ export class Body {
             if (type.kind() === "Mutex") {
                 return this.plan.mutex(ctx.id, site, storage, "create", value);
             }
-            if (type.kind() === "Shared") return join3("({ value: ", value, ", owners: 1n })");
+            if (type.kind() === "Shared") return createShared(ctx.program, ctx.options.worker, this.plan.output(ctx.id), storage, value);
             if (type.kind() === "Atomic") {
                 const domain = ctx.program.type(storage).value().kind();
                 const scalar = numeric(domain);
@@ -504,9 +505,9 @@ export class Body {
             const operation = use.resourceOperation();
             if (operation === "Weaken") return handle;
             if (operation === "Upgrade") {
-                const upgrade = this.plan.output(ctx.id).helpers.define("upgrade", "handle",
-                    "    if (handle.owners === 0n) return null;\n    handle.owners += 1n;\n    return handle;");
-                return join4(upgrade, "(", handle, ")");
+                const weak = ctx.use(base).value().type();
+                const shared = concurrent(ctx.program, ctx.options.worker, ctx.program.type(weak).value().typeArgument(0));
+                return upgradeShared(this.plan.output(ctx.id), shared, handle);
             }
             if (operation === "Load") {
                 const read = join3("Atomics.load(", handle, ", 0)");

@@ -203,3 +203,19 @@ test("generic forwarding preserves a mandatory transaction and consumes it even 
         assert.throws(() => api.run(0, true), error); events(1);
     `);
 });
+
+test("a drop hook can update its own field and release a different owner", () => {
+    traced(resource + `
+        function update(x:mut<int32>):void { x += 1; }
+        class Numbered {
+            id:int32;
+            constructor() { this.id=40; }
+            @drop close(this:mut<Numbered>):void {
+                update(this.id);
+                const other = new Token(42);
+                note(this.id);
+            }
+        }
+        export function finish():void { const n=new Numbered(); }
+    `, ["finish"], `api.finish(); events(41,42);`);
+});

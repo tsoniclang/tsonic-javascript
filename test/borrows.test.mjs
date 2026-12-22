@@ -260,3 +260,41 @@ test("replacement through a returned location is visible on the throwing edge", 
         }
     `);
 });
+
+test("receiver and array payloads retain the update through failure and permit a later clear", () => {
+    const source = `
+        import { FixedArray } from "tsonic/collections";
+        function edit(n:mut<int32>):mut<int32> { return n; }
+        function inc(n:mut<int32>,d:int32):void { n+=1; const x = 1/d; }
+        function clear(n:mut<int32|null>):void { n = null; }
+        class Box {
+            value:int32|null;
+            constructor() { this.value=41; }
+            apply(this:mut<Box>,d:int32):int32 {
+                if (this.value === null) return -1;
+                let grant:mut<int32> = edit(this.value);
+                try { inc(grant,d); } catch (error) { return this.value ?? -2; }
+                clear(this.value);
+                return 0;
+            }
+        }
+        export function receiver(b:mut<Box>, d:int32):int32 { return b.apply(d); }
+        export function array(a:mut<FixedArray<int32|null,2>>,d:int32):int32 {
+            if (a[0] === null) return -1;
+            let grant:mut<int32> = edit(a[0]);
+            try { inc(grant,d); } catch (error) { return a[0] ?? -2; }
+            clear(a[0]);
+            return 0;
+        }
+    `;
+    exercise(compile({"main.ts":source}, {names:["receiver","array"]}), `
+        const b={value:41}, a=[41,5];
+        for (const [fn,value] of [[api.receiver,b],[api.array,a]]) {
+            assert.equal(fn(value,0),42);
+            assert.equal(fn(value,1),0);
+            assert.equal(fn(value,0),-1);
+        }
+        assert.deepEqual(b,{value:null});
+        assert.deepEqual(a,[null,5]);
+    `);
+});

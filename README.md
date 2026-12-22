@@ -146,8 +146,9 @@ the caller after cleanup. Scratch output stays in `TMPDIR` or local `.temp`.
 | Account | Transfer a locked account between dedicated Node workers. |
 | App | Import the pixel constructor and function from the second module. |
 
-Handle ownership and deferred work run on one Node agent. Keep handles
-opaque. For Meter, call `close` once per strong handle created by `meter` or
+Keep tasks, sequences and ordinary Node handles on their creating agent.
+Use the [worker profile](#worker-ownership) for transferable shared owners.
+Keep handles opaque. For Meter, call `close` once per strong handle created by `meter` or
 `retain`. Scalar access uses native atomics. For Mix, pass a cell
 holding a stereo record with `left` and `right` fields to `mix`. For shared
 mixes, initialize the cell with `silence()`. Each `addTrack` replaces that
@@ -184,6 +185,38 @@ calls `fn.release()` once after the final invocation. A borrowed recipient
 never takes over this responsibility. The same convention applies to
 functions passed in by a provider or library caller. Reserve the own
 property `release` for that cleanup operation.
+
+## Worker ownership
+
+For cross-worker ownership, compile a library with `--worker` and load **the
+same build** on each participating Node worker. Pass the handles supplied
+by that build through structured clone. A successful post of an owner moves
+one existing strong reference. Stop using that owner on the sending side.
+To keep an owner there, call the emitted retain operation before posting.
+A synchronous `DataCloneError` leaves the sender responsible for release.
+If the receiver dies before releasing, its owner leaks. Arrange acknowledgement,
+join and release explicitly. A borrowed handle requires a live owner through
+the join.
+
+| Payload | Worker behavior |
+| --- | --- |
+| Numeric, boolean, string, absence and finite index values | The read-only value may be replicated. |
+| Atomic and supported worker mutex storage | Every recipient observes the same backing memory. |
+| Value records, fixed arrays, closed unions and nested strong or weak handles | All stored components must support transfer. Drop hooks run once on the agent that releases the last owner. |
+| Identity objects, borrowed fields, callable environments, interface values and deferred frames | The enclosing handle stays usable locally. Node rejects a clone of the handle, even inside another object. |
+
+Each transferable handle family has one shared 64-bit strong count. Copy
+increments it. The last release sets it to zero before beginning cleanup.
+Weak upgrade uses compare-exchange while the count is positive. It returns
+an owner or absence and never reopens a closed family. Weak handles have
+no release duty. Thread capability and provider affinity requirements still
+apply. A transfer involving a thread-bound provider requires its own approved
+contract. Ordinary Node output keeps its local count.
+
+The [ownership tests](test/shared.test.mjs) coordinate two workers at the
+last release, exercise both legal orders and try an upgrade inside the
+cleanup interval. The [lock tests](test/worker-locks.test.mjs) require an
+actual waiter and check the next acquisition after a failure.
 
 ## Worker mutexes
 
@@ -228,6 +261,17 @@ A successful emission supplies the files, selected exports, required
 bindings and optional launcher through `result.project`. A target refusal
 supplies `result.diagnostic`. Source checking and file publication are
 separate from the pure target API.
+
+The [foreign client](test/foreign.test.mjs) checks a native signed 32-bit
+absolute value through Node-API, including the guarded minimum. This test
+requires a C11 compiler named `cc` and the Node development headers under
+the active Node installation prefix. The fixture checks the width of C
+`int` before building. Its provider counts calls so the test can verify that
+the invalid minimum never enters the operation. The client also checks
+mutable locations, failure identity, immediate and retained callbacks,
+explicit initialization and dependencies that do work during import.
+Conformance runs only load the reviewed test providers. Silent output
+alone cannot establish the absence of other effects.
 
 ## External declarations on the command line
 

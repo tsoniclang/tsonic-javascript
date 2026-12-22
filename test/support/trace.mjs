@@ -14,7 +14,7 @@ export function traced(definitions, names, body, options = {}) {
     };
     const cwd = sandbox(files);
     const worker = options.worker ?? false;
-    const evidence = qualify(cwd, `
+    const evidence = qualify(cwd, options.recorder ?? `
         export const log = [];
         export function note(code) { log.push(code); }
     `, worker);
@@ -41,4 +41,5 @@ export function traced(definitions, names, body, options = {}) {
         assert.deepEqual(log, []);
     `;
     assert.equal(execute(cwd, script, worker).stdout, "");
+    return output;
 }
