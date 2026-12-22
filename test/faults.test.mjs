@@ -1,0 +1,51 @@
+import test from "node:test";
+import { compile, exercise } from "./support/project.mjs";
+
+test("each fault retains its category, operation and UTF-16 site, including after unwinding", () => {
+    const source = `
+        import { Task } from "tsonic/resources";
+        import { FixedArray } from "tsonic/collections";
+        // An astral character before every span 🛰
+        export function divide(n: int32): int32 { return 3 / n; }
+        export function remainder(n: int32): int32 { return 4 % n; }
+        export function rethrow(n: int32): int32 {
+            try { return divide(n); } catch (error) { throw move(error); }
+        }
+        export function add(n: int32): int32 { return checked(n + 1); }
+        export function shift(n: uint32): int32 { return 1 << n; }
+        export function narrow(n: float64): int32 { return int32(n); }
+        export function at(n: uint32): int32 {
+            const a = new FixedArray<int32, 2>();
+            return a[n];
+        }
+        export async function later(n: owned<int32>): Task<int32> { return divide(n); }
+    `;
+    const names = ["divide", "remainder", "rethrow", "add", "shift", "narrow", "at", "later"];
+    const output = compile({ "main.ts": source }, { names });
+    exercise(output, `
+        const source = ${JSON.stringify(source)};
+        function fault(e, category, operation, text) {
+            assert.ok(e instanceof RangeError);
+            assert.equal(e.message, category);
+            assert.equal(e.category, category);
+            assert.equal(e.operation, operation);
+            assert.equal(e.packageInstance, "project");
+            assert.equal(e.source, "main.ts");
+            assert.equal(e.start, source.indexOf(text));
+            assert.equal(e.end, e.start + text.length);
+            return true;
+        }
+        const division = e => fault(e, "ZeroDivisor", "Divide", "3 / n");
+        assert.equal(api.divide(2), 1);
+        assert.throws(() => api.divide(0), division);
+        assert.throws(() => api.remainder(0), e => fault(e, "ZeroDivisor", "Remainder", "4 % n"));
+        assert.throws(() => api.rethrow(0), division);
+        assert.throws(() => api.add(2147483647), e => fault(e, "Overflow", "Add", "n + 1"));
+        assert.throws(() => api.shift(32), e => fault(e, "ShiftRange", "ShiftLeft", "1 << n"));
+        assert.throws(() => api.narrow(Infinity), e => fault(e, "ConversionRange", "Convert", "int32(n)"));
+        assert.throws(() => api.at(2), e => fault(e, "Bounds", "Index", "a[n]"));
+        const result = await new Promise(receive => api.later(0).take(receive));
+        assert.equal(result.ok, false);
+        division(result.value);
+    `);
+});

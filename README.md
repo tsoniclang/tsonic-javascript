@@ -91,9 +91,38 @@ change the budget. A limit refusal reports the operation and its cost.
 
 ## Generated projects
 
-Each library publishes the selected functions from `module0.mjs`. Importing
-the application modules does no application work. The separate `start.mjs`
-launcher calls the selected main function.
+Use the module named in each manifest entry. Loading an application module
+leaves the application idle. Only the separate launcher invokes `main`.
+A worker application's `start.mjs` creates a dedicated worker, which loads
+`worker.mjs` and the application graph there. Starting inside a worker uses
+that worker directly. Library builds have no launcher.
+
+JavaScript calls a module namespace's `then` function during dynamic import.
+Selecting that public name gives `JS_NAME` before any files are published.
+A Tsonic function can still be named `then`. Give it a different public
+name, for example `export { then as later } from "./actions.js";`, and
+select `--export later`. Internal links use a private spelling when needed.
+
+### Inspect a fault
+
+Catch an arithmetic or bounds failure as a `RangeError`. Lock reentry uses
+`Error`. Both carry a `category`, the checked `operation`, a `packageInstance`,
+a `source` module path and the half-open UTF-16 offsets `start` and `end`.
+For example, integer division and remainder by zero both report
+`ZeroDivisor`. Inspect `operation` for `Divide` or `Remainder`. The offsets
+identify the original expression even if several callers use one helper.
+
+### Exercise the output
+
+Run `npm test` after installing the sibling host and this package. The
+[execution cases](test/) drive the CLI from fresh project directories and
+start new Node processes for static import, dynamic import and launch.
+The [recorder application](test/f03/main.ts) reads two four-sample blocks,
+reports `observe(42, 1, 5, 8)` and closes once. The [integration checks](test/f03.test.mjs)
+also inject an error after the observation and verify which error reaches
+the caller after cleanup. Scratch output stays in `TMPDIR` or local `.temp`.
+
+### Examples
 
 | Example | Emitted operation |
 | --- | --- |
@@ -315,8 +344,10 @@ and TypeScript stripping disabled. Use the same Node version, OS and
 architecture to reproduce the provider witness in the manifest.
 
 The positive self-build establishes compiler reproduction on those inputs.
-Application execution, source rejection controls, provider refusal cases,
-exceptional cleanup, combinations of owned captures, worker contention
-and cost comparisons still need independent verification. Worker mutexes
+A subsequent clean package run against frontend `872dab366` passed 23
+execution checks, including the recorder, refusal controls, exceptional
+cleanup, matrix multiplication and both launch profiles. The emitted
+compiler still needs to reproduce those results. Combinations of owned
+captures, worker contention and cost comparisons remain open. Worker mutexes
 support the storage shapes described above. Full G05 acceptance and
 retirement of the seed build remain open.

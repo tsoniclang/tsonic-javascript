@@ -15,7 +15,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p compiler"
+    "build": "tsc -p tsconfig.json && tsc -p compiler",
+    "test": "npm run build && node --test --test-concurrency=2 \"test/*.test.mjs\""
   },
   "peerDependencies": {
     "@tsonic/host": "0.0.0"
