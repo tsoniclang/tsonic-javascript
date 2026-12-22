@@ -62,11 +62,12 @@ This is the complete list of the files in `src`. There is one backend and no pat
         thread.ts             objects between threads (not written yet)
         union.ts              the tag of each arm
       emit/                   from operations to the tree
-        body.ts               one body, operation by operation (not written yet)
+        body.ts               one body, operation by operation
         build.ts              objects, arrays, closures, interface values, unions (not written yet)
         call.ts               calls (not written yet)
+        compute.ts            arithmetic, comparison, tests and their operands
         constant.ts           constants
-        control.ts            branches, loops, written `try`, ways out (not written yet)
+        control.ts            branches, loops, written `try`, ways out
         expression.ts         short functions that add an expression
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type

@@ -5,18 +5,26 @@ import { Table } from "@base/table";
 import { Body, BodyRows } from "@core/body";
 import { ArrayBuild, Begin, Capture, ClosureBuild, Complete, InterfaceBuild } from "@core/build";
 import { Call, SlotTarget, type Target, ValueTarget } from "@core/call";
-import { Compare, compareIdentity, relationEqual } from "@core/compute";
+import { Arithmetic, Compare, compareIdentity, Not, NumericOperation, relationEqual, relationLess, Test } from "@core/compute";
+import { type Constant, ScalarConstant } from "@core/constant";
+import { BreakExit, Choose, ContinueExit, Leave, Loop, returnExit } from "@core/control";
+import { Block } from "@core/block";
 import type { ClosureKey, DeliveryKey, InstanceKey } from "@core/key";
-import { ScopeMark } from "@core/marks";
+import { LoopMark, ScopeMark } from "@core/marks";
 import { type Operation, OperationRow } from "@core/operation";
 import { Origin, roleWritten } from "@core/origin";
-import { ArmStep, ElementStep, FieldStep, Place, type Step, type Taken, TargetStep } from "@core/place";
+import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Write } from "@core/transfer";
-import { Facts, Verified } from "@core/verified";
+import type { Continuation, LivePlace, ReleaseStep } from "@core/release";
+import { Facts, OperationFacts, Verified } from "@core/verified";
 import type { Declaration } from "@names/declaration";
-import { domainUInt32 } from "@names/standard";
-import { Delivery, Entry, type Site } from "@program/boundary";
+import { domainInt32, domainUInt32 } from "@names/standard";
+import { Uint32Vector } from "@base/uint32-vector";
+import { appendRow, createList, type List, popRow } from "@platform/list";
+import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
+import { modeChecked } from "@types/operators";
+import { Delivery, Entry, Module, Site } from "@program/boundary";
 import { Closure, Instance, ordinaryForm } from "@program/function";
 import { ClassLayout, Cleanup, type CleanupPart, Field, FieldPart } from "@program/layout";
 import { Program, ProgramRows } from "@program/program";
@@ -29,8 +37,16 @@ import { Types } from "@types/formation";
 import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
-import { move, type mut, type owned, type uint32 } from "tsonic/core";
+import { type borrow, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { writeBody } from "../../src/emit/body.js";
+import { Frame } from "../../src/emit/frame.js";
+import { writeHelpers } from "../../src/emit/helper.js";
+import { Link } from "../../src/emit/link.js";
+import { Source } from "../../src/emit/source.js";
 import { Layout } from "../../src/layout/layout.js";
+import { printModule } from "../../src/printer/module.js";
+import { Export, FunctionItem } from "../../src/tree/module.js";
+import { plainRoutine } from "../../src/tree/routine.js";
 
 // Writes a program from plain numbers. A list is gathered first and taken by the next row that needs it.
 // A mode is 0 for a loan to read, 1 for a loan to change and 2 for a value.
@@ -156,8 +172,17 @@ export class Draft {
     inputSlots: IdList<Slot>;
     captureSlots: IdList<Slot>;
     operations: IdList<OperationRow>;
+    // Blocks that are written now, by the number of operations before each, and those that are complete.
+    starts: Uint32Vector;
+    firsts: Uint32Vector;
+    counts: Uint32Vector;
+    operands: List<Operand>;
 
     constructor() {
+        this.starts = new Uint32Vector(0xffff_ffff);
+        this.firsts = new Uint32Vector(0xffff_ffff);
+        this.counts = new Uint32Vector(0xffff_ffff);
+        this.operands = createList<Operand>();
         this.code = new BodyRows();
         this.steps = new IdList<Step>();
         this.taken = new IdList<Taken>();
@@ -233,6 +258,66 @@ export function identity(draft: mut<Draft>, result: uint32, left: uint32, right:
     add(draft, new Compare(slotAt(result), relationEqual, compareIdentity, placeAt(left), placeAt(right)));
 }
 
+// Blocks inside an operation, in the order in which it names them.
+export function opens(draft: mut<Draft>): void { draft.starts.append(draft.operations.count()); }
+export function ends(draft: mut<Draft>): void {
+    const start = draft.starts.pop();
+    let inside = new IdList<OperationRow>();
+    for (let position = start; position < draft.operations.count(); position += 1) inside.append(draft.operations.at(position));
+    draft.operations.truncate(start);
+    const block = draft.code.block(inside);
+    draft.firsts.append(block.first);
+    draft.counts.append(block.count);
+}
+function lastBlock(draft: mut<Draft>): Block {
+    const first = draft.firsts.pop();
+    return new Block(first, draft.counts.pop());
+}
+
+export function readsPlace(draft: mut<Draft>, position: uint32): void { appendRow<Operand>(draft.operands, placeAt(position)); }
+export function readsConstant(draft: mut<Draft>, position: uint32): void { appendRow<Operand>(draft.operands, new Id<Constant>(position)); }
+
+export function chooses(draft: mut<Draft>): void {
+    const no = lastBlock(draft);
+    const yes = lastBlock(draft);
+    const test = popRow(draft.operands);
+    add(draft, new Choose(test, yes, no));
+}
+export function loop(draft: mut<Draft>): uint32 { return draft.code.loops.add(new LoopMark()).position; }
+export function repeats(draft: mut<Draft>, mark: uint32): void {
+    const step = lastBlock(draft);
+    const body = lastBlock(draft);
+    add(draft, new Loop(new Id<LoopMark>(mark), body, step));
+}
+export function returns(draft: mut<Draft>): void { add(draft, new Leave(returnExit)); }
+export function breaks(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new BreakExit(new Id<LoopMark>(mark)))); }
+export function continues(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new ContinueExit(new Id<LoopMark>(mark)))); }
+
+function operator(name: string): NumericOperator {
+    if (name === "Add") return opAdd;
+    return name === "Subtract" ? opSubtract : opMultiply;
+}
+export function computes(draft: mut<Draft>, result: uint32, name: string): void {
+    const right = popRow(draft.operands);
+    const left = popRow(draft.operands);
+    add(draft, new Arithmetic(slotAt(result), new NumericOperation(operator(name), domainInt32, modeChecked), left, right));
+}
+export function compares(draft: mut<Draft>, result: uint32, name: string): void {
+    const right = popRow(draft.operands);
+    const left = popRow(draft.operands);
+    add(draft, new Compare(slotAt(result), name === "less" ? relationLess : relationEqual, domainInt32, left, right));
+}
+export function negates(draft: mut<Draft>, result: uint32): void {
+    const operand = popRow(draft.operands);
+    add(draft, new Not(slotAt(result), operand));
+}
+export function testsArm(draft: mut<Draft>, result: uint32, source: uint32, arm: uint32): void {
+    let arms = new IdList<TypeRow>();
+    arms.append(typeAt(arm));
+    const run = draft.code.pool.run(arms);
+    add(draft, new Test(slotAt(result), placeAt(source), run));
+}
+
 export function take(draft: mut<Draft>, value: uint32): void { draft.taken.append(draft.code.taken.add(slotAt(value))); }
 
 function calls(draft: mut<Draft>, result: uint32, target: Target): void {
@@ -279,7 +364,15 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
     const code = move(draft.code);
     draft.code = move(empty);
     const body = new Body(move(code), inputs, captures, result === 0 ? null : slotAt(result - 1), root);
-    return new Verified(move(body), new Facts());
+    // Nothing is released, and nothing waits.
+    let facts = new Facts();
+    const releases = facts.pool.run(new IdList<ReleaseStep>());
+    const live = facts.pool.run(new IdList<LivePlace>());
+    const continuations = facts.pool.run(new IdList<Continuation>());
+    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
+        facts.operations.append(new OperationFacts(true, true, releases, live, continuations));
+    }
+    return new Verified(move(body), move(facts));
 }
 
 export function instance(builder: mut<Builder>, draft: owned<Draft>, name: string, result: uint32, type: uint32, mode: uint32): uint32 {
@@ -317,7 +410,32 @@ export function program(builder: owned<Builder>): Program {
     builder.types = move(noTypes);
     const rows = move(builder.rows);
     builder.rows = move(noRows);
-    return new Program(move(types), move(rows), new Table<Node, Site>(), null);
+    let sites = new Table<Node, Site>();
+    sites.append(new Site(new Id<ModuleKey>(0), 3, 7));
+    return new Program(move(types), move(rows), move(sites), null);
+}
+
+export function wholeNumber(builder: mut<Builder>, value: uint32): uint32 {
+    return builder.rows.constants.add(new ScalarConstant(builder.types.primitive(kindInt32), Scalar.number(domainInt32, new NumericBits(0, value)))).position;
+}
+
+// The text of a module with all functions of the program, each exported under its name.
+export function print(program: Program): string {
+    const layout = new Layout(program);
+    let link = new Link(new Module("app", "main", "src/main.ts"), "./runtime/");
+    for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
+        const id = new Id<InstanceKey>(position);
+        const code: borrow<Verified> = program.rows.instances.at(id).code;
+        const source = new Source(program, layout, code, position);
+        let frame = new Frame(link, code.body.rows.slots.count());
+        const routine = writeBody(frame, source);
+        const binding = link.instance(program, id);
+        link.item(new FunctionItem(binding, plainRoutine, routine));
+        link.item(new Export(binding, program.rows.instances.at(id).name));
+    }
+    writeHelpers(link, program, layout);
+    link.finish();
+    return printModule(link.tree);
 }
 
 // Answers of layout.

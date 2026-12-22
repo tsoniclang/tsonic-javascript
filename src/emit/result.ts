@@ -12,7 +12,7 @@ import type { Homes } from "./homes.js";
 import { Stored } from "./place.js";
 import type { Source } from "./source.js";
 
-function keyName(name: string | null): string | null { return name === null ? null : concat(name, "_key"); }
+export function keyName(name: string | null): string | null { return name === null ? null : concat(name, "_key"); }
 
 // A constant with an array of one element that holds the slot.
 function box(frame: mut<Frame>, slot: SlotId, name: string | null, value: ExpressionId): void {
@@ -28,6 +28,12 @@ function box(frame: mut<Frame>, slot: SlotId, name: string | null, value: Expres
     const zero = integer(frame.link.tree, 0);
     const home = frame.link.tree.expressions.add(new Element(known, zero));
     frame.storage.place(slot, home);
+}
+
+// Makes a value that has a name already the storage of a slot.
+export function hold(frame: mut<Frame>, source: Source, slot: SlotId, value: ExpressionId): void {
+    if (source.boxed(slot)) box(frame, slot, source.slot(slot).name, value);
+    else frame.storage.place(slot, value);
 }
 
 function constant(frame: mut<Frame>, name: string | null, value: ExpressionId): ExpressionId {
@@ -81,7 +87,7 @@ export function assign(frame: mut<Frame>, target: ExpressionId, value: Expressio
 // Gives the value of an operation to the slot of its result.
 export function give(frame: mut<Frame>, source: Source, homes: Homes, slot: SlotId, value: Stored): void {
     const key = value.key;
-    if (source.nested(slot)) {
+    if (source.nested(slot) || homes.returned(slot)) {
         frame.push(value.value);
         if (key !== null) frame.push(key);
         return;

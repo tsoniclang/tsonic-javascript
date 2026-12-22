@@ -35,7 +35,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/result | gives the value of an operation to its slot: an open expression, a declaration, an assignment or a statement | |
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/union | the test whether an arm is active, and `Widen` | |
-| emit/number | arithmetic, comparison, conversion and their checks | |
+| emit/compute | the operations that compute a value: their operands, the check, the result | how a number is computed |
+| emit/number | arithmetic, comparison, conversion and their checks | places |
 | emit/build | objects, arrays, closures, interface values, widening | |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
@@ -152,6 +153,8 @@ There is no recursion over expressions, so a chain of any length works.
 | slot written several times, or first in an inner block | `let name` before the operation that contains the first write |
 | result not used | `…;` |
 
+**Blocks.** `emit/body` calls itself for a block inside an operation; the depth is limited by `JS_LIMIT`. The files `control`, `scope` and `suspend` get blocks that are complete and put them together, so they do not know `body`. Each block has its own statements and its own open expressions. A statement in it gives names only to the open expressions of that block. Those of the block around it get their names before the operation that contains the block, if it becomes a statement.
+
 **Branches.** The two blocks of a `Choose` are translated first, each into a list of its own. Open expressions from before the `Choose` stay open meanwhile.
 
 - If the result is nested and neither block has a statement, the values become `test ? a : b`, `test && b` or `test || b`.
@@ -160,7 +163,7 @@ There is no recursion over expressions, so a chain of any length works.
 **Loops.** `Loop` is a `for (;;)`.
 
 - The step is translated before the body. If it has only expressions, it goes into the head. If it needs a statement, the body gets a label, `ContinueExit` is a `break` of that label, and the step follows the body.
-- If the body begins with an `if` that does nothing but leave this loop, its test moves into the head.
+- If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
 - `break` and `continue` name a label only if another loop is in between.
 
 **Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first.
