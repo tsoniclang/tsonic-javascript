@@ -34,6 +34,16 @@ class Alias {
     }
 }
 
+class Initializer {
+    readonly text: string;
+    readonly inline: boolean;
+
+    constructor(text: string, inline: boolean) {
+        this.text = text;
+        this.inline = inline;
+    }
+}
+
 class PendingResult {
     value: string | null = null;
     release: string | null = null;
@@ -50,6 +60,7 @@ export class Body {
     private keyBuffer = false;
     private captures: Captures | null = null;
     private nested = false;
+    private continueLabel: string | null = null;
     private construction: Construction | null = null;
     private returnType: TypeRef;
     private returnHome: Home;
@@ -602,36 +613,54 @@ export class Body {
         return this.fail(site, "Unsupported expression " + role);
     }
 
-    private declaration(use: CheckedUse): string {
-        const site = use.node();
+    private initializer(site: NodeRef): Initializer {
+        const use = this.use(site);
+        const first = this.pending.length;
+        if (use.kind() !== "DeclareLocal" && use.kind() !== "BindLocal") {
+            const expression = this.expression(site);
+            if (this.pending.length === first) return new Initializer(expression, true);
+            return new Initializer(this.protect(first, expression + ";"), false);
+        }
         const node = this.proc.node(site);
         const children = node.children();
         const name = this.local(site);
         const boxed = this.proc.isBoxed(site);
-        if (use.kind() === "DeclareLocal") return "let " + name + (boxed ? " = []" : "");
+        if (use.kind() === "DeclareLocal") return new Initializer("let " + name + (boxed ? " = []" : ""), true);
         const source = children.at(children.count() - 1);
+        let bindings = name;
+        let assignment: string;
+        let immutable = node.kind() === "Const" && use.releaseKind() === null;
         if (use.localAccess() === "Mut" && this.proc.loan(site).indirect) {
             const location = this.address(source, false, true);
-            if (location.key === null) return this.fail(source, "Borrowed initializer requires addressable storage");
+            if (location.key === null) return new Initializer(this.fail(source, "Borrowed initializer requires addressable storage"), false);
             const home = this.proc.loan(site);
             const fixed = !home.dynamic && home.selector !== null;
             const key = fixed ? location.key : this.plan.prefix + "slot" + decimal(node.span().start());
             this.aliases.push(new Alias(site, new Place(name, key, "")));
-            return "const " + name + " = " + location.withSetup(location.base) + (fixed ? "" : ", " + key + " = " + location.key);
+            if (!fixed) bindings += ", " + key;
+            assignment = name + " = " + location.withSetup(location.base) + (fixed ? "" : ", " + key + " = " + location.key);
+            immutable = true;
+        } else {
+            const value = this.expression(source, use.type());
+            assignment = name + " = " + (boxed ? "[" + value + "]" : value);
         }
-        const start = this.pending.length;
-        const value = this.expression(source, use.type());
-        const assignment = name + " = " + (boxed ? "[" + value + "]" : value);
-        if (this.pending.length > start) {
-            return "let " + name + "; " + this.protect(start, assignment + ";");
+        if (this.pending.length > first) {
+            return new Initializer("let " + bindings + "; " + this.protect(first, assignment + ";"), false);
         }
-        return (node.kind() === "Const" && use.releaseKind() === null ? "const " : "let ") + assignment;
+        return new Initializer((immutable ? "const " : "let ") + assignment, true);
     }
 
-    private simple(site: NodeRef): string {
+    private bindingCleanup(site: NodeRef, value: string): string | null {
         const use = this.use(site);
-        if (use.kind() === "DeclareLocal" || use.kind() === "BindLocal") return this.declaration(use);
-        return this.expression(site);
+        if (use.releaseKind() === null || use.releaseRole() !== "Binding") return null;
+        const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, use.releaseStorage());
+        return drop === null ? null : "if (" + value + " !== void 0) " + drop + "(" + value + ");";
+    }
+
+    private localCleanup(site: NodeRef): string | null {
+        const use = this.use(site);
+        if (use.kind() !== "BindLocal" && use.kind() !== "DeclareLocal") return null;
+        return this.bindingCleanup(site, this.local(site) + (this.proc.isBoxed(site) ? "[0]" : ""));
     }
 
     private block(site: NodeRef, indent: string): string {
@@ -643,12 +672,10 @@ export class Body {
             const inputs = [this.proc.entry.functionNode(), ...this.proc.parameterSites];
             for (let i = 0; i < inputs.length; i += 1) {
                 const source = item(inputs, i);
-                const use = this.use(source);
-                if (use.releaseKind() === null || use.releaseRole() !== "Binding") continue;
-                const drop = this.proc.module.releases.symbol(this.plan, this.proc, source, use.releaseStorage());
-                if (drop === null) continue;
                 const value = i === 0 ? this.receiver : input(this.proc, i - 1) + (this.proc.boxedParameters.has(i - 1) ? "[0]" : "");
-                releases.push("if (" + value + " !== void 0) " + drop + "(" + value + ");");
+                const cleanup = this.bindingCleanup(source, value);
+                if (cleanup === null) continue;
+                releases.push(cleanup);
                 lines.push(pad + "try {");
                 pad += "    ";
             }
@@ -656,14 +683,10 @@ export class Body {
         }
         for (let i = 0; i < nodes.count() && this.plan.diagnostic === null; i += 1) {
             const child = nodes.at(i);
-            const use = this.use(child);
             lines.push(pad + this.statement(child, pad));
-            if (use.releaseKind() === null || use.releaseRole() !== "Binding") continue;
-            const drop = this.proc.module.releases.symbol(this.plan, this.proc, child, use.releaseStorage());
-            if (drop === null) continue;
-            if (use.kind() !== "BindLocal" && use.kind() !== "DeclareLocal") return this.fail(child, "Unsupported binding cleanup");
-            const value = this.local(child) + (this.proc.isBoxed(child) ? "[0]" : "");
-            releases.push("if (" + value + " !== void 0) " + drop + "(" + value + ");");
+            const cleanup = this.localCleanup(child);
+            if (cleanup === null) continue;
+            releases.push(cleanup);
             lines.push(pad + "try {");
             pad += "    ";
         }
@@ -753,6 +776,44 @@ export class Body {
         return result;
     }
 
+    private loop(use: CheckedUse, indent: string): string {
+        const init = use.loopInitializer();
+        const test = use.loopTest();
+        const step = use.loopStep();
+        const initial = init === null ? new Initializer("", true) : this.initializer(init);
+        const cleanup = init === null ? null : this.localCleanup(init);
+        const outside = !initial.inline || cleanup !== null;
+        const first = this.pending.length;
+        const condition = test === null ? "" : this.expression(test);
+        const guard = this.pending.length === first ? null : this.protect(first, "if (!(" + condition + ")) break;");
+        const update = step === null ? new Initializer("", true) : this.initializer(step);
+        const pad = indent + (outside ? "    " : "") + (cleanup !== null ? "    " : "");
+        const inside = pad + "    ";
+        const prior = this.continueLabel;
+        const label = update.inline ? null : this.plan.prefix + "step" + decimal(this.proc.node(use.node()).span().start());
+        this.continueLabel = label;
+        const expanded = guard !== null || label !== null;
+        const body = this.statement(use.loopBody(), expanded ? inside : pad);
+        this.continueLabel = prior;
+        const check = guard === null ? condition : "";
+        const head = this.proc.node(use.node()).kind() === "While" ? "while (" + (check || "true") + ")"
+            : "for (" + (outside ? "" : initial.text) + "; " + check + "; " + (update.inline ? update.text : "") + ")";
+        let loop = head + " ";
+        if (!expanded) loop += body;
+        else {
+            loop += "{\n";
+            if (guard !== null) loop += inside + guard + "\n";
+            loop += inside + (label === null ? "" : label + ": ") + body + "\n";
+            if (!update.inline) loop += inside + update.text + "\n";
+            loop += pad + "}";
+        }
+        if (!outside) return loop;
+        const start = "{\n" + indent + "    " + initial.text + (initial.inline ? ";" : "") + "\n";
+        if (cleanup === null) return start + pad + loop + "\n" + indent + "}";
+        return start + indent + "    try {\n" + pad + loop + "\n" + indent + "    } finally {\n"
+            + pad + cleanup + "\n" + indent + "    }\n" + indent + "}";
+    }
+
     private control(site: NodeRef, indent: string): string {
         const node = this.proc.node(site);
         const syntax = node.kind();
@@ -767,25 +828,28 @@ export class Body {
         if (role === "Yield") return "yield " + this.expression(parts.at(0), this.returnType) + ";";
         if (role === "Throw") return "throw " + this.expression(parts.at(0)) + ";";
         if (role === "Break") return "break;";
-        if (role === "Continue") return "continue;";
+        if (role === "Continue") return this.continueLabel === null ? "continue;" : "break " + this.continueLabel + ";";
         if (role === "Branch" && syntax === "If") {
-            const test = this.expression(parts.at(0));
-            const then = this.statement(parts.at(1), indent);
-            const other = parts.count() === 3 ? " else " + this.statement(parts.at(2), indent) : "";
-            return "if (" + test + ") " + then + other;
+            const first = this.pending.length;
+            let test = this.expression(parts.at(0));
+            const scoped = this.pending.length !== first;
+            const pad = scoped ? indent + "    " : indent;
+            let start = "";
+            if (scoped) {
+                const saved = this.temp();
+                start = "{\n" + pad + this.protect(first, saved + " = " + test + ";") + "\n" + pad;
+                test = saved;
+            }
+            const then = this.statement(parts.at(1), pad);
+            const other = parts.count() === 3 ? " else " + this.statement(parts.at(2), pad) : "";
+            return start + "if (" + test + ") " + then + other + (scoped ? "\n" + indent + "}" : "");
         }
-        if (role === "Branch" && (syntax === "While" || syntax === "For")) {
-            const init = use.loopInitializer();
-            const test = use.loopTest();
-            const step = use.loopStep();
-            const initial = init === null ? "" : this.simple(init);
-            const condition = test === null ? "" : this.expression(test);
-            const update = step === null ? "" : this.simple(step);
-            const head = syntax === "While" ? "while (" + condition + ")" : "for (" + initial + "; " + condition + "; " + update + ")";
-            return head + " " + this.statement(use.loopBody(), indent);
-        }
+        if (role === "Branch" && (syntax === "While" || syntax === "For")) return this.loop(use, indent);
         if (role === "Try") return this.protectedStatement(site, indent);
-        if (role === "Discard" || role === "DeclareLocal" || role === "BindLocal") return this.simple(site) + ";";
+        if (role === "Discard" || role === "DeclareLocal" || role === "BindLocal") {
+            const initial = this.initializer(site);
+            return initial.text + (initial.inline ? ";" : "");
+        }
         return this.fail(site, "Unsupported statement " + role);
     }
 
