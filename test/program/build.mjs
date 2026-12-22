@@ -45,16 +45,52 @@ class Code {
     // A new loan for change of a place, in a temporary.
     loan(place, type) { return this.lend(this.temporary(type, "change"), place); }
 
-    take(inputs) { for (const input of inputs) client.take(this.draft, input); }
-    call(target, inputs, result = -1) { this.take(inputs); client.callsInstance(this.draft, result + 1, target); }
-    callValue(callee, inputs, result = -1) { this.take(inputs); client.callsValue(this.draft, result + 1, callee); }
-    callMember(member, inputs, result = -1) { this.take(inputs); client.callsMember(this.draft, result + 1, member); }
+    // An operand is a place, or a number as a constant.
+    reads(...operands) {
+        for (const operand of operands) {
+            if (typeof operand === "number") client.readsConstant(this.draft, client.wholeNumber(this.program.builder, operand >>> 0));
+            else client.readsPlace(this.draft, this.place(operand));
+        }
+    }
+    compute(result, name, left, right) { this.reads(left, right); client.computes(this.draft, result, name); return result; }
+    compare(result, name, left, right) { this.reads(left, right); client.compares(this.draft, result, name); return result; }
+    negate(result, operand) { this.reads(operand); client.negates(this.draft, result); return result; }
+    testArm(result, place, type) { client.testsArm(this.draft, result, this.place(place), type); return result; }
+
+    inside(write) { client.opens(this.draft); write(); client.ends(this.draft); }
+    // The operand of the test is read after the blocks are written, because the client gathers it last.
+    choose(test, yes, no = () => {}) { this.inside(yes); this.inside(no); this.reads(test); client.chooses(this.draft); }
+    loop(body, step = () => {}) {
+        const mark = client.loop(this.draft);
+        this.inside(() => body(mark));
+        this.inside(() => step(mark));
+        client.repeats(this.draft, mark);
+    }
+    leave(result, from) { this.write([result], from); client.returns(this.draft); }
+    end() { client.returns(this.draft); }
+    break(mark) { client.breaks(this.draft, mark); }
+    continue(mark) { client.continues(this.draft, mark); }
+
+    take(inputs) { for (const input of inputs) typeof input === "object" ? client.takeConstant(this.draft, input.constant) : client.take(this.draft, input); }
+    // A constant as an input is written { constant }.
+    callExternal(target, inputs, result = -1) { this.take(inputs); client.callsExternal(this.draft, result + 1, target); return result; }
+    callConstant(callee, inputs, result = -1) { this.take(inputs); client.callsConstant(this.draft, result + 1, callee); return result; }
+    builtIn(name, type, inputs, result = -1) { this.take(inputs); client.callsBuiltIn(this.draft, result + 1, name, type); return result; }
+    items(result, elements) { this.take(elements); client.buildsArray(this.draft, result, this.types[result]); return result; }
+    fill(result) { client.fillsArray(this.draft, result, this.types[result]); return result; }
+    widen(result, from, value) { this.take([value]); client.widens(this.draft, result, from, this.types[result]); return result; }
+    writeConstant(place, constant) { client.writesConstant(this.draft, this.place(place), constant); }
+    // The value of a constant of the module.
+    constant(result, constant) { client.copies(this.draft, result, client.constantPlace(this.draft, constant, this.types[result])); return result; }
+    call(target, inputs, result = -1) { this.take(inputs); client.callsInstance(this.draft, result + 1, target); return result; }
+    callValue(callee, inputs, result = -1) { this.take(inputs); client.callsValue(this.draft, result + 1, callee); return result; }
+    callMember(member, inputs, result = -1) { this.take(inputs); client.callsMember(this.draft, result + 1, member); return result; }
     // `captures` is a list of [value, place].
     close(result, body, captures) {
         for (const [from, place] of captures) client.capture(this.draft, from, this.place(place));
         client.closes(this.draft, result, body);
     }
-    show(result, delivery, from, content = "change") { client.shows(this.draft, result, delivery, from, mode[content]); }
+    show(result, delivery, from, content = "change") { client.shows(this.draft, result, delivery, from, mode[content]); return result; }
 
     done(name, result = -1, type = this.program.nothing, content = "value") {
         return client.instance(this.program.builder, this.draft, name, result + 1, result < 0 ? type : this.types[result], mode[content]);
@@ -73,6 +109,11 @@ export class Program {
     array(element, length) { return client.array(this.builder, element, length); }
     shared(payload) { return client.shared(this.builder, payload); }
     task(payload) { return client.task(this.builder, payload); }
+    weak(payload) { return client.weak(this.builder, payload); }
+    atomic(payload) { return client.atomic(this.builder, payload); }
+    mutex(payload) { return client.mutex(this.builder, payload); }
+    guard(payload) { return client.guard(this.builder, payload); }
+    failure() { return client.failure(this.builder); }
     view() { return client.view(this.builder); }
     // An input is a type, or [type, content].
     callable(inputs, result = this.nothing) {
@@ -93,6 +134,27 @@ export class Program {
     delivery(concrete, seen, members) { for (const member of members) client.member(this.builder, member); return client.delivery(this.builder, concrete, seen); }
     entry(name, instance) { client.entry(this.builder, name, instance); }
     code() { return new Code(this); }
+    // The output modules as a list of { path, text }.
+    files() {
+        const files = client.print(this.builder);
+        return Array.from({ length: client.fileCount(files) }, (_, at) => ({ path: client.filePath(files, at), text: client.fileText(files, at) }));
+    }
+    print() { return this.files()[0].text; }
+    module(name) { client.module(this.builder, name); }
+    // Constants. The parts are constants.
+    number(value) { return client.wholeNumber(this.builder, value >>> 0); }
+    truthValue(value) { return client.truthValue(this.builder, value); }
+    textValue(value) { return client.textValue(this.builder, value); }
+    absent() { return client.absentValue(this.builder); }
+    functionValue(type, target) { return client.functionValue(this.builder, type, target); }
+    externalValue(type, target) { return client.externalValue(this.builder, type, target); }
+    aggregate(type, parts) { for (const part of parts) client.component(this.builder, part); return client.aggregate(this.builder, type); }
+    constant(name, type, value) { return client.moduleConstant(this.builder, name, type, value); }
+    external(name, specifier, inputs, result = this.nothing, content = "value") {
+        const draft = client.createDraft();
+        for (const input of inputs) { const [type, content] = [input, "value"].flat(); client.input(draft, type, mode[content]); }
+        return client.external(this.builder, draft, name, specifier, result, mode[content]);
+    }
     layout() {
         const layout = client.layout(client.program(this.builder));
         const ask = name => (...inputs) => client[name](layout, ...inputs);

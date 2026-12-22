@@ -209,7 +209,10 @@ function branch(tree: mut<Tree>, statements: mut<IdList<Statement>>, test: Expre
         statements.append(tree.addStatement(new If(test, body, null)));
         return;
     }
-    for (let position: uint32 = 0; position < body.count; position += 1) statements.append(tree.addStatement(tree.statement(body, position)));
+    for (let position: uint32 = 0; position < body.count; position += 1) {
+        const row = tree.statement(body, position);
+        statements.append(tree.addStatement(row));
+    }
 }
 
 function loadUnion(link: mut<Link>, program: Program, layout: Layout, type: TypeId, at: Access): Block {

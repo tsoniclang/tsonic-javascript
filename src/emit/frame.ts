@@ -34,6 +34,8 @@ export class Frame {
     private statements: IdList<Statement>;
     // Where the statements of each open block begin.
     private starts: Uint32Vector;
+    // Where the open expressions of each open block begin.
+    private bases: Uint32Vector;
     // Results of nested temporaries, in the order of their operations.
     private open: IdList<Expression>;
     // What the current operation took from the open expressions, and how much of it was read.
@@ -51,6 +53,7 @@ export class Frame {
         this.read = 0;
         this.statements = new IdList<Statement>();
         this.starts = new Uint32Vector(0xffff_ffff);
+        this.bases = new Uint32Vector(0xffff_ffff);
         this.open = new IdList<Expression>();
         this.constants = new Marks(0);
         this.keyArray = null;
@@ -95,17 +98,29 @@ export class Frame {
         this.constants.set(binding.position, 1);
     }
 
-    // Every open expression is computed before what comes next.
+    // Every open expression of this block is computed before what comes next.
     flush(this: mut<Frame>): void {
+        const start = this.base();
         const count = this.open.count();
-        if (count === 0) return;
+        if (count === start) return;
         let named = new IdList<Expression>();
-        for (let position: uint32 = 0; position < count; position += 1) {
+        for (let position = start; position < count; position += 1) {
             const value = this.open.at(position);
             named.append(this.stable(value) ? value : this.name(value, null));
         }
-        this.open = move(named);
+        this.open.truncate(start);
+        for (let position: uint32 = 0; position < named.count(); position += 1) this.open.append(named.at(position));
     }
+
+    private base(): uint32 { return this.bases.count() === 0 ? 0 : this.bases.at(this.bases.count() - 1); }
+
+    // The open expressions of this block.
+    pending(): uint32 { return this.open.count() - this.base(); }
+
+    // Whether this block has no statement yet.
+    bare(): boolean { return this.statements.count() === this.starts.at(this.starts.count() - 1); }
+
+    pop(this: mut<Frame>): ExpressionId { return this.open.pop(); }
 
     private name(this: mut<Frame>, value: ExpressionId, wanted: string | null): ExpressionId {
         const binding = this.link.tree.bindings.add(new Binding(wanted));
@@ -131,20 +146,20 @@ export class Frame {
         return this.name(value, wanted);
     }
 
-    // Statements go into a new block until `leave`.
+    // Statements and open expressions belong to a new block until `leave`.
     enter(this: mut<Frame>): void {
-        this.flush();
-        const start = this.statements.count();
-        this.starts.append(start);
+        this.starts.append(this.statements.count());
+        this.bases.append(this.open.count());
     }
 
-    leave(this: mut<Frame>): Block {
-        this.flush();
+    leave(this: mut<Frame>): IdList<Statement> {
+        if (this.pending() !== 0) throw new Error("A value that nothing uses");
+        this.bases.pop();
         const start = this.starts.pop();
         let inside = new IdList<Statement>();
         for (let position = start; position < this.statements.count(); position += 1) inside.append(this.statements.at(position));
         this.statements.truncate(start);
-        return this.link.tree.block(inside);
+        return move(inside);
     }
 
     // The array for a call that returns a loan with a passed key.

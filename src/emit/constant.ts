@@ -95,7 +95,10 @@ function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: 
 // The arm of a union that a constant holds. A text is the only constant that does not name its type.
 function armOf(program: Program, layout: Layout, union: AggregateConstant): TypeId {
     const value = program.rows.constants.at(program.rows.pool.at(union.components, 0));
-    if (!is<TextConstant>(value)) return value.type;
+    if (is<ScalarConstant>(value)) return value.type;
+    if (is<AbsentConstant>(value)) return value.type;
+    if (is<AggregateConstant>(value)) return value.type;
+    if (is<CallableConstant>(value)) return value.type;
     for (let position: uint32 = 0; position < program.types.alternativeCount(union.type); position += 1) {
         const arm = program.types.alternative(union.type, position);
         if (layout.shapes.form(arm).same(formString)) return arm;

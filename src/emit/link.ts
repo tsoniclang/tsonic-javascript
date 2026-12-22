@@ -12,7 +12,7 @@ import type { TypeId, TypeRow } from "@types/type-rows";
 import type { borrow, mut, uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Marks } from "../layout/graph.js";
-import { concat } from "../platform/format.js";
+import { runtimeSpecifier } from "../project/files.js";
 import type { ImportLink, Links } from "../project/links.js";
 import type { RuntimeFunction } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
@@ -20,8 +20,6 @@ import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/exp
 import { TextLiteral } from "../tree/literal.js";
 import { ConstantItem, Import, type ModuleItem } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
-
-const runtimeFolder = "./runtime/";
 
 // Bindings for rows of one table, made at the first request.
 class Known {
@@ -36,7 +34,7 @@ class Known {
     }
 
     at(row: uint32): Id<Binding> | null {
-        const known = row < this.bindings.count() ? this.bindings.at(row) : 0;
+        const known: uint32 = row < this.bindings.count() ? this.bindings.at(row) : 0;
         return known === 0 ? null : new Id<Binding>(known - 1);
     }
 
@@ -124,7 +122,7 @@ export class Link {
         if (position < this.runtimeBindings.count()) return this.runtimeBindings.at(position);
         const binding = this.declare(needed.name);
         this.runtimeBindings.append(binding);
-        appendRow(this.imports, new Import(concat(runtimeFolder, needed.file.name), needed.name, binding));
+        appendRow(this.imports, new Import(runtimeSpecifier(needed.file), needed.name, binding));
         return binding;
     }
 
@@ -149,7 +147,8 @@ export class Link {
     instance(this: mut<Link>, program: Program, id: InstanceId): Id<Binding> {
         const known = this.instances.at(id.position);
         if (known !== null) return known;
-        const binding = this.use(program.rows.instances.at(id).name, this.links.instance(this.id, id));
+        const link = this.links.instance(this.id, id);
+        const binding = this.use(program.rows.instances.at(id).name, link);
         this.instances.add(id.position, binding);
         return binding;
     }
@@ -158,17 +157,24 @@ export class Link {
     external(this: mut<Link>, program: Program, id: ExternalId): Id<Binding> {
         const known = this.externals.at(id.position);
         if (known !== null) return known;
-        const binding = this.use(program.rows.externals.at(id).name, this.links.external(id));
+        const link = this.links.external(id);
+        const binding = this.use(program.rows.externals.at(id).name, link);
         this.externals.add(id.position, binding);
+        return binding;
+    }
+
+    constantBinding(this: mut<Link>, program: Program, id: ModuleConstantId): Id<Binding> {
+        const known = this.constants.at(id.position);
+        if (known !== null) return known;
+        const link = this.links.constant(this.id, id);
+        const binding = this.use(program.rows.moduleConstants.at(id).name, link);
+        this.constants.add(id.position, binding);
         return binding;
     }
 
     // A constant of a module, as an expression that can be used more than once.
     constant(this: mut<Link>, program: Program, id: ModuleConstantId): Id<Expression> {
-        const known = this.constants.at(id.position);
-        if (known !== null) return this.tree.expressions.add(new Reference(known));
-        const binding = this.use(program.rows.moduleConstants.at(id).name, this.links.constant(this.id, id));
-        this.constants.add(id.position, binding);
+        const binding = this.constantBinding(program, id);
         return this.tree.expressions.add(new Reference(binding));
     }
 

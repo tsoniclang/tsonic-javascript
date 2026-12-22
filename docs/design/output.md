@@ -55,34 +55,36 @@ This is the complete list of the files in `src`. There is one backend and no pat
         loan-nodes.ts         one number for each storage that can hold a loan
         loan-scan.ts          the operations that make, pass on or use a loan
         loan.ts               the answers about loans
-        memory.ts             the size of a type in shared memory (not written yet)
+        memory.ts             the size of a type in shared memory
         order.ts              the operations of a body as they are written
         place.ts              steps and types of a place
         release.ts            types that have something to release
         shape.ts              the form of each closed type
         thread.ts             objects between threads (not written yet)
         union.ts              the tag of each arm
-        view.ts               the names in the tables of an interface (not written yet)
+        view.ts               the names in the tables of an interface
       emit/                   from operations to the tree
-        array.ts              fixed arrays (not written yet)
-        body.ts               one body, operation by operation (not written yet)
-        build.ts              objects, and which file builds the other values (not written yet)
-        call.ts               calls (not written yet)
+        array.ts              fixed arrays
+        body.ts               one body, operation by operation
+        build.ts              objects, and which file builds the other values
+        call.ts               calls
+        compute.ts            arithmetic, comparison, tests and their operands
         constant.ts           constants
-        control.ts            branches, loops, written `try`, ways out (not written yet)
+        control.ts            branches, loops, written `try`, ways out
         expression.ts         short functions that add an expression
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type
         homes.ts              where each slot is declared
-        levels.ts             blocks and `try` blocks as one tree (not written yet)
+        levels.ts             blocks and `try` blocks as one tree
         link.ts               bindings for what a module refers to
-        literal.ts            which objects are written as one literal (not written yet)
-        memory.ts             load and store in shared memory (not written yet)
+        literal.ts            which objects are written as one literal
+        memory.ts             load and store in shared memory
         module.ts             one output module (not written yet)
         number.ts             arithmetic, comparison, conversion
         outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
         regions.ts            which operations of a scope a `try` contains
+        release.ts            a list of releases as statements, and its flags (not written yet)
         result.ts             the way from an operation to the slot of its result
         scope.ts              releases on each way out (not written yet)
         source.ts             the body that is translated and the answers about it
@@ -90,7 +92,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         suspend.ts            tasks and sequences (not written yet)
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
-        view.ts               interface values and their tables (not written yet)
+        view.ts               interface values and their tables
       project/                from modules to files
         bindings.ts           external functions and what implements them
         diagnostic.ts         why a program cannot be emitted
@@ -99,7 +101,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         files.ts              output files and runtime files
         launcher.ts           `start.mjs` and `worker.mjs`
         links.ts              names between modules
-        locks.ts              whether the output can use a `Mutex` (not written yet)
+        locks.ts              whether the output can use a `Mutex`
         manifest.ts           `manifest.json`
         modules.ts            which module becomes which file
         operands.ts           the constants that an operation reads

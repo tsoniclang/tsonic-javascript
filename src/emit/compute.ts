@@ -1,0 +1,96 @@
+import { Arithmetic, Bound, Compare, compareIdentity, type Compute, Convert, Not, NumericOperation, PlainSubject, Test, Unary } from "@core/compute";
+import { Id } from "@base/id";
+import type { OperationId } from "@core/operation";
+import type { Operand, Place } from "@core/place";
+import { resultOf } from "@program/inputs";
+import { typeAfter } from "../layout/place.js";
+import { ViewShape } from "../layout/shape.js";
+import { is, type mut, type uint32 } from "tsonic/core";
+import { runtimeBounds } from "../runtime/catalog.js";
+import { Reference } from "../tree/expression.js";
+import { operatorGreaterEqual, operatorNot, operatorOr } from "../tree/operator.js";
+import { binary, type ExpressionId, member, unary } from "./expression.js";
+import { FaultSite, type Frame } from "./frame.js";
+import type { Homes } from "./homes.js";
+import { arithmetic, convert, relation, single } from "./number.js";
+import { operand, placeValue, Stored } from "./place.js";
+import { give } from "./result.js";
+import type { Source } from "./source.js";
+import { active, testsTwice } from "./union.js";
+
+export function faultSite(source: Source, id: OperationId, operation: string): FaultSite {
+    const site = source.program.site(source.code.body.rows.operations.at(id).origin);
+    return new FaultSite(operation, site.start, site.end);
+}
+
+// Two interface values are the same if the objects behind them are.
+function compared(frame: mut<Frame>, source: Source, compare: Compare, value: Operand): ExpressionId {
+    const result = operand(frame, source, value);
+    const subject = compare.subject;
+    if (!is<PlainSubject>(subject) || !subject.same(compareIdentity) || !is<Id<Place>>(value)) return result;
+    const place = source.place(value);
+    const type = typeAfter(source.code.body.rows, place, place.steps.count, source.rootType(place));
+    return is<ViewShape>(source.layout.shapes.at(type)) ? member(frame.link.tree, result, "value") : result;
+}
+
+function test(frame: mut<Frame>, source: Source, operation: Test): ExpressionId {
+    const place = source.place(operation.place);
+    const union = typeAfter(source.code.body.rows, place, place.steps.count, source.rootType(place));
+    let value = placeValue(frame, source, operation.place);
+    const arms = operation.arms;
+    const twice = arms.count > 1 || testsTwice(source.layout, union, source.code.body.rows.pool.at(arms, 0));
+    // A variable cannot change inside one expression.
+    if (twice && !is<Reference>(frame.link.tree.expressions.at(value))) value = frame.keep(value, null);
+    let result = active(frame.link.tree, source.layout, union, value, source.code.body.rows.pool.at(arms, 0));
+    for (let position: uint32 = 1; position < arms.count; position += 1) {
+        const next = active(frame.link.tree, source.layout, union, value, source.code.body.rows.pool.at(arms, position));
+        result = binary(frame.link.tree, operatorOr, result, next);
+    }
+    return result;
+}
+
+function bound(frame: mut<Frame>, source: Source, id: OperationId, operation: Bound): void {
+    const index = operand(frame, source, operation.index);
+    const length = operand(frame, source, operation.length);
+    const outside = binary(frame.link.tree, operatorGreaterEqual, index, length);
+    frame.fault(outside, runtimeBounds, faultSite(source, id, "Index"));
+}
+
+export function compute(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Compute): void {
+    if (is<Bound>(operation)) {
+        bound(frame, source, id, operation);
+        return;
+    }
+    const value = valueOf(frame, source, id, operation);
+    const result = resultOf(operation);
+    if (result !== null) give(frame, source, homes, result, new Stored(value, null));
+}
+
+function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
+    operation: Arithmetic | Unary | Compare | Not | Convert | Test): ExpressionId {
+    if (is<Arithmetic>(operation)) {
+        const left = operand(frame, source, operation.left);
+        const right = operand(frame, source, operation.right);
+        const row = new NumericOperation(operation.operator, operation.domain, operation.policy);
+        return arithmetic(frame, row, left, right, faultSite(source, id, operation.operator.label));
+    }
+    if (is<Unary>(operation)) {
+        const value = operand(frame, source, operation.operand);
+        const row = new NumericOperation(operation.operator, operation.domain, operation.policy);
+        return single(frame, row, value, faultSite(source, id, operation.operator.label));
+    }
+    if (is<Compare>(operation)) {
+        const left = compared(frame, source, operation, operation.left);
+        const right = compared(frame, source, operation, operation.right);
+        return binary(frame.link.tree, relation(operation.relation), left, right);
+    }
+    if (is<Not>(operation)) {
+        const value = operand(frame, source, operation.operand);
+        return unary(frame.link.tree, operatorNot, value);
+    }
+    if (is<Convert>(operation)) {
+        const value = operand(frame, source, operation.operand);
+        return convert(frame, operation, value, faultSite(source, id, "Convert"));
+    }
+    return test(frame, source, operation);
+}

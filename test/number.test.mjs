@@ -17,7 +17,7 @@ let functions, text;
 
 before(async () => {
     const client = await compileClient("test/program/numbers.ts", { contracts: [formats()] });
-    const link = client.createModule();
+    const link = client.createModule(client.createApp());
     for (const checked of [false, true]) {
         const suffix = checked ? "checked" : "wrapping";
         for (const type of integers) for (const operation of [...both, "Negate", "Complement"]) {

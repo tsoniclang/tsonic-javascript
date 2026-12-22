@@ -29,6 +29,8 @@ export class Tree {
 
     addStatement(this: mut<Tree>, statement: Statement): Id<Statement> { return this.statements.add(statement); }
 
+    statementAt(id: Id<Statement>): Statement { return this.statements.at(id); }
+
     block(this: mut<Tree>, statements: IdList<Statement>): Block {
         const run = this.statements.run(statements);
         return new Block(run.first, run.count);

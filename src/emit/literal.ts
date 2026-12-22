@@ -1,4 +1,5 @@
 import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
 import { Begin, Complete } from "@core/build";
 import type { OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type PlaceId } from "@core/place";
@@ -34,6 +35,8 @@ export class Literals {
     private fields: Marks;
     // By operation: one more than the operation of the same object before it.
     private prior: Marks;
+    // The objects that are built now, the innermost one last. Their parts cannot be mixed.
+    private open: IdList<Slot>;
 
     constructor(code: Verified, layout: Layout, outline: Outline, levels: Levels) {
         const slots = code.body.rows.slots.count();
@@ -43,6 +46,7 @@ export class Literals {
         this.last = new Marks(slots);
         this.done = new Marks(slots);
         this.fields = new Marks(slots);
+        this.open = new IdList<Slot>();
         const releases = new FieldReleases(code, layout);
         const order = written(code.body.rows, code.body.root);
         let inputs = new Inputs();
@@ -69,6 +73,7 @@ export class Literals {
 
     private begin(this: mut<Literals>, id: OperationId, operation: Begin, fields: uint32): void {
         const slot = operation.result.position;
+        this.open.append(operation.result);
         this.last.set(slot, fields === 0 ? 0 : id.position + 1);
         this.done.set(slot, 0);
         this.fields.set(slot, fields);
@@ -81,6 +86,7 @@ export class Literals {
         if (is<Complete>(operation)) object = operation.object;
         else if (is<Write>(operation)) object = this.written(code, id, operation);
         if (object === null) return null;
+        while (this.open.count() !== 0 && !this.open.at(this.open.count() - 1).same(object)) this.last.set(this.open.pop().position, 0);
         const last = this.last.at(object.position);
         if (last === 0 || outline.spot(new Id<OperationRow>(last - 1)).block !== outline.spot(id).block) return null;
         this.prior.set(id.position, last);

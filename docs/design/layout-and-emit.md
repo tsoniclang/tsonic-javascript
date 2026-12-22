@@ -39,13 +39,15 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/result | gives the value of an operation to its slot: an open expression, a declaration, an assignment or a statement | |
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/union | the test whether an arm is active, and `Widen` | |
-| emit/number | arithmetic, comparison, conversion and their checks | |
+| emit/compute | the operations that compute a value: their operands, the check, the result | how a number is computed |
+| emit/number | arithmetic, comparison, conversion and their checks | places |
 | emit/build | objects, arrays, closures, and which file builds the other values | |
 | emit/array | an array from its elements, or with the zero value of its type | |
 | emit/view | interface values, their tables, and how a function gets the value inside | |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
-| emit/scope | what a scope releases on each way out | |
+| emit/release | a list of releases as statements, the release function of a type, the variables of flags | when a list applies |
+| emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/suspend | tasks and sequences, `Await`, `Yield` | |
 | emit/constant | constants as expressions, and constants of a module | |
 | emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
@@ -197,6 +199,8 @@ There is no recursion over expressions, so a chain of any length works.
 | slot written several times, or first in an inner block | `let name` before the operation that contains the first write |
 | result not used | `…;` |
 
+**Blocks.** `emit/body` calls itself for a block inside an operation; the depth is limited by `JS_LIMIT`. The files `control`, `scope` and `suspend` get blocks that are complete and put them together, so they do not know `body`. Each block has its own statements and its own open expressions. A statement in it gives names only to the open expressions of that block. Those of the block around it get their names before the operation that contains the block, if it becomes a statement.
+
 **Branches.** The two blocks of a `Choose` are translated first, each into a list of its own. Open expressions from before the `Choose` stay open meanwhile.
 
 - If the result is nested and neither block has a statement, the values become `test ? a : b`, `test && b` or `test || b`.
@@ -205,7 +209,7 @@ There is no recursion over expressions, so a chain of any length works.
 **Loops.** `Loop` is a `for (;;)`.
 
 - The step is translated before the body. If it has only expressions, it goes into the head. If it needs a statement, the body gets a label, `ContinueExit` is a `break` of that label, and the step follows the body.
-- If the body begins with an `if` that does nothing but leave this loop, its test moves into the head.
+- If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
 - `break` and `continue` name a label only if another loop is in between.
 
 **Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first.
@@ -215,7 +219,7 @@ There is no recursion over expressions, so a chain of any length works.
 - these operations are all in one block, and no `try` ends between a write and `Complete`;
 - nothing else mentions the object before `Complete`: no operation reads it, and no release that does something needs one of its fields.
 
-`emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. `Complete` takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, `Complete` is the operation that writes the slot.
+If two objects are built at the same time and their operations are mixed, only the one that ends first becomes a literal: the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. `Complete` takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, `Complete` is the operation that writes the slot.
 
 Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
 
@@ -284,6 +288,16 @@ Such a sequence exists if every list is the end of the next longer one. Otherwis
 
 Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `catch` with a number 7.1 ns, one `finally` with a number 8.2 ns, one `finally` that tests the variables 10.1 ns, no protection 7.5 ns. The differences are close to the noise. One block with a number has the smallest code and is correct in every case, so there is no second form.
 
+**Which form an edge needs.**
+- A `throw` is a failure. Its releases are in the handler and not before the statement, because the handler would catch the error and release again.
+- A `finally` reaches to the end of its scope. After it the owners would be gone, but the operations that follow can still use them.
+- If a `return`, `break` or `continue` goes through the `finally` of an inner scope, the scopes around it release in a `finally` as well. In place they would release before the inner one.
+- If a release in place can throw and is inside the `try` of the same scope, the number is set to the empty list before it.
+
+**Values across the `try`.** Open expressions get their names before the `try`. A value that is computed inside and used after it gets a `let` before the `try` and an assignment at its end.
+
+**The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone.
+
 **A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. `layout/release` marks the types that contain one. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
     try { task.close(); } finally { close(file); }
@@ -294,11 +308,22 @@ The error of a close is passed on. It does not enter a written handler of the sa
 
 **A store.** The new value is computed first, then the destination, once. The previous value is released after that, and then the new one is stored. If the computation fails, the old value is still there.
 
-**Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation and taken back after it.
+**Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation. After it the variable gets back the value it had, from a constant. The variables are declared as `false` at the beginning of the function.
 
 **Written `try`.** `Protect` becomes `try`, `catch` and `finally`. JavaScript keeps a waiting return or error while `finally` runs. If the finalizer leaves by itself, the exits contain the release of the waiting value. Then the result or the error is kept in a variable.
 
 **A type.** `cleanup(type)` becomes a function: the hook, then the parts in the given order. It exists once per module that needs it. A release that has only a hook is a direct call of the hook.
+
+| Type | Release |
+| --- | --- |
+| class | the hook, then the fields |
+| array | the elements, the last one first |
+| union | the active arm |
+| `Shared` | `if (leave(value))`, then the payload |
+| task, sequence | `value.close()`, `value.return()` |
+| function | `value.release()`, if the closure has one |
+| interface | `value.table.release(value.value)`, if the class has something to release |
+| guard | `unlock(value, store)` |
 
 ## 7. Tasks and sequences
 
@@ -322,8 +347,8 @@ The type functions of `emit/helper` are not exported. Each module has its own, o
 
 ## 10. Tests
 
-1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit` does this for objects, arrays, interface values, constants and calls in bodies with one block, before `emit/body` exists.
-2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter.
+1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit.test.mjs` does this for objects, arrays, interface values, constants and calls.
+2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter. The bodies must contain calls: without an effect in between, a wrong order of open expressions cannot be noticed. If `flush` in `emit/frame` leaves the expressions open, this test has to fail.
 3. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
    Releases that throw are part of it: the others still run, and the first error arrives.
 4. **Loans.** Random programs of functions that pass loans on, replace values and write fields. The result is compared with an interpreter in which every loan is an address.

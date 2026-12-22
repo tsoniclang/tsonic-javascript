@@ -24,6 +24,8 @@ export class Outline {
     private positions: Marks;
     // One more than the operation that contains the block. The root has zero.
     private owners: Uint32Vector;
+    // For each operation with blocks the number of its first one.
+    private contents: Marks;
     // For each scope the number of its body.
     private scopes: Marks;
     // Blocks whose operations have no number yet.
@@ -33,6 +35,7 @@ export class Outline {
     constructor(body: Body) {
         this.blocks = new Marks(body.rows.operations.count());
         this.positions = new Marks(body.rows.operations.count());
+        this.contents = new Marks(body.rows.operations.count());
         this.owners = new Uint32Vector(0xffff_ffff);
         this.scopes = new Marks(body.rows.scopes.count());
         this.firsts = new Uint32Vector(0xffff_ffff);
@@ -43,6 +46,21 @@ export class Outline {
 
     count(): uint32 { return this.owners.count(); }
     spot(operation: OperationId): Spot { return new Spot(this.blocks.at(operation.position), this.positions.at(operation.position)); }
+
+    // The operation at a position of a block.
+    operation(rows: BodyRows, spot: Spot): OperationId {
+        return rows.operation(new Block(this.firsts.at(spot.block), this.counts.at(spot.block)), spot.position);
+    }
+
+    // The operation after this one in the same block, or null.
+    following(rows: BodyRows, operation: OperationId): OperationId | null {
+        const spot = this.spot(operation);
+        if (spot.position + 1 === this.counts.at(spot.block)) return null;
+        return this.operation(rows, new Spot(spot.block, spot.position + 1));
+    }
+
+    // The number of the first block that belongs to the operation.
+    inside(operation: OperationId): uint32 { return this.contents.at(operation.position); }
 
     // One more than the position of the operation that contains the block, or zero for the root.
     owner(block: uint32): uint32 { return this.owners.at(block); }
@@ -60,6 +78,7 @@ export class Outline {
             const id = rows.operation(inside, position);
             this.blocks.set(id.position, block);
             this.positions.set(id.position, position);
+            this.contents.set(id.position, this.owners.count());
             this.contained(rows.operations.at(id).operation, id.position + 1);
         }
     }

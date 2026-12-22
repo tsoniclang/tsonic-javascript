@@ -6,11 +6,11 @@ import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Layout } from "../layout/layout.js";
 import { formNull, formObject, UnionShape } from "../layout/shape.js";
-import { Choice, FieldValue, ObjectBuild } from "../tree/expression.js";
+import { Choice, FieldValue } from "../tree/expression.js";
 import { keywordNull } from "../tree/literal.js";
 import { operatorAnd, operatorEqual, operatorNotEqual, operatorTypeof } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
-import { binary, type ExpressionId, integer, member, text, unary } from "./expression.js";
+import { binary, type ExpressionId, integer, member, object, text, unary } from "./expression.js";
 
 export function present(tree: mut<Tree>, value: ExpressionId): ExpressionId {
     const nothing = tree.expressions.add(keywordNull);
@@ -45,14 +45,21 @@ export function active(tree: mut<Tree>, layout: Layout, union: TypeId, value: Ex
     return binary(tree, operatorAnd, there, same);
 }
 
+// Whether `active` uses the value more than once.
+export function testsTwice(layout: Layout, union: TypeId, arm: TypeId): boolean {
+    const shape = layout.shapes.at(union);
+    const form = layout.shapes.form(arm);
+    if (!is<UnionShape>(shape) || !shape.nullable || form.same(formNull)) return false;
+    return shape.tagged || (shape.count !== 2 && form.same(formObject));
+}
+
 // A value of one arm in a union with tags.
 function tagged(tree: mut<Tree>, tag: uint32, value: ExpressionId): ExpressionId {
     let fields = new IdList<FieldValue>();
     const number = integer(tree, tag);
     fields.append(tree.fields.add(new FieldValue("tag", number)));
     fields.append(tree.fields.add(new FieldValue("value", value)));
-    const run = tree.fields.run(fields);
-    return tree.expressions.add(new ObjectBuild(null, run));
+    return object(tree, fields);
 }
 
 // Whether `widen` uses the value more than once.

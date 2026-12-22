@@ -1,0 +1,27 @@
+import { Id } from "@base/id";
+import type { InstanceKey } from "@core/key";
+import { appendRow, createList, type List } from "@platform/list";
+import type { Program } from "@program/program";
+import { is, move, type uint32 } from "tsonic/core";
+import { Error } from "tsonic/resources";
+import { type ExternalBinding, profileWorker, selectBindings } from "../../src/project/bindings.js";
+import { JavaScriptDiagnostic } from "../../src/project/diagnostic.js";
+import { Publication } from "../../src/project/exports.js";
+import { Links } from "../../src/project/links.js";
+import { OutputModules } from "../../src/project/modules.js";
+import { Reach } from "../../src/project/reach.js";
+
+// The output modules of a test program. Each function is exported under its name.
+export function connect(program: Program, supplied: List<ExternalBinding>): Links {
+    let publications = createList<Publication>();
+    for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
+        const id = new Id<InstanceKey>(position);
+        const instance = program.rows.instances.at(id);
+        appendRow(publications, new Publication(instance.module, instance.name, id));
+    }
+    const reach = new Reach(program, publications);
+    const bindings = selectBindings(program, reach.externals, reach.origins, supplied, profileWorker);
+    if (is<JavaScriptDiagnostic>(bindings)) throw new Error(bindings.message);
+    const modules = new OutputModules(program, publications, reach);
+    return new Links(program, publications, reach, move(modules), move(bindings));
+}
