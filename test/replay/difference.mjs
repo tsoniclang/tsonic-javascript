@@ -16,7 +16,7 @@ export function differences(recorded, found, at = "") {
 // What is wrong with the outcome of a case, as texts. `row` is the intended difference of the case, or undefined.
 export function complaints(recorded, found, row) {
     if (row === undefined) return differences(recorded, found).map(described);
-    if (differences(recorded, found).length === 0) return ["no longer differs, but has a row for reason " + row.reason];
+    if (differences(recorded, found).length === 0) return ["no longer differs, but has a row for " + row.reason.document + ": " + row.reason.entry];
     return differences(row.expected(recorded), found).map(difference => "differs from its row: " + described(difference));
 }
 

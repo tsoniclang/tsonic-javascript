@@ -31,5 +31,8 @@ export function diagnostics(text) {
     return rows;
 }
 
+// The dimension of the limit that an error output reports, or null.
+export function dimension(text) { return text.match(/^Frontend \S+ exceeded for (\S+) /)?.[1] ?? null; }
+
 // The line of an error output that names an error. The others have paths and positions in the output.
 export function named(text) { return text.match(/^\S*Error\b.*$/m)?.[0] ?? null; }

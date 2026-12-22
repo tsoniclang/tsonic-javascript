@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { diagnostics, named, node } from "./command.mjs";
+import { diagnostics, dimension, named, node } from "./command.mjs";
 
 const failed = error => ({ result: "failed", error });
 
@@ -22,7 +22,8 @@ export async function outcome({ arguments: words, files, runs }, driver, folder)
     }
     const { status, error } = await node(folder, [driver, ...words]);
     if (status === 1) {
-        const rows = diagnostics(error);
+        const limit = dimension(error), rows = diagnostics(error);
+        if (limit !== null) return { result: "limited", dimension: limit };
         return rows === null ? failed(named(error) ?? error.trim()) : { result: "refused", diagnostics: rows };
     }
     if (status !== 0) return failed(status === null ? "ended by a signal or the time limit" : "status " + status);

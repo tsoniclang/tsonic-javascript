@@ -1,11 +1,14 @@
-// Intended differences from 0.2.0. `reason` is the number in section 8 of docs/design/output.md, and `expected` makes
-// the outcome of the new compiler from the recorded one.
+// Intended differences from 0.2.0. `reason` names the entry of a list: section 8 of docs/design/output.md by its number,
+// or section 11 of spec/current/HLD.md in tsonic by its first words. `expected` makes the outcome of the new compiler
+// from the recorded one.
+const target = entry => ({ document: "docs/design/output.md", entry });
+const frontend = entry => ({ document: "tsonic/spec/current/HLD.md", entry });
 const output = (...lines) => ({ runs: [{ status: 0, output: lines.join("\n") + "\n", error: null }] });
 const refused = (code, place) => () => ({ result: "refused", diagnostics: [{ code, place }] });
 
 export const intended = [
     {
-        name: "closing/a-finalizer-of-a-sequence-fails-inside-a-handler", reason: 1,
+        name: "closing/a-finalizer-of-a-sequence-fails-inside-a-handler", reason: target(1),
         expected: recorded => ({ ...recorded, ...output(
             '{"value":10,"done":false} []', '{"done":true} [2,1]', '{"done":true} []',
             '{"value":10,"done":false} []', '{"value":20,"done":false} [2]', '{"done":true} [4,1]',
@@ -13,11 +16,26 @@ export const intended = [
             '{"value":10,"done":false} []', '{"value":20,"done":false} [2,3]', '{"done":true} [4,1]') }),
     },
     {
-        name: "closing/a-finalizer-of-a-task-fails-inside-a-handler", reason: 1,
+        name: "closing/a-finalizer-of-a-task-fails-inside-a-handler", reason: target(1),
         expected: recorded => ({ ...recorded, ...output(
             "null [2,1]", "null []", '{"ok":true,"value":30} [2,4,1]',
             "ZeroDivisor [2,1]", "null []", '{"ok":true,"value":30} [2,3,4,1]') }),
     },
-    { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: 2, expected: refused("SYN11", "main.ts:2:5") },
-    { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: 3, expected: refused("SYN12", "main.ts:3:3") },
+    { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: target(2), expected: refused("SYN11", "main.ts:2:5") },
+    { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: target(3), expected: refused("SYN12", "main.ts:3:3") },
+    {
+        name: "language/a-type-error-together-with-an-ownership-error",
+        reason: frontend("A function with a type error"), expected: refused("BODY02", "main.ts:11:26"),
+    },
+    {
+        name: "language/a-generic-requirement-that-becomes-nullable", reason: frontend("A class can implement a generic requirement"),
+        expected: () => ({ result: "accepted", manifest: {
+            profile: "Node", launcher: null, bindings: [],
+            entries: [{ module: "module0.mjs", name: "read", parameters: ["Direct"], result: "Direct" }],
+        }, ...output("42") }),
+    },
+    {
+        name: "language/a-releasable-arm-moved-out-of-a-union", reason: frontend("Moving a releasable arm out of a union"),
+        expected: recorded => ({ ...recorded, ...output("5 1") }),
+    },
 ];
