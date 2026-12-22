@@ -74,4 +74,35 @@ export function genericPrograms(library) {
         `);
         assert.equal(run(), 42);
     });
+
+    test("static arguments preserve signed values and boolean choices through forwarding", async () => {
+        const { run } = await library(`
+            function number<N extends comptime<int32>>(): int32 { return N; }
+            function pick<B extends comptime<boolean>, N extends comptime<int32>>(): int32 {
+                return B ? number<N>() : number<-7>();
+            }
+            export function run(flag: boolean): int32 {
+                return flag ? pick<true, 42>() : pick<false, 42>();
+            }
+        `);
+        assert.equal(run(true), 42);
+        assert.equal(run(false), -7);
+    });
+
+    test("each static length checks the dynamic index of its own array", async () => {
+        const { run } = await library(`
+            import { FixedArray } from "tsonic/collections";
+            function item<N extends comptime<uint32>>(a: FixedArray<int32, N>, i: uint32): int32 {
+                return a[0] + a[i];
+            }
+            export function run(small: boolean, i: uint32): int32 {
+                if (small) return item<1>(new FixedArray<int32, 1>(10), i);
+                return item<2>(new FixedArray<int32, 2>(12, 30), i);
+            }
+        `);
+        assert.equal(run(true, 0), 20);
+        assert.equal(run(false, 1), 42);
+        assert.throws(() => run(true, 1));
+        assert.throws(() => run(false, 2));
+    });
 }
