@@ -20,7 +20,8 @@ export class OutputModule {
     readonly path: string;
     readonly imports: string[] = [];
     readonly definitions: string[] = [];
-    readonly published: string[] = [];
+    readonly published = new Set<string>();
+    readonly procedures = new Map<number, Procedure[]>();
     readonly helpers: Helpers;
     readonly copies = new Copies();
     readonly releases = new Releases();
@@ -96,16 +97,17 @@ export class Procedure {
     publishesOwnName = false;
 
     linkName(): string {
-        if (this.publishesOwnName || !this.module.published.includes(this.name)) return this.name;
+        if (this.publishesOwnName || !this.module.published.has(this.name)) return this.name;
         return this.prefix + "link" + this.name;
     }
 
-    constructor(plan: Plan, ref: EntryRef, slot: number) {
+    constructor(plan: Plan, ref: EntryRef, entry: CheckedEntry, declaration: CheckedDeclaration,
+        module: OutputModule, slot: number) {
         this.ref = ref;
         this.prefix = plan.prefix;
-        this.entry = read(plan.program.entry(ref));
-        this.declaration = plan.declaration(this.entry.declaration());
-        this.module = plan.module(this.declaration.module());
+        this.entry = entry;
+        this.declaration = declaration;
+        this.module = module;
         this.signature = plan.type(this.entry.callableType());
         const definition = this.node(this.entry.functionNode());
         this.constructorBody = definition.kind() === "Constructor";
@@ -165,12 +167,74 @@ class Publication {
     }
 }
 
+// Index the checked headers independently of output allocation. A re-export
+// can refer to an input unit that never needs a runtime module.
+class Unit {
+    readonly ref: ModuleRef;
+    readonly source: SourceUnit;
+    readonly direct = new Map<string, EntryRef[]>();
+    private readonly functions = new Map<number, EntryRef[]>();
+    private exposed: Map<string, DeclarationRef[]> | null = null;
+    output: OutputModule | null = null;
+    libraryRoot = false;
+
+    constructor(ref: ModuleRef, source: SourceUnit) {
+        this.ref = ref;
+        this.source = source;
+    }
+
+    start(site: NodeRef): number { return read(this.source.node(site)).span().start(); }
+
+    index(entry: CheckedEntry, ref: EntryRef, exported: boolean): void {
+        const position = this.start(entry.functionNode());
+        const family = this.functions.get(position);
+        if (family === undefined) this.functions.set(position, [ref]);
+        else family.push(ref);
+        if (exported) {
+            const name = entry.name();
+            const group = this.direct.get(name);
+            if (group === undefined) this.direct.set(name, [ref]);
+            else group.push(ref);
+        }
+    }
+
+    candidates(definition: NodeRef): readonly EntryRef[] {
+        return this.functions.get(this.start(definition)) ?? [];
+    }
+
+    links(program: CheckedProgram, name: string): readonly DeclarationRef[] {
+        if (this.exposed !== null) return this.exposed.get(name) ?? [];
+        this.exposed = new Map<string, DeclarationRef[]>();
+        const source = this.source;
+        const items = read(source.node(source.root())).children();
+        for (let i = 0; i < items.count(); i += 1) {
+            const list = read(source.node(items.at(i)));
+            if (list.kind() !== "ExportList") continue;
+            const links = list.children();
+            for (let j = 0; j < links.count(); j += 1) {
+                const ref = links.at(j);
+                const link = read(source.node(ref));
+                if (link.kind() !== "Link") continue;
+                const names = link.children();
+                const alias = read(source.node(names.at(names.count() - 1))).name();
+                const target = read(program.link(ref));
+                if (target.valueCount() === 0) continue;
+                const group = this.exposed.get(alias) ?? [];
+                for (let k = 0; k < target.valueCount(); k += 1) group.push(target.valueAt(k));
+                this.exposed.set(alias, group);
+            }
+        }
+        return this.exposed.get(name) ?? [];
+    }
+}
+
 export class Plan {
     readonly publications: Publication[] = [];
     readonly program: CheckedProgram;
     readonly unions = new Unions();
     readonly options: NodeESM;
     readonly modules: OutputModule[] = [];
+    private readonly packages = new Map<string, Map<string, Unit>>();
     readonly entries: Procedure[] = [];
     readonly bindings: JavaScriptBinding[] = [];
     private readonly slots: DeclarationRef[] = [];
@@ -195,7 +259,16 @@ export class Plan {
         const modules = program.modules();
         const reserved = new Set<string>();
         for (let index = 0; index < modules.count(); index += 1) {
-            const unit = read(program.source(modules.at(index)));
+            const ref = modules.at(index);
+            const unit = read(program.source(ref));
+            const key = unit.key();
+            let files = this.packages.get(key.packageInstance());
+            if (files === undefined) {
+                files = new Map<string, Unit>();
+                this.packages.set(key.packageInstance(), files);
+            }
+            if (files.has(key.module())) throw new Error("Duplicate checked module");
+            files.set(key.module(), new Unit(ref, unit));
             const nodes = unit.nodes();
             for (let i = 0; i < nodes.count(); i += 1) {
                 const node = read(unit.node(nodes.at(i)));
@@ -238,16 +311,36 @@ export class Plan {
         return "m" + decimal(this.slots.length - 1);
     }
 
-    module(ref: ModuleRef): OutputModule {
-        for (const known of this.modules) if (known.ref.same(ref)) return known;
-        const next = new OutputModule(ref, read(this.program.source(ref)), this.modules.length, this.prefix);
+    private unit(ref: ModuleRef): Unit {
+        const key = read(this.program.source(ref)).key();
+        const unit = this.packages.get(key.packageInstance())?.get(key.module());
+        if (unit === undefined || !unit.ref.same(ref)) throw new Error("Missing checked module");
+        return unit;
+    }
+
+    private module(unit: Unit): OutputModule {
+        if (unit.output !== null) return unit.output;
+        const next = new OutputModule(unit.ref, unit.source, this.modules.length, this.prefix);
+        unit.output = next;
         this.modules.push(next);
         return next;
     }
 
     require(ref: EntryRef): Procedure {
-        for (const known of this.entries) if (known.ref.same(ref)) return known;
-        const proc = new Procedure(this, ref, this.entries.length);
+        const entry = read(this.program.entry(ref));
+        const declaration = this.declaration(entry.declaration());
+        const unit = this.unit(declaration.module());
+        const module = this.module(unit);
+        const position = unit.start(entry.functionNode());
+        const bucket = module.procedures.get(position);
+        // Concrete specializations share one source site. Only the checked
+        // reference identifies the selected executable entry.
+        if (bucket !== undefined) {
+            for (const known of bucket) if (known.ref.same(ref)) return known;
+        }
+        const proc = new Procedure(this, ref, entry, declaration, module, this.entries.length);
+        if (bucket === undefined) module.procedures.set(position, [proc]);
+        else bucket.push(proc);
         this.entries.push(proc);
         return proc;
     }
@@ -267,16 +360,25 @@ export class Plan {
             this.refuse("JS_ROOT", "Select concrete exported library entries", null, null);
             return;
         }
-        for (const selection of this.options.selections) {
-            let allowed = false;
-            for (let i = 0; i < root.libraryCount(); i += 1) {
-                if (root.libraryModule(i).same(selection.root)) allowed = true;
+        for (let i = 0; i < root.libraryCount(); i += 1) this.unit(root.libraryModule(i)).libraryRoot = true;
+        if (this.options.selections.length !== 0) {
+            const entries = this.program.entries();
+            for (let i = 0; i < entries.count(); i += 1) {
+                const ref = entries.at(i);
+                const entry = read(this.program.entry(ref));
+                const declaration = this.declaration(entry.declaration());
+                if (declaration.containingDeclaration() === null) {
+                    this.unit(declaration.module()).index(entry, ref, declaration.exported());
+                }
             }
-            if (!allowed) {
+        }
+        for (const selection of this.options.selections) {
+            const unit = this.program.source(selection.root).ok() ? this.unit(selection.root) : null;
+            if (unit === null || !unit.libraryRoot) {
                 this.refuse("JS_ROOT", "Selected module is not a library root", null, null);
                 return;
             }
-            this.select(selection);
+            this.select(unit, selection);
             if (this.diagnostic !== null) return;
         }
         for (const entry of this.options.exports) {
@@ -285,11 +387,7 @@ export class Plan {
                 return;
             }
             const proc = this.require(entry);
-            let fromRoot = false;
-            for (let position = 0; position < root.libraryCount(); position += 1) {
-                if (proc.module.ref.same(root.libraryModule(position))) fromRoot = true;
-            }
-            if (!fromRoot || !proc.declaration.exported() || proc.declaration.containingDeclaration() !== null) {
+            if (!this.unit(proc.module.ref).libraryRoot || !proc.declaration.exported() || proc.declaration.containingDeclaration() !== null) {
                 this.refuse("JS_ROOT", "Expected a public function from a selected library root", proc, proc.entry.functionNode());
                 return;
             }
@@ -297,35 +395,20 @@ export class Plan {
         }
     }
 
-    private select(selection: JavaScriptSelection): void {
-        const module = this.module(selection.root);
-        const source = module.source;
-        const exposed: DeclarationRef[] = [];
-        const items = read(source.node(source.root())).children();
-        for (let i = 0; i < items.count(); i += 1) {
-            const list = read(source.node(items.at(i)));
-            if (list.kind() !== "ExportList") continue;
-            const links = list.children();
-            for (let j = 0; j < links.count(); j += 1) {
-                const ref = links.at(j);
-                const link = read(source.node(ref));
-                if (link.kind() !== "Link") continue;
-                const names = link.children();
-                if (read(source.node(names.at(names.count() - 1))).name() !== selection.name) continue;
-                const target = read(this.program.link(ref));
-                for (let k = 0; k < target.valueCount(); k += 1) exposed.push(target.valueAt(k));
+    private select(unit: Unit, selection: JavaScriptSelection): void {
+        const module = this.module(unit);
+        const candidates = [...(unit.direct.get(selection.name) ?? [])];
+        for (const target of unit.links(this.program, selection.name)) {
+            const declaration = this.declaration(target);
+            const owner = this.unit(declaration.module());
+            for (const ref of owner.candidates(declaration.definition())) {
+                if (read(this.program.entry(ref)).declaration().same(target)) candidates.push(ref);
             }
         }
-        const entries = this.program.entries();
         let selected: EntryRef | null = null;
-        for (let i = 0; i < entries.count(); i += 1) {
-            const ref = entries.at(i);
+        for (const ref of candidates) {
             if (selection.entry !== null && !ref.same(selection.entry)) continue;
-            const entry = read(this.program.entry(ref));
-            const declaration = this.declaration(entry.declaration());
-            if (declaration.containingDeclaration() !== null) continue;
-            const direct = declaration.module().same(selection.root) && declaration.exported() && entry.name() === selection.name;
-            if (!direct && !exposed.some(id => id.same(entry.declaration()))) continue;
+            if (selected !== null && selected.same(ref)) continue;
             if (selected !== null) {
                 this.refuse("JS_NAME", "Several concrete entries for export " + selection.name, null, null);
                 return;
@@ -333,18 +416,18 @@ export class Plan {
             selected = ref;
         }
         if (selected === null) {
-            this.refuse("JS_ROOT", "Missing concrete function export " + selection.name + " in " + source.key().module(), null, null);
+            this.refuse("JS_ROOT", "Missing concrete function export " + selection.name + " in " + unit.source.key().module(), null, null);
             return;
         }
         this.publish(this.require(selected), module, selection.name);
     }
 
     private publish(proc: Procedure, module = proc.module, name = proc.entry.name()): void {
-        if (module.published.includes(name)) {
+        if (module.published.has(name)) {
             this.refuse("JS_NAME", "Several selected entries export " + name, proc, proc.entry.functionNode());
             return;
         }
-        module.published.push(name);
+        module.published.add(name);
         this.publications.push(new Publication(module, name, proc));
         proc.exported = true;
         if (module !== proc.module) proc.linked = true;
