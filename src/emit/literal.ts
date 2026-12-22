@@ -86,9 +86,13 @@ export class Literals {
         if (is<Complete>(operation)) object = operation.object;
         else if (is<Write>(operation)) object = this.written(code, id, operation);
         if (object === null) return null;
-        while (this.open.count() !== 0 && !this.open.at(this.open.count() - 1).same(object)) this.last.set(this.open.pop().position, 0);
         const last = this.last.at(object.position);
-        if (last === 0 || outline.spot(new Id<OperationRow>(last - 1)).block !== outline.spot(id).block) return null;
+        if (last === 0) return null;
+        while (!this.open.at(this.open.count() - 1).same(object)) {
+            const inner = this.open.pop();
+            this.last.set(inner.position, 0);
+        }
+        if (outline.spot(new Id<OperationRow>(last - 1)).block !== outline.spot(id).block) return null;
         this.prior.set(id.position, last);
         this.last.set(object.position, id.position + 1);
         return object;

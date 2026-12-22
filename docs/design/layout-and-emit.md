@@ -219,7 +219,7 @@ There is no recursion over expressions, so a chain of any length works.
 - these operations are all in one block, and no `try` ends between a write and `Complete`;
 - nothing else mentions the object before `Complete`: no operation reads it, and no release that does something needs one of its fields.
 
-If two objects are built at the same time and their operations are mixed, only the one that ends first becomes a literal: the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. `Complete` takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, `Complete` is the operation that writes the slot.
+If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. `Complete` takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, `Complete` is the operation that writes the slot.
 
 Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
 

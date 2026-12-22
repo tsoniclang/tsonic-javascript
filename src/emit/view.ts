@@ -1,9 +1,11 @@
+import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { InterfaceBuild } from "@core/build";
 import type { DeliveryId } from "@core/key";
+import type { Slot } from "@core/slot";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
-import type { mut, uint32 } from "tsonic/core";
+import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Layout } from "../layout/layout.js";
 import { releaseName } from "../layout/view.js";
@@ -63,7 +65,8 @@ export function buildView(frame: mut<Frame>, source: Source, operation: Interfac
     const seen = source.slot(operation.result).type;
     const node = source.layout.loans.view(seen);
     const value = incoming(frame, source, operation.value, node);
-    const loan = source.slot(operation.result).content.mutable();
+    const from = operation.value;
+    const loan = is<Id<Slot>>(from) && source.slot(from).content.mutable();
     if (source.addressed(operation.result)) throw new Error("A loan of a class cannot be replaced through an interface");
     const table = frame.link.table(operation.delivery, tableName(source.program, operation.delivery));
     let fields = new IdList<FieldValue>();

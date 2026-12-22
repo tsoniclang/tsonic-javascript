@@ -6,18 +6,19 @@ import { is, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { type ExternalBinding, profileWorker, selectBindings } from "../../src/project/bindings.js";
 import { JavaScriptDiagnostic } from "../../src/project/diagnostic.js";
-import { Publication } from "../../src/project/exports.js";
+import { ExportedNames, Publication } from "../../src/project/exports.js";
 import { Links } from "../../src/project/links.js";
 import { OutputModules } from "../../src/project/modules.js";
 import { Reach } from "../../src/project/reach.js";
 
-// The output modules of a test program. Each function is exported under its name.
+// The output modules of a test program. Each function is exported under its name, the first one of several with one name.
 export function connect(program: Program, supplied: List<ExternalBinding>): Links {
     let publications = createList<Publication>();
+    let names = new ExportedNames();
     for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
         const id = new Id<InstanceKey>(position);
         const instance = program.rows.instances.at(id);
-        appendRow(publications, new Publication(instance.module, instance.name, id));
+        if (names.take(instance.module, instance.name)) appendRow(publications, new Publication(instance.module, instance.name, id));
     }
     const reach = new Reach(program, publications);
     const bindings = selectBindings(program, reach.externals, reach.origins, supplied, profileWorker);

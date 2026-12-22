@@ -38,6 +38,7 @@ import type { Node } from "@syntax/node";
 import { kindAbsence, kindAtomic, kindBoolean, kindError, kindFixedArray, kindFloat64, kindGuard, kindInt32, kindInt64, kindInterface,
     kindMutex, kindNominal, kindShared, kindString, kindTask, kindUInt8, kindVoid, kindWeak, type Kind } from "@types/domains";
 import { Types } from "@types/formation";
+import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/origins";
 import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
@@ -150,8 +151,17 @@ export function guard(builder: mut<Builder>, payload: uint32): uint32 { return r
 export function task(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindTask, payload); }
 export function failure(builder: mut<Builder>): uint32 { return builder.types.library(kindError, new IdList<TypeRow>()).position; }
 
-export function callable(builder: mut<Builder>, result: uint32): uint32 {
-    const binding = builder.types.ownedBinding();
+// A loan as the result comes from the first input.
+function resultBinding(builder: mut<Builder>, mode: uint32): ResultBindingId {
+    if (mode === 2) return builder.types.ownedBinding();
+    const access = mode === 1 ? mutableMode : readMode;
+    let binding = new ResultBinding(access);
+    binding.append(0, new IdList<Declaration>(), new Provider(0, false, null), access, leafOrigin);
+    return builder.types.internBinding(move(binding));
+}
+
+export function callable(builder: mut<Builder>, result: uint32, mode: uint32): uint32 {
+    const binding = resultBinding(builder, mode);
     const type = builder.types.callable(builder.parameters, typeAt(result), binding);
     builder.parameters.clear();
     return type.position;

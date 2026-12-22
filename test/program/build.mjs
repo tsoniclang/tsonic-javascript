@@ -116,9 +116,9 @@ export class Program {
     failure() { return client.failure(this.builder); }
     view() { return client.view(this.builder); }
     // An input is a type, or [type, content].
-    callable(inputs, result = this.nothing) {
+    callable(inputs, result = this.nothing, content = "value") {
         for (const input of inputs) { const [type, content] = [input, "value"].flat(); client.parameter(this.builder, type, mode[content]); }
-        return client.callable(this.builder, result);
+        return client.callable(this.builder, result, mode[content]);
     }
     record(name, fields) {
         for (const [field, input] of Object.entries(fields)) {

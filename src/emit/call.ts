@@ -225,7 +225,7 @@ export function call(frame: mut<Frame>, source: Source, homes: Homes, id: Operat
     const target = operation.target;
     const value = is<BuiltInTarget>(target) ? builtIn(frame, source, id, operation, target) : invocation(frame, source, operation);
     const result = operation.result;
-    if (result === null) {
+    if (result === null || !homes.read(result)) {
         frame.statement(new Evaluate(value));
         return;
     }

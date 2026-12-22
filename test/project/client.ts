@@ -73,7 +73,7 @@ export function number(project: mut<Project>): uint32 { return int32(project.bui
 export function none(project: mut<Project>): uint32 { return nothing(project.builder); }
 export function arrow(project: mut<Project>): uint32 {
     const result = nothing(project.builder);
-    return callable(project.builder, result);
+    return callable(project.builder, result, 2);
 }
 export function owner(project: mut<Project>, name: string): uint32 { return record(project.builder, name); }
 export function hook(project: mut<Project>, type: uint32, instance: uint32): void { cleanup(project.builder, type, instance + 1); }

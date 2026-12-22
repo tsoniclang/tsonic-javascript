@@ -1,0 +1,506 @@
+import assert from "node:assert/strict";
+import { cp, mkdir, symlink, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { before, test } from "node:test";
+import { element, field, load, Program, target } from "./program/build.mjs";
+
+const folder = resolve(".temp/emit" + process.pid);
+let number = 0;
+before(async () => {
+    await load();
+    await mkdir(folder + "/runtime", { recursive: true });
+    await cp("src/runtime", folder + "/runtime", { recursive: true, filter: path => !path.endsWith(".ts") });
+    await writeFile(folder + "/package.json", '{ "type": "module" }');
+});
+
+// The functions and the text of the first output module.
+async function run(program, provided = "") {
+    const place = folder + "/case" + (number += 1), files = program.files();
+    await mkdir(place);
+    await symlink(folder + "/runtime", place + "/runtime");
+    await writeFile(place + "/provided.mjs", provided);
+    for (const { path, text } of files) await writeFile(place + "/" + path, text);
+    return { text: files[0].text, texts: files.map(file => file.text), api: await import(place + "/" + files[0].path) };
+}
+
+// A program with a class of two numbers, and functions that make it and count.
+function start() {
+    const program = new Program(), { int32 } = program;
+    const pixel = program.record("Pixel", { red: int32, blue: int32 });
+    return { program, pixel, int32 };
+}
+
+// The value in the return of the function.
+function finish(code, name, type, value, content) {
+    const out = code.output(type, content);
+    code.leave(out, value);
+    return code.done(name, out, type, content);
+}
+
+// new Pixel(red, blue), in the slot `made`
+function build(code, made, values) {
+    code.begin(made);
+    values.forEach((value, position) => code.write([made, field(position, code.types[value])], value));
+    code.complete(made);
+    return made;
+}
+
+// it = value, where `it` is a loan for change
+function setter(program, type = program.int32) {
+    const code = program.code(), it = code.input(type, "change"), from = code.input(type);
+    code.write([it, target(type)], from);
+    return code.done("set");
+}
+
+// Objects.
+
+test("an object whose fields are written in order is one literal", async () => {
+    const { program, pixel, int32 } = start();
+    const line = program.record("Line", { from: pixel, length: int32, to: pixel });
+    const next = program.external("next", "./provided.mjs", [], int32);
+    const code = program.code(), read = () => code.callExternal(next, [], code.temporary(int32));
+    const made = code.local(line);
+    code.begin(made);
+    const from = build(code, code.temporary(pixel), [read(), read()]);
+    code.write([made, field(0, pixel)], code.move(code.temporary(pixel), [from]));
+    code.write([made, field(1, int32)], read());
+    const to = build(code, code.temporary(pixel), [read(), read()]);
+    code.write([made, field(2, pixel)], code.move(code.temporary(pixel), [to]));
+    code.complete(made);
+    finish(code, "make", line, code.move(code.temporary(line), [made]));
+    const { text, api } = await run(program, "let count = 0; export function next() { return count += 1; }");
+    assert.deepEqual(api.make(), { from: { red: 1, blue: 2 }, length: 3, to: { red: 4, blue: 5 } });
+    assert.deepEqual(Object.keys(api.make()), ["from", "length", "to"]);
+    assert.doesNotMatch(text, /void 0/);
+    assert.doesNotMatch(text, /\w\.(red|from|length|to) =/);
+});
+
+test("a statement between the fields of a literal keeps their order", async () => {
+    const { program, pixel, int32 } = start();
+    const next = program.external("next", "./provided.mjs", [], int32);
+    const code = program.code(), made = code.local(pixel);
+    code.begin(made);
+    code.write([made, field(0, int32)], code.callExternal(next, [], code.temporary(int32)));
+    code.callExternal(next, []);
+    code.write([made, field(1, int32)], code.compute(code.temporary(int32), "Add", [code.callExternal(next, [], code.temporary(int32))], 1));
+    code.complete(made);
+    finish(code, "make", pixel, code.move(code.temporary(pixel), [made]));
+    const { text, api } = await run(program, "let count = 0; export function next() { return count += 1; }");
+    assert.deepEqual(api.make(), { red: 1, blue: 4 });
+    assert.doesNotMatch(text, /void 0/);
+});
+
+const separate = {
+    "a field is read before the end": (code, made, a, b, int32) => {
+        code.begin(made);
+        code.write([made, field(0, int32)], a);
+        code.write([made, field(1, int32)], code.compute(code.temporary(int32), "Add", [made, field(0, int32)], [b]));
+        code.complete(made);
+    },
+    "a field is written twice": (code, made, a, b, int32) => {
+        code.begin(made);
+        code.write([made, field(0, int32)], b);
+        code.write([made, field(0, int32)], a);
+        code.write([made, field(1, int32)], code.compute(code.temporary(int32), "Add", [a], [b]));
+        code.complete(made);
+    },
+    "the fields have another order": (code, made, a, b, int32) => {
+        code.begin(made);
+        code.write([made, field(1, int32)], code.compute(code.temporary(int32), "Add", [a], [b]));
+        code.write([made, field(0, int32)], a);
+        code.complete(made);
+    },
+    "a branch writes a field": (code, made, a, b, int32) => {
+        code.begin(made);
+        code.write([made, field(0, int32)], a);
+        const less = code.compare(code.temporary(code.program.truth), "less", [a], [b]);
+        code.choose([less], () => code.write([made, field(1, int32)], code.compute(code.temporary(int32), "Add", [a], [b])),
+            () => code.write([made, field(1, int32)], a));
+        code.complete(made);
+    },
+};
+for (const [name, write] of Object.entries(separate)) test(`an object is written field by field if ${name}`, async () => {
+    const { program, pixel, int32 } = start();
+    const code = program.code(), a = code.input(int32), b = code.input(int32), made = code.local(pixel);
+    write(code, made, a, b, int32);
+    finish(code, "make", pixel, code.move(code.temporary(pixel), [made]));
+    const { text, api } = await run(program);
+    assert.deepEqual(api.make(2, 3), { red: 2, blue: 5 });
+    assert.deepEqual(Object.keys(api.make(2, 3)), ["red", "blue"]);
+    assert.match(text, /\{ red: void 0, blue: void 0 \}/);
+});
+
+test("two objects that are built at the same time are not mixed", async () => {
+    const { program, pixel, int32 } = start();
+    const pair = program.record("Pair", { a: pixel, b: pixel });
+    const code = program.code(), inputs = [1, 2, 3, 4].map(() => code.input(int32)), a = code.local(pixel), b = code.local(pixel);
+    code.begin(a);
+    code.begin(b);
+    code.write([a, field(0, int32)], inputs[0]);
+    code.write([b, field(0, int32)], inputs[1]);
+    code.write([a, field(1, int32)], inputs[2]);
+    code.write([b, field(1, int32)], inputs[3]);
+    code.complete(a);
+    code.complete(b);
+    const both = build(code, code.local(pair), [code.move(code.temporary(pixel), [a]), code.move(code.temporary(pixel), [b])]);
+    finish(code, "make", pair, code.move(code.temporary(pair), [both]));
+    const { api } = await run(program);
+    assert.deepEqual(api.make(1, 2, 3, 4), { a: { red: 1, blue: 3 }, b: { red: 2, blue: 4 } });
+});
+
+test("an object without fields, and one that nothing uses", async () => {
+    const { program, pixel, int32 } = start();
+    const none = program.record("None", {}), code = program.code(), red = code.input(int32);
+    const empty = build(code, code.local(none), []);
+    build(code, code.local(pixel), [red, red]);
+    finish(code, "make", none, code.move(code.temporary(none), [empty]));
+    assert.deepEqual((await run(program)).api.make(1), {});
+});
+
+// Arrays.
+
+test("an array of numbers is a typed array, any other one is a list", async () => {
+    const { program, pixel, int32 } = start();
+    const { text: words, truth, absence, float64 } = program, code = program.code(), first = code.input(int32), word = code.input(words);
+    const all = program.record("All", {
+        numbers: program.array(int32, 2), names: program.array(words, 2), zeros: program.array(float64, 3), off: program.array(truth, 2),
+        gone: program.array(program.union(pixel, absence), 2), none: program.array(words, 0), nothing: program.array(int32, 0),
+    });
+    const array = (type, elements) => code.items(code.temporary(type), elements);
+    const parts = [array(program.array(int32, 2), [first, { constant: program.number(7) }]), array(program.array(words, 2), [word, { constant: program.textValue("b") }]),
+        code.fill(code.temporary(program.array(float64, 3))), code.fill(code.temporary(program.array(truth, 2))),
+        code.fill(code.temporary(program.array(program.union(pixel, absence), 2))), code.fill(code.temporary(program.array(words, 0))),
+        array(program.array(int32, 0), [])];
+    finish(code, "make", all, code.move(code.temporary(all), [build(code, code.local(all), parts)]));
+    const { api } = await run(program);
+    assert.deepEqual(api.make(3, "a"), { numbers: Int32Array.of(3, 7), names: ["a", "b"], zeros: new Float64Array(3), off: [false, false],
+        gone: [null, null], none: [], nothing: new Int32Array(0) });
+});
+
+test("an array of a type without a zero value is not filled", () => {
+    const { program } = start();
+    const code = program.code(), row = program.array(program.text, 2);
+    finish(code, "make", row, code.fill(code.temporary(row)));
+    assert.throws(() => program.files(), /no zero value/);
+});
+
+// Unions.
+
+test("a value gets the tag of its arm, also from a union without tags", async () => {
+    const { program, pixel, int32 } = start();
+    const { text: words, absence, float64 } = program;
+    const narrow = program.union(int32, words, absence), wide = program.union(int32, float64, words, absence), plain = program.union(pixel, absence);
+    const convert = (name, from, to) => {
+        const code = program.code(), value = code.input(from);
+        finish(code, name, to, code.widen(code.temporary(to), from, value));
+    };
+    convert("whole", int32, wide);
+    convert("word", words, wide);
+    convert("each", narrow, wide);
+    convert("same", pixel, plain);
+    const { api } = await run(program), { tag } = api.whole(4);
+    assert.deepEqual(api.whole(4), { tag, value: 4 });
+    assert.deepEqual([api.each(4), api.each("a"), api.each(null)], [{ tag, value: 4 }, api.word("a"), null]);
+    assert.equal(api.word("a").value, "a");
+    assert.notEqual(api.word("a").tag, tag);
+    const one = { red: 1, blue: 2 };
+    assert.equal(api.same(one), one);
+});
+
+test("a union with tags is computed once if its value comes from a call", async () => {
+    const { program, int32 } = start();
+    const { text: words, float64 } = program, narrow = program.union(int32, words), wide = program.union(int32, float64, words);
+    const next = program.external("next", "./provided.mjs", [], narrow), take = program.external("take", "./provided.mjs", [int32, wide], int32);
+    const code = program.code(), first = program.external("first", "./provided.mjs", [], int32);
+    const one = code.callExternal(first, [], code.temporary(int32));
+    const all = code.widen(code.temporary(wide), narrow, code.callExternal(next, [], code.temporary(narrow)));
+    finish(code, "make", int32, code.callExternal(take, [one, all], code.temporary(int32)));
+    const { api } = await run(program, `let list = []; export function first() { list.push("first"); return 1; }
+        export function next() { list.push("next"); return "a"; } export function take(one, all) { list.push(all.value); return list.join() === "first,next,a" ? 1 : 0; }`);
+    assert.equal(api.make(), 1);
+});
+
+// Interfaces.
+
+function shapes(program, change) {
+    const { int32 } = program, seen = program.view();
+    const kinds = ["Circle", "Square"].map((name, position) => {
+        const type = program.record(name, { size: int32 }), code = program.code(), it = code.input(type, change ? "change" : "read"), by = code.input(int32);
+        if (change) code.write([it, target(type), field(0, int32)], by);
+        const sum = code.compute(code.temporary(int32), "Add", [it, target(type), field(0, int32)], position === 0 ? [by] : 100);
+        return { type, member: finish(code, "draw", int32, sum) };
+    });
+    return { seen, kinds, deliveries: kinds.map(({ type, member }) => program.delivery(type, seen, [member])) };
+}
+
+test("a call through an interface finds the function in the table of the class", async () => {
+    const program = new Program(), { int32 } = program, { seen, kinds, deliveries } = shapes(program, false);
+    const callee = program.code(), it = callee.input(seen, "read"), by = callee.input(int32);
+    const draw = finish(callee, "call", int32, callee.callMember(0, [it, by], callee.temporary(int32)));
+    kinds.forEach(({ type }, position) => {
+        const code = program.code(), one = code.input(type, "read"), by = code.input(int32);
+        const shown = code.show(code.temporary(seen, "read"), deliveries[position], one, "read");
+        finish(code, "show" + position, int32, code.call(draw, [shown, by], code.temporary(int32)));
+    });
+    const { text, api } = await run(program);
+    assert.deepEqual([api.show0({ size: 3 }, 4), api.show1({ size: 3 }, 4)], [7, 103]);
+    assert.match(text, /const Circle_table = \{ draw: draw, release: null \};/);
+    assert.match(text, /\.table\.draw\(\$?\w+\.value, /);
+});
+
+test("the names in a table are different, and none is release", async () => {
+    const program = new Program(), { int32 } = program, type = program.record("Lock", {}), seen = program.view();
+    const members = ["release", "read", "read"].map((name, position) => {
+        const code = program.code();
+        code.input(type, "read");
+        return finish(code, name, int32, code.copy(code.temporary(int32), [code.compute(code.temporary(int32), "Add", position, 1)]));
+    });
+    const delivery = program.delivery(type, seen, members);
+    const code = program.code(), it = code.input(type, "read");
+    const shown = () => code.show(code.temporary(seen, "read"), delivery, it, "read");
+    const parts = [0, 1, 2].map(position => code.callMember(position, [shown()], code.temporary(int32)));
+    const row = program.array(int32, 3);
+    finish(code, "all", row, code.items(code.temporary(row), parts));
+    const { text, api } = await run(program);
+    assert.deepEqual([...api.all({})], [1, 2, 3]);
+    assert.match(text, /\{ release_1: release, read: read\w*, read_1: read\w*, release: null \}/);
+});
+
+test("a value that is replaced through an interface has a base, and the key if there are several", async () => {
+    for (const several of [false, true]) {
+        const { program, pixel, int32 } = start(), seen = program.view(), row = program.array(pixel, 2);
+        const member = program.code(), it = member.input(pixel, "change"), from = member.input(pixel);
+        member.write([it, target(pixel)], from);
+        const delivery = program.delivery(pixel, seen, [member.done("replace")]);
+        const code = program.code(), rows = code.input(row, "change"), at = code.input(int32), next = code.input(pixel);
+        const show = place => code.show(code.temporary(seen, "change"), delivery, code.loan(place, pixel));
+        code.callMember(0, [show([rows, target(row), element(at, pixel)]), next]);
+        const own = code.local(pixel);
+        code.copy(own, [next]);
+        if (several) code.callMember(0, [show([own]), next]);
+        finish(code, "change", pixel, code.move(code.temporary(pixel), [own]));
+        // Two callers of a loan for reading: the value goes into an array.
+        const reader = program.code(), one = reader.input(pixel, "read");
+        reader.show(reader.temporary(seen, "read"), delivery, one, "read");
+        reader.done("read");
+        const { text, api } = await run(program), list = [{ red: 1, blue: 1 }, { red: 2, blue: 2 }], added = { red: 9, blue: 9 };
+        assert.deepEqual(api.change(list, 1, added), added);
+        assert.deepEqual(list, [{ red: 1, blue: 1 }, added]);
+        assert.match(text, /key: /);
+        api.read(added);
+    }
+});
+
+// Constants.
+
+test("an object that never changes is one constant of the module, any other is new at each use", async () => {
+    const { program, pixel, int32 } = start();
+    const other = program.record("Other", { from: pixel, count: int32 });
+    const small = program.aggregate(pixel, [program.number(1), program.number(-2)]);
+    const values = { fixed: [pixel, small], changed: [other, program.aggregate(other, [small, program.number(3)])] };
+    for (const [name, [type, constant]] of Object.entries(values)) {
+        const code = program.code(), out = code.output(type);
+        code.writeConstant([out], constant);
+        code.end();
+        code.done(name, out);
+    }
+    const code = program.code(), it = code.input(other, "change");
+    code.write([it, target(other), field(1, int32)], code.compute(code.temporary(int32), "Add", 1, 1));
+    code.done("change");
+    const { text, api } = await run(program);
+    assert.deepEqual([api.fixed(), api.changed()], [{ red: 1, blue: -2 }, { from: { red: 1, blue: -2 }, count: 3 }]);
+    assert.equal(api.fixed(), api.fixed());
+    assert.notEqual(api.changed(), api.changed());
+    assert.match(text, /const constant = \{ red: 1, blue: -2 \};/);
+});
+
+test("constants of every kind", async () => {
+    const { program, pixel, int32 } = start();
+    const { text: words, absence, float64, truth } = program;
+    const wide = program.union(int32, float64, words, absence), plain = program.union(int32, words, absence), action = program.callable([int32], int32);
+    const add = program.code(), a = add.input(int32);
+    const callee = finish(add, "increment", int32, add.compute(add.temporary(int32), "Add", [a], 1));
+    const outside = program.external("double", "./provided.mjs", [int32], int32);
+    const row = program.array(int32, 3), one = program.number(1), word = program.textValue("a\"b\n");
+    const all = program.record("All", { row, wide, word: wide, none: wide, plain, truth, call: action, other: action });
+    const parts = [program.aggregate(row, [one, program.number(-1), one]), program.aggregate(wide, [one]), program.aggregate(wide, [word]),
+        program.aggregate(wide, [program.absent()]), program.aggregate(plain, [one]), program.truthValue(true),
+        program.functionValue(action, callee), program.externalValue(action, outside)];
+    const constant = program.constant("table", all, program.aggregate(all, parts));
+    const code = program.code();
+    finish(code, "get", all, code.constant(code.temporary(all, "read"), constant), "read");
+    const arrow = program.code();
+    finish(arrow, "apply", int32, arrow.callConstant(parts[6], [{ constant: one }], arrow.temporary(int32)));
+    const { text, api } = await run(program, "export function double(value) { return value * 2; }"), it = api.get();
+    assert.deepEqual([it.row, it.wide.value, it.word.value, it.none, it.plain, it.truth], [Int32Array.of(1, -1, 1), 1, "a\"b\n", null, 1, true]);
+    assert.notEqual(it.wide.tag, it.word.tag);
+    assert.deepEqual([it.call(4), it.other(4), api.apply()], [5, 8, 2]);
+    assert.equal(api.get(), it);
+    assert.match(text, /const table = \{/);
+});
+
+test("a module imports functions and constants of another one", async () => {
+    const { program, int32 } = start();
+    const base = program.constant("base", int32, program.number(5)), code = program.code();
+    const get = finish(code, "get", int32, code.constant(code.temporary(int32), base));
+    program.module("second");
+    const other = program.code();
+    const sum = other.compute(other.temporary(int32), "Add", [other.call(get, [], other.temporary(int32))], [other.constant(other.temporary(int32), base)]);
+    const twice = finish(other, "get", int32, sum);
+    const third = program.code();
+    finish(third, "last", int32, third.call(twice, [], third.temporary(int32)));
+    const { texts } = await run(program), api = await import(folder + "/case" + number + "/module1.mjs");
+    assert.deepEqual([api.get(), api.last()], [10, 10]);
+    assert.match(texts[1], /import \{ .*base.* \} from "\.\/module0\.mjs";/);
+});
+
+// Calls and loans.
+
+test("a loan is passed as the object, as a base with a known key, or as both", async () => {
+    const { program, pixel, int32 } = start(), row = program.array(int32, 3);
+    const one = setter(program, pixel), many = setter(program);
+    const code = program.code(), it = code.input(pixel), list = code.input(row, "change"), at = code.input(int32), value = code.input(int32);
+    const next = build(code, code.local(pixel), [value, value]);
+    code.call(one, [code.loan([it], pixel), code.move(code.temporary(pixel), [next])]);
+    code.call(many, [code.loan([it, field(1, int32)], int32), at]);
+    code.call(many, [code.loan([list, target(row), element(at, int32)], int32), value]);
+    finish(code, "change", pixel, code.move(code.temporary(pixel), [it]));
+    const { api } = await run(program), numbers = Int32Array.of(0, 0, 0);
+    assert.deepEqual(api.change({ red: 1, blue: 1 }, numbers, 2, 8), { red: 8, blue: 2 });
+    assert.deepEqual([...numbers], [0, 0, 8]);
+});
+
+test("a returned loan brings its key back, also through functions, function values and interfaces", async () => {
+    const { program, int32 } = start(), row = program.array(int32, 3), seen = program.view(), box = program.record("Box", { row });
+    const set = setter(program), find = program.code(), list = find.input(row, "change"), at = find.input(int32);
+    const inner = finish(find, "find", int32, find.loan([list, target(row), element(at, int32)], int32), "change");
+    const pass = program.code(), through = pass.input(row, "change"), place = pass.input(int32);
+    const again = pass.call(inner, [pass.loan([through, target(row)], row), place], pass.temporary(int32, "change"));
+    const outer = finish(pass, "pass", int32, again, "change");
+    const action = program.callable([[row, "change"], int32], int32, "change");
+    const member = program.code(), self = member.input(box, "change"), index = member.input(int32);
+    const shown = program.delivery(box, seen, [finish(member, "at", int32, member.loan([self, target(box), field(0, row), element(index, int32)], int32), "change")]);
+    const ways = {
+        direct: (code, it) => code.call(outer, [code.loan([it, target(box), field(0, row)], row), { constant: program.number(1) }], code.temporary(int32, "change")),
+        value: (code, it) => code.callConstant(program.functionValue(action, outer), [code.loan([it, target(box), field(0, row)], row), { constant: program.number(1) }],
+            code.temporary(int32, "change")),
+        member: (code, it) => code.callMember(0, [code.show(code.temporary(seen, "change"), shown, code.loan([it, target(box)], box)), { constant: program.number(1) }],
+            code.temporary(int32, "change")),
+    };
+    for (const [name, call] of Object.entries(ways)) {
+        const code = program.code(), it = code.input(box, "change"), value = code.input(int32);
+        code.call(set, [call(code, it), value]);
+        const kept = code.local(int32, "change");
+        code.write([kept], call(code, it));
+        code.call(set, [code.loan([code.input(box, "change"), target(box), field(0, row), element(value, int32)], int32), { constant: program.number(4) }]);
+        code.write([kept, target(int32)], code.compute(code.temporary(int32), "Add", [kept, target(int32)], 1));
+        call(code, it);
+        code.done(name);
+    }
+    const { api } = await run(program);
+    for (const name of Object.keys(ways)) {
+        const one = { row: Int32Array.of(0, 0, 0) }, other = { row: Int32Array.of(0, 0, 0) };
+        api[name](one, 2, other);
+        assert.deepEqual([[...one.row], [...other.row]], [[0, 3, 0], [0, 0, 4]], name);
+    }
+});
+
+test("a function of the platform gets a base and a key, and returns them the same way", async () => {
+    const { program, pixel, int32 } = start();
+    const change = program.external("change", "./provided.mjs", [[int32, "change"], int32]);
+    const choose = program.external("choose", "./provided.mjs", [[pixel, "change"]], int32, "change");
+    const code = program.code(), it = code.input(pixel);
+    code.callExternal(change, [code.loan([it, field(1, int32)], int32), { constant: program.number(3) }]);
+    code.callExternal(change, [code.callExternal(choose, [code.loan([it], pixel)], code.temporary(int32, "change")), { constant: program.number(4) }]);
+    code.callExternal(choose, [code.loan([it], pixel)]);
+    finish(code, "run", pixel, code.move(code.temporary(pixel), [it]));
+    const { api } = await run(program, `export function change(base, key, value) { base[key] = value; }
+        export function choose(base, key, out) { out[0] = "red"; return base[key]; }`);
+    assert.deepEqual(api.run({ red: 0, blue: 0 }), { red: 4, blue: 3 });
+});
+
+test("a loan in a field keeps its key when the field is copied into a slot", async () => {
+    const { program, pixel, int32 } = start(), set = setter(program);
+    const cursor = program.record("Cursor", { at: [int32, "change"], other: int32 });
+    const code = program.code(), it = code.input(pixel, "change"), count = code.input(int32);
+    for (const [position, value] of [[0, 5], [1, 6]]) {
+        const made = code.local(cursor);
+        code.begin(made);
+        code.write([made, field(0, int32)], code.loan([it, target(pixel), field(position, int32)], int32));
+        code.write([made, field(1, int32)], count);
+        code.complete(made);
+        code.call(set, [code.loan([made, field(0, int32), target(int32)], int32), { constant: program.number(value) }]);
+        code.call(set, [code.move(code.temporary(int32, "change"), [made, field(0, int32)]), code.compute(code.temporary(int32), "Add", [it, target(pixel), field(position, int32)], 10)]);
+    }
+    code.done("run");
+    const { text, api } = await run(program), one = { red: 0, blue: 0 };
+    api.run(one, 1);
+    assert.deepEqual(one, { red: 15, blue: 16 });
+    assert.doesNotMatch(text, /void 0/);
+});
+
+// Resources.
+
+test("shared owners, atomic values and errors use the runtime", async () => {
+    const { program, pixel, int32 } = start();
+    const { int64, uint8, truth, text: words } = program, shared = program.shared(pixel), weak = program.weak(pixel);
+    const code = program.code(), one = code.input(pixel);
+    const owner = code.builtIn("shared", shared, [one], code.local(shared));
+    const watcher = code.builtIn("weaken", shared, [code.lend(code.temporary(shared, "read"), [owner], "read")], code.temporary(weak));
+    const again = code.builtIn("upgrade", weak, [watcher], code.temporary(program.union(shared, program.absence)));
+    finish(code, "share", program.union(shared, program.absence), again);
+    const cells = { int32, int64, uint8, truth };
+    for (const [name, type] of Object.entries(cells)) {
+        const cell = program.atomic(type), code = program.code(), first = code.input(type), next = code.input(type);
+        const both = program.record("Both" + name, { old: type, now: type });
+        const made = code.builtIn("atomic", cell, [first], code.local(cell)), at = () => code.lend(code.temporary(cell, "read"), [made], "read");
+        const old = code.builtIn("load", cell, [at()], code.temporary(type));
+        code.builtIn("store", cell, [at(), next]);
+        const now = code.builtIn("load", cell, [at()], code.temporary(type));
+        finish(code, name, both, code.move(code.temporary(both), [build(code, code.local(both), [old, now])]));
+    }
+    const failure = program.failure(), thrown = program.code(), message = thrown.input(words);
+    finish(thrown, "failure", failure, thrown.builtIn("error", failure, [message], thrown.temporary(failure)));
+    const { api } = await run(program), value = { red: 1, blue: 2 }, handle = api.share(value);
+    assert.equal(handle.value, value);
+    assert.equal(handle.owners, 2);
+    assert.deepEqual([api.int32(-1, 5), api.int64(-1n, 1n << 62n), api.uint8(255, 0), api.truth(true, false), api.truth(false, true)],
+        [{ old: -1, now: 5 }, { old: -1n, now: 1n << 62n }, { old: 255, now: 0 }, { old: true, now: false }, { old: false, now: true }]);
+    assert.ok(api.failure("no") instanceof Error);
+    assert.equal(api.failure("no").message, "no");
+});
+
+test("a value comes back from shared memory as it was", async () => {
+    const { program, pixel, int32 } = start();
+    const { int64, uint8, float64, truth, absence } = program, other = program.record("Other", { red: int32 });
+    const choice = program.union(pixel, other, truth, absence), either = program.union(int32, absence), none = program.array(int32, 0);
+    const all = program.record("All", { small: uint8, wide: int64, whole: int32, real: float64, yes: truth, gone: absence, numbers: program.array(uint8, 3),
+        pixels: program.array(pixel, 2), choice, either, other: choice, last: choice, none, fixed: program.array(either, 2) });
+    for (const [name, type] of Object.entries({ all, int32, truth, choice })) {
+        const mutex = program.mutex(type), guard = program.guard(type), code = program.code(), first = code.input(type);
+        const made = code.builtIn("mutex", mutex, [first], code.local(mutex));
+        const held = code.builtIn("lock", mutex, [code.lend(code.temporary(mutex, "read"), [made], "read")], code.temporary(guard));
+        finish(code, name, guard, held);
+    }
+    const values = { small: 200, wide: -(1n << 60n), whole: -7, real: 0.1, yes: true, gone: null, numbers: Uint8Array.of(1, 2, 255),
+        pixels: [{ red: 1, blue: -2 }, { red: 3, blue: 4 }], either: 9, none: new Int32Array(0), fixed: [null, 5] };
+    // The tags are known from the output, because `widen` writes them.
+    for (const [name, type] of Object.entries({ pixel, other, truth, absence })) {
+        const code = program.code(), value = code.input(type);
+        finish(code, name + "Choice", choice, code.widen(code.temporary(choice), type, value));
+    }
+    const { text } = await run(program), { Worker } = await import("node:worker_threads");
+    const source = `import { parentPort, workerData } from "node:worker_threads"; import * as api from "file://${folder}/case${number}/module0.mjs";
+        const value = { ...workerData, choice: api.pixelChoice({ red: 5, blue: 6 }), other: api.otherChoice({ red: 7 }), last: api.absenceChoice(null) };
+        const back = api.all(value).value;
+        parentPort.postMessage({ value, back, keys: Object.keys(back), whole: [api.int32(-3).value, api.truth(true).value, api.truth(false).value],
+            arms: [api.choice(api.truthChoice(true)).value, api.choice(null).value, api.truthChoice(true)] });`;
+    const worker = new Worker(new URL("data:text/javascript," + encodeURIComponent(source)), { workerData: values });
+    const { value, back, keys, whole, arms } = await new Promise((done, failed) => worker.once("message", done).once("error", failed));
+    assert.deepEqual(back, value);
+    assert.equal(back.last, null);
+    assert.deepEqual(keys, ["small", "wide", "whole", "real", "yes", "gone", "numbers", "pixels", "choice", "either", "other", "last", "none", "fixed"]);
+    assert.deepEqual(whole, [-3, true, false]);
+    assert.deepEqual(arms.slice(0, 2), [arms[2], null]);
+    assert.match(text, /"Lock", site, 3, 7\)/);
+});
