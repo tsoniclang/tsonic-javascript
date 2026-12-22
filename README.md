@@ -53,7 +53,8 @@ Its internal helper returns the quieter channel as a base plus a selector.
 ## Build and emit
 
 Build on Linux x64 with Node 26.13.1 and a local
-`bootstrap-js-1.json.gz`. The build verifies the same starting compiler
+`bootstrap-js-1.json.gz`. A fresh clone cannot build without this file.
+There is currently no public download. The build verifies the same starting compiler
 as the frontend. Refresh the local development dependency after changing
 `../tsonic`. All input projects use the linked compiler at runtime.
 
