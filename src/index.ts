@@ -35,7 +35,11 @@ export function emitJavaScript(program: CheckedProgram, options: NodeESM): JavaS
     if (plan.main !== null) {
         launcher = "start.mjs";
         const head = "import { " + plan.main.entry.name() + " as run } from " + quote("./" + plan.main.module.path) + ";";
-        files.push(new JavaScriptFile(launcher, head + "\nrun();\n", null));
+        const start = options.worker
+            ? 'import { isMainThread, Worker } from "node:worker_threads";\n'
+                + 'if (isMainThread) new Worker(new URL(import.meta.url));\nelse run();\n'
+            : "run();\n";
+        files.push(new JavaScriptFile(launcher, head + "\n" + start, null));
     }
     return JavaScriptEmission.emitted(new JavaScriptProject(files, plan.exports, launcher, plan.bindings));
 }

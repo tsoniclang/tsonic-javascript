@@ -535,6 +535,9 @@ export class Body {
             if (type.kind() === "Error") return "new Error(" + this.expression(use.argumentAt(0)) + ")";
             const storage = type.typeArgument(0);
             const value = this.expression(use.argumentAt(0), storage);
+            if (type.kind() === "Mutex") {
+                return this.proc.module.mutexes.operation(this.plan, this.proc, site, storage, "create", value);
+            }
             if (type.kind() === "Shared") return "({ value: " + value + ", owners: 1n })";
             if (type.kind() === "Atomic") {
                 const domain = this.plan.type(storage).kind();
@@ -563,7 +566,8 @@ export class Body {
                 return this.plan.type(use.type()).kind() === "Boolean" ? "(" + read + " !== 0)" : read;
             }
             if (operation === "Store") return "(void Atomics.store(" + handle + ", 0, " + this.expression(use.argumentAt(0)) + "))";
-            return this.fail(site, "Missing synchronization provider for " + operation);
+            return this.proc.module.mutexes.operation(this.plan, this.proc, site,
+                this.plan.type(use.type()).typeArgument(0), "acquire", handle);
         }
         return this.fail(site, "Unsupported expression " + role);
     }

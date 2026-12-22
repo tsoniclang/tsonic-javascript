@@ -81,7 +81,9 @@ export class Releases {
         } else if (kind === "Task") {
             actions.push("value.close();");
         } else if (kind === "Mutex" || kind === "Guard") {
-            plan.refuse("JS_OPERATION", "Missing " + kind + " release implementation", proc, site);
+            const action = proc.module.mutexes.operation(plan, proc, site, type.typeArgument(0),
+                kind === "Guard" ? "unlock" : "dispose", "value");
+            if (action) actions.push(action + ";");
         }
         if (actions.length === 0) row.symbol = null;
         else proc.module.helpers.define(key, "value", "    " + actions.join("\n    "));

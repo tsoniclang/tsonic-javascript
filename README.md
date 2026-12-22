@@ -24,6 +24,7 @@ node dist/driver.js --out out/session --library examples/session.ts --export rec
 node dist/driver.js --out out/column --library examples/column.ts --export adjust
 node dist/driver.js --out out/meter --library examples/meter.ts --export meter --export observe --export update --export read --export retain --export close
 node dist/driver.js --out out/series --library examples/series.ts --export range --export offset
+node dist/driver.js --worker --out out/account --library examples/account.ts --export open --export pay --export available
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -51,6 +52,7 @@ launcher calls the selected main function.
 | Column | Retain a checked array location in a mutable view field. |
 | Meter | Retain, upgrade and close handles to a shared atomic scalar. |
 | Series | Produce a lazy sequence and await a task. |
+| Account | Transfer a locked account between dedicated Node workers. |
 | App | Import the pixel constructor and function from the second module. |
 
 Handle ownership and deferred work run on one Node agent. Keep handles
@@ -61,6 +63,21 @@ its synchronous prefix at creation. Register one `take(callback)` to receive
 a microtask with `{ ok, value }`. A failed outcome carries the error in
 `value`. Calling `close()` before delivery cancels outstanding work and
 releases any undelivered result.
+
+## Worker mutexes
+
+Select `--worker` or the third argument of `new NodeESM(entries, bindings, true)`
+for a dedicated worker. In this profile an application launcher starts its
+own worker. For libraries, call functions that acquire locks from a worker.
+Pass the same mutex to the workers by structured clone. Its owner word and
+payload share a single buffer. Hold the owning handle until all users join.
+
+On successful acquisition the worker owns the payload until guard cleanup
+packs it back into shared storage and wakes a waiter. A reentrant acquisition
+on that thread fails before waiting. A main-thread acquire fails. The
+provider supports fixed numeric and boolean storage, finite indices, fixed
+arrays and finite records of those components. Source uses requiring other
+layouts receive a target diagnostic.
 
 ## Embedding
 
@@ -80,7 +97,7 @@ separate from the pure target API.
 
 The production build and source-to-ESM path cover the examples above.
 Runtime behavior, provider conformance and full-language acceptance remain
-unverified. The compiler does not yet support mutex and guard providers,
+unverified. The compiler does not yet support every worker storage shape,
 mutable external arguments, or all combinations of owned closure captures
 and mutable callable results. Pending results replaced by a finalizer and
 complex temporary cleanup still require review. No worker handoff or

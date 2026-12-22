@@ -60,6 +60,7 @@ function connect(plan: Plan, proc: Procedure, source: NodeRef, target: Home, lin
 
 function retain(plan: Plan, proc: Procedure, input: CheckedUse): string | null {
     const kind = input.kind();
+    if (kind === "PayloadRead" || kind === "PayloadPlace") return quote("value");
     if (kind === "FieldPlace" || kind === "FieldRead") return quote(plan.declaration(input.declaration()).name());
     if (kind === "IndexPlace" || kind === "IndexRead") return null;
     if (kind === "LocalPlace" || kind === "LocalRead") {

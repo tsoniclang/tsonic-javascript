@@ -1,6 +1,7 @@
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
 import { JavaScriptDiagnostic, JavaScriptExport, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
+import { Mutexes } from "./mutex.js";
 import { Releases } from "./release.js";
 import { Unions } from "./unions.js";
 import { Copies } from "./copy.js";
@@ -22,6 +23,7 @@ export class OutputModule {
     readonly helpers: Helpers;
     readonly copies = new Copies();
     readonly releases = new Releases();
+    readonly mutexes = new Mutexes();
     private readonly names = new Set<string>();
     private readonly links = new Map<string, string>();
 

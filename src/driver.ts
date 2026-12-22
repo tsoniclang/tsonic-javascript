@@ -6,7 +6,7 @@ import { Accepted, checkSource, EvaluationLimits, Invalid, Limited, ModuleKey, P
     ProjectRoot, SourceInput, SourceProject, type CheckedProgram, type EntryRef, type Outcome } from "@tsonic/host";
 import { emitJavaScript, NodeESM, type JavaScriptProject } from "./index.js";
 
-const usage = "Usage: tsonic-js --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
+const usage = "Usage: tsonic-js [--worker] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
 const limits = new ProjectLimits(4096, 64 * 1024 * 1024, 4_000_000, 200, 512, 500_000_000,
     100_000, new EvaluationLimits(10_000_000, 256, 32 * 1024 * 1024));
 
@@ -77,7 +77,8 @@ async function publish(destination: string, project: JavaScriptProject): Promise
 }
 
 async function compile(args: string[]): Promise<void> {
-    const [out, directory, mode, file, ...sources] = args;
+    const worker = args[0] === "--worker";
+    const [out, directory, mode, file, ...sources] = worker ? args.slice(1) : args;
     if (out !== "--out" || !directory || (mode !== "--library" && mode !== "--app") || !file) throw new Error(usage);
     const names: string[] = [];
     while (sources[0] === "--export") {
@@ -108,7 +109,7 @@ async function compile(args: string[]): Promise<void> {
         return;
     }
     const program = outcome.program();
-    const emission = emitJavaScript(program, new NodeESM(select(program, entry, names), []));
+    const emission = emitJavaScript(program, new NodeESM(select(program, entry, names), [], worker));
     if (emission.diagnostic !== null) {
         const { code, message, span } = emission.diagnostic;
         console.error(span === null ? "" : span.key().module() + "@" + span.start(), code, message);

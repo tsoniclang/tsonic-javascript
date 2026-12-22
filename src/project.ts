@@ -35,7 +35,10 @@ export class NodeESM {
     readonly exports: readonly EntryRef[];
     readonly bindings: readonly JavaScriptBinding[];
 
-    constructor(exports: readonly EntryRef[], bindings: readonly JavaScriptBinding[]) {
+    readonly worker: boolean;
+
+    constructor(exports: readonly EntryRef[], bindings: readonly JavaScriptBinding[], worker = false) {
+        this.worker = worker;
         this.exports = exports;
         this.bindings = bindings;
     }
