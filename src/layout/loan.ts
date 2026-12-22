@@ -1,7 +1,7 @@
 import type { Id } from "@base/id";
 import type { ClosureId, InstanceId } from "@core/key";
 import type { SlotId } from "@core/slot";
-import type { Field } from "@program/layout";
+import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { move, type uint32 } from "tsonic/core";

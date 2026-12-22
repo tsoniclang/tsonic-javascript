@@ -127,6 +127,11 @@ const ways = {
         const inner = project.holder(project.arrow), outer = project.holder(inner);
         code.call(project.taking(0, "take", outer), project.aggregate(outer, project.aggregate(inner, project.functionValue(need()))));
     },
+    "a function inside an array that is mostly empty": (project, code, need) => {
+        const type = project.optional(project.arrow), row = project.row(type, 9);
+        const inside = project.aggregate(type, project.functionValue(need()));
+        code.call(project.taking(0, "take", row), project.filled(row, 4, inside));
+    },
     "a module constant": (project, code, need) => code.read(project.constant(0, "table", project.arrow, project.functionValue(need())), project.arrow),
     "a closure": (project, code, need) => {
         const needed = need();

@@ -41,6 +41,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         fault.mjs
         mutex.mjs
         round.mjs
+        array.mjs
         shared-worker.mjs
         shared.mjs
         task.mjs
@@ -232,6 +233,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | --- | --- | --- |
 | fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. | |
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
+| array.mjs | `change(array, positions, values)`: puts the values into the array and returns it | for a constant array that is mostly zero |
 | task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
 | atomic.mjs | `createAtomic(Kind, value)` | |
 | mutex.mjs | `createMutex(size, store, value)`, `lock(mutex, load, operation, site, start, end)`, `unlock(guard, store)` | fault |

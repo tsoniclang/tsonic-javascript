@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import { PairIndex } from "@base/pair-index";
 import type { DeliveryKey, InstanceId } from "@core/key";
-import type { Field } from "@program/layout";
+import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import { kindCallable } from "@types/domains";
 import type { mut, uint32 } from "tsonic/core";

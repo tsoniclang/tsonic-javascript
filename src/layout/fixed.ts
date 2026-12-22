@@ -9,7 +9,7 @@ import type { Slot } from "@core/slot";
 import { Borrow, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
-import type { CallSignature } from "@program/signature";
+import type { CallSignature } from "@core/signature";
 import { is, type mut, type uint32 } from "tsonic/core";
 import type { Bodies } from "./bodies.js";
 import { Graph, Marks } from "./graph.js";

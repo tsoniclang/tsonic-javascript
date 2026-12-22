@@ -1,7 +1,7 @@
 import type { TypeId } from "@types/type-rows";
 import type { BodyRows } from "@core/body";
 import { ArmStep, ElementStep, FieldStep, type Place, type Step, TargetStep } from "@core/place";
-import type { Field } from "@program/layout";
+import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import type { Id } from "@base/id";
 import { is, type uint32 } from "tsonic/core";

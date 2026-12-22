@@ -221,6 +221,11 @@ export class Program {
     absent() { return client.absentValue(this.builder); }
     functionValue(type, target) { return client.functionValue(this.builder, type, target); }
     externalValue(type, target) { return client.externalValue(this.builder, type, target); }
+    // `changes` has the constant for each position that is not zero.
+    filled(type, changes) {
+        for (const [position, value] of Object.entries(changes)) client.changed(this.builder, Number(position), value);
+        return client.filled(this.builder, type);
+    }
     aggregate(type, parts) { for (const part of parts) client.component(this.builder, part); return client.aggregate(this.builder, type); }
     constant(name, type, value) { return client.moduleConstant(this.builder, name, type, value); }
     external(name, specifier, inputs, result = this.nothing, content = "value") {

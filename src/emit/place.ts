@@ -3,7 +3,7 @@ import type { TypeId } from "@types/type-rows";
 import type { Constant } from "@core/constant";
 import { ArmStep, ElementStep, FieldStep, type Operand, type Place, type PlaceId, type Step, type Taken, TargetStep } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
-import type { Field } from "@program/layout";
+import type { Field } from "@core/layout";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Loans } from "../layout/loan.js";
