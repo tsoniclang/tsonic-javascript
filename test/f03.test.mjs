@@ -143,3 +143,18 @@ test("C03 executes the operator through the two-module cycle and leaves both ope
         assert.deepEqual(rows(right), b);
     `);
 });
+
+test("reached provider effects cannot be evaluated or replaced with runtime fallback", () => {
+    for (const direct of [true, false]) {
+        const files = {
+            "events.ts": sources()["events.ts"],
+            "main.ts": `
+                import { observe } from "./events.js";
+                function invoke(): int32 { observe(1, 0, 0, 0); return 42; }
+                function forward(): int32 { return invoke(); }
+                export function main(): void { comptime(${direct ? "invoke" : "forward"}()); }
+            `,
+        };
+        application(files, { reject: /main\.ts:\d+:\d+ CONST03/ });
+    }
+});
