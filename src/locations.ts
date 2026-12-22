@@ -24,6 +24,22 @@ function variableHome(home: Home): Home {
     return home;
 }
 
+function incomingHome(plan: Plan, proc: Procedure, actual: CheckedUse): Home | null {
+    const role = actual.kind();
+    if (role === "FieldRead" || role === "FieldPlace") {
+        return actual.fieldAccess() === "Mut" ? plan.grant(actual.declaration()) : null;
+    }
+    if (role === "LocalRead" || role === "LocalPlace") {
+        return actual.localAccess() === "Mut" ? proc.loan(actual.local()) : null;
+    }
+    if (role === "Receiver") return proc.receiverHome;
+    if (role === "ParameterRead" || role === "ParameterPlace") {
+        const index = parameter(actual);
+        return proc.signature.parameterAccess(index) === "MutArgument" ? item(proc.homes, index) : null;
+    }
+    return resultHome(plan, actual);
+}
+
 class Connection {
     readonly proc: Procedure;
     readonly actual: CheckedUse;
@@ -35,19 +51,8 @@ class Connection {
         this.proc = proc;
         this.actual = actual;
         this.formal = formal;
-        this.incoming = null;
         this.capture = scope?.find(plan, proc, actual.node()) ?? null;
-        if (this.capture !== null) return;
-        if ((actual.kind() === "FieldRead" || actual.kind() === "FieldPlace") && actual.fieldAccess() === "Mut") {
-            this.incoming = plan.grant(actual.declaration());
-        } else if (actual.kind() === "LocalRead" || actual.kind() === "LocalPlace") {
-            if (actual.localAccess() === "Mut") this.incoming = proc.loan(actual.local());
-        } else if (actual.kind() === "Receiver") {
-            this.incoming = proc.receiverHome;
-        } else if (actual.kind() === "ParameterRead" || actual.kind() === "ParameterPlace") {
-            const index = parameter(actual);
-            if (proc.signature.parameterAccess(index) === "MutArgument") this.incoming = item(proc.homes, index);
-        } else this.incoming = resultHome(plan, actual);
+        this.incoming = this.capture === null ? incomingHome(plan, proc, actual) : null;
     }
 }
 
@@ -154,6 +159,13 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 proc.module.releases.prepare(plan, proc, site, supply.sourceType());
             }
             if (role === "Comptime" || role === "StaticRead" || role === "ConstantRead") continue;
+            if (role === "OperatorUpdate" || role === "Compound") {
+                const destination = ungroup(plan, proc, node.children().at(0));
+                if (use.updatePlace() !== "Payload" || !taggedPayload(plan, destination)) {
+                    const home = incomingHome(plan, proc, destination);
+                    if (home !== null) home.indirect = true;
+                }
+            }
             if (role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "InitializeParameter") {
                 const index = parameter(use);
                 if (proc.signature.parameterAccess(index) === "MutArgument") item(proc.homes, index).indirect = true;

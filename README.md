@@ -14,6 +14,7 @@ Repeat `npm ci` after rebuilding the host.
 npm ci
 npm run build
 node dist/driver.js --out out/pixel --library examples/tick.ts --export tick
+node dist/driver.js --out out/mix --library examples/mix.ts --export mix --export silence --export addTrack --export snapshot --export samples --export close
 node dist/driver.js --out out/levels --library examples/levels.ts --export balance
 node dist/driver.js --out out/points --library examples/points.ts --export shift
 node dist/driver.js --out out/ramp --library examples/ramp.ts --export block128 --export sampleAt
@@ -54,6 +55,7 @@ launcher calls the selected main function.
 | --- | --- |
 | Audio | Forward four functions from three modules and publish `block128` as `renderBlock`. |
 | Pixel | Update a caller's field through a mutable scalar parameter. |
+| Mix | Add stereo samples through a mutable parameter or replace a shared mix while preserving snapshots. |
 | Levels | Return the selected one of two writable fields. |
 | Points | Copy a generic pair and shift its two independent points. |
 | Ramp | Specialize a loop for 128 binary32 samples and read by bounded index. |
@@ -73,8 +75,13 @@ launcher calls the selected main function.
 
 Handle ownership and deferred work run on one Node agent. Keep handles
 opaque. For Meter, call `close` once per strong handle created by `meter` or
-`retain`. Scalar access uses native atomics. For Series, advance a sequence
-with `next()` and close an unfinished sequence with `return()`. A task runs
+`retain`. Scalar access uses native atomics. For Mix, pass a cell
+holding a stereo record with `left` and `right` fields to `mix`. For shared
+mixes, initialize the cell with `silence()`. Each `addTrack` replaces that
+handle. Keep a prior mix with `snapshot`, read it with `samples`, and call
+`close` once per snapshot and once for the final handle.
+
+For Series, advance a sequence with `next()` and close an unfinished sequence with `return()`. A task runs
 its synchronous prefix at creation. Register one `take(callback)` to receive
 a microtask with `{ ok, value }`. A failed outcome carries the error in
 `value`. Calling `close()` before delivery cancels outstanding work and

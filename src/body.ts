@@ -419,6 +419,11 @@ export class Body {
         this.depth += 1;
         const use = this.use(site);
         const role = use.kind();
+        if (role === "OperatorUpdate") {
+            const update = this.operatorUpdate(use);
+            this.depth -= 1;
+            return update;
+        }
         const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
             || role === "PayloadCopy" || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
                 || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
@@ -428,7 +433,14 @@ export class Body {
             || role === "PayloadRead" || role === "PayloadCopy") {
             raw = this.plan.unions.adapt(this.plan, use.storageType(), use.type(), raw, () => this.temp());
         }
-        let value = copy && this.plan.diagnostic === null ? this.proc.module.copies.emit(this.plan, this.proc, site, use.type(), raw) : raw;
+        const result = this.deliver(use, use.type(), raw, copy, observed, expected);
+        this.depth -= 1;
+        return result;
+    }
+
+    private deliver(use: CheckedUse, type: TypeRef, raw: string, copy: boolean, observed: boolean, expected: TypeRef | null): string {
+        const site = use.node();
+        let value = copy && this.plan.diagnostic === null ? this.proc.module.copies.emit(this.plan, this.proc, site, type, raw) : raw;
         const supply = use.interfaceDelivery();
         if (supply !== null && this.plan.diagnostic === null) {
             const fields = ["value: " + value];
@@ -441,7 +453,7 @@ export class Body {
             value = "({ " + fields.join(", ") + " })";
         }
         if (observed && use.releaseKind() !== null && use.releaseRole() === "Temporary" && this.plan.diagnostic === null) {
-            const direct = role === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"
+            const direct = use.kind() === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"
                 || this.proc.environment(site)?.needsRelease !== true);
             if (!direct) {
                 const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, supply?.interfaceType() ?? use.releaseStorage());
@@ -449,10 +461,30 @@ export class Body {
             }
         }
         if (expected !== null && this.plan.type(expected).kind() === "Union" && this.plan.diagnostic === null) {
-            value = this.plan.unions.adapt(this.plan, supply?.interfaceType() ?? use.type(), expected, value, () => this.temp());
+            value = this.plan.unions.adapt(this.plan, supply?.interfaceType() ?? type, expected, value, () => this.temp());
         }
-        this.depth -= 1;
         return value;
+    }
+
+    private operatorUpdate(use: CheckedUse): string {
+        const callee = this.plan.require(use.entry());
+        const signature = callee.signature;
+        const operand = this.use(use.argumentAt(0));
+        const address = this.address(operand.node(), true, use.updatePlace() === "Payload");
+        const target = address.read();
+        const drop = use.releaseKind() !== null && use.releaseRole() === "Overwrite"
+            ? this.proc.module.releases.symbol(this.plan, this.proc, use.node(), use.releaseStorage()) : null;
+        const prior = drop === null ? null : this.temp();
+        const left = this.deliver(operand, operand.type(), prior ?? target, false, true, signature.parameterType(0));
+        const right = this.expression(use.argumentAt(1), signature.parameterType(1), true);
+        const call = this.plan.call(this.proc, callee.ref) + "(" + left + ", " + right + ")";
+        const value = this.deliver(use, signature.resultType(), call, use.copiesResult(), false, operand.type());
+        if (prior === null) return address.withSetup(target + " = " + value);
+
+        // A failing operand or operator leaves the installed owner intact.
+        const next = this.temp();
+        return "(" + address.setup + prior + " = " + target + ", " + next + " = " + value + ", "
+            + drop + "(" + prior + "), " + target + " = " + next + ")";
     }
 
     private lower(use: CheckedUse, observed: boolean): string {
@@ -531,12 +563,11 @@ export class Body {
             const right = children.count() === 2 ? this.expression(children.at(1)) : null;
             return helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
         }
-        if (role === "Compound" || role === "OperatorUpdate") {
+        if (role === "Compound") {
             const address = this.address(children.at(0), true, use.updatePlace() === "Payload");
             const left = address.read();
             const right = this.expression(children.at(1));
-            const result = role === "Compound" ? helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right)
-                : this.plan.call(this.proc, use.entry()) + "(" + left + ", " + right + ")";
+            const result = helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
             return address.withSetup(left + " = " + result);
         }
         if (role === "InitializeField" || role === "ReplaceField" || role === "ConditionalFieldWrite"
