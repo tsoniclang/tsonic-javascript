@@ -154,6 +154,12 @@ test("closing a waiting task closes its child first and then runs its cleanup", 
     parent.close();
     parent.close();
     assert.deepEqual(log, ["child", "cleanup"]);
+    const failing = { take() {}, close() { throw Error("child failed to close"); } };
+    const survivor = startTask((function* () {
+        try { yield failing; } finally { log.push("cleanup after failure"); }
+    })(), null);
+    assert.throws(() => survivor.close(), /child failed to close/);
+    assert.equal(log.at(-1), "cleanup after failure");
     const suspends = startTask((function* () { try { yield waiting; } finally { yield waiting; } })(), null);
     assert.throws(() => suspends.close(), /SuspendingClose/);
 });
