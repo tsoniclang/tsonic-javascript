@@ -56,7 +56,7 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Copy.** Three cases, by the closed type:
 1. Numbers, text and other values without parts that change: the value itself.
-2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and no external function gets one for change. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
+2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
 
 A constant with parts is one constant of the module in cases 1 and 2. In case 3 every use builds a new object.

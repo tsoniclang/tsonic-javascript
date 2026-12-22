@@ -1,0 +1,310 @@
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { element, field, load, Program, target } from "./program/build.mjs";
+
+before(load);
+
+// A program with a class of two numbers.
+function start() {
+    const program = new Program();
+    const pixel = program.record("Pixel", { red: program.int32, blue: program.int32 });
+    return { program, pixel, int32: program.int32 };
+}
+
+// function set(it: mut<int32>) { it = value; }
+function setter(program, type = program.int32) {
+    const code = program.code(), it = code.input(type, "change"), from = code.input(type);
+    code.write([it, target(type)], from);
+    return { set: code.done("set"), it };
+}
+
+test("a union needs a tag if two arms look the same", () => {
+    const { program, pixel, int32 } = start();
+    const other = program.record("Other", { red: int32 });
+    const row = program.array(int32, 4);
+    const plain = [program.union(int32, program.absence), program.union(int32, program.text), program.union(int32, program.int64),
+        program.union(pixel, program.absence), program.union(pixel, program.truth, program.text)];
+    const tagged = [program.union(pixel, other), program.union(int32, program.float64), program.union(pixel, row),
+        program.union(pixel, other, program.absence)];
+    const layout = program.layout();
+    for (const type of plain) assert.equal(layout.tagged(type), false);
+    for (const type of tagged) assert.equal(layout.tagged(type), true);
+    const tags = [pixel, other, int32, program.float64, row].map(type => layout.tag(type));
+    assert.equal(new Set(tags).size, 5);
+    assert.equal(tags.includes(0), false);
+    assert.equal(layout.tag(program.absence), 0);
+    assert.equal(layout.tag(program.text), 0);
+});
+
+test("a type is fixed if its objects are only written while they are built", () => {
+    const { program, pixel, int32 } = start();
+    const line = program.record("Line", { from: pixel, to: pixel });
+    const code = program.code(), red = code.input(int32), made = code.local(pixel);
+    code.begin(made);
+    code.write([made, field(0, int32)], red);
+    code.write([made, field(1, int32)], red);
+    code.complete(made);
+    code.done("make");
+    const layout = program.layout();
+    assert.equal(layout.fixed(pixel), true);
+    assert.equal(layout.fixed(line), true);
+});
+
+const changes = {
+    "a write after the object is complete": (program, pixel, int32) => {
+        const code = program.code(), red = code.input(int32), made = code.local(pixel);
+        code.begin(made);
+        code.write([made, field(0, int32)], red);
+        code.write([made, field(1, int32)], red);
+        code.complete(made);
+        code.write([made, field(0, int32)], red);
+        code.done("change");
+    },
+    "a write through a loan": (program, pixel, int32) => {
+        const code = program.code(), it = code.input(pixel, "change"), red = code.input(int32);
+        code.write([it, target(pixel), field(0, int32)], red);
+        code.done("change");
+    },
+    "a loan of a field for change": (program, pixel, int32) => {
+        const code = program.code(), it = code.input(pixel);
+        code.loan([it, field(0, int32)], int32);
+        code.done("change");
+    },
+    "a comparison of identities": (program, pixel) => {
+        const code = program.code(), left = code.input(pixel, "read"), right = code.input(pixel, "read");
+        code.identity(code.temporary(program.truth), [left, target(pixel)], [right, target(pixel)]);
+        code.done("same");
+    },
+    "an export that gets one": (program, pixel) => {
+        const code = program.code();
+        code.input(pixel, "read");
+        program.entry("show", code.done("show"));
+    },
+    "an export that gets a function with one": (program, pixel) => {
+        const code = program.code();
+        code.input(program.callable([[pixel, "read"]]));
+        program.entry("each", code.done("each"));
+    },
+};
+for (const [name, change] of Object.entries(changes)) test(`a type is not fixed after ${name}`, () => {
+    const { program, pixel, int32 } = start();
+    const line = program.record("Line", { from: pixel, to: pixel });
+    const other = program.record("Other", { red: int32 });
+    change(program, pixel, int32);
+    const layout = program.layout();
+    assert.equal(layout.fixed(pixel), false);
+    assert.equal(layout.fixed(line), false, "a type that contains it");
+    assert.equal(layout.fixed(other), true, "an unrelated type");
+});
+
+test("a write to the outer object leaves the inner type fixed", () => {
+    const { program, pixel } = start();
+    const line = program.record("Line", { from: pixel, to: pixel });
+    const code = program.code(), it = code.input(line, "change"), from = code.input(pixel);
+    code.write([it, target(line), field(0, pixel)], from);
+    code.done("change");
+    const layout = program.layout();
+    assert.equal(layout.fixed(pixel), true);
+    assert.equal(layout.fixed(line), false);
+});
+
+test("a write into an object under construction changes the object inside it", () => {
+    const { program, pixel, int32 } = start();
+    const line = program.record("Line", { from: pixel });
+    const code = program.code(), from = code.input(pixel), red = code.input(int32), made = code.local(line);
+    code.begin(made);
+    code.write([made, field(0, pixel)], from);
+    code.write([made, field(0, pixel), field(0, int32)], red);
+    code.complete(made);
+    code.done("make");
+    assert.equal(program.layout().fixed(pixel), false);
+});
+
+test("a release does something because of a hook, a resource or a part", () => {
+    const { program, pixel, int32 } = start();
+    const file = program.record("File", { handle: int32 });
+    const pair = program.record("Pair", { file, pixel });
+    const job = program.task(int32), holder = program.record("Holder", { job }), counted = program.shared(pixel);
+    const code = program.code();
+    code.input(file, "change");
+    const close = code.done("close");
+    program.cleanup(file, [], close);
+    program.cleanup(pair, [[0, file]]);
+    program.cleanup(job);
+    program.cleanup(holder, [[0, job]]);
+    program.cleanup(counted);
+    const layout = program.layout();
+    for (const type of [file, pair, job, holder, counted]) assert.equal(layout.releases(type), true);
+    assert.equal(layout.releases(pixel), false);
+    for (const type of [job, holder]) assert.equal(layout.throws(type), true);
+    for (const type of [file, pair, counted]) assert.equal(layout.throws(type), false);
+});
+
+for (const owns of [true, false]) test(`a function type ${owns ? "releases" : "does not release"} because of its closures`, () => {
+    const { program, pixel, int32 } = start();
+    const file = program.record("File", { handle: int32 }), action = program.callable([]);
+    const holder = program.record("Holder", { action });
+    const hook = program.code();
+    hook.input(file, "change");
+    program.cleanup(file, [], hook.done("close"));
+    program.cleanup(action);
+    program.cleanup(holder, [[0, action]]);
+    const type = owns ? file : pixel;
+    const body = program.code();
+    body.captured(type);
+    const arrow = body.doneClosure();
+    const code = program.code(), from = code.input(type);
+    code.close(code.local(action), arrow, [[code.move(code.temporary(type), [from]), [from]]]);
+    code.done("make");
+    const layout = program.layout();
+    assert.equal(layout.releases(action), owns);
+    assert.equal(layout.releases(holder), owns);
+});
+
+test("a loan is the object if only fields are written", () => {
+    const { program, pixel, int32 } = start();
+    const code = program.code(), it = code.input(pixel, "change"), red = code.input(int32);
+    code.write([it, target(pixel), field(0, int32)], red);
+    const advance = code.done("advance");
+    const caller = program.code(), slot = caller.local(pixel);
+    caller.call(advance, [caller.loan([slot], pixel), caller.temporary(int32)]);
+    const outer = caller.done("caller");
+    const layout = program.layout();
+    assert.equal(layout.addressed(advance, it), false);
+    assert.equal(layout.boxed(outer, slot), false);
+});
+
+test("a loan has an address if the referent is replaced, also by a function further on", () => {
+    const { program, pixel, int32 } = start();
+    const { set, it } = setter(program);
+    const middle = program.code(), through = middle.input(int32, "change");
+    middle.call(set, [middle.loan([through, target(int32)], int32), middle.temporary(int32)]);
+    const pass = middle.done("pass");
+    const caller = program.code(), one = caller.local(pixel);
+    caller.call(pass, [caller.loan([one, field(1, int32)], int32)]);
+    const outer = caller.done("caller");
+    const layout = program.layout();
+    for (const [body, slot] of [[set, it], [pass, through]]) {
+        assert.equal(layout.addressed(body, slot), true);
+        assert.equal(layout.key(body, slot), "blue");
+    }
+    assert.equal(layout.boxed(outer, one), false);
+});
+
+const keys = {
+    "two fields": (code, pixel, row, int32) => [[pixel, field(0, int32)], [pixel, field(1, int32)]],
+    "an element": (code, pixel, row, int32) => [[row, element(code.local(int32), int32)]],
+    "a field and a slot": (code, pixel, row, int32) => [[pixel, field(0, int32)], [code.local(int32)]],
+};
+for (const [name, places] of Object.entries(keys)) test(`the key is passed for ${name}`, () => {
+    const { program, pixel, int32 } = start();
+    const { set, it } = setter(program);
+    const code = program.code(), one = code.local(pixel), row = code.local(program.array(int32, 4));
+    for (const place of places(code, one, row, int32)) code.call(set, [code.loan(place, int32), code.temporary(int32)]);
+    code.done("caller");
+    const layout = program.layout();
+    assert.equal(layout.addressed(set, it), true);
+    assert.equal(layout.key(set, it), null);
+});
+
+test("a slot is kept in an array if its address is passed on", () => {
+    const { program, int32 } = start();
+    const { set, it } = setter(program);
+    const code = program.code(), slot = code.local(int32), other = code.local(int32);
+    code.call(set, [code.loan([slot], int32), code.temporary(int32)]);
+    const outer = code.done("caller");
+    const layout = program.layout();
+    assert.equal(layout.boxed(outer, slot), true);
+    assert.equal(layout.boxed(outer, other), false);
+    assert.equal(layout.key(set, it), "0");
+});
+
+// A closure that captures a number for change, and writes it or passes it on.
+function counter(program, passes) {
+    const int32 = program.int32, action = program.callable([]);
+    const { set } = setter(program);
+    const body = program.code(), captured = body.captured(int32, "change");
+    if (passes) body.call(set, [body.loan([captured, target(int32)], int32), body.temporary(int32)]);
+    else body.write([captured, target(int32)], body.temporary(int32));
+    const arrow = body.doneClosure();
+    const code = program.code(), count = code.local(int32);
+    code.close(code.local(action), arrow, [[code.loan([count], int32), [count]]]);
+    const outer = code.done("caller"), layout = program.layout();
+    return layout.boxed(outer, count);
+}
+test("a closure assigns the variable of the function around it", () => assert.equal(counter(start().program, false), false));
+test("a closure that passes the address on needs an array", () => assert.equal(counter(start().program, true), true));
+
+test("a captured loan that a named variable holds has an address", () => {
+    const { program, int32 } = start();
+    const body = program.code(), captured = body.captured(int32, "change");
+    body.write([captured, target(int32)], body.temporary(int32));
+    const arrow = body.doneClosure();
+    const code = program.code(), it = code.input(int32, "change");
+    code.close(code.local(program.callable([])), arrow, [[code.loan([it, target(int32)], int32), [it, target(int32)]]]);
+    const outer = code.done("caller");
+    assert.equal(program.layout().addressed(outer, it), true);
+});
+
+test("all closures of one function type have the same convention", () => {
+    const { program, pixel, int32 } = start();
+    const action = program.callable([[pixel, "change"]]);
+    const writer = program.code(), changed = writer.input(pixel, "change");
+    writer.write([changed, target(pixel), field(0, int32)], writer.temporary(int32));
+    const fields = writer.doneClosure();
+    const replacer = program.code(), replaced = replacer.input(pixel, "change");
+    replacer.write([replaced, target(pixel)], replacer.temporary(pixel));
+    const whole = replacer.doneClosure();
+    const code = program.code(), one = code.local(pixel);
+    code.close(code.local(action), fields, []);
+    const callee = code.temporary(action);
+    code.close(callee, whole, []);
+    code.callValue(callee, [code.loan([one], pixel)]);
+    const outer = code.done("caller");
+    const layout = program.layout();
+    // Closures are numbered after the only instance.
+    assert.equal(layout.addressed(outer + 1 + fields, changed), true);
+    assert.equal(layout.addressed(outer + 1 + whole, replaced), true);
+    assert.equal(layout.boxed(outer, one), true);
+});
+
+test("all classes behind one interface member have the same convention", () => {
+    const { program, pixel, int32 } = start();
+    const other = program.record("Other", { red: int32 }), seen = program.view();
+    const members = [pixel, other].map((type, position) => {
+        const code = program.code();
+        code.input(type, "read");
+        const it = code.input(int32, "change");
+        if (position === 1) code.write([it, target(int32)], code.temporary(int32));
+        return { member: code.done("member"), it };
+    });
+    const [first] = [pixel, other].map((type, position) => program.delivery(type, seen, [members[position].member]));
+    const code = program.code(), one = code.local(pixel), count = code.local(int32), shown = code.temporary(seen, "read");
+    code.show(shown, first, code.lend(code.temporary(pixel, "read"), [one], "read"), "read");
+    code.callMember(0, [shown, code.loan([count], int32)]);
+    const outer = code.done("caller"), layout = program.layout();
+    for (const { member, it } of members) assert.equal(layout.addressed(member, it), true);
+    assert.equal(layout.boxed(outer, count), true);
+});
+
+test("an export passes the key even if all callers inside use the same one", () => {
+    const { program, pixel, int32 } = start();
+    const { set, it } = setter(program);
+    program.entry("set", set);
+    const code = program.code(), one = code.local(pixel);
+    code.call(set, [code.loan([one, field(0, int32)], int32), code.temporary(int32)]);
+    code.done("caller");
+    assert.equal(program.layout().key(set, it), null);
+});
+
+test("a loan in a field carries its address to the reader of the field", () => {
+    const { program, int32 } = start();
+    const cursor = program.record("Cursor", { at: [int32, "change"] });
+    const code = program.code(), count = code.local(int32), made = code.local(cursor);
+    code.begin(made);
+    code.write([made, field(0, int32)], code.loan([count], int32));
+    code.complete(made);
+    code.write([made, field(0, int32), target(int32)], code.temporary(int32));
+    const outer = code.done("caller");
+    assert.equal(program.layout().boxed(outer, count), true);
+});

@@ -1,0 +1,158 @@
+import { Id } from "@base/id";
+import type { TypeDomain, TypeId } from "@base/ids";
+import type { Body } from "@core/body";
+import { Begin, Complete } from "@core/build";
+import { Compare, compareIdentity, PlainSubject } from "@core/compute";
+import type { ExternalKey } from "@core/key";
+import { type Operand, type Place, type PlaceId, TargetStep } from "@core/place";
+import type { Slot } from "@core/slot";
+import { Borrow, Write } from "@core/transfer";
+import type { Entry } from "@program/boundary";
+import type { Program } from "@program/program";
+import type { CallSignature } from "@program/signature";
+import { is, type mut, type uint32 } from "tsonic/core";
+import type { Bodies } from "./bodies.js";
+import { Graph, Marks } from "./graph.js";
+import { written } from "./order.js";
+import { stepAt, storageDepth, typeAfter } from "./place.js";
+import { ArrayShape, ClassShape, FunctionShape, NumberShape, PlainShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+
+// Finds the types whose objects never change after they are complete. Two owners can share such an object.
+export class FixedTypes {
+    // From a type to the types inside it, and back.
+    private inside: Graph;
+    private around: Graph;
+    // Types that code outside the program sees.
+    private outside: Marks;
+    private changed: Marks;
+
+    constructor(program: Program, shapes: Shapes, bodies: Bodies) {
+        const count = program.types.count();
+        this.inside = new Graph(count);
+        this.around = new Graph(count);
+        this.outside = new Marks(count);
+        this.changed = new Marks(count);
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const type = new Id<TypeDomain>(position);
+            if (shapes.closed(type)) this.parts(program, shapes, type);
+        }
+        for (let body: uint32 = 0; body < bodies.count; body += 1) this.body(program, shapes, bodies.code(program, body).body);
+        this.boundary(program);
+        this.solve(shapes);
+    }
+
+    fixed(type: TypeId): boolean { return this.changed.at(type.position) === 0; }
+
+    private solve(this: mut<FixedTypes>, shapes: Shapes): void {
+        this.inside.spread(this.outside);
+        for (let position: uint32 = 0; position < this.outside.count(); position += 1) {
+            const type = new Id<TypeDomain>(position);
+            if (this.outside.at(position) !== 0 && shapes.closed(type) && object(shapes.at(type))) this.changed.set(position, 1);
+        }
+        this.around.spread(this.changed);
+    }
+
+    // The object of the outer type contains one of the inner type.
+    private contain(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
+        this.inside.connect(outer.position, inner.position);
+        this.around.connect(inner.position, outer.position);
+    }
+
+    private parts(this: mut<FixedTypes>, program: Program, shapes: Shapes, type: TypeId): void {
+        const shape = shapes.at(type);
+        if (is<ClassShape>(shape)) {
+            const fields = shape.layout.fields;
+            for (let position: uint32 = 0; position < fields.count; position += 1) {
+                this.contain(type, program.rows.fields.at(program.rows.pool.at(fields, position)).type);
+            }
+        } else if (is<ArrayShape>(shape)) this.contain(type, shape.element);
+        else if (is<UnionShape>(shape)) {
+            for (let position: uint32 = 0; position < shape.count; position += 1) {
+                this.contain(type, program.types.alternative(type, position));
+            }
+        } else if (is<ResourceShape>(shape)) {
+            this.changed.set(type.position, 1);
+            const payload = shape.payload;
+            if (payload !== null) this.inside.connect(type.position, payload.position);
+        } else if (is<ViewShape>(shape)) this.changed.set(type.position, 1);
+        else if (is<FunctionShape>(shape)) this.functionParts(program, type);
+    }
+
+    // A function does not contain its inputs, but code outside sees them.
+    private functionParts(this: mut<FixedTypes>, program: Program, type: TypeId): void {
+        for (let position: uint32 = 0; position < program.types.parameterCount(type); position += 1) {
+            this.inside.connect(type.position, program.types.parameterType(type, position).position);
+        }
+        this.inside.connect(type.position, program.types.resultType(type).position);
+    }
+
+    private body(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body): void {
+        const order = written(body.rows, body.root);
+        // Slots with an object that is not complete yet.
+        let building = new Marks(body.rows.slots.count());
+        for (let position: uint32 = 0; position < order.count(); position += 1) {
+            const operation = body.rows.operations.at(order.at(position)).operation;
+            if (is<Begin>(operation)) building.set(operation.result.position, 1);
+            else if (is<Complete>(operation)) building.set(operation.object.position, 0);
+            else if (is<Write>(operation)) {
+                if (!construction(body, building, operation.place)) this.change(program, shapes, body, operation.place);
+            } else if (is<Borrow>(operation)) {
+                if (operation.access.mutable()) this.change(program, shapes, body, operation.place);
+            } else if (is<Compare>(operation)) this.compare(program, body, operation);
+        }
+    }
+
+    // The object that directly contains the storage of the place.
+    private change(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body, id: PlaceId): void {
+        const place = body.rows.places.at(id);
+        const root = rootType(program, body, place);
+        const depth = storageDepth(body.rows, shapes, place, root);
+        if (depth === 0 || is<TargetStep>(stepAt(body.rows, place, depth - 1))) return;
+        this.changed.set(typeAfter(body.rows, place, depth - 1, root).position, 1);
+    }
+
+    private compare(this: mut<FixedTypes>, program: Program, body: Body, compare: Compare): void {
+        const subject = compare.subject;
+        if (!is<PlainSubject>(subject) || !subject.same(compareIdentity)) return;
+        this.identity(program, body, compare.left);
+        this.identity(program, body, compare.right);
+    }
+
+    private identity(this: mut<FixedTypes>, program: Program, body: Body, operand: Operand): void {
+        if (!is<Id<Place>>(operand)) return;
+        const place = body.rows.places.at(operand);
+        this.changed.set(typeAfter(body.rows, place, place.steps.count, rootType(program, body, place)).position, 1);
+    }
+
+    private boundary(this: mut<FixedTypes>, program: Program): void {
+        for (let position: uint32 = 0; position < program.rows.externals.count(); position += 1) {
+            this.visible(program, program.rows.externals.at(new Id<ExternalKey>(position)).signature);
+        }
+        for (let position: uint32 = 0; position < program.rows.entries.count(); position += 1) {
+            const entry = program.rows.entries.at(new Id<Entry>(position));
+            this.visible(program, program.rows.instances.at(entry.instance).signature);
+        }
+    }
+
+    private visible(this: mut<FixedTypes>, program: Program, signature: CallSignature): void {
+        for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
+            this.outside.set(program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).type.position, 1);
+        }
+        this.outside.set(signature.result.position, 1);
+    }
+}
+
+// Numbers, texts and functions have no part that could change.
+function object(shape: Shape): boolean { return !is<PlainShape>(shape) && !is<NumberShape>(shape) && !is<FunctionShape>(shape); }
+
+function rootType(program: Program, body: Body, place: Place): TypeId {
+    const root = place.root;
+    return is<Id<Slot>>(root) ? body.rows.slots.at(root).type : program.rows.moduleConstants.at(root).type;
+}
+
+// The first write of a field while the object is built.
+function construction(body: Body, building: Marks, id: PlaceId): boolean {
+    const place = body.rows.places.at(id);
+    const root = place.root;
+    return is<Id<Slot>>(root) && place.steps.count === 1 && building.at(root.position) !== 0;
+}
