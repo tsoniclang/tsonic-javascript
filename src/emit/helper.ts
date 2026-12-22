@@ -6,8 +6,7 @@ import type { Program } from "@program/program";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, ResourceShape, type Shape, UnionShape } from "../layout/shape.js";
-import { runtimeRetain } from "../runtime/catalog.js";
+import { ArrayShape, ClassShape, ResourceShape, UnionShape } from "../layout/shape.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js";
 import { FunctionItem } from "../tree/module.js";
@@ -18,6 +17,7 @@ import { type ExpressionId, integer, invoke, invoke1, member, reference } from "
 import type { Link } from "./link.js";
 import { writeLoad, writeStore } from "./memory.js";
 import { writeRelease } from "./release.js";
+import { retainer } from "./shared.js";
 import { active } from "./union.js";
 import { writeTable } from "./table.js";
 
@@ -29,14 +29,14 @@ function same(layout: Layout, type: TypeId): boolean {
 }
 
 // The function that copies a value which is not its own copy.
-function copier(link: mut<Link>, shape: Shape, type: TypeId): ExpressionId {
+function copier(link: mut<Link>, layout: Layout, type: TypeId): ExpressionId {
+    const shape = layout.shapes.at(type);
     if (is<ClassShape>(shape) || is<UnionShape>(shape) || is<ArrayShape>(shape)) {
         const own = link.copy(type);
         return reference(link.tree, own);
     }
     if (!is<ResourceShape>(shape) || !shape.library.same(libraryShared)) throw new Error("The type has no copy");
-    const retain = link.runtime(runtimeRetain);
-    return reference(link.tree, retain);
+    return retainer(link, layout, type);
 }
 
 // An independent value, or one more owner of a `Shared`.
@@ -44,14 +44,14 @@ export function copied(link: mut<Link>, layout: Layout, type: TypeId, value: Exp
     if (same(layout, type)) return value;
     const shape = layout.shapes.at(type);
     if (!is<ArrayShape>(shape)) {
-        const callee = copier(link, shape, type);
+        const callee = copier(link, layout, type);
         return invoke1(link.tree, callee, value);
     }
     if (same(layout, shape.element)) {
         const slice = member(link.tree, value, "slice");
         return invoke(link.tree, slice, new IdList<Expression>());
     }
-    const element = copier(link, layout.shapes.at(shape.element), shape.element);
+    const element = copier(link, layout, shape.element);
     const map = member(link.tree, value, "map");
     return invoke1(link.tree, map, element);
 }
