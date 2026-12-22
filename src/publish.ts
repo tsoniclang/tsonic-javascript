@@ -1,11 +1,11 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import type { CheckedProgram } from "@tsonic/host";
-import type { JavaScriptProject } from "./project.js";
-import { requiredBinding } from "./manifests.js";
+import type { BindingSite } from "./compiler.js";
+import type { JavaScriptBinding, JavaScriptProject } from "./project.js";
 
-export async function publish(destination: string, program: CheckedProgram, project: JavaScriptProject, worker: boolean,
+export async function publish(destination: string, project: JavaScriptProject, worker: boolean,
+    site: (binding: JavaScriptBinding) => BindingSite,
     runtime: ReadonlyMap<string, Uint8Array> = new Map()): Promise<void> {
     const paths = new Set<string>();
     for (const file of project.files) {
@@ -30,7 +30,13 @@ export async function publish(destination: string, program: CheckedProgram, proj
             }
         }
         const entries = project.exports.map(({ module, name, parameters, result }) => ({ module, name, parameters, result }));
-        const bindings = project.bindings.map(binding => requiredBinding(program, binding));
+        const bindings = project.bindings.map(binding => {
+            const { source, start } = site(binding);
+            const { revision, specifier, symbol, convention, evidence } = binding;
+            const { artifact, dependencyClosure, importOnlyRun, inert, profile } = evidence;
+            return { source, start, revision, specifier, symbol, convention,
+                evidence: { artifact, dependencyClosure, importOnlyRun, inert, profile } };
+        });
         const manifest = { profile: worker ? "NodeWorker" : "Node", launcher: project.launcher, entries, bindings };
         await writeFile(join(staging, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
         await rename(staging, directory);

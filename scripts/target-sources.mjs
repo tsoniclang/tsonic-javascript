@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 
-const sources = ["body", "capture", "construction", "copy", "deferred", "homes", "imports", "index", "locations",
+const sources = ["body", "capture", "compiler", "construction", "copy", "deferred", "homes", "imports", "index", "locations",
     "mutex", "numbers", "plan", "procedure", "project", "release", "text", "unions", "units"];
 
 const read = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never",
     condition: "None", obligation: null };
 
-function formats() {
+export function formats() {
     const source = "src/platform/format.ts";
     let text = 'import type { uint32 } from "tsonic/core";\n';
     const operations = [];

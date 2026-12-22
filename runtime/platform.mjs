@@ -9,6 +9,7 @@ import * as words from "./platform/words.js";
 export * from "./platform/choice.js";
 export { invalidRange, isUint32 };
 export * from "./platform/identity.js";
+export { concat, decimal, binaryDigits, integerDigits } from "./platform/format.js";
 export { createFloatCodec } from "./platform/ieee.js";
 export { singleInput, validInputs, inputAt, inputCount, inputWindow, observedAt, holdBytes } from "./platform/input.js";
 export { createNames, nameCount, findName, nameAt } from "./platform/names.js";

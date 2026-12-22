@@ -1,5 +1,5 @@
-import { move } from "tsonic/core";
-import type { owned, uint32 } from "tsonic/core";
+import { move } from "./core.js";
+import type { owned, uint32 } from "./core.js";
 import { EvaluationLimits, ExternalModule, ExternalOperation, ExternalParameter, ModuleKey,
     ModuleMapping, ProjectLimits, ProjectRoot, SourceInput, SourceProject } from "@tsonic/host";
 import type { ExternalAffinity, ExternalCallback, ExternalCondition, ExternalFailure, ExternalWrite,

@@ -130,12 +130,3 @@ export async function providers(program: CheckedProgram, path: string, key: Key,
     }
     return result;
 }
-
-export function requiredBinding(program: CheckedProgram, binding: JavaScriptBinding) {
-    const declaration = read(program.declaration(binding.declaration));
-    const contract = declaration.external();
-    if (contract === null) throw new Error("Missing checked external contract");
-    const source = read(program.source(declaration.module())).key().module();
-    const { revision, specifier, symbol, convention, evidence } = binding;
-    return { source, start: contract.start(), revision, specifier, symbol, convention, evidence };
-}

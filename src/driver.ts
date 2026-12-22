@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFile, stat } from "node:fs/promises";
+import { bindingSite } from "./compiler.js";
 import { publish } from "./publish.js";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { Accepted, checkSource, EvaluationLimits, Invalid, Limited, ModuleKey, ProjectLimits,
@@ -131,7 +132,7 @@ async function compile(args: string[]): Promise<void> {
         return;
     }
     if (!emission.project) throw new Error("Missing emission result");
-    await publish(directory, program, emission.project, worker);
+    await publish(directory, emission.project, worker, binding => bindingSite(program, binding));
 }
 
 compile(process.argv.slice(2)).catch((error: unknown) => {

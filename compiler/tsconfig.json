@@ -2,8 +2,7 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "rootDir": ".",
-    "noEmit": true,
-    "paths": { "tsonic/core": ["./core.ts"] }
+    "outDir": "../dist/compiler"
   },
   "include": ["*.ts"]
 }
