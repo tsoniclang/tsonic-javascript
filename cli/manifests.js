@@ -1,5 +1,4 @@
 import { readFile, stat } from "node:fs/promises";
-import * as api from "./index.js";
 
 function record(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -60,60 +59,64 @@ async function manifest(path, name, limit) {
 }
 
 function parameter(value) {
-    return api.parameter(
-        choice(value, "normalWrite", "None", "Contents", "Replace"),
-        choice(value, "failureWrite", "None", "Contents", "Replace"),
-        flag(value, "retained"), choice(value, "callback", "Never", "DuringCall", "Retained"),
-        choice(value, "condition", "None", "ExcludeSignedMinimum", "Residual"), obligation(value));
+    return {
+        normalWrite: choice(value, "normalWrite", "None", "Contents", "Replace"),
+        failureWrite: choice(value, "failureWrite", "None", "Contents", "Replace"),
+        retained: flag(value, "retained"), callback: choice(value, "callback", "Never", "DuringCall", "Retained"),
+        condition: choice(value, "condition", "None", "ExcludeSignedMinimum", "Residual"), obligation: obligation(value),
+    };
 }
 
 function operation(value) {
-    return api.operation(start(value), rows(value, "parameters").map(parameter),
-        choice(value, "failure", "Never", "MayFail"), choice(value, "affinity", "Independent", "CallingThread"),
-        flag(value, "reentrant"), obligation(value));
+    return {
+        start: start(value), parameters: rows(value, "parameters").map(parameter),
+        failure: choice(value, "failure", "Never", "MayFail"), affinity: choice(value, "affinity", "Independent", "CallingThread"),
+        reentrant: flag(value, "reentrant"), obligation: obligation(value),
+    };
 }
 
+// The contract of each source with external declarations: { revision, text, operations }.
 export async function contracts(path, key, limit) {
-    return contractModules(await manifest(path, "modules", limit), key);
-}
-
-export function contractModules(modules, key) {
     const result = new Map();
-    for (const row of modules) {
+    for (const row of await manifest(path, "modules", limit)) {
         const source = key(text(row, "source"));
         if (result.has(source)) throw new Error("Duplicate contract module " + source);
-        result.set(source, api.contract(api.moduleKey("project", source), text(row, "revision"), text(row, "text"),
-            rows(row, "operations").map(operation)));
+        result.set(source, { revision: text(row, "revision"), text: text(row, "text"), operations: rows(row, "operations").map(operation) });
     }
     return result;
 }
 
-export async function providers(program, count, path, key, limit) {
-    const index = new Map();
-    for (let i = 0; i < count; ++i) {
-        const site = api.externalSite(program, i);
-        if (site === null) continue;
-        let operations = index.get(site.source);
-        if (!operations) {
-            operations = new Map();
-            index.set(site.source, operations);
-        }
-        operations.set(site.start, i);
-    }
-    const result = [];
+function provider(row, key) {
+    const evidence = field(row, "evidence");
+    return {
+        source: key(text(row, "source")), start: start(row), revision: text(row, "revision"),
+        specifier: text(row, "specifier"), symbol: text(row, "symbol"),
+        locations: choice(row, "convention", "Locations", "Values") === "Locations",
+        evidence: {
+            artifact: text(evidence, "artifact"), dependencyClosure: text(evidence, "dependencyClosure"),
+            importOnlyRun: text(evidence, "importOnlyRun"), inert: flag(evidence, "inert"),
+            worker: choice(evidence, "profile", "Node", "NodeWorker") === "NodeWorker",
+        },
+    };
+}
 
-    for (const row of await manifest(path, "bindings", limit)) {
-        const source = key(text(row, "source"));
-        const operations = index.get(source);
-        const offset = start(row);
-        const ref = operations?.get(offset);
-        if (ref === undefined) throw new Error("Unknown or repeated external declaration " + source + "@" + offset);
-        operations?.delete(offset);
-        const evidence = field(row, "evidence");
-        result.push(api.projectProvider(program, ref, text(row, "revision"), text(row, "specifier"), text(row, "symbol"),
-            text(evidence, "artifact"), text(evidence, "dependencyClosure"), text(evidence, "importOnlyRun"),
-            flag(evidence, "inert"), choice(evidence, "profile", "Node", "NodeWorker") === "NodeWorker",
-            choice(row, "convention", "Locations", "Values") === "Locations"));
+export async function providers(path, key, limit) {
+    return (await manifest(path, "bindings", limit)).map(row => provider(row, key));
+}
+
+// Gives each provider to the external function at its place. `sites` are the functions that the program can reach.
+// A provider for another declaration of the contracts is not needed.
+export function pair(providers, sites, contracts) {
+    const place = ({ source, start }) => source + "@" + start;
+    const reached = new Map(sites.map((site, position) => [place(site), position]));
+    const declared = new Set();
+    for (const [source, { operations }] of contracts) for (const { start } of operations) declared.add(place({ source, start }));
+    const result = [];
+    for (const provider of providers) {
+        const name = place(provider);
+        if (!declared.delete(name)) throw new Error("Unknown or repeated external declaration " + name);
+        const external = reached.get(name);
+        if (external !== undefined) result.push({ external, provider });
     }
     return result;
 }

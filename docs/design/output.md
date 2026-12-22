@@ -12,7 +12,7 @@ Another backend repeats the folders. It has its own tree and printer, because th
 This is the complete list of the files in `src`. There is one backend and no path through the previous one. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
 
     src/
-      index.ts                what a caller of the backend can use (not written yet)
+      index.ts                what a caller of the backend can use
       tree/                   JavaScript as data
         binding.ts            bindings and labels
         block.ts              the statements of a block
@@ -118,9 +118,9 @@ This is the complete list of the files in `src`. There is one backend and no pat
 
 Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
 
-The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. Until `src/index.ts` exists, the package cannot be built and the tests that run whole programs cannot pass. They stay unchanged, because they are the specification.
+The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. Until the frontend offers a `Program` for source files, the package cannot be built and the tests that run whole programs cannot pass. They are the specification.
 
-These files still call the interface of the previous backend. They are rewritten for `project` together with `src/index.ts`: `cli/*`, `compiler/target.d.ts`, `test/support`, `test/replay`, and in `scripts` the files `build`, `target`, `compiler-project`, `generate`, `build-frontend`, `check-frontend` and `load-compiler`.
+These files wait for the interface of the frontend: `cli/driver.js`, and in `scripts` the files `build`, `target`, `compiler-project`, `generate`, `build-frontend`, `check-frontend` and `load-compiler`.
 
 The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
 
@@ -265,7 +265,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| options.ts | what the caller selects: exports, bindings, main thread or worker | whether the selection is valid |
+| options.ts | what the caller selects, one choice after the other: exports, bindings, main thread or worker | whether the selection is valid |
 | diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
 | exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
 | reach.ts | which functions, module constants and external functions those need, and which of them are used in another module | the text of anything |
@@ -351,6 +351,35 @@ The names for the caller come first and are never changed. A linked function tha
 The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A binding has the module name and offset of its declaration, then the data of the caller.
 
 **The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
+
+### The interface of the package
+
+`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes.
+
+| Function | Does |
+| --- | --- |
+| `createOptions(worker)` | `JavaScriptOptions` without a choice |
+| `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
+| `selectEntry(options, entry)` | adds an entry of the program by its position |
+| `externals(program)` | the external functions that the program can reach: `ExternalSite { source, start, name }` |
+| `providerFunction(specifier, symbol, locations)` | the function that implements an external one |
+| `loadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker)` | the evidence for it |
+| `bindExternal(options, external, revision, target, evidence)` | adds a binding. `external` is a position in `externals(program)`. |
+| `emitJavaScript(program, options)` | `JavaScriptEmission` |
+
+Options are used for one program. A result contains only texts, numbers, truth values, null, and lists of them, so a caller can write it as JSON without a function for each field. `compiler/target.d.ts` declares all of it for TypeScript, and a test compares its functions with those of `src/index.ts`.
+
+The files of the package that are not compiled:
+
+| File | Owns |
+| --- | --- |
+| cli/driver.js | the arguments, reading sources, printing diagnostics, the exit code |
+| cli/manifests.js | the files for contracts and providers, as data that is checked |
+| cli/messages.js | an explanation for each code |
+| cli/publish.js | writing the output: files, runtime, manifest. The folder appears complete or not at all. |
+| runtime/node.json | the platform files that are approved for the compiler itself |
+
+A provider for an external function that the program does not reach is not an error, but its place has to be a declaration in the contracts. So a wrong offset is always reported.
 
 ## 6. Rules covered
 

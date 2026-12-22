@@ -16,8 +16,8 @@ import { always, Release } from "@core/release";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Copy, Write } from "@core/transfer";
 import { Facts, Verified } from "@core/verified";
-import { appendRow, createList, type List } from "@platform/list";
-import { type Entry, Entry as EntryRow, External, Module, ModuleConstant, Site } from "@program/boundary";
+import { createList, type List } from "@platform/list";
+import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
 import { Closure, Instance, ordinaryForm, taskForm } from "@program/function";
 import { Program, ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@program/signature";
@@ -32,13 +32,11 @@ import { modeChecked } from "@types/operators";
 import { Types } from "@types/formation";
 import { mutablePassing, ownedPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
-import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, profileMain, profileWorker,
-    ProviderFunction } from "../../src/project/bindings.js";
-import { emitProject, type JavaScriptEmission } from "../../src/project/emission.js";
-import { type ExportChoice, ExportName, JavaScriptOptions } from "../../src/project/options.js";
+import { emitJavaScript, type ExternalSite, externals } from "../../src/index.js";
+import type { JavaScriptEmission } from "../../src/project/emission.js";
+import type { JavaScriptOptions } from "../../src/project/options.js";
 import { absence, array, Builder, callable, cleanup, declared, delivery, field, fieldPart, float64, int32, layoutOf, member, mutex, nothing,
     plainFacts, record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
-import { emitModule } from "../../src/emit/module.js";
 
 // A program with several modules, written from plain numbers. Every operation and declaration has a node of its own.
 class Project {
@@ -302,38 +300,16 @@ export function external(project: mut<Project>, definition: Definition, revision
 }
 
 export function entry(project: mut<Project>, root: uint32, name: string, instance: uint32): uint32 {
-    return project.builder.rows.entries.add(new EntryRow(moduleAt(root), name, instanceAt(instance))).position;
+    return project.builder.rows.entries.add(new Entry(moduleAt(root), name, instanceAt(instance))).position;
 }
 export function starts(project: mut<Project>, instance: uint32): void { project.main = instanceAt(instance); }
 
-// What the caller selects.
-class Choices {
-    exports: List<ExportChoice>;
-    bindings: List<ExternalBinding>;
+export function emit(project: owned<Project>, options: JavaScriptOptions): JavaScriptEmission { return emitJavaScript(finished(move(project)), options); }
 
-    constructor() {
-        this.exports = createList<ExportChoice>();
-        this.bindings = createList<ExternalBinding>();
-    }
-}
+// A program can be asked for its external functions once.
+export function externalSites(project: owned<Project>): List<ExternalSite> { return externals(finished(move(project))); }
 
-export function createChoices(): Choices { return new Choices(); }
-export function chooseName(choices: mut<Choices>, root: uint32, name: string): void {
-    appendRow<ExportChoice>(choices.exports, new ExportName(moduleAt(root), name));
-}
-export function chooseEntry(choices: mut<Choices>, entry: uint32): void { appendRow<ExportChoice>(choices.exports, new Id<Entry>(entry)); }
-
-export function evidence(artifact: string, closure: string, run: string, inert: boolean, worker: boolean): LoadingEvidence {
-    return new LoadingEvidence(artifact, closure, run, inert, worker ? profileWorker : profileMain);
-}
-export function provider(specifier: string, symbol: string, locations: boolean): ProviderFunction {
-    return new ProviderFunction(specifier, symbol, locations ? conventionLocations : conventionValues);
-}
-export function bind(choices: mut<Choices>, external: uint32, revision: string, target: ProviderFunction, proof: LoadingEvidence): void {
-    appendRow(choices.bindings, new ExternalBinding(new Id<ExternalKey>(external), revision, target, proof));
-}
-
-export function emit(project: owned<Project>, choices: owned<Choices>, worker: boolean): JavaScriptEmission {
+function finished(project: owned<Project>): Program {
     const noTypes = new Types();
     const types = move(project.builder.types);
     project.builder.types = move(noTypes);
@@ -343,12 +319,5 @@ export function emit(project: owned<Project>, choices: owned<Choices>, worker: b
     const noSites = new Table<Node, Site>();
     const sites = move(project.sites);
     project.sites = move(noSites);
-    const program = new Program(move(types), move(rows), move(sites), project.main);
-    const noExports = createList<ExportChoice>();
-    const exports = move(choices.exports);
-    choices.exports = move(noExports);
-    const noBindings = createList<ExternalBinding>();
-    const bindings = move(choices.bindings);
-    choices.bindings = move(noBindings);
-    return emitProject(program, new JavaScriptOptions(move(exports), move(bindings), worker ? profileWorker : profileMain), emitModule);
+    return new Program(move(types), move(rows), move(sites), project.main);
 }
