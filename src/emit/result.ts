@@ -37,7 +37,7 @@ function box(frame: mut<Frame>, slot: SlotId, name: string | null, value: Expres
 
 // Makes a value that has a name already the storage of a slot.
 export function hold(frame: mut<Frame>, source: Source, slot: SlotId, value: ExpressionId): void {
-    if (source.boxed(slot)) box(frame, slot, source.slot(slot).name, value);
+    if (source.boxed(slot)) box(frame, slot, source.name(slot), value);
     else frame.storage.place(slot, value);
 }
 
@@ -56,7 +56,7 @@ function variable(frame: mut<Frame>, name: string | null): ExpressionId {
 
 // Declares a slot whose first write is not here.
 export function declare(frame: mut<Frame>, source: Source, slot: SlotId): void {
-    const name = source.slot(slot).name;
+    const name = source.name(slot);
     if (source.boxed(slot)) {
         const empty = frame.link.tree.expressions.add(keywordEmpty);
         box(frame, slot, name, empty);
@@ -71,7 +71,7 @@ export function declare(frame: mut<Frame>, source: Source, slot: SlotId): void {
 
 // The only write of a slot, where the slot is declared.
 function define(frame: mut<Frame>, source: Source, slot: SlotId, value: Stored): void {
-    const name = source.slot(slot).name;
+    const name = source.name(slot);
     if (source.boxed(slot)) {
         box(frame, slot, name, value.value);
         return;

@@ -8,7 +8,7 @@ import type { Run } from "@core/run";
 import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
-import { Inputs } from "@program/inputs";
+import { Inputs } from "@core/inputs";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import type { Layout } from "../layout/layout.js";

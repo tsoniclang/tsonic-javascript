@@ -50,6 +50,10 @@ export class Source {
     }
 
     slot(id: SlotId): Slot { return this.code.body.rows.slots.at(id); }
+    name(id: SlotId): string | null {
+        const name = this.slot(id).name;
+        return name === null ? null : name.text;
+    }
     place(id: PlaceId): Place { return this.code.body.rows.places.at(id); }
 
     // Whether the value of a temporary is written where it is used.

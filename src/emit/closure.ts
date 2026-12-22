@@ -95,7 +95,7 @@ function variable(frame: mut<Frame>, name: string | null, value: ExpressionId): 
 
 // A variable beside the closure, or the one that the value is in already.
 function own(frame: mut<Frame>, inside: Source, homes: Homes, slot: SlotId, given: Stored): Stored {
-    const name = inside.slot(slot).name;
+    const name = inside.name(slot);
     const key = given.key;
     if (homes.written(slot)) {
         const value = variable(frame, name, given.value);
@@ -115,7 +115,7 @@ export function captured(frame: mut<Frame>, source: Source, inside: Source, home
         const given = incoming(frame, source, from, inside.node(slot));
         const releases = is<Id<Slot>>(from) && row.content.owned() && inside.layout.releasing.has(row.type);
         if (inside.boxed(slot)) {
-            const box = boxed(frame, row.name, given.value);
+            const box = boxed(frame, inside.name(slot), given.value);
             const zero = integer(frame.link.tree, 0);
             const home = frame.link.tree.expressions.add(new Element(box, zero));
             appendRow(result, new Captured(slot, new Stored(home, null), box, releases));

@@ -13,7 +13,7 @@ import { type Transfer, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import type { List } from "@platform/list";
 import type { BodyForm } from "@core/function";
-import { Inputs } from "@program/inputs";
+import { Inputs } from "@core/inputs";
 import { type borrow, is, move, type mut, type origins, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Marks } from "../layout/graph.js";
@@ -143,7 +143,7 @@ class Writer {
         const rows = this.source.code.body.inputs;
         for (let position: uint32 = 0; position < rows.count; position += 1) {
             const slot = this.source.code.body.rows.pool.at(rows, position);
-            const name = this.source.slot(slot).name;
+            const name = this.source.name(slot);
             const binding = this.frame.link.tree.bindings.add(new Binding(name));
             result.append(binding);
             if (!this.homes.written(slot)) this.frame.settle(binding);
@@ -248,7 +248,7 @@ class Writer {
         const plan = new Plan(inside);
         const captures = captured(this.frame, source, inside, plan.homes, operation);
         const written = arrow(this.frame, inside, plan, captures, source.program.rows.closures.at(operation.body).form);
-        const value = closureValue(this.frame, inside, captures, written.routine, source.slot(operation.result).name);
+        const value = closureValue(this.frame, inside, captures, written.routine, source.name(operation.result));
         give(this.frame, source, this.homes, operation.result, new Stored(value, null));
     }
 
@@ -432,7 +432,7 @@ class Writer {
         let binding: Id<Binding> | null = null;
         let handled = new IdList<Statement>();
         if (handler !== null) {
-            const error = this.frame.link.tree.bindings.add(new Binding(this.source.slot(handler.error).name));
+            const error = this.frame.link.tree.bindings.add(new Binding(this.source.name(handler.error)));
             binding = error;
             if (!this.homes.written(handler.error)) this.frame.settle(error);
             this.frame.enter();
