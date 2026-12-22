@@ -447,7 +447,8 @@ An expression has no limit, because a part of it gets a name (section 5).
 4. **Loans.** Random programs of functions that pass loans on, replace values and write fields. The result is compared with an interpreter in which every loan is an address. `test/loans.test.mjs` does this, also with function values, interfaces, returned loans, loans in fields and closures.
 5. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
 6. **Modules.** `test/module.test.mjs`: exports, imports between modules, runtime files, and each limit with the largest depth that works and one more.
-7. **Size and speed.** The cost tests of the package and the compiler itself.
+7. **The interpreter of the frontend.** `test/evaluate.test.mjs` writes random bodies with every operation that the compiler can compute, and with scopes, owners, loops, handlers and finalizers. Each runs in `@evaluate/*` and, emitted, in Node. Events, values and faults must be equal. The test prints its seeds. `test/program/writer.mjs` writes the control and the owners, also for the test of the releases.
+8. **Size and speed.** The cost tests of the package and the compiler itself.
 
 After lowering exists, the tests of the previous backend run against the new one.
 

@@ -4,7 +4,9 @@ import { formats } from "../../scripts/target-sources.mjs";
 let client;
 
 // Compiles the client once for a test process.
-export async function load() { return client ??= await compileClient("test/program/client.ts", { contracts: [formats()] }); }
+// `roots` are further clients that work with the same programs.
+export async function loadWith(roots) { return client ??= await compileClient("test/program/client.ts", { roots, contracts: [formats()] }); }
+export function load() { return loadWith([]); }
 
 const mode = { read: 0, change: 1, value: 2 };
 
@@ -23,16 +25,19 @@ class Code {
     temporary(type, content = "value") { return this.slot("temporary", type, content); }
     output(type, content = "value") { return this.slot("output", type, content); }
 
+    // A module constant as the root of a place.
+    constantPlace(constant, type, ...steps) { return [{ constant, type }, ...steps]; }
     place([root, ...steps]) {
-        let type = this.types[root];
+        let type = root.type ?? this.types[root];
         for (const [kind, first, next] of steps) {
             type = next ?? first;
             if (kind === "field") client.fieldStep(this.draft, first, next);
             else if (kind === "element") client.elementStep(this.draft, first, next);
+            else if (kind === "constant") client.constantStep(this.draft, first, next);
             else if (kind === "arm") client.armStep(this.draft, first);
             else client.targetStep(this.draft, first);
         }
-        return client.place(this.draft, root, type);
+        return root.type === undefined ? client.place(this.draft, root, type) : client.constantPlace(this.draft, root.constant, type);
     }
 
     move(result, place) { client.moves(this.draft, result, this.place(place)); return result; }
@@ -41,19 +46,32 @@ class Code {
     write(place, from) { client.writes(this.draft, this.place(place), from); }
     begin(result) { client.begins(this.draft, result, this.types[result]); return result; }
     complete(object) { client.completes(this.draft, object); }
-    identity(result, left, right) { client.identity(this.draft, result, this.place(left), this.place(right)); }
+    identity(result, left, right) { this.compare(result, "equal", left, right, "identity"); }
     // A new loan for change of a place, in a temporary.
     loan(place, type) { return this.lend(this.temporary(type, "change"), place); }
 
-    // An operand is a place, or a number as a constant.
+    // An operand is a place, an int32 as a constant, or { constant }.
     reads(...operands) {
         for (const operand of operands) {
-            if (typeof operand === "number") client.readsConstant(this.draft, client.wholeNumber(this.program.builder, operand >>> 0));
+            if (typeof operand === "number") client.readsConstant(this.draft, this.program.number(operand));
+            else if (operand.constant !== undefined) client.readsConstant(this.draft, operand.constant);
             else client.readsPlace(this.draft, this.place(operand));
         }
     }
-    compute(result, name, left, right) { this.reads(left, right); client.computes(this.draft, result, name); return result; }
-    compare(result, name, left, right) { this.reads(left, right); client.compares(this.draft, result, name); return result; }
+    compute(result, name, left, right, type = "int32", checked = true) {
+        this.reads(left, right);
+        client.computes(this.draft, result, name, type, checked);
+        return result;
+    }
+    computeOne(result, name, operand, type = "int32", checked = true) {
+        this.reads(operand);
+        client.computesOne(this.draft, result, name, type, checked);
+        return result;
+    }
+    convert(result, from, to, operand, checked = false) { this.reads(operand); client.converts(this.draft, result, from, to, checked); return result; }
+    bound(index, length) { this.reads(index, length); client.bounds(this.draft); }
+    // `subject` is a numeric type, or truth, text, index or identity.
+    compare(result, name, left, right, subject = "int32") { this.reads(left, right); client.compares(this.draft, result, name, subject); return result; }
     negate(result, operand) { this.reads(operand); client.negates(this.draft, result); return result; }
     testArm(result, place, type) { client.testsArm(this.draft, result, this.place(place), type); return result; }
 
@@ -160,10 +178,29 @@ class Code {
     }
 }
 
+const numbers = ["int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float32", "float64"];
+const view = new DataView(new ArrayBuffer(8));
+// The bits of a number, the high word first.
+function bits(type, value) {
+    if (type === "float64") { view.setFloat64(0, value); return [view.getUint32(0), view.getUint32(4)]; }
+    if (type === "float32") { view.setFloat32(0, value); return [0, view.getUint32(0)]; }
+    const width = BigInt(type.match(/\d+/)[0]), whole = BigInt.asUintN(Number(width), BigInt(value));
+    return [Number(whole >> 32n), Number(whole & 0xffffffffn)];
+}
+export function fromBits(type, high, low) {
+    view.setUint32(0, high); view.setUint32(4, low);
+    if (type === "float64") return view.getFloat64(0);
+    if (type === "float32") return view.getFloat32(4);
+    const whole = BigInt(high) << 32n | BigInt(low), width = Number(type.match(/\d+/)[0]);
+    const value = type.startsWith("u") ? whole : BigInt.asIntN(width, whole);
+    return width === 64 ? value : Number(value);
+}
+
 export class Program {
     constructor() {
         this.builder = client.createBuilder();
-        for (const name of ["int32", "int64", "uint8", "float64", "truth", "text", "absence", "nothing"]) this[name] = client[name](this.builder);
+        for (const name of ["truth", "text", "absence", "nothing"]) this[name] = client[name](this.builder);
+        for (const name of numbers) this[name] = client.numeric(this.builder, name);
     }
     union(...arms) { for (const arm of [...arms].sort((a, b) => a - b)) client.typeItem(this.builder, arm); return client.union(this.builder); }
     array(element, length) { return client.array(this.builder, element, length); }
@@ -215,7 +252,7 @@ export class Program {
     print() { return this.files()[0].text; }
     module(name) { client.module(this.builder, name); }
     // Constants. The parts are constants.
-    number(value) { return client.wholeNumber(this.builder, value >>> 0); }
+    number(value, type = "int32") { return client.numberValue(this.builder, type, ...bits(type, value)); }
     truthValue(value) { return client.truthValue(this.builder, value); }
     textValue(value) { return client.textValue(this.builder, value); }
     absent() { return client.absentValue(this.builder); }
@@ -243,5 +280,7 @@ export class Program {
 
 export const field = (position, type) => ["field", position, type];
 export const element = (index, type) => ["element", index, type];
+// An element whose index is a constant.
+export const fixed = (constant, type) => ["constant", constant, type];
 export const arm = type => ["arm", type];
 export const target = type => ["target", type];

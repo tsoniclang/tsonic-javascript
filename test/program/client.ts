@@ -6,7 +6,7 @@ import { Body, BodyRows } from "@core/body";
 import { ArrayBuild, ArrayFill, Begin, Capture, ClosureBuild, Complete, InterfaceBuild, Widen } from "@core/build";
 import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, BuiltInTarget, builtUpgrade, builtWeaken,
     Call, SlotTarget, type Target, ValueTarget } from "@core/call";
-import { Arithmetic, Compare, Not, Test } from "@core/compute";
+import { Arithmetic, Bound, Compare, Convert, Not, Test, Unary } from "@core/compute";
 import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/constant";
 import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, returnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayNo, wayReleased, wayYes } from "@core/edge";
@@ -22,11 +22,14 @@ import { always, ByArm, ByFlag, type Continuation, Either, Flag, type LivePlace,
 import type { Run } from "@core/run";
 import { Facts, OperationFacts, Verified } from "@core/verified";
 import type { Declaration } from "@names/declaration";
-import { domainInt32, domainUInt32 } from "@names/standard";
+import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
+    domainUInt8, type NumericDomain } from "@names/standard";
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
-import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
-import { compareIdentity, modeChecked, NumericOperation, relationEqual, relationLess } from "@types/operators";
+import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive, opRemainder,
+    opShiftLeft, opShiftRight, opSubtract } from "@syntax/operators";
+import { compareIdentity, compareIndex, type CompareSubject, compareText, compareTruth, modeChecked, modeWrapping, NumericOperation, policy,
+    type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual, relationNotEqual } from "@types/operators";
 import { Delivery } from "@core/delivery";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
 import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/function";
@@ -38,14 +41,15 @@ import type { ParameterRule } from "@source/parameter";
 import type { ModuleKey } from "@source/project";
 import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
-import { kindAbsence, kindAtomic, kindBoolean, kindError, kindFixedArray, kindFloat64, kindGuard, kindInt32, kindInt64, kindInterface,
-    kindMutex, kindNominal, kindShared, kindString, kindSequence, kindTask, kindUInt8, kindVoid, kindWeak, type Kind } from "@types/domains";
+import { kindAbsence, kindAtomic, kindBoolean, kindError, kindFixedArray, kindGuard, kindInterface,
+    kindMutex, kindNominal, kindShared, kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains";
 import { Types } from "@types/formation";
 import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/origins";
 import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { Error } from "tsonic/resources";
 import { emitModule } from "../../src/emit/module.js";
 import { Layout } from "../../src/layout/layout.js";
 import { concat, decimal } from "../../src/platform/format.js";
@@ -118,10 +122,20 @@ export function createBuilder(): Builder {
 
 // Types.
 function plain(builder: mut<Builder>, kind: Kind): uint32 { return builder.types.primitive(kind).position; }
-export function int32(builder: mut<Builder>): uint32 { return plain(builder, kindInt32); }
-export function int64(builder: mut<Builder>): uint32 { return plain(builder, kindInt64); }
-export function uint8(builder: mut<Builder>): uint32 { return plain(builder, kindUInt8); }
-export function float64(builder: mut<Builder>): uint32 { return plain(builder, kindFloat64); }
+export function domain(name: string): NumericDomain {
+    if (name === "int8") return domainInt8;
+    if (name === "int16") return domainInt16;
+    if (name === "int32") return domainInt32;
+    if (name === "int64") return domainInt64;
+    if (name === "uint8") return domainUInt8;
+    if (name === "uint16") return domainUInt16;
+    if (name === "uint32") return domainUInt32;
+    if (name === "uint64") return domainUInt64;
+    if (name === "float32") return domainFloat32;
+    if (name === "float64") return domainFloat64;
+    throw new Error("Unknown type");
+}
+export function numeric(builder: mut<Builder>, name: string): uint32 { return plain(builder, new Kind(domain(name))); }
 export function truth(builder: mut<Builder>): uint32 { return plain(builder, kindBoolean); }
 export function text(builder: mut<Builder>): uint32 { return plain(builder, kindString); }
 export function absence(builder: mut<Builder>): uint32 { return plain(builder, kindAbsence); }
@@ -302,6 +316,9 @@ export function fieldStep(draft: mut<Draft>, position: uint32, type: uint32): vo
 export function elementStep(draft: mut<Draft>, index: uint32, type: uint32): void {
     draft.steps.append(draft.code.steps.add(new ElementStep(slotAt(index), typeAt(type))));
 }
+export function constantStep(draft: mut<Draft>, index: uint32, type: uint32): void {
+    draft.steps.append(draft.code.steps.add(new ElementStep(new Id<Constant>(index), typeAt(type))));
+}
 export function armStep(draft: mut<Draft>, type: uint32): void { draft.steps.append(draft.code.steps.add(new ArmStep(typeAt(type)))); }
 export function targetStep(draft: mut<Draft>, type: uint32): void {
     draft.steps.append(draft.code.steps.add(new TargetStep(typeAt(type))));
@@ -315,7 +332,8 @@ export function place(draft: mut<Draft>, root: uint32, type: uint32): uint32 {
 
 // A constant of a module, as a place without steps.
 export function constantPlace(draft: mut<Draft>, constant: uint32, type: uint32): uint32 {
-    const steps = draft.code.pool.run(new IdList<Step>());
+    const steps = draft.code.pool.run(draft.steps);
+    draft.steps.clear();
     return draft.code.places.add(new Place(new Id<ModuleConstantKey>(constant), steps, typeAt(type))).position;
 }
 
@@ -336,9 +354,6 @@ export function writes(draft: mut<Draft>, destination: uint32, value: uint32): v
 }
 export function begins(draft: mut<Draft>, result: uint32, type: uint32): void { add(draft, new Begin(slotAt(result), typeAt(type))); }
 export function completes(draft: mut<Draft>, object: uint32): void { add(draft, new Complete(slotAt(object))); }
-export function identity(draft: mut<Draft>, result: uint32, left: uint32, right: uint32): void {
-    add(draft, new Compare(slotAt(result), relationEqual, compareIdentity, placeAt(left), placeAt(right)));
-}
 
 // Blocks inside an operation, in the order in which it names them.
 export function opens(draft: mut<Draft>): void { draft.starts.append(draft.operations.count()); }
@@ -379,19 +394,62 @@ export function returns(draft: mut<Draft>): void { add(draft, new Leave(returnEx
 export function breaks(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new BreakExit(new Id<LoopMark>(mark)))); }
 export function continues(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new ContinueExit(new Id<LoopMark>(mark)))); }
 
-function operator(name: string): NumericOperator {
+export function operator(name: string): NumericOperator {
     if (name === "Add") return opAdd;
-    return name === "Subtract" ? opSubtract : opMultiply;
+    if (name === "Subtract") return opSubtract;
+    if (name === "Multiply") return opMultiply;
+    if (name === "Divide") return opDivide;
+    if (name === "Remainder") return opRemainder;
+    if (name === "BitAnd") return opBitAnd;
+    if (name === "BitOr") return opBitOr;
+    if (name === "BitXor") return opBitXor;
+    if (name === "ShiftLeft") return opShiftLeft;
+    if (name === "ShiftRight") return opShiftRight;
+    if (name === "Negate") return opNegate;
+    if (name === "Positive") return opPositive;
+    if (name === "Complement") return opComplement;
+    throw new Error("Unknown operator");
 }
-export function computes(draft: mut<Draft>, result: uint32, name: string): void {
+function relation(name: string): Relation {
+    if (name === "equal") return relationEqual;
+    if (name === "not equal") return relationNotEqual;
+    if (name === "less") return relationLess;
+    if (name === "less or equal") return relationLessEqual;
+    if (name === "greater") return relationGreater;
+    if (name === "greater or equal") return relationGreaterEqual;
+    throw new Error("Unknown relation");
+}
+function subject(name: string): CompareSubject {
+    if (name === "truth") return compareTruth;
+    if (name === "text") return compareText;
+    if (name === "index") return compareIndex;
+    return name === "identity" ? compareIdentity : domain(name);
+}
+export function computes(draft: mut<Draft>, result: uint32, name: string, type: string, checked: boolean): void {
     const right = popRow(draft.operands);
     const left = popRow(draft.operands);
-    add(draft, new Arithmetic(slotAt(result), new NumericOperation(operator(name), domainInt32, modeChecked), left, right));
+    const known = operator(name);
+    const operation = new NumericOperation(known, domain(type), policy(known, domain(type), checked));
+    add(draft, new Arithmetic(slotAt(result), operation, left, right));
 }
-export function compares(draft: mut<Draft>, result: uint32, name: string): void {
+export function computesOne(draft: mut<Draft>, result: uint32, name: string, type: string, checked: boolean): void {
+    const operand = popRow(draft.operands);
+    const known = operator(name);
+    add(draft, new Unary(slotAt(result), new NumericOperation(known, domain(type), policy(known, domain(type), checked)), operand));
+}
+export function converts(draft: mut<Draft>, result: uint32, from: string, to: string, checked: boolean): void {
+    const operand = popRow(draft.operands);
+    add(draft, new Convert(slotAt(result), domain(from), domain(to), checked ? modeChecked : modeWrapping, operand));
+}
+export function bounds(draft: mut<Draft>): void {
+    const length = popRow(draft.operands);
+    const index = popRow(draft.operands);
+    add(draft, new Bound(index, length));
+}
+export function compares(draft: mut<Draft>, result: uint32, name: string, type: string): void {
     const right = popRow(draft.operands);
     const left = popRow(draft.operands);
-    add(draft, new Compare(slotAt(result), name === "less" ? relationLess : relationEqual, domainInt32, left, right));
+    add(draft, new Compare(slotAt(result), relation(name), subject(type), left, right));
 }
 export function negates(draft: mut<Draft>, result: uint32): void {
     const operand = popRow(draft.operands);
@@ -634,9 +692,10 @@ export function program(builder: owned<Builder>): Program {
 }
 
 // Constants. An aggregate takes the parts that were added before it.
-export function wholeNumber(builder: mut<Builder>, value: uint32): uint32 {
-    const type = builder.types.primitive(kindInt32);
-    return builder.rows.constants.add(new ScalarConstant(type, Scalar.number(domainInt32, new NumericBits(0, value)))).position;
+export function wholeNumber(builder: mut<Builder>, value: uint32): uint32 { return numberValue(builder, "int32", 0, value); }
+export function numberValue(builder: mut<Builder>, name: string, high: uint32, low: uint32): uint32 {
+    const type = builder.types.primitive(new Kind(domain(name)));
+    return builder.rows.constants.add(new ScalarConstant(type, Scalar.number(domain(name), new NumericBits(high, low)))).position;
 }
 export function truthValue(builder: mut<Builder>, value: boolean): uint32 {
     const type = builder.types.primitive(kindBoolean);
