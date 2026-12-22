@@ -59,12 +59,16 @@ class Loans {
         return ways[this.pick(ways.length)];
     }
 
-    // A function while it is written, with its steps for the interpreter.
-    start(types, values) {
+    // A function while it is written, with its steps for the interpreter. A closure has captures as well, each { type, lent }.
+    start(types, values, captures = []) {
         const code = this.program.code();
         code.steps = [];
-        code.roots = types.map(type => ({ type, place: values ? [code.input(type)] : [code.input(type, "change"), target(type)] }));
+        code.captures = captures.map(({ type, lent }) => code.captured(type, lent ? "change" : "value"));
+        code.given = types.map(type => code.input(type, values ? "value" : "change"));
+        code.roots = types.map((type, at) => ({ type, place: values ? [code.given[at]] : [code.given[at], target(type)] }));
+        captures.forEach(({ type, lent }, at) => code.roots.push({ type, place: lent ? [code.captures[at], target(type)] : [code.captures[at]] }));
         code.value = code.input(this.int32);
+        code.given.push(code.value);
         code.indexes = [0, 1].map(number => {
             const slot = code.local(this.int32);
             code.writeConstant([slot], this.program.number(number));
@@ -178,9 +182,101 @@ class Loans {
         this.count("field");
     }
 
-    body(code, length) {
+    // What a closure takes: a new loan of a place, the loan of a variable, or a copy. The result has the root that is lent, if there is one.
+    capture(code, roots) {
+        const types = [this.int32, this.int32, this.pixel, this.line, this.row, this.grid], type = types[this.pick(types.length)], kind = this.pick(3);
+        const found = this.place(code, type, roots);
+        if (found === null) return null;
+        if (kind === 0) {
+            const from = code.copy(code.temporary(type), found.place);
+            code.steps.push(slots => { slots[from] = structuredClone(read(follow(slots, found.place))); });
+            this.count("copied");
+            return { type, from, place: found.place };
+        }
+        let { root, place } = found;
+        if (kind === 1) {
+            // The loan is in a variable first. The closure takes it, or a loan of what it refers to.
+            const kept = code.local(type, "change");
+            root = this.loan(code, type, roots, kept).root;
+            place = [kept, target(type)];
+            if (this.pick(2)) {
+                const from = code.move(code.temporary(type, "change"), [kept]);
+                code.steps.push(slots => { slots[from] = slots[kept]; });
+                this.count("taken");
+                return { type, lent: root, from, place: [kept] };
+            }
+        }
+        const from = code.loan(place, type);
+        code.steps.push(slots => { slots[from] = follow(slots, place); });
+        this.count("lent");
+        return { type, lent: root, from, place };
+    }
+
+    // The index variables can change after a closure has used them for its place.
+    turn(code) {
+        const slot = code.indexes[this.pick(2)], number = this.pick(2);
+        code.writeConstant([slot], this.program.number(number));
+        code.steps.push(slots => { slots[slot] = number; });
+    }
+
+    // Builds a closure and calls it, with changes in between of everything that it does not hold.
+    closure(code, depth) {
+        const captures = [], all = code.roots;
+        for (let count = 1 + this.pick(3); count > 0; count -= 1) {
+            const taken = this.capture(code, code.roots);
+            if (taken === null) continue;
+            captures.push(taken);
+            if (taken.lent) code.roots = code.roots.filter(root => root !== taken.lent);
+        }
+        const types = this.pick(2) ? [] : [[this.pixel, this.line, this.int32][this.pick(3)]], body = this.start(types, false, captures);
+        this.body(body, 1 + this.pick(3), depth + 1);
+        let out = -1;
+        const result = captures.length !== 0 && this.pick(3) === 0 ? this.int32 : undefined;
+        if (result !== undefined) {
+            out = body.output(result, "change");
+            // Only what the closure holds can leave it.
+            const held = body.roots.filter(({ place }) => body.captures.includes(place[0]));
+            body.answer = this.loan(body, result, held).slot;
+            body.leave(out, body.answer);
+        }
+        const content = out < 0 ? "value" : "change", id = body.doneClosure(out, content);
+        const type = this.program.callable([...types.map(type => [type, "change"]), this.int32], result ?? this.program.nothing, content);
+        const named = code.close(code.local(type), id, captures.map(({ from, place }) => [from, place]));
+        // The closure keeps its slots, because the captures have to stay from one call to the next.
+        code.steps.push(slots => {
+            const own = [];
+            captures.forEach(({ from }, at) => { own[body.captures[at]] = slots[from]; });
+            slots[named] = own;
+        });
+        for (let count = 1 + this.pick(3); count > 0; count -= 1) {
+            if (this.pick(2)) this.turn(code);
+            if (code.roots.length !== 0) this.change(code, code.roots);
+            const loans = [];
+            if (types.length !== 0) {
+                if (code.roots.length === 0 || this.place(code, types[0], code.roots) === null) break;
+                loans.push(this.loan(code, types[0], code.roots).slot);
+            }
+            const value = this.number(code), back = out < 0 ? -1 : code.temporary(result, "change");
+            code.callValue(named, [...loans, value], back);
+            code.steps.push(slots => {
+                const own = slots[named];
+                [...loans, value].forEach((slot, at) => { own[body.given[at]] = slots[slot]; });
+                for (const step of body.steps) step(own);
+                if (out >= 0) slots[back] = own[body.answer];
+            });
+            this.count(depth === 0 ? "closure" : "inner");
+            if (out >= 0) { this.change(code, [{ type: result, place: [back, target(result)] }]); this.count("found"); }
+        }
+        code.roots = all;
+    }
+
+    body(code, length, depth = 0) {
         for (let count = 0; count < length; count += 1) {
-            const kind = this.pick(6);
+            const kind = this.pick(8);
+            if (kind > 5) {
+                if (depth < 3) this.closure(code, depth);
+                continue;
+            }
             if (kind < 2) this.change(code, code.roots);
             else if (kind < 4) this.call(code);
             else if (kind === 4) this.keep(code);
@@ -189,7 +285,7 @@ class Loans {
     }
 
     add(name, types, result) {
-        const { program } = this, code = this.start(types, false), given = types.length + 1;
+        const { program } = this, code = this.start(types, false);
         this.body(code, 1 + this.pick(3));
         let out = -1;
         if (result !== undefined) {
@@ -200,7 +296,7 @@ class Loans {
         const id = code.done(name, out, result ?? program.nothing, out < 0 ? "value" : "change");
         const run = inputs => {
             const slots = [];
-            for (let at = 0; at < given; at += 1) slots[at] = inputs[at];
+            code.given.forEach((slot, at) => { slots[slot] = inputs[at]; });
             for (const step of code.steps) step(slots);
             return out < 0 ? undefined : slots[code.answer];
         };
@@ -256,7 +352,7 @@ test("random functions on loans do what an interpreter with addresses does", asy
         texts.push(text);
     }
     // Every form has to occur, or the test proves nothing.
-    for (const name of ["number", "object", "direct", "value", "member", "kept", "field"]) assert.ok(counts[name] > 50, name + " " + counts[name]);
+    for (const name of ["number", "object", "direct", "value", "member", "kept", "field", "closure", "inner", "found", "lent", "taken", "copied"]) assert.ok(counts[name] > 50, name + " " + counts[name]);
     const whole = texts.join("");
     for (const form of [/key_out\[0\] = /, / = keys\[0\]/, /at_key: /, /const \$\d+ = \[\$/, /\.table\.act\(\$\d+\.value, \$\d+\.key/]) assert.match(whole, form);
 });
