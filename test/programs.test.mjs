@@ -1,3 +1,4 @@
+import { collectionPrograms } from "./programs/collections.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
@@ -120,3 +121,5 @@ test("a condition releases its temporary before branching and a discarded place 
     assert.equal(run(true), 1);
     assert.equal(run(false), 12);
 });
+
+collectionPrograms(library);
