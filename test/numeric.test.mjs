@@ -1,28 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { check, reader } from "./support/checked.mjs";
 import { compile, exercise } from "./support/project.mjs";
 
-// Use the same ordinary functions in module constants and calls from JS.
-// The expected words are supplied by each test, independent of both paths.
-function required(definitions, vectors) {
-    const constants = vectors.map(([type, expression], i) => `const result${i}: ${type} = ${expression};`);
-    const text = constants.join("\n") + "\n" + definitions + "\nexport function main(): void {}";
-    const {program} = check({ "main.ts": text });
-    const root = reader.rootNode(program);
-    for (const [i, [, expression, kind, bits]] of vectors.entries()) {
-        const node = reader.child(program, root, i);
-        assert.equal(reader.constantKind(program, node), kind, expression);
-        const actual = (BigInt(reader.constantHigh(program,node)) << 32n) + BigInt(reader.constantLow(program,node));
-
-        assert.equal(actual, bits, expression);
-    }
+// Compiles the definitions together with constants that use them. A function returns each constant, and a script compares
+// them with the bits that the test supplies, independent of both paths. `vectors` has rows of a type, an expression and
+// the expected bits.
+function library(definitions, names, vectors) {
+    const constants = vectors.map(([type, expression], i) =>
+        `const result${i}: ${type} = ${expression};\nexport function constant${i}(): ${type} { return result${i}; }`);
+    const output = compile({ "main.ts": constants.join("\n") + "\n" + definitions },
+        { names: [...names, ...vectors.map((_, i) => "constant" + i)] });
+    exercise(output, vectors.map(([type, expression, bits], i) => {
+        const value = type === "float32" ? `BigInt(new Uint32Array(new Float32Array([api.constant${i}()]).buffer)[0])`
+            : `BigInt.asUintN(${type.replace(/\D+/, "")}, BigInt(api.constant${i}()))`;
+        return `assert.equal(${value}, ${bits}n, ${JSON.stringify(expression)});`;
+    }).join("\n"));
+    return output;
 }
 
 for (const width of [8, 16, 32, 64]) {
     for (const signed of [true, false]) {
         const type = (signed ? "int" : "uint") + width;
-        const kind = (signed ? "Int" : "UInt") + width;
         const limit = 1n << BigInt(width - (signed ? 1 : 0));
         const min = signed ? -limit : 0n;
         const max = limit - 1n;
@@ -44,20 +42,19 @@ for (const width of [8, 16, 32, 64]) {
                 ${limits.map((n, i) => `export function edge${i}(): ${type} { return ${n}; }`).join("\n")}
             `;
             const vectors = [
-                ...limits.map((n, i) => [type, `edge${i}()`, kind, word(n)]),
-                [type, `add(${max}, 1)`, kind, word(min)],
-                [type, `square(${max})`, kind, 1n],
-                [type, `left(1, ${width - 1})`, kind, 1n << BigInt(width - 1)],
+                ...limits.map((n, i) => [type, `edge${i}()`, word(n)]),
+                [type, `add(${max}, 1)`, word(min)],
+                [type, `square(${max})`, 1n],
+                [type, `left(1, ${width - 1})`, 1n << BigInt(width - 1)],
             ];
             if (signed) vectors.push(
-                [type, `divide(${min}, -1)`, kind, word(min)],
-                [type, `rem(${min}, -1)`, kind, 0n],
-                [type, "rem(-7, 3)", kind, word(-1n)],
+                [type, `divide(${min}, -1)`, word(min)],
+                [type, `rem(${min}, -1)`, 0n],
+                [type, "rem(-7, 3)", word(-1n)],
             );
-            required(source, vectors);
             const names = ["add", "safe", "square", "divide", "strict", "rem", "left", "right",
                 ...limits.map((_, i) => "edge" + i)];
-            const output = compile({ "main.ts": source }, { names });
+            const output = library(source, names, vectors);
             exercise(output, `
                 const low = ${value(min)}, high = ${value(max)}, one = ${value(1n)}, zero = ${value(0n)};
                 const edges = [${limits.map(value)}];
@@ -126,9 +123,8 @@ test("binary32 rounds once per operation, including uint64 conversion at a doubl
         ["negate(0.0)", 0x80000000n],
         ["div(1.0, 0.0)", 0x7f800000n],
     ];
-    required(source, vectors.map(([expr, bits]) => ["float32", expr, "Float32", bits]));
     const names = ["exact", "via", "sum", "cancel", "halve", "negate", "div", "same", "lower"];
-    const output = compile({ "main.ts": source }, { names });
+    const output = library(source, names, vectors.map(([expression, bits]) => ["float32", expression, bits]));
     exercise(output, `
         const bits = n => new Uint32Array(new Float32Array([n]).buffer)[0];
         const n = 9_223_372_586_610_589_697n;

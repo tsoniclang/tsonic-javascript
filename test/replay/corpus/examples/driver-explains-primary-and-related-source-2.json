@@ -1,0 +1,23 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--app",
+    "main.ts"
+  ],
+  "files": {
+    "main.ts": {
+      "base64": "/w=="
+    }
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "IN05",
+        "place": null
+      }
+    ]
+  }
+}

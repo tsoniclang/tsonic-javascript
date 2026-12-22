@@ -40,10 +40,9 @@ A file is `corpus/<group>/<name>.json`. The group is the test file that the prog
 
 A script imports the output, calls it and tests the results. A test that fails is a run that fails, so the empty output and the status 0 of most runs contain what the script has tested.
 
-The programs are those of the whole-program tests, and those contain every file of `examples`. Three differences between a test and its case:
+The programs are those of the whole-program tests, and those contain every file of `examples`. Two differences between a test and its case:
 - The provider for the C function `abs` is written in JavaScript in the corpus. The provider is not what is compared, and a case then needs no C compiler.
 - A script that passes a loan to `amplify`, `mix` or `addTrack` reads its convention from the manifest. 0.2.0 has a convention `Cell` there.
-- Runs that count calls are left out. They measure the output and do not observe the program.
 
 The group `closing` is written for the comparison. No test had a finalizer that fails while a sequence or a task is closed.
 
@@ -67,11 +66,11 @@ The text of the output modules is never read. A compiler that ends with a stack 
 
 Both outcomes are JSON values. `differences(recorded, found)` walks through both and returns rows `{ at, recorded, found }`, where `at` is a path such as `diagnostics.0.code` and a part that is missing is null. There is one exception: a recorded convention `Cell` stands for a loan with an address or without one, and is equal to `Location` and to `Direct`.
 
-An intended difference is one of the list in section 8 of [output.md](output.md). A row `{ name, reason, found }` belongs to one case:
+An intended difference is one of the list in section 8 of [output.md](output.md). A row `{ name, reason, expected }` belongs to one case:
 - `name` is the case, and `reason` the number in that list;
-- `found` is the complete outcome that is expected instead of the recorded one.
+- `expected` makes the complete outcome that the new compiler must have from the recorded one.
 
-The new compiler must do exactly that. So a second, unintended difference in the same case is reported, and so is a row whose case does what was recorded. A row for a case that does not exist is an error.
+So a second, unintended difference in the same case is reported, and so is a row whose case does what was recorded. A row for a case that does not exist is an error.
 
 ## The command
 
@@ -88,7 +87,7 @@ Cases are independent, and up to four run at the same time. The folders are crea
 
 `test/replay.test.mjs` uses a small command in place of a compiler. The source says what it does, so each form of an outcome has a test: accepted, refused with each form of a place, a stack trace, and no end. The other tests change a copy of recorded data in every part (result, code, place, order, manifest, output of a run) and expect exactly this difference, and they check the rules for rows. One test reads the whole corpus: each case is complete, each file of `examples` occurs in one, and each row has its case.
 
-The comparison of 0.2.0 with its record takes about 15 seconds. It is done when the corpus changes, not with the tests, because the tests do not download a compiler.
+The comparison of 0.2.0 with its record takes about 12 seconds on 4 processors. It is done when the corpus changes, not with the tests, because the tests do not download a compiler.
 
 ## Tests of whole programs
 
@@ -106,7 +105,7 @@ Some of the older tests looked for the text of helper functions. This lists the 
 | foreign, signed minimum | no arrow and no function expression in the module | `unsafe` costs nothing while the program runs | the same |
 | f03, two calls | one entry for both calls of `readSamples` | one function for equal type arguments | one function `readSamples`, called twice (the runs of F03 count this) |
 | specialization, C05 | the entries of the checked program | one function for each width, and none for a value that is only an argument | the functions named `readSamples` and `ordinary`, and how often each was called |
-| borrows, readers | one entry `run`, called through its input | a function type as input makes no copy of the function for each closure | one function `run`, called twice |
+| borrows, readers | one entry `run`, called through its input | a function type as input makes no copy of the function for each closure | one function `run` that all closures reach |
 | numeric | the constants of the checked program | an operation has the same result in a constant of a module as in a call | the library returns the constants, and the script compares them with the expected bits |
 | f03, provider | the program is accepted by the frontend | a missing provider is an error of the emission, not of the source | the code JS_PROVIDER, which only the emission reports |
 
