@@ -1,3 +1,4 @@
+import type { Captures } from "./capture.js";
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
 import { JavaScriptDiagnostic, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
@@ -84,6 +85,7 @@ export class Procedure {
     readonly homes: Home[] = [];
     readonly result = new Home();
     readonly receiverHome = new Home();
+    readonly environments = new Map<number, Captures>();
     private readonly loans = new Map<number, Home>();
     readonly constructorBody: boolean;
     readonly receiver: boolean;
@@ -120,6 +122,10 @@ export class Procedure {
     }
 
     node(site: NodeRef): CheckedNode { return read(this.module.source.node(site)); }
+
+    environment(arrow: NodeRef): Captures | null {
+        return this.environments.get(this.node(arrow).span().start()) ?? null;
+    }
 
     loan(site: NodeRef): Home {
         const position = this.node(site).span().start();

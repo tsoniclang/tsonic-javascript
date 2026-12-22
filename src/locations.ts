@@ -1,3 +1,4 @@
+import { Captures, type Capture, ungroup } from "./capture.js";
 import type { CheckedUse, NodeRef } from "@tsonic/host";
 import { Home, type Plan, type Procedure } from "./plan.js";
 import { item, quote } from "./text.js";
@@ -6,12 +7,6 @@ export function parameter(use: CheckedUse): number {
     const index = use.parameterPosition();
     if (index === null) throw new Error("Missing checked parameter position");
     return index;
-}
-
-export function ungroup(plan: Plan, proc: Procedure, start: NodeRef): CheckedUse {
-    let use = plan.use(proc, start);
-    while (use.kind() === "Group") use = plan.use(proc, proc.node(use.node()).children().at(0));
-    return use;
 }
 
 export function resultHome(plan: Plan, use: CheckedUse): Home | null {
@@ -34,12 +29,15 @@ class Connection {
     readonly actual: CheckedUse;
     readonly formal: Home;
     readonly incoming: Home | null;
+    readonly capture: Capture | null;
 
-    constructor(plan: Plan, proc: Procedure, actual: CheckedUse, formal: Home) {
+    constructor(plan: Plan, proc: Procedure, actual: CheckedUse, formal: Home, scope: Captures | null) {
         this.proc = proc;
         this.actual = actual;
         this.formal = formal;
         this.incoming = null;
+        this.capture = scope?.find(plan, proc, actual.node()) ?? null;
+        if (this.capture !== null) return;
         if ((actual.kind() === "FieldRead" || actual.kind() === "FieldPlace") && actual.fieldAccess() === "Mut") {
             this.incoming = plan.grant(actual.declaration());
         } else if (actual.kind() === "LocalRead" || actual.kind() === "LocalPlace") {
@@ -60,7 +58,7 @@ export function taggedPayload(plan: Plan, use: CheckedUse): boolean {
         && plan.unions.tagged(plan, use.storageType()) && plan.type(use.type()).kind() !== "Union";
 }
 
-function connect(plan: Plan, proc: Procedure, source: NodeRef, target: Home, links: Connection[], payload = true): void {
+function connect(plan: Plan, proc: Procedure, scope: Captures | null, source: NodeRef, target: Home, links: Connection[], payload = true): void {
     const pending = [source];
     while (pending.length !== 0) {
         const use = ungroup(plan, proc, item(pending, pending.length - 1));
@@ -69,7 +67,7 @@ function connect(plan: Plan, proc: Procedure, source: NodeRef, target: Home, lin
             const arms = proc.node(use.node()).children();
             pending.push(arms.at(1), arms.at(2));
         } else if (payload && taggedPayload(plan, use)) target.include(quote("value"));
-        else links.push(new Connection(plan, proc, use, target));
+        else links.push(new Connection(plan, proc, use, target, scope));
     }
 }
 
@@ -120,12 +118,18 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
         if (site === undefined) throw new Error("Missing pending site");
         const node = proc.node(site);
         while (arrows.length > 0 && proc.node(item(arrows, arrows.length - 1)).span().end() <= node.span().start()) arrows.pop();
+        const enclosing = arrows.length === 0 ? null : item(arrows, arrows.length - 1);
+        let scope = enclosing === null ? null : proc.environment(enclosing);
         const checked = plan.program.use(site, proc.entry.context());
         if (checked.ok()) {
             const use = checked.value();
             const role = use.kind();
             if (role === "Closure") {
                 arrows.push(site);
+                if (use.captureCount() !== 0 && use.captureGrant(0) === "Owned") {
+                    scope = new Captures(proc, plan.prefix, use, scope);
+                }
+                if (scope !== null) proc.environments.set(node.span().start(), scope);
                 const signature = plan.type(use.type());
                 const children = node.children();
                 for (let i = 0; i < use.captureCount(); i += 1) {
@@ -139,7 +143,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 if (signature.resultAccess() === "Mut") {
                     const home = variableHome(proc.loan(site));
                     const body = children.at(children.count() - 1);
-                    if (proc.node(body).kind() !== "Block") connect(plan, proc, body, home, links);
+                    if (proc.node(body).kind() !== "Block") connect(plan, proc, scope, body, home, links);
                 }
             }
             const supply = use.interfaceDelivery();
@@ -167,7 +171,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 if (place.fieldInstallation() === "Mut") {
                     const kind = plan.type(place.storageType()).kind();
                     if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
-                    connect(plan, proc, fields.at(1), home, links);
+                    connect(plan, proc, scope, fields.at(1), home, links);
                 } else home.indirect = true;
             }
             if (role === "BindLocal" && use.localAccess() === "Mut") {
@@ -175,18 +179,18 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 const home = proc.loan(site);
                 const kind = plan.type(use.type()).kind();
                 if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
-                connect(plan, proc, children.at(children.count() - 1), home, links);
+                connect(plan, proc, scope, children.at(children.count() - 1), home, links);
             }
             if ((role === "ReplaceLocal" || role === "ConditionalLocalWrite") && use.localAccess() === "Mut") {
                 proc.loan(use.local()).indirect = true;
             }
             if (role === "Return" && arrows.length > 0) {
                 const home = proc.loan(item(arrows, arrows.length - 1));
-                if (home.indirect) connect(plan, proc, node.children().at(0), home, links);
+                if (home.indirect) connect(plan, proc, scope, node.children().at(0), home, links);
             } else if (role === "Return" && proc.signature.resultAccess() === "Mut") {
                 const kind = plan.type(proc.signature.resultType()).kind();
                 if (kind !== "Nominal" && kind !== "FixedArray") proc.result.indirect = true;
-                connect(plan, proc, proc.node(site).children().at(0), proc.result, links);
+                connect(plan, proc, scope, proc.node(site).children().at(0), proc.result, links);
             }
             if (role === "ExternalCall" || role === "ExternalValue") plan.provider(proc, use);
             if (role === "FunctionValue") indirect(plan.require(use.entry()));
@@ -194,7 +198,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 for (let i = 0; i < use.argumentCount(); i += 1) {
                     if (use.argumentAccess(i) !== "MutArgument") continue;
                     const home = variableHome(new Home());
-                    connect(plan, proc, use.argumentAt(i), home, links, use.argumentPlace(i) === "Payload");
+                    connect(plan, proc, scope, use.argumentAt(i), home, links, use.argumentPlace(i) === "Payload");
                 }
             } else if (role === "SourceCall" || role === "MethodCall" || role === "OperatorCall" || role === "OperatorUpdate"
                 || (role === "Construct" && use.initializer() !== null)) {
@@ -205,11 +209,11 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 const callee = plan.require(use.entry());
                 if (role === "MethodCall" && use.receiverAccess() === "Mut") {
                     const receiver = use.receiver();
-                    if (receiver !== null) connect(plan, proc, receiver, callee.receiverHome, links, use.receiverPlace() === "Payload");
+                    if (receiver !== null) connect(plan, proc, scope, receiver, callee.receiverHome, links, use.receiverPlace() === "Payload");
                 }
                 for (let index = 0; index < use.argumentCount(); index += 1) {
                     if (use.argumentAccess(index) === "MutArgument") {
-                        connect(plan, proc, use.argumentAt(index), item(callee.homes, index), links, use.argumentPlace(index) === "Payload");
+                        connect(plan, proc, scope, use.argumentAt(index), item(callee.homes, index), links, use.argumentPlace(index) === "Payload");
                     }
                 }
             }
@@ -259,7 +263,10 @@ export function planLocations(plan: Plan): void {
     const downstream = new Map<Home, Home[]>();
     for (const edge of links) {
         if (!edge.formal.indirect) continue;
-        if (edge.incoming === null) edge.formal.include(retain(plan, edge.proc, edge.actual));
+        if (edge.capture !== null) {
+            edge.capture.boxed = true;
+            edge.formal.include("0");
+        } else if (edge.incoming === null) edge.formal.include(retain(plan, edge.proc, edge.actual));
         else {
             const targets = downstream.get(edge.incoming);
             if (targets === undefined) downstream.set(edge.incoming, [edge.formal]);

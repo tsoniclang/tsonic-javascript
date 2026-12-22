@@ -1,8 +1,8 @@
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { deferred } from "./deferred.js";
 import { Construction } from "./construction.js";
-import { Captures } from "./capture.js";
-import { parameter, resultHome, taggedPayload, ungroup } from "./locations.js";
+import { type Captures, ungroup } from "./capture.js";
+import { parameter, resultHome, taggedPayload } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
 import { input, type Home, type Plan, type Procedure } from "./plan.js";
 import { bindingName, decimal, item, quote } from "./text.js";
@@ -128,7 +128,7 @@ export class Body {
             return new Place(temp, quote("value"), container.setup + temp + " = " + container.read() + ", ");
         }
         const captured = this.captures?.find(this.plan, this.proc, site);
-        if (captured !== undefined && captured !== null) return new Place(captured, null, "");
+        if (captured !== undefined && captured !== null) return new Place(captured.name, captured.boxed ? "0" : null, "");
         const role = use.kind();
         const children = this.proc.node(use.node()).children();
         if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
@@ -256,8 +256,10 @@ export class Body {
         const value = this.expression(site, type);
         if (owned && !later) return value;
         const origin = ungroup(this.plan, this.proc, site);
-        if (!owned && (origin.kind() === "Closure" || origin.kind() === "FunctionValue"
-            || origin.kind() === "ExternalValue" || origin.releaseKind() === null || origin.releaseRole() !== "Temporary")) return value;
+        if (!owned && (origin.kind() === "FunctionValue" || origin.kind() === "ExternalValue"
+            || origin.releaseKind() === null || origin.releaseRole() !== "Temporary")) return value;
+        if (!owned && origin.kind() === "Closure" && (origin.captureCount() === 0 || origin.captureGrant(0) !== "Owned"
+            || !this.plan.hasEnvironment(origin.type()))) return value;
         const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, type);
         return drop === null ? value : this.acquire(value, drop, owned ? transfers : null);
     }
@@ -275,7 +277,7 @@ export class Body {
             if (name === null) return "";
             target = name;
         } else if (role === "ValueCall") {
-            const expression = this.expression(use.callee());
+            const expression = this.argument(use.callee(), use.callableType(), false, true, transfers);
             if (this.plan.hasEnvironment(use.callableType()) || this.plan.hasEnvironment(this.use(use.callee()).type())) {
                 const value = this.temp();
                 setup = value + " = " + expression + ", ";
@@ -285,7 +287,8 @@ export class Body {
             const receiver = use.receiver();
             if (receiver === null) return this.fail(site, "Missing interface receiver");
             const holder = this.temp();
-            setup = holder + " = " + this.expression(receiver) + ", ";
+            setup = holder + " = " + this.argument(receiver, this.use(receiver).type(), use.receiverAccess() === "Owned",
+                use.argumentCount() > 0, transfers) + ", ";
             target = holder + "." + this.plan.slot(use.declaration());
             args.push(holder + ".value");
         } else {
@@ -338,20 +341,21 @@ export class Body {
         nested.depth = this.depth;
         nested.nested = true;
         nested.aliases.push(...this.aliases);
-        nested.captures = this.captures;
+        nested.captures = this.proc.environment(use.node());
         const inputs: string[] = [];
         const values: string[] = [];
         const releases: string[] = [];
         if (use.captureCount() !== 0 && use.captureGrant(0) === "Owned") {
-            const captured = new Captures(this.proc, this.plan.prefix, use, this.captures);
-            nested.captures = captured;
+            const captured = nested.captures;
+            if (captured === null) return this.fail(use.node(), "Missing closure environment");
             for (let i = 0; i < use.captureCount(); i += 1) {
                 const release = this.proc.module.releases.symbol(this.plan, this.proc, use.node(), use.captureStorage(i));
                 const place = this.address(use.captureSite(i), release !== null);
-                const input = captured.name(i);
-                inputs.push(input);
-                values.push(release === null ? place.withSetup(place.read()) : this.take(place));
-                if (release !== null) releases.push("if (" + input + " !== void 0) " + release + "(" + input + ");");
+                const slot = captured.slot(i);
+                const value = release === null ? place.withSetup(place.read()) : this.take(place);
+                inputs.push(slot.name);
+                values.push(slot.boxed ? "[" + value + "]" : value);
+                if (release !== null) releases.push("if (" + slot.read() + " !== void 0) " + release + "(" + slot.read() + ");");
             }
         }
         const signature = this.plan.type(use.type());
@@ -361,6 +365,7 @@ export class Body {
         const children = this.proc.node(use.node()).children();
         const args: string[] = [];
         const setup: string[] = [];
+        const parameters: string[] = [];
         for (let i = 0; i < signature.parameterCount(); i += 1) {
             const binding = children.at(i);
             const name = this.local(binding);
@@ -369,15 +374,27 @@ export class Body {
                 const key = this.plan.prefix + "argKey" + decimal(this.proc.node(binding).span().start());
                 args.push(key);
                 nested.aliases.push(new Alias(binding, new Place(name, key, "")));
-            } else if (this.proc.isBoxed(binding)) setup.push(name + " = [" + name + "];");
+            } else {
+                const boxed = this.proc.isBoxed(binding);
+                if (boxed) setup.push(name + " = [" + name + "];");
+                if (signature.parameterAccess(i) === "OwnedArgument") {
+                    const cleanup = nested.bindingCleanup(binding, boxed ? name + "[0]" : name);
+                    if (cleanup !== null) parameters.push(cleanup);
+                }
+            }
         }
         if (nested.returnHome.indirect) args.push(this.plan.prefix + "out");
         const body = children.at(children.count() - 1);
         const block = this.proc.node(body).kind() === "Block";
         const code = block ? nested.statement(body, "") : nested.returned(body);
         const lead = nested.preamble(setup);
-        const result = block ? "{" + lead + code.slice(1) : lead === "" ? code : "{" + lead + "\n    "
-            + nested.protect(0, "return " + code + ";") + "\n}";
+        let result = code;
+        if (parameters.length !== 0) {
+            const content = block ? code.slice(1, -1).trimEnd() : "\n    " + nested.protect(0, "return " + code + ";");
+            result = "{" + lead + "\n    try {" + content.replaceAll("\n", "\n    ") + "\n    } finally {\n        "
+                + parameters.reverse().join("\n        ") + "\n    }\n}";
+        } else if (block) result = "{" + lead + code.slice(1);
+        else if (lead !== "") result = "{" + lead + "\n    " + nested.protect(0, "return " + code + ";") + "\n}";
         const arrow = "((" + args.join(", ") + ") => " + result.replaceAll("\n", "\n    ") + ")";
         if (inputs.length === 0) return arrow;
         const closure = releases.length === 0 ? arrow
@@ -397,7 +414,7 @@ export class Body {
         const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
             || role === "PayloadCopy" || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
                 || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
-        let raw = this.captures?.find(this.plan, this.proc, site) ?? this.lower(use);
+        let raw = this.captures?.find(this.plan, this.proc, site)?.read() ?? this.lower(use);
         if (role === "LocalRead" || role === "LocalCopy" || role === "ParameterRead" || role === "ParameterCopy"
             || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy"
             || role === "PayloadRead" || role === "PayloadCopy") {
