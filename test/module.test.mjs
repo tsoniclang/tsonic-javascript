@@ -47,7 +47,6 @@ function nested(wrap, depth) {
     code.compare(truth, "less", [n], wrap === wraps.alternatives ? 0 : 1000);
     const inside = left => left === 0 ? code.write([n], code.compute(code.temporary(int32), "Add", [n], 1)) : wrap(code, () => inside(left - 1), { truth });
     inside(depth - 1);
-    if (wrap === wraps.scopes) code.facts({ exits: Array.from({ length: depth - 1 }, () => []) });
     finish(code, "count", code.copy(code.temporary(int32), [n]));
     return program;
 }

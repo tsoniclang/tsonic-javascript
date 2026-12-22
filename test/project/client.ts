@@ -177,7 +177,9 @@ class Draft {
     operations: IdList<OperationRow>;
 
     constructor() {
-        this.code = new BodyRows();
+        let code = new BodyRows();
+        code.scopes.add(new ScopeMark());
+        this.code = move(code);
         this.facts = new Facts();
         this.inputs = new IdList<Slot>();
         this.captures = new IdList<Slot>();
@@ -278,7 +280,7 @@ function finish(draft: owned<Draft>, result: Id<Slot> | null): Verified {
     const noFacts = new Facts();
     let facts = move(draft.facts);
     draft.facts = move(noFacts);
-    plainFacts(facts, code.operations.count());
+    plainFacts(facts, code);
     return new Verified(new Body(move(code), inputs, captures, result, root), move(facts));
 }
 
