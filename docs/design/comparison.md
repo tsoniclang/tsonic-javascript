@@ -25,7 +25,7 @@ The tests in `test/*.test.mjs` describe the new compiler. They do not know that 
         recorder.mjs          the program of F03 and its provider
         trace.mjs             a program that notes events
 
-`cases` and `command` import nothing of the others. `outcome` uses `command`, and `run` uses all of them.
+`cases` and `command` import nothing of the others. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases` and `outcome`.
 
 ## A case
 
@@ -96,7 +96,7 @@ Cases are independent, and up to four run at the same time. The folders are crea
 
 `test/replay.test.mjs` uses a small command in place of a compiler. The source says what it does, so each form of an outcome has a test: accepted, refused with each form of a place, limited, a stack trace, and an end by a signal. The other tests change a copy of recorded data in every part (result, code, place, order, manifest, output of a run) and expect exactly this difference, and they check the rules for rows. One test reads the whole corpus: each case is complete, each file of `examples` occurs in one, each row has its case, and each number of `output.md` in a row exists there.
 
-The comparison of 0.2.0 with its record takes about 12 seconds on 4 processors. It is done when the corpus changes, not with the tests, because the tests do not download a compiler.
+The comparison of 0.2.0 with its record takes about 15 seconds with four at a time. It is done when the corpus changes, not with the tests, because the tests do not download a compiler.
 
 ## Tests of whole programs
 
