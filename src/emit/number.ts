@@ -1,10 +1,10 @@
-import { type Convert, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual,
-    type NumericOperation } from "@core/compute";
+import type { Convert } from "@core/compute";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, type NumericDomain } from "@names/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive,
     opRemainder, opShiftLeft, opShiftRight, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
-import { modeChecked } from "@types/operators";
+import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual,
+    relationLess, relationLessEqual } from "@types/operators";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { wide, width } from "../layout/shape.js";

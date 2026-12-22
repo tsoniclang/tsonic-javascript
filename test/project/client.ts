@@ -4,7 +4,7 @@ import { Table } from "@base/table";
 import { Body, BodyRows } from "@core/body";
 import { Capture, ClosureBuild, InterfaceBuild } from "@core/build";
 import { builtLock, builtMutex, BuiltInTarget, Call, type Target } from "@core/call";
-import { Arithmetic, NumericOperation } from "@core/compute";
+import { Arithmetic } from "@core/compute";
 import { domainInt32 } from "@names/standard";
 import { AggregateConstant, CallableConstant, type Constant, TextConstant } from "@core/constant";
 import type { ClosureKey, DeliveryKey, ExternalKey, InstanceId, InstanceKey, ModuleConstantKey } from "@core/key";
@@ -21,14 +21,16 @@ import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary
 import { Closure, Instance, ordinaryForm, taskForm } from "@core/function";
 import { Program, ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@core/signature";
+import { type EntryRow, entryRows, type ModuleRow, moduleRows } from "@public/program";
 import { ExternalRules } from "@source/external";
 import type { ParameterRule } from "@source/parameter";
+import type { Declaration } from "@names/declaration";
 import type { ModuleKey } from "@source/project";
 import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
 import { opAdd } from "@syntax/operators";
 import { kindNominal } from "@types/domains";
-import { modeChecked } from "@types/operators";
+import { modeChecked, NumericOperation } from "@types/operators";
 import { Types } from "@types/formation";
 import { mutablePassing, ownedPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
@@ -100,6 +102,20 @@ export function endless(project: mut<Project>): uint32 {
     field(project.builder, "next", inside, 2);
     layoutOf(project.builder, type, "Endless");
     return type.position;
+}
+// The types that a definition leaves in the table if no function reaches it: its class has no layout. One type is open.
+export function leavesTypes(project: mut<Project>): void {
+    const type = declared(project.builder, kindNominal);
+    const variable = project.builder.types.parameter(new Id<Declaration>(1000), 0);
+    containing(project, type.position);
+    containing(project, variable.position);
+}
+function containing(project: mut<Project>, item: uint32): void {
+    mutexOf(project, item);
+    counted(project, item);
+    const nullable = optional(project, item);
+    const row = array(project.builder, nullable, 3);
+    mutexOf(project, row);
 }
 export function owner(project: mut<Project>, name: string): uint32 { return record(project.builder, name); }
 export function hook(project: mut<Project>, type: uint32, instance: uint32): void { cleanup(project.builder, type, instance + 1); }
@@ -318,6 +334,8 @@ export function starts(project: mut<Project>, instance: uint32): void { project.
 export function emit(project: owned<Project>, options: JavaScriptOptions): JavaScriptEmission { return emitJavaScript(finished(move(project)), options); }
 
 // A program can be asked for its external functions once.
+export function modulesOf(project: owned<Project>): List<ModuleRow> { return moduleRows(finished(move(project))); }
+export function entriesOf(project: owned<Project>): List<EntryRow> { return entryRows(finished(move(project))); }
 export function externalSites(project: owned<Project>): List<ExternalSite> { return externals(finished(move(project))); }
 
 function finished(project: owned<Project>): Program {

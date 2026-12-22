@@ -13,6 +13,29 @@ function library() {
 }
 const provider = 'export const calls = [];\nexport function run() { calls.push("run"); }\nexport function other() { calls.push("other"); }\n';
 
+test("types of definitions that nothing reaches are not in the output", () => {
+    const make = left => {
+        const { project, main } = library();
+        if (left) project.leaveTypes();
+        project.publish(main, "run", project.function(main, "run", code => { code.call(project.taking(main, "take", project.holder(project.number))); }));
+        return project;
+    };
+    for (const worker of [false, true]) assert.deepEqual(texts(make(true).done(worker)), texts(make(false).done(worker)));
+});
+
+test("the interface of the frontend lists the modules and the entries that a selection names", () => {
+    const make = () => {
+        const { project, main } = library(), other = project.module("other.ts");
+        project.entry(main, "run", project.function(main, "run"));
+        project.entry(other, "stop", project.function(other, "halt"));
+        return project;
+    };
+    const modules = make().modules();
+    assert.deepEqual(modules.map(row => row.module), ["main.ts", "other.ts"]);
+    for (const row of modules) assert.deepEqual(Object.keys(row), ["instance", "module", "path"]);
+    assert.deepEqual(make().entries(), [{ root: 0, name: "run" }, { root: 1, name: "stop" }]);
+});
+
 // R458
 test("an application emits its main and selects nothing", () => {
     const start = extra => {

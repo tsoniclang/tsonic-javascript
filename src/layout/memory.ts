@@ -70,6 +70,8 @@ export class SharedMemory {
         const known = this.sizes.at(type.position);
         if (known !== 0) return known - 1;
         if (depth === deepest) return new Endless();
+        // A class that no function of the program uses.
+        if (!shapes.closed(type)) return new Unstored("Class");
         const shape = shapes.at(type);
         let size: uint32 | MemoryProblem = 0;
         if (is<NumberShape>(shape)) size = width(shape.domain) / 8;

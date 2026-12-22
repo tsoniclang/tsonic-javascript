@@ -87,6 +87,8 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Unions.** The arms are told apart by `null` and `typeof` if every arm has a different form. Otherwise the union is `{ tag, value }`, and absence stays `null`. The tag is a small number that belongs to the arm type in the whole program, so a value that goes from one tagged union into another keeps its object. `Widen` adds the tag, or nothing if both unions have the same form. Taking an arm out of a tagged union reads `value`.
 
+**Types that nothing uses.** The type table of a program also has types of definitions that no function reaches: open types, and classes without a layout. Tables with one row for each type are filled once, in the order of the types, and skip them. They are never an error, and they add nothing to the output. Only the numbers of the tags can change with them.
+
 **Copy.** Three cases, by the closed type:
 1. Numbers, text and other values without parts that change: the value itself.
 2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
