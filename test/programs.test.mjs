@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compileClient } from "@tsonic/host/build";
 import { formats } from "../scripts/target-sources.mjs";
 import { store } from "./project/build.mjs";
-import { apply, conditional, fibonacci, loop, main, math, sum } from "./programs/sources.mjs";
+import { apply, conditional, counter, fibonacci, finish, loop, main, math, nested, release, returned, sum } from "./programs/sources.mjs";
 
 let api;
 
@@ -71,4 +71,33 @@ test("an application enters main through the emitted launcher", async () => {
     assert.ok(project.files.some(file => file.path === project.launcher));
     const output = execFileSync(process.execPath, [fileURLToPath(path(project.launcher))], { timeout: 5000 });
     assert.equal(output.length, 0);
+});
+
+test("a constructor, static method and mutable receiver agree on input order", async () => {
+    const { run } = await library(counter);
+    assert.equal(run(40), 42);
+    assert.equal(run(-2), 0);
+});
+
+test("a nested store survives a move into an owned parameter", async () => {
+    const { run } = await library(nested);
+    assert.equal(run(41), 42);
+    assert.equal(run(0), 1);
+});
+
+test("cleanup reaches an owned field exactly once on either exit", async () => {
+    const { run } = await library(release);
+    assert.equal(run(false), 1);
+    assert.equal(run(true), 1);
+});
+
+test("an owned method receiver discharges the finish obligation", async () => {
+    const { run } = await library(finish);
+    assert.equal(run(), 42);
+});
+
+test("writing through a returned mutable place changes the original field", async () => {
+    const { run } = await library(returned);
+    assert.equal(run(40), 42);
+    assert.equal(run(1), 3);
 });

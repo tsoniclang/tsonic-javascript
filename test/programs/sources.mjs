@@ -41,3 +41,82 @@ export const main = `export function main(): void {
     x += 1;
     if (x !== 2) { const fault = 1 / 0; }
 }`;
+
+export const counter = `class Counter {
+    value: int32;
+    constructor(start: int32) { this.value = start; }
+    static initial(): int32 { return 2; }
+    add(this: mut<Counter>, n: int32): void { this.value += n; }
+    read(): int32 { return this.value; }
+}
+
+export function run(n: int32): int32 {
+    let counter = new Counter(Counter.initial());
+    counter.add(n);
+    return counter.read();
+}`;
+
+export const nested = `class Count {
+    n: int32;
+    constructor(n: int32) { this.n = n; }
+}
+
+class Box {
+    count: Count;
+    constructor(n: int32) { this.count = new Count(n); }
+}
+
+function take(box: owned<Box>): int32 { return box.count.n; }
+
+export function run(n: int32): int32 {
+    let box = new Box(n);
+    box.count.n = box.count.n + 1;
+    return take(move(box));
+}`;
+
+export const release = `class Log {
+    value: int32;
+    constructor() { this.value = 0; }
+}
+class Stamp {
+    log: mut<Log>;
+    constructor(log: mut<Log>) { this.log = log; }
+    @drop record(this: mut<Stamp>): void { this.log.value += 1; }
+}
+class Envelope {
+    stamp: Stamp;
+    constructor(log: mut<Log>) { this.stamp = new Stamp(log); }
+}
+function work(log: mut<Log>, early: boolean): void {
+    const first = new Envelope(log);
+    if (early) return;
+}
+export function run(early: boolean): int32 {
+    let log = new Log();
+    work(log, early);
+    return log.value;
+}`;
+
+export const finish = `class Receipt {
+    amount: int32;
+    constructor(amount: int32) { this.amount = amount; }
+    @finish settle(this: owned<Receipt>): void { this.amount = 0; }
+}
+export function run(): int32 {
+    let receipt = new Receipt(42);
+    const amount = receipt.amount;
+    move(receipt).settle();
+    return amount;
+}`;
+
+export const returned = `class Counter {
+    value: int32;
+    constructor(start: int32) { this.value = start; }
+    current(this: mut<Counter>): mut<int32> { return this.value; }
+}
+export function run(start: int32): int32 {
+    let counter = new Counter(start);
+    let place: mut<int32> = counter.current();
+    place += 2;
+    return counter.value;
+}`;
