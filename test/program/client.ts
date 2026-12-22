@@ -28,7 +28,7 @@ import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@plat
 import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
 import { modeChecked } from "@types/operators";
 import { Delivery, Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@program/function";
+import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@program/function";
 import { ArmPart, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@program/layout";
 import { Program, ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@program/signature";
@@ -566,10 +566,13 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
     return new Verified(move(body), move(facts));
 }
 
+function bodyForm(number: uint32): BodyForm {
+    if (number === 0) return ordinaryForm;
+    return number === 1 ? taskForm : sequenceForm;
+}
+
 export function instance(builder: mut<Builder>, draft: owned<Draft>, name: string, result: uint32, type: uint32, mode: uint32): uint32 {
-    let form = ordinaryForm;
-    if (draft.form === 1) form = taskForm;
-    else if (draft.form === 2) form = sequenceForm;
+    const form = bodyForm(draft.form);
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.instances.count();
     const named = definition(builder, name);
@@ -578,9 +581,10 @@ export function instance(builder: mut<Builder>, draft: owned<Draft>, name: strin
 }
 
 export function closure(builder: mut<Builder>, draft: owned<Draft>, result: uint32, type: uint32, mode: uint32): uint32 {
+    const form = bodyForm(draft.form);
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.closures.count();
-    builder.rows.closures.append(new Closure(origin(), ordinaryForm, header, finish(move(draft), result)));
+    builder.rows.closures.append(new Closure(origin(), form, header, finish(move(draft), result)));
     return position;
 }
 

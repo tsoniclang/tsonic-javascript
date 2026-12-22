@@ -148,6 +148,7 @@ class Code {
     close(result, body, captures) {
         for (const [from, place] of captures) client.capture(this.draft, from, this.place(place));
         client.closes(this.draft, result, body);
+        return result;
     }
     show(result, delivery, from, content = "change") { client.shows(this.draft, result, delivery, from, mode[content]); return result; }
 

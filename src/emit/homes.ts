@@ -63,7 +63,7 @@ export class Homes {
     // One more than the block of the first mention, or zero, and the position there.
     private blocks: Marks;
     private positions: Marks;
-    // The number of writes, and one more than the last operation that writes.
+    // The number of writes, and one more than the last operation of this body that writes, or zero.
     private writes: Marks;
     private writers: Marks;
     private constants: Marks;
@@ -98,7 +98,7 @@ export class Homes {
 
     // Whether the only operation that writes the slot is where the slot is declared.
     private first(levels: Levels, slot: uint32): boolean {
-        if (this.writes.at(slot) !== 1) return false;
+        if (this.writes.at(slot) !== 1 || this.writers.at(slot) === 0) return false;
         const written = levels.operation(new Id<OperationRow>(this.writers.at(slot) - 1));
         return written.block + 1 === this.blocks.at(slot) && written.position === this.positions.at(slot);
     }
