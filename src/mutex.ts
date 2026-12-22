@@ -155,7 +155,7 @@ export class Mutexes {
                 const args = concat("view, offset + i * ", decimal(child.size));
                 const initial = scalar === null ? "Array" : arrayClass(scalar);
                 intro = "const values = ";
-                load = concat(join5("new ", initial, "(", length, ");\n    for (let i: uint32 = 0; i < "),
+                load = concat(join5("new ", initial, "(", length, ");\n    for (let i = 0; i < "),
                 join6(length, "; i += 1) values[i] = ", child.load, "(", args, ");\n    return values"));
                 appendRow(stores, concat(join3("for (let i = 0; i < ", length, "; i += 1) "),
                 join4(child.store, "(", args, ", value[i]);")));

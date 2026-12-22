@@ -2,7 +2,7 @@
 import type { CheckedProgram, EntryRef, Outcome } from "@tsonic/host";
 import { Error, move, type borrow, type owned, type uint32 } from "./platform/core.js";
 import type { InputList } from "./platform/input.js";
-import { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "./project.js";
+import { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM, locationArguments, type JavaScriptDiagnostic } from "./project.js";
 
 export function checkedProgram(result: Outcome): borrow<CheckedProgram> {
     return result.program();
@@ -42,16 +42,13 @@ export function nodeProvider(program: CheckedProgram, index: uint32, evidence: L
     if (contract === null) return null;
     const type = program.type(row.declaredType());
     const signature = type.value();
-    let extra: uint32 = signature.resultAccess() === "Mut" ? 1 : 0;
-    for (let slot: uint32 = 0; slot < signature.parameterCount(); slot += 1) {
-        if (signature.parameterAccess(slot) === "MutArgument") extra += 1;
-    }
+    const extra = locationArguments(signature);
     const binding = new JavaScriptBinding(ref, contract.revision(), "./platform.mjs", row.name(), evidence,
         extra === 0 ? "Values" : "Locations");
     return new Provider(binding, signature.parameterCount() + extra);
 }
 
-export class BindingSite {
+export class SourceSite {
     readonly source: string;
     readonly start: uint32;
 
@@ -61,12 +58,17 @@ export class BindingSite {
     }
 }
 
-export function bindingSite(program: CheckedProgram, binding: JavaScriptBinding): BindingSite {
+export function bindingSite(program: CheckedProgram, binding: JavaScriptBinding): SourceSite {
     const declaration = program.declaration(binding.declaration);
     const contract = declaration.value().external();
     if (contract === null) throw new Error("Missing checked external contract");
     const source = program.source(declaration.value().module()).value().key().module();
-    return new BindingSite(source, contract.start());
+    return new SourceSite(source, contract.start());
+}
+
+export function diagnosticSite(diagnostic: JavaScriptDiagnostic): SourceSite | null {
+    const span = diagnostic.span;
+    return span === null ? null : new SourceSite(span.key().module(), span.start());
 }
 
 export function nodeOptions(entries: owned<InputList<EntryRef>>, providers: owned<InputList<JavaScriptBinding>>,

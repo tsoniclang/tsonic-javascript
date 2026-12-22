@@ -37,7 +37,9 @@ export async function generate(api, result, spec, declarations, entries, bridges
     const emission = api.emitJavaScript(program, options);
     if (emission.diagnostic !== null) {
         const {code, message} = emission.diagnostic;
-        throw new Error(code + " " + message);
+        const site = api.diagnosticSite(emission.diagnostic);
+        const where = site === null ? "" : " " + site.source + "@" + site.start;
+        throw new Error(code + " " + message + where);
     }
     await publish(destination, emission.project, false, binding => api.bindingSite(program, binding), files);
     console.log("Emitted", emission.project.files.length, "modules", emission.project.bindings.length, "required bindings");

@@ -7,7 +7,7 @@ import { type List, appendRow, createList, editRow, item, rowCount } from "./pla
 import { findName } from "./platform/names.js";
 import type { MutexOperation } from "./platform/vocabulary.js";
 import { OutputModule, Procedure } from "./procedure.js";
-import { JavaScriptDiagnostic, type JavaScriptSelection, type NodeESM, type TargetCode } from "./project.js";
+import { JavaScriptDiagnostic, locationArguments, type JavaScriptSelection, type NodeESM, type TargetCode } from "./project.js";
 import { Units, register } from "./units.js";
 import { Unions } from "./unions.js";
 import { concat, decimal, join3, join4, nonblank } from "./text.js";
@@ -293,12 +293,7 @@ export class Plan {
             return null;
         }
         const type = program.type(declaration.declaredType());
-        const signature = type.value();
-        let mutable = signature.resultAccess() === "Mut";
-        for (let i: uint32 = 0; i < signature.parameterCount(); i += 1) {
-            if (signature.parameterAccess(i) === "MutArgument") mutable = true;
-        }
-        if (mutable && selected.convention !== "Locations") {
+        if (locationArguments(type.value()) !== 0 && selected.convention !== "Locations") {
             this.refuse("JS_PROVIDER", concat("Mutable operation requires a Locations binding for ", declaration.name()), proc, use.node());
             return null;
         }

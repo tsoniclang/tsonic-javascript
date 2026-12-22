@@ -1,9 +1,18 @@
-import { move, type ImplicitlyCopyable, type owned } from "./platform/core.js";
+import { move, type ImplicitlyCopyable, type owned, type uint32 } from "./platform/core.js";
 import type { InputList } from "./platform/input.js";
 import type { List } from "./platform/rows.js";
 import type { Convention, JavaScriptArgument, JavaScriptResult, Profile, TargetCode } from "./platform/vocabulary.js";
 export type { JavaScriptArgument, JavaScriptResult, TargetCode } from "./platform/vocabulary.js";
-import type { DeclarationRef, EntryRef, ModuleKey, ModuleRef, NodeRef, Span } from "@tsonic/host";
+import type { CheckedType, DeclarationRef, EntryRef, ModuleKey, ModuleRef, NodeRef, Span } from "@tsonic/host";
+
+// Each mutable parameter carries a selector and a mutable result has a trailing output slot.
+export function locationArguments(signature: CheckedType): uint32 {
+    let extra: uint32 = signature.resultAccess() === "Mut" ? 1 : 0;
+    for (let slot: uint32 = 0; slot < signature.parameterCount(); slot += 1) {
+        if (signature.parameterAccess(slot) === "MutArgument") extra += 1;
+    }
+    return extra;
+}
 
 // Evidence covers the identified implementation and its complete load closure.
 export class LoadingEvidence implements ImplicitlyCopyable {

@@ -409,15 +409,22 @@ export class Body {
         if (use.captureCount() !== 0 && use.captureGrant(0) === "Owned") {
             const captured = captures;
             if (captured === null) return this.fail(ctx, use.node(), "Missing closure environment");
+            let transfers = createList<string>();
             for (let i: uint32 = 0; i < use.captureCount(); i += 1) {
                 const release = symbol(ctx.program, this.plan, ctx.id, use.node(), use.captureStorage(i));
                 const place = this.address(ctx, use.captureSite(i), release !== null, false);
-                const value = release === null ? place.withSetup(place.read()) : this.take(place);
+                let value = release === null ? place.withSetup(place.read()) : this.take(place);
+                if (release !== null && i + 1 < use.captureCount()) {
+                    const saved = this.acquire(release);
+                    appendRow(transfers, concat(saved, " = void 0"));
+                    value = join5("(", saved, " = ", value, ")");
+                }
                 const slot = item(this.plan.entries, ctx.id).environments.slot(captured, i);
                 appendRow(inputs, slot.name);
                 appendRow(values, slot.boxed ? join3("[", value, "]") : value);
                 if (release !== null) appendRow(releases, concat(join3("if (", slot.read(), " !== void 0) "), join4(release, "(", slot.read(), ");")));
             }
+            this.handoff(values, transfers);
         }
         const signatureRead = ctx.program.type(use.type());
         const signature = signatureRead.value();
