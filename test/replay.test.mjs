@@ -40,6 +40,22 @@ test("an accepted program has its manifest and the output of every run", async (
     });
 });
 
+test("a script finds the module of the first entry, and the names of the modules do not matter", async () => {
+    const script = 'import { answer } from "./out/@entry"; console.log(answer);';
+    const source = `
+        import { mkdirSync, writeFileSync } from "node:fs";
+        mkdirSync("out");
+        const entry = (module, name) => ({ module, name, parameters: [], result: "Direct" });
+        const entries = [entry("module2.mjs", "answer"), entry("module0.mjs", "other"), entry("module2.mjs", "again")];
+        writeFileSync("out/manifest.json", JSON.stringify({ profile: "Node", launcher: null, entries, bindings: [] }));
+        writeFileSync("out/module2.mjs", "export const answer = 42;");
+    `;
+    const found = await outcome({ arguments: ["--out", "out", "main.mjs"], files: { "main.mjs": source, "run.mjs": script },
+        runs: [{ arguments: ["run.mjs"], environment: {} }] }, driver, join(folder, "case" + (count += 1)));
+    assert.deepEqual(found.manifest.entries.map(entry => entry.module), ["module0.mjs", "module1.mjs", "module0.mjs"]);
+    assert.deepEqual(found.runs, [{ status: 0, output: "42\n", error: null }]);
+});
+
 test("a refused program has its codes and places in order", async () => {
     assert.deepEqual(await result(refusing("main.ts:2:5 SYN11 explained", "  related main.ts:1:1", "a/b.ts:1:7 BODY02 \"x\" explained",
         "main.ts@30 JS_NAME explained", " JS_ROOT explained", "IN05 utf8 main.ts explained")), {
@@ -130,6 +146,17 @@ test("the command compares the cases that it is given", async () => {
     assert.match(other.output, /diagnostics\.0\.code: "JS_NAME" expected, "JS_ROOT" found/);
     assert.match((await compare([], "exports/absent")).error, /No such case: exports\/absent/);
     assert.deepEqual(selected(["a/b", "a/c", "ab/c"], ["a"]), ["a/b", "a/c"]);
+});
+
+test("the table of the differences has the entries of the high-level design, in their order", async () => {
+    const list = await readFile(new URL("../spec/current/HLD.md", import.meta.resolve("@tsonic/host/build")), "utf8");
+    const section = list.slice(list.indexOf("\n## 11."), list.indexOf("\n## 12."));
+    const entries = [...section.matchAll(/^- (.*)$/gm)].map(([, text]) => text).slice(0, -1);
+    const table = await readFile("docs/design/comparison.md", "utf8");
+    const rows = [...table.slice(table.indexOf("| Entry | Reason |")).split("\n\n")[0].matchAll(/^\| (.*?) \|/gm)].map(([, text]) => text).slice(2);
+    assert.deepEqual(entries.filter((entry, position) => !entry.startsWith(rows[position] ?? "(no row)")), []);
+    assert.equal(rows.length, entries.length);
+    for (const { name, reason } of intended) if (typeof reason.entry === "string") assert.ok(rows.includes(reason.entry), name);
 });
 
 test("the corpus is complete", async () => {

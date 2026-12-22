@@ -15,7 +15,7 @@
     "main.ts": "\n            class Value { then(): int32 { return 20; } }\n            export function then(): int32 { return 1; }\n            export function run(): int32 {\n                const then: int32 = 22;\n                const item = new Value();\n                return item.then() + then;\n            }\n        ",
     "run1.mjs": "import \"./out/module0.mjs\";",
     "run2.mjs": "await import(\"./out/module0.mjs\");",
-    "run3.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/module0.mjs\";\nassert.equal(api.run(), 42); assert.equal(api.then, undefined);"
+    "run3.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/@entry\";\nassert.equal(api.run(), 42); assert.equal(api.then, undefined);"
   },
   "runs": [
     {

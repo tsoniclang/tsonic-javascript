@@ -38,7 +38,7 @@ A file is `corpus/<group>/<name>.json`. The group is the test file that the prog
 | `runs` | rows `{ arguments, environment }`: what to run with Node in the folder after the output was written |
 | `recorded` | the outcome with 0.2.0 |
 
-A script imports the output, calls it and tests the results. A test that fails is a run that fails, so the empty output and the status 0 of most runs contain what the script has tested.
+A script imports the output, calls it and tests the results. `./out/@entry` in a script stands for the module of the first entry in the manifest, because a compiler is free to name the output modules. A script that only loads every module names them by number. A test that fails is a run that fails, so the empty output and the status 0 of most runs contain what the script has tested.
 
 The programs are those of the whole-program tests, and those contain every file of `examples`. Two differences between a test and its case:
 - The provider for the C function `abs` is written in JavaScript in the corpus. The provider is not what is compared, and a case then needs no C compiler.
@@ -60,7 +60,7 @@ Three groups are written for the comparison, because no test had such a program:
 | `limited` | status 1, and the error output begins with a limit of the frontend that is exceeded | `dimension` |
 | `failed` | everything else: another status, a signal, the time limit, or a text that is not a diagnostic | `error` |
 
-- `manifest` is the content of `manifest.json`.
+- `manifest` is the content of `manifest.json`. The modules of its entries are numbered in the order in which the entries name them.
 - A row of `runs` is `{ status, output, error }`. `error` is the first line of the error output that names an error, or null. The other lines contain paths and positions in the output, which are not compared.
 - A row of `diagnostics` is `{ code, place }` in the order of the command. `place` is `path:line:column` for a diagnostic of the frontend, `path@offset` for one of the emission, or null. The explanation is not part of it, because its wording is free. Related places are not part of it either.
 
@@ -79,7 +79,36 @@ An intended difference is in one of two lists: section 8 of [output.md](output.m
 
 So a second, unintended difference in the same case is reported, and so is a row whose case does what was recorded. A row for a case that does not exist is an error.
 
-Of the list in `HLD.md` three entries have a case: the errors of ownership after a type error, the generic requirement that becomes nullable, and the arm that is moved out of a union. The others cannot be seen with a source file and the command: they are about references and inputs that a caller of the API makes.
+### The list of the frontend
+
+One row for each entry of the list in `HLD.md`, in its order. The first column has the first words of the entry. A name in the last column is a case of this corpus. A name after the word case belongs to the [cases of the frontend](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md), whose `intended.mjs` has a row for it.
+
+| Entry | Reason | Shown by |
+| --- | --- | --- |
+| Generated JavaScript text changes | The output is made from the closed program and not from checked syntax. Checks that cannot fail are left out, and an address is passed only where a value can be replaced. | no comparison reads the text; the cost tests measure size and speed |
+| A function with a type error | A body with a type error has no complete operations. An ownership error in it can be a consequence of the first error. | `language/a-type-error-together-with-an-ownership-error` |
+| Work limits count language events | The number of internal rows changes with every change of the compiler. The events belong to the program. | the group `limits`: the dimension is compared, the numbers are not |
+| References from another program | The functions take texts and numbers, and a result is plain rows. A caller has no reference that could belong to another program. | not visible with the command |
+| A class can implement a generic requirement | The requirement is compared after the substitution. `T | null` is then the ordinary type `int32 | null`. | `language/a-generic-requirement-that-becomes-nullable` |
+| Moving a releasable arm out of a union | The new owner gets the value. 0.2.0 lost it on the way. | `language/a-releasable-arm-moved-out-of-a-union` |
+| A copy of a project object | A project is an ordinary object with readonly fields. A check that an object is genuine costs an accessor for each field and cannot be written for another target. | not visible with the command; `test/project/input` of the frontend |
+| An input row or a key | The functions take texts, so there is no such object. | not visible with the command |
+| At the normal end of a block | The error happens where the scope ends. The range of the whole block does not say that. | case `classes/fields:constructor-completion-read-authority-visibility-2` |
+| A hole on a failure edge | Each error needs its own repair, so one does not hide another. | cases `ownership/scope-ends:two-owners-on-one-edge` and `a-hole-and-an-owner-on-one-edge` |
+| Cleanup is a use of each loan | The hook runs after the value behind its loan was released, and reads it. | case `ownership/scope-ends:hook-reads-an-owner-that-ends-first` |
+| A temporary whose hook can read a loan | The hook runs at the end of the expression, after the last operand was read. It can change what that operand has read. | case `ownership/scope-ends:later-operand-meets-the-loan-of-a-temporary` |
+| An owner declared in the header of a `for` | The scope of the header ends after the loop on every path, also after a `break`. | case `ownership/field-loops:outer-for-initializer-field-owners-5` |
+| If the value of an assignment moves the owner | The destination no longer exists when the value is written. The access error alone does not say that. | case `ownership/scope-ends:value-moves-the-owner-of-the-destination` |
+| If one call has two independent access conflicts | Each conflict needs its own repair. | case `arrays/build:choice-indexing-protects-possible-bases-4` |
+| When a loan escapes through a store | Both arms of a choice can lend the same storage. The place of one loan would hide the other path. | case `ownership/scope-ends:either-arm-of-a-choice-escapes` |
+| Source nesting is at most 128 levels | The compiler calls itself for nested source. A fixed number gives the same result on every host and target, and the stack of a host does not. | cases `limits/budgets:blocks-129` and `parentheses-of-a-value-129` |
+| An arithmetic operation, conversion or shift that cannot fail | A path that does not exist needs no owner to be finished on it. The target leaves out the check for the same reason. | cases `failure/cleanup:hook-handles-every-error-body-4` and `failure/paths:handler-counts-for-end-function-4` |
+| Checks that depend on the paths to a place | Code that no path reaches never runs, so a second store or a wrong path in it changes nothing. | cases `failure/facts:code-no-path-reaches-says-1` and `failure/constructors:readonly-field-stored-once-on-7` |
+| A type error behind an operand that never returns | The end of the function is not reached, so no result is missing there. | case `failure/paths:nothing-follows-operand-never-returns-9` |
+| What a finalizer changes holds after the `try` | The finalizer runs last. The fact from before it can be wrong. | cases `failure/facts:finalizer-changes-holds-afterwards-5` and `-7` |
+| `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver-points-to-unknown-escapes-and-the-first` and `-2` |
+
+The last entry of the list says that any other difference is a defect.
 
 ## The command
 
@@ -94,7 +123,7 @@ Cases are independent, and up to four run at the same time. The folders are crea
 
 ## Tests
 
-`test/replay.test.mjs` uses a small command in place of a compiler. The source says what it does, so each form of an outcome has a test: accepted, refused with each form of a place, limited, a stack trace, and an end by a signal. The other tests change a copy of recorded data in every part (result, code, place, order, manifest, output of a run) and expect exactly this difference, and they check the rules for rows. One test reads the whole corpus: each case is complete, each file of `examples` occurs in one, each row has its case, and each number of `output.md` in a row exists there.
+`test/replay.test.mjs` uses a small command in place of a compiler. The source says what it does, so each form of an outcome has a test: accepted, refused with each form of a place, limited, a stack trace, and an end by a signal. The other tests change a copy of recorded data in every part (result, code, place, order, manifest, output of a run) and expect exactly this difference, and they check the rules for rows. One test reads the whole corpus: each case is complete, each file of `examples` occurs in one, each row has its case, and each number of `output.md` in a row exists there. Another test compares the table above with the list in `HLD.md`, which it reads beside the installed `@tsonic/host`.
 
 The comparison of 0.2.0 with its record takes about 15 seconds with four at a time. It is done when the corpus changes, not with the tests, because the tests do not download a compiler.
 

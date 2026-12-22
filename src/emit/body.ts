@@ -6,7 +6,7 @@ import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
 import { BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope } from "@core/control";
 import { type EdgeWay, wayNo, wayYes } from "@core/edge";
-import { rootScope, type ScopeId, type ScopeMark } from "@core/marks";
+import { rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
 import { type Slot, type SlotId, SlotUse } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
@@ -21,7 +21,7 @@ import { Binding, type Label } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { Routine } from "../tree/routine.js";
-import { build, reusesValue } from "./build.js";
+import { build, finish, reusesValue } from "./build.js";
 import { call, reusesInput } from "./call.js";
 import { type Captured, captured, closureValue, install } from "./closure.js";
 import { Closing } from "./closing.js";
@@ -31,10 +31,11 @@ import { type Exits, needed } from "./exits.js";
 import { type ExpressionId, integer, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
-import { type Outline, Spot } from "./outline.js";
+import type { Levels } from "./levels.js";
+import type { Spot } from "./outline.js";
 import { operand, Stored, taken } from "./place.js";
 import { Plan } from "./plan.js";
-import { finallyForm, type Regions } from "./regions.js";
+import { finallyForm } from "./regions.js";
 import { assign, declare, give, hold, keyName } from "./result.js";
 import { Scopes } from "./scope.js";
 import { Source } from "./source.js";
@@ -49,7 +50,7 @@ class Declarations {
     // For each scope the slots that are declared before its `try`.
     private outside: Marks;
 
-    constructor(source: Source, outline: Outline, regions: Regions, homes: Homes) {
+    constructor(source: Source, levels: Levels, homes: Homes) {
         const slots = source.code.body.rows.slots.count();
         this.first = new Marks(source.code.body.rows.operations.count());
         this.next = new Marks(slots);
@@ -59,22 +60,18 @@ class Declarations {
             if (!declared(source, homes, slot)) continue;
             const home = homes.at(slot);
             if (home === null || home.constant) continue;
-            this.add(source, outline, regions, slot, home.spot);
+            this.add(levels, slot, home.spot);
         }
     }
 
-    private add(this: mut<Declarations>, source: Source, outline: Outline, regions: Regions, slot: SlotId, spot: Spot): void {
-        const blocks = outline.count();
-        if (spot.block < blocks) {
-            const scope = regions.around(outline, spot) === null ? null : outline.scopeOf(spot.block);
-            if (scope !== null) {
-                this.next.set(slot.position, this.outside.at(scope.position));
-                this.outside.set(scope.position, slot.position + 1);
-                return;
-            }
+    private add(this: mut<Declarations>, levels: Levels, slot: SlotId, spot: Spot): void {
+        const scope = levels.begins(spot);
+        if (scope !== null) {
+            this.next.set(slot.position, this.outside.at(scope.position));
+            this.outside.set(scope.position, slot.position + 1);
+            return;
         }
-        const block = spot.block < blocks ? spot.block : outline.scope(new Id<ScopeMark>(spot.block - blocks));
-        const operation = outline.operation(source.code.body.rows, new Spot(block, spot.position));
+        const operation = levels.at(spot);
         this.next.set(slot.position, this.first.at(operation.position));
         this.first.set(operation.position, slot.position + 1);
     }
@@ -96,7 +93,7 @@ function declared(source: Source, homes: Homes, slot: SlotId): boolean {
     const role = source.slot(slot).role;
     if (!is<SlotUse>(role)) return false;
     if (role.label === "error" || homes.returned(slot)) return false;
-    return !source.nested(slot) && !source.lent(slot) && homes.read(slot);
+    return !source.nested(slot) && !source.lent(slot) && source.named(slot) === null && !source.pin(slot) && homes.read(slot);
 }
 
 // A block that is complete: its statements, and the parts of the value that a branch ends with.
@@ -129,7 +126,7 @@ class Writer {
         this.source = source;
         this.exits = plan.exits;
         this.homes = plan.homes;
-        this.declarations = new Declarations(source, plan.outline, plan.regions, plan.homes);
+        this.declarations = new Declarations(source, plan.levels, plan.homes);
         this.scopes = new Scopes(source, plan.outline, plan.exits, plan.regions);
         this.closing = new Closing(source.code, source.layout.releasing, plan.outline, plan.exits);
         this.inputs = new Inputs();
@@ -484,6 +481,7 @@ class Writer {
             if (!end) this.frame.statement(new Return(null));
             return;
         }
+        if (this.homes.literal(id)) finish(this.frame, this.source, this.homes, result);
         const direct = this.homes.returned(result);
         const out = this.out;
         let key: ExpressionId | null = null;

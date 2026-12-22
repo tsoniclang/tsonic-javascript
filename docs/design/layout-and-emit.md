@@ -23,6 +23,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/loan-scan | reads all operations and adds an edge for each loan that is passed on | |
 | layout/loan-graph | what follows from the edges: which nodes need an address, which keys reach them | |
 | layout/key | what is known about a key: nothing, one constant, different ones | |
+| layout/loan-place | for each loan that only names a place, that place | what an operation reads: `core/inputs` of the frontend |
 | layout/loan | the answers: direct or address, the key, slots that are kept in an array | |
 | layout/layout | `Layout`, which holds the answers of the files above | |
 | emit/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
@@ -52,7 +53,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
 | emit/cases | the different lists of one region, and the number of each exit | statements |
-| emit/release | a list of releases as statements, the release function of a type, the variables of flags | when a list applies |
+| emit/flags | the variables of flags, and the assignments on their edges | |
+| emit/release | a list of releases as statements, the release function of a type | when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
 | emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
@@ -85,18 +87,18 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 
 An interface value was an object with the table as its prototype. Measured with Node 26.13.1: creating one took 90 ns, and with the table in a field 7 ns. A call takes 18 ns and 15 ns.
 
-**Unions.** The arms are told apart by `null` and `typeof` if every arm has a different form. Otherwise the union is `{ tag, value }`, and absence stays `null`. The tag is a small number that belongs to the arm type in the whole program, so a value that goes from one tagged union into another keeps its object. `Widen` adds the tag, or nothing if both unions have the same form. Taking an arm out of a tagged union reads `value`.
+**Unions.** The arms are told apart by `null` and `typeof` if every arm has a different form. Otherwise the union is `{ tag, value }`, and absence stays `null`. The tag is a small number that belongs to the arm type in the whole program, so a value that goes from one tagged union into another keeps its object. `Widen` adds the tag, or nothing if both unions have the same form. It can start from one arm, from a union with fewer arms, and from a loan for reading, which is the value. Taking an arm out of a tagged union reads `value`.
 
 **Types that nothing uses.** The type table of a program also has types of definitions that no function reaches: open types, and classes without a layout. Tables with one row for each type are filled once, in the order of the types, and skip them. They are never an error, and they add nothing to the output. Only the numbers of the tags can change with them.
 
 **Copy.** Three cases, by the closed type:
 1. Numbers, text and other values without parts that change: the value itself.
-2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well.
+2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program never sees one: the type is not part of the signature of an external function or of an export, also not inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well. An object of a temporary is complete at its `Complete`. The object of a constructor, `body.result`, is under construction in the whole body, because a finalizer can still write a field after a `return`. If the constructor hands out the object as a whole, by a copy or a loan, a write of a field in this body counts as a change.
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
 
 `emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
 
-**Test of an arm.** In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
+**Test of an arm.** The arms of a generic union can have become one type. Then the place has no arm to test, and the answer is written as `true` or `false`: whether the operation names that type. A value that was computed only for this test is still computed. Otherwise the place is a union. In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
 
 **Constants.** A function is used by its binding. A number, a text and a union without a tag that holds one of these are written in place. An object, an array or a union with a tag is one constant of the module in cases 1 and 2, with the wanted name `constant`; objects inside it are written inside its literal. In case 3 every use builds a new object. A constant of the source is always one constant of its own module, and its value is written in its declaration. A filled array is written as in `ArrayFill`; if some elements differ, `change` of the runtime sets them, as in `change(new Uint8Array(1000), [5, 9], [1, 2])`.
 
@@ -174,6 +176,15 @@ A slot is kept in such an array only if a loan with an address starts at the slo
 
 A loan with an address in a field takes two fields. The second has the name of the field with `_key`, and a number if a written field has that name. A result with an address returns the base and puts the key into element 0 of an array that is passed as the last input, the convention external functions have already. The caller creates one such array per activation, `const keys = []` at the beginning of the body, and reads it directly after the call: `find(row, keys)[keys[0]]`.
 
+**A loan that only names a place.** The frontend borrows the place of `row[next()] += 2` once, because its base and its index are computed once. It reads and writes through this loan. Such a loan is never a value, so it needs no address and no variable. It stands for the place, like a loan for a closure (section 4):
+
+    i += 1;                 // i = i + 1 | 0;
+    row[next()] += 2;       // const $1 = next(); row[$1] = row[$1] + 2 | 0;
+
+`layout/loan-place` finds these loans: temporaries that one `Borrow` for change writes, that no operation takes, and from which no operation makes another loan for change. No other access can change such a place, or the path to it, while the loan lives (LLD 00, section 3 of the compiler). So nothing in it needs a constant, except the temporaries that hold an index or the beginning of the path.
+
+In the graph such a loan passes on what it needs without needing it: if the whole referent is written through it, the loan that its place goes through needs an address. A variable whose loan it is needs none and is not kept in an array. For `emit/homes`, a write of the whole place of such a loan is a write of the variable, and each use of the loan mentions the variables in its place.
+
 **Calls.** The function comes first, then the inputs in their order. A loan with a passed key is two inputs.
 
 | Target | Output |
@@ -209,7 +220,7 @@ An arrow is emitted where it is built and uses the variables around it. There is
 - The loan of a whole variable is the variable, also if it is a `let`. Nobody else can assign it while the closure lives.
 - In a closure inside a closure, the loan of a captured place is the same place again.
 - A loan that is passed to a function which needs an address has a base and a key in the closure as well. A key that is not known is put into a constant.
-- A temporary that is the root of the place has a variable, because the closure needs it later.
+- A temporary that is the root of the place, or an index in it, has a variable, because the closure needs it later.
 
 **An assignment in a closure.** If the closure replaces a whole variable of the function around it, the variable is a `let`. `Loans.replaced` tells this for each captured loan, also through closures inside the closure. For `emit/homes` it is one more write of the slot.
 
@@ -242,6 +253,12 @@ There is no recursion over expressions. The printer does recurse, so an expressi
 
 **Blocks.** `emit/body` calls itself for a block inside an operation; the depth is limited (section 9). The files `control`, `scope` and `suspend` get blocks that are complete and put them together, so they do not know `body`. Each block has its own statements and its own open expressions. A statement in it gives names only to the open expressions of that block. Those of the block around it get their names before the operation that contains the block, if it becomes a statement.
 
+**Held places.** The output has nothing for `Pin` and `Unpin`, and no variable for the slot of a pin. They tell the frontend that a place stays the same while an index or a value is evaluated. So the place can be computed at the end:
+
+| Core | Output |
+| --- | --- |
+| `pin = Pin(s)`, a value, `Unpin(pin)`, `Write(s.red, value)` | `s.red = value;` |
+
 **Branches.** The two blocks of a `Choose` are translated first, each into a list of its own. Open expressions from before the `Choose` stay open meanwhile.
 
 - If the result is nested and neither block has a statement, the values become `test ? a : b`, `test && b` or `test || b`.
@@ -253,20 +270,21 @@ There is no recursion over expressions. The printer does recurse, so an expressi
 - If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
 - `break` and `continue` name a label only if another loop is in between.
 
-**Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first.
+**Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first. The object of a constructor that is one literal ends at the `Leave`, so it is written in the `return` too.
 
-`Begin`, the writes to its fields and `Complete` become one object literal if
+The construction of an object ends with its `Complete`, or for the object of a constructor with a `Leave` that returns. `Begin`, the writes to its fields and the end become one object literal if
 - the object has a field, and every field is written once, in the order of the class;
-- these operations are all in one block, and no `try` ends between a write and `Complete`;
-- nothing else mentions the object before `Complete`: no operation reads it, and no release that does something needs one of its fields.
+- these operations are all in one block in the sense of the next section, also if they are in different scopes, and no `try` ends between a write and the end;
+- nothing else mentions the object before the end: no operation reads it, and no release that does something needs one of its fields;
+- the end is not a `Leave` in a `Protect` with a finalizer, which could still write a field.
 
-If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. `Complete` takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, `Complete` is the operation that writes the slot.
+If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. The end takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, the end is the operation that writes the slot.
 
 Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
 
 **Where a slot is declared.** `emit/homes` decides it before the first statement is written.
 
-- Every operation belongs to a block. The body of a scope, both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The operations that the `try` of a scope contains are a block as well, inside the body of the scope.
+- Every operation belongs to a block. Both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The body of a scope belongs to the block around it, because a scope adds no braces: the frontend makes one for every full expression, and a value of it is often used after it. Only the operations that the `try` of a scope contains are a block, inside the one of the scope. `emit/levels` computes this.
 - A slot is mentioned where an operation reads or writes it, and where a release needs it. A release on a normal way out is at the operation that leaves. A release in a `catch` or `finally` is outside the `try`.
 - The slot is declared in the innermost block that contains all its mentions, before the first operation there that contains one.
 - It is a `const` if it is written once and that operation is where it is declared. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
@@ -292,11 +310,11 @@ A check needs its value twice, so the value gets a name:
 
 A conversion from a float to an integer up to 32 bits uses the same comparison, which also finds NaN and the infinities. For 64 bits the truncated number is compared with the limits of the type.
 
-Division and remainder test the divisor and leave the test out if it is a constant other than zero. A shift tests its count in the same way. `-0` never leaves an integer operation.
+`Arithmetic`, `Unary` and `Convert` say with `fails` whether they can fail (LLD 08, section 2 of the compiler). If they cannot, there is no test, and the exact result needs no comparison. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
 
 ## 6. Releases
 
-A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it.
+A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
 
 **The root scope** has no operation in the core. Its body is the root block, and `emit/outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
 
@@ -355,9 +373,13 @@ The error of a close is passed on, and a written handler catches it like any oth
 
 **Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation. After it the variable gets back the value it had, from a constant. The variable of a flag is declared with its start value where the scope of the flag begins, before the `try` of this scope. In the body of a loop this happens in each round, so a flag never keeps the value of the round before. The flags of the root scope are declared at the beginning of the function.
 
+If the release of an exit depends on a flag, it clears the flag, because the flag can be read again: a `break` in a finalizer abandons a result, and a later `return` stores another one. The assignment is left out if the exit belongs to the scope of the flag, because nothing reads the flag afterwards. The release before a write does not clear the flag; the edge of the write sets it.
+
+    if (flag) { flag = false; close(result); }
+
 A change with `unless` becomes `pair = other ? pair : true`, or `false` for one that clears. It uses the value that `other` had before the operation, so on one edge the changes with `unless` are written before the plain ones.
 
-**Written `try`.** `Protect` becomes `try`, `catch` and `finally`. JavaScript keeps a waiting return or error while `finally` runs. If the finalizer leaves by itself, the exits contain the release of the waiting value. Then the result or the error is kept in a variable.
+**Written `try`.** `Protect` becomes `try`, `catch` and `finally`. The body, the handler and the finalizer are one scope each. With a finalizer the `Protect` is alone in a scope of its own (LLD 08, section 4 of the compiler). These scopes add no braces. An error owns nothing, so neither the slot of the handler nor the slot of the waiting error is ever released, and the second one has no variable. JavaScript keeps a waiting return or error while `finally` runs. If the finalizer leaves by itself, the exits contain the release of the waiting value. Then the result or the error is kept in a variable.
 
 **A type.** `cleanup(type)` becomes a function: the hook, then the parts in the given order. It exists once per module that needs it. A release that has only a hook is a direct call of the hook. If the hook takes an address, because something below it can replace the whole object, the function puts the object into an array of one element, and the parts are those of the object that is in it after the hook.
 
@@ -449,7 +471,8 @@ An expression has no limit, because a part of it gets a name (section 5).
 4. **Loans.** Random programs of functions that pass loans on, replace values and write fields. The result is compared with an interpreter in which every loan is an address. `test/loans.test.mjs` does this, also with function values, interfaces, returned loans, loans in fields and closures.
 5. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
 6. **Modules.** `test/module.test.mjs`: exports, imports between modules, runtime files, and each limit with the largest depth that works and one more.
-7. **Size and speed.** The cost tests of the package and the compiler itself.
+7. **The interpreter of the frontend.** `test/evaluate.test.mjs` writes random bodies with every operation that the compiler can compute, and with scopes, owners, loops, handlers and finalizers. Each runs in `@evaluate/*` and, emitted, in Node. Events, values and faults must be equal. The test prints its seeds. `test/program/writer.mjs` writes the control and the owners, also for the test of the releases.
+8. **Size and speed.** The cost tests of the package and the compiler itself.
 
 After lowering exists, the tests of the previous backend run against the new one.
 

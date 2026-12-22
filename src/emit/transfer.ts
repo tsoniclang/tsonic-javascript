@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { OperationId } from "@core/operation";
 import type { Slot, SlotId } from "@core/slot";
-import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
+import { Borrow, Copy, Move, Pin, type Transfer, Unpin, Write } from "@core/transfer";
 import { is, move, type mut, type owned, type uint32 } from "tsonic/core";
 import { keepPlace, lasting } from "./closure.js";
 import type { Frame } from "./frame.js";
@@ -15,6 +15,7 @@ import { Finalized, Protect, type Statement } from "../tree/statement.js";
 
 // Whether an object that the operation takes is used twice.
 export function reusesObject(source: Source, operation: Transfer): boolean {
+    if (is<Pin>(operation) || is<Unpin>(operation)) return false;
     if (is<Move>(operation)) return keyedField(source, operation.place);
     if (is<Copy>(operation)) return keyedField(source, operation.place);
     return is<Borrow>(operation) ? keyedField(source, operation.place) : keyedField(source, operation.place);
@@ -85,7 +86,7 @@ function store(frame: mut<Frame>, source: Source, homes: Homes, operation: Write
 function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Write): void {
     const node = storageNode(source, operation.place);
     if (homes.literal(id)) {
-        // `Complete` takes the values of all fields.
+        // The end of the literal takes the values of all fields.
         const part = incoming(frame, source, operation.value, node);
         frame.push(part.value);
         const key = part.key;
@@ -111,9 +112,17 @@ function put(frame: mut<Frame>, target: Stored, value: Stored): void {
 }
 
 export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Transfer): void {
+    // They only tell the frontend that a place stays the same.
+    if (is<Pin>(operation) || is<Unpin>(operation)) return;
     if (is<Write>(operation)) {
         write(frame, source, homes, id, operation);
     } else if (is<Borrow>(operation)) {
+        if (source.named(operation.result) !== null) {
+            // The loan is another name of the place.
+            const place = placeValue(frame, source, operation.place);
+            frame.storage.place(operation.result, place);
+            return;
+        }
         const loan = lend(frame, source, operation);
         if (source.lent(operation.result)) keepPlace(frame, operation.result, loan, lasting(source, homes, operation.place, true));
         else give(frame, source, homes, operation.result, loan);

@@ -50,7 +50,30 @@ test("a type is fixed if its objects are only written while they are built", () 
     assert.equal(layout.fixed(line), true);
 });
 
+// A constructor whose object is written again after a return.
+function constructor(program, pixel, int32, between) {
+    const code = program.code(), red = code.input(int32), made = code.output(pixel);
+    code.begin(made);
+    for (const position of [0, 1]) code.write([made, field(position, int32)], red);
+    between(code, made);
+    code.write([made, field(0, int32)], red);
+    code.end();
+    code.done("make", made);
+}
+
+test("a type is fixed if its constructor writes a field after an early return", () => {
+    const { program, pixel, int32 } = start();
+    constructor(program, pixel, int32, (code, made) => {
+        code.choose([code.compare(code.temporary(program.truth), "equal", 1, 2)], () => code.end(), () => {});
+    });
+    assert.equal(program.layout().fixed(pixel), true);
+});
+
 const changes = {
+    "a write in a constructor that has copied the object": (program, pixel, int32) =>
+        constructor(program, pixel, int32, (code, made) => code.copy(code.local(pixel), [made])),
+    "a write in a constructor that has lent the object": (program, pixel, int32) =>
+        constructor(program, pixel, int32, (code, made) => code.lend(code.local(pixel, "read"), [made], "read")),
     "a write after the object is complete": (program, pixel, int32) => {
         const code = program.code(), red = code.input(int32), made = code.local(pixel);
         code.begin(made);

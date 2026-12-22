@@ -37,9 +37,8 @@ import { move, type mut, type owned, type uint32 } from "tsonic/core";
 import { emitJavaScript, type ExternalSite, externals } from "../../src/index.js";
 import type { JavaScriptEmission } from "../../src/project/emission.js";
 import type { JavaScriptOptions } from "../../src/project/options.js";
-import { absence, array, Builder, callable, changed, cleanup, declared, delivery, field, fieldPart, filled, float64, int32, layoutOf, member, mutex, nothing,
-    plainFacts,
-    record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
+import { absence, array, Builder, callable, changed, cleanup, declared, delivery, field, fieldPart, filled, layoutOf, member, mutex, nothing, numeric,
+    plainFacts, record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
 
 // A program with several modules, written from plain numbers. Every operation and declaration has a node of its own.
 class Project {
@@ -76,7 +75,7 @@ export function site(project: mut<Project>, module: uint32, start: uint32): uint
     return position;
 }
 
-export function number(project: mut<Project>): uint32 { return int32(project.builder); }
+export function number(project: mut<Project>): uint32 { return numeric(project.builder, "int32"); }
 export function none(project: mut<Project>): uint32 { return nothing(project.builder); }
 export function arrow(project: mut<Project>): uint32 {
     const result = nothing(project.builder);
@@ -84,7 +83,7 @@ export function arrow(project: mut<Project>): uint32 {
 }
 // Contents of a `Mutex`.
 export function words(project: mut<Project>): uint32 { return text(project.builder); }
-export function large(project: mut<Project>): uint32 { return float64(project.builder); }
+export function large(project: mut<Project>): uint32 { return numeric(project.builder, "float64"); }
 export function mutexOf(project: mut<Project>, type: uint32): uint32 { return mutex(project.builder, type); }
 export function counted(project: mut<Project>, type: uint32): uint32 { return shared(project.builder, type); }
 export function row(project: mut<Project>, element: uint32, length: uint32): uint32 { return array(project.builder, element, length); }
@@ -241,7 +240,7 @@ export function callsExternal(draft: mut<Draft>, node: uint32, external: uint32)
 export function doubles(draft: mut<Draft>, node: uint32, slot: uint32, type: uint32): void {
     const value = place(draft, slot, type, false);
     const result = temporary(draft, type);
-    add(draft, node, new Arithmetic(slotAt(result), new NumericOperation(opAdd, domainInt32, modeChecked), value, value));
+    add(draft, node, new Arithmetic(slotAt(result), new NumericOperation(opAdd, domainInt32, modeChecked), value, value, true));
 }
 
 // Replaces what the loan in the slot refers to.
@@ -319,7 +318,7 @@ export function closure(project: mut<Project>, draft: owned<Draft>, node: uint32
 // An external function without a result, with one input that is a loan for change if `change` is true.
 export function external(project: mut<Project>, definition: Definition, revision: string, start: uint32, change: boolean): uint32 {
     let draft = new Draft();
-    const type = int32(project.builder);
+    const type = numeric(project.builder, "int32");
     if (change) input(draft, type, true);
     const header = signature(project, draft, 0);
     const rules = new ExternalRules(revision, start, createList<ParameterRule>(), new OperationEffects(false, true, false, null, false));

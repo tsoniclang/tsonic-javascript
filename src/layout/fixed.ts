@@ -1,12 +1,13 @@
 import { Id } from "@base/id";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Body } from "@core/body";
-import { Begin, Complete } from "@core/build";
+import { Begin, ClosureBuild, Complete } from "@core/build";
 import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
+import type { OperationRow } from "@core/operation";
 import { type Operand, type Place, type PlaceId, TargetStep } from "@core/place";
-import type { Slot } from "@core/slot";
-import { Borrow, Write } from "@core/transfer";
+import type { Slot, SlotId } from "@core/slot";
+import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
@@ -90,11 +91,16 @@ export class FixedTypes {
 
     private body(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body): void {
         const order = written(body.rows, body.root);
-        // Slots with an object that is not complete yet.
+        const shown = handedOut(body);
+        // Slots with an object that is not complete yet. The one of a constructor stays so in the whole body.
         let building = new Marks(body.rows.slots.count());
         for (let position: uint32 = 0; position < order.count(); position += 1) {
             const operation = body.rows.operations.at(order.at(position)).operation;
-            if (is<Begin>(operation)) building.set(operation.result.position, 1);
+            if (is<Begin>(operation)) {
+                const result = body.result;
+                const kept = shown && result !== null && operation.result.same(result);
+                building.set(operation.result.position, kept ? 0 : 1);
+            }
             else if (is<Complete>(operation)) building.set(operation.object.position, 0);
             else if (is<Write>(operation)) {
                 if (!construction(body, building, operation.place)) this.change(program, shapes, body, operation.place);
@@ -169,6 +175,31 @@ function object(shape: Shape): boolean { return !is<PlainShape>(shape) && !is<Nu
 function rootType(program: Program, body: Body, place: Place): TypeId {
     const root = place.root;
     return is<Id<Slot>>(root) ? body.rows.slots.at(root).type : program.rows.moduleConstants.at(root).type;
+}
+
+// Whether a constructor copies or lends its object as a whole, so that a later write can be seen from outside.
+function handedOut(body: Body): boolean {
+    const result = body.result;
+    if (result === null) return false;
+    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
+        const operation = body.rows.operations.at(new Id<OperationRow>(position)).operation;
+        if (is<Copy>(operation)) {
+            if (whole(body, operation.place, result)) return true;
+        } else if (is<Borrow>(operation)) {
+            if (whole(body, operation.place, result)) return true;
+        } else if (is<ClosureBuild>(operation)) {
+            for (let capture: uint32 = 0; capture < operation.captures.count; capture += 1) {
+                if (whole(body, body.rows.captures.at(body.rows.pool.at(operation.captures, capture)).source, result)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function whole(body: Body, id: PlaceId, slot: SlotId): boolean {
+    const place = body.rows.places.at(id);
+    const root = place.root;
+    return place.steps.count === 0 && is<Id<Slot>>(root) && root.same(slot);
 }
 
 // The first write of a field while the object is built.

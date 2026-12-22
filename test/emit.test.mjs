@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cp, mkdir, symlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { before, test } from "node:test";
-import { element, field, load, Program, target } from "./program/build.mjs";
+import { arm, element, field, load, Program, target } from "./program/build.mjs";
 
 const folder = resolve(".temp/emit");
 let number = 0;
@@ -207,6 +207,66 @@ test("two objects that are built at the same time are not mixed", async () => {
     assert.deepEqual(api.make(1, 2, 3, 4), { a: { red: 1, blue: 3 }, b: { red: 2, blue: 4 } });
 });
 
+// The body of a constructor: it builds its result and ends with a return.
+const constructors = {
+    "all fields in order": [(code, made, a, b, int32) => {
+        code.write([made, field(0, int32)], a);
+        code.write([made, field(1, int32)], code.compute(code.temporary(int32), "Add", [a], [b]));
+        code.end();
+    }, [2, 5], /return \{ red: \S+, blue: /],
+    "each field in a scope of its own": [(code, made, a, b, int32) => {
+        code.scope(() => code.write([made, field(0, int32)], a));
+        code.scope(() => code.write([made, field(1, int32)], code.compute(code.temporary(int32), "Add", [a], [b])));
+        code.scope(() => code.end());
+    }, [2, 5], /return \{ red: \S+, blue: /],
+    "the last field in a finalizer": [(code, made, a, b, int32) => {
+        code.write([made, field(0, int32)], a);
+        code.protect(() => code.end(), undefined, () => code.write([made, field(1, int32)], b));
+    }, [2, 3], /void 0/],
+    "a field that a finalizer writes again": [(code, made, a, b, int32) => {
+        code.protect(() => {
+            code.begin(made);
+            code.write([made, field(0, int32)], a);
+            code.write([made, field(1, int32)], a);
+            code.end();
+        }, undefined, () => code.write([made, field(1, int32)], b));
+    }, [2, 3], /void 0/, true],
+    "a return before a field is written again": [(code, made, a, b, int32) => {
+        code.write([made, field(0, int32)], a);
+        code.write([made, field(1, int32)], a);
+        code.choose([code.compare(code.temporary(code.program.truth), "less", [b], [a])], () => code.end(), () => {});
+        code.write([made, field(1, int32)], b);
+        code.end();
+    }, [2, 3], /void 0/],
+};
+for (const [name, [write, [red, blue], shape, begins]] of Object.entries(constructors)) test("a constructor with " + name, async () => {
+    const { program, pixel, int32 } = start();
+    const code = program.code(), a = code.input(int32), b = code.input(int32), made = code.output(pixel);
+    if (!begins) code.begin(made);
+    write(code, made, a, b, int32);
+    code.done("make", made);
+    const { text, api } = await run(program);
+    assert.deepEqual(api.make(2, 3), { red, blue });
+    assert.deepEqual(Object.keys(api.make(2, 3)), ["red", "blue"]);
+    assert.match(text, shape);
+});
+
+test("a constructor that releases a local before the return names its values first", async () => {
+    const { program, pixel, int32 } = start(), file = program.record("File", { handle: int32 });
+    const seen = program.external("seen", "./provided.mjs", [int32], program.nothing), hook = program.code(), it = hook.input(file, "change");
+    hook.callExternal(seen, [hook.copy(hook.temporary(int32), [it, target(file), field(0, int32)])]);
+    program.cleanup(file, [], hook.done("close"));
+    const code = program.code(), one = code.input(file), made = code.output(pixel);
+    code.begin(made);
+    for (const position of [0, 1]) code.write([made, field(position, int32)], code.copy(code.temporary(int32), [one, field(0, int32)]));
+    code.facts({ root: [[code.end(), "left", [{ place: [one], type: file }]]] });
+    code.done("make", made);
+    const { text, api } = await run(program, "export const all = []; export function seen(value) { all.push(value); }");
+    const file1 = { handle: 4 };
+    assert.deepEqual(api.make(file1), { red: 4, blue: 4 });
+    assert.doesNotMatch(text, /void 0/);
+});
+
 test("an object without fields, and one that nothing uses", async () => {
     const { program, pixel, int32 } = start();
     const none = program.record("None", {}), code = program.code(), red = code.input(int32);
@@ -244,6 +304,30 @@ test("an array of a type without a zero value is not filled", () => {
 });
 
 // Unions.
+
+test("a value that is written in a scope and used after it is a constant", async () => {
+    const program = new Program(), { int32 } = program, code = program.code(), value = code.input(int32), local = code.local(int32);
+    code.scope(() => code.write([local], code.compute(code.temporary(int32), "Add", [value], [value])));
+    finish(code, "twice", int32, code.compute(code.temporary(int32), "Add", [local], [local]));
+    const { api, text } = await run(program);
+    assert.equal(api.twice(3), 12);
+    assert.doesNotMatch(text, /let /);
+});
+
+test("a test of a place without arms is answered by its type", async () => {
+    const program = new Program(), { int32, text: words, truth } = program;
+    const next = program.external("next", "./provided.mjs", [], int32);
+    for (const [name, arm] of [["same", int32], ["other", words]]) {
+        const code = program.code(), value = code.input(int32);
+        finish(code, name, truth, code.testArm(code.temporary(truth), [value], arm));
+        const called = program.code();
+        finish(called, name + "Call", truth, called.testArm(called.temporary(truth), [called.callExternal(next, [], called.temporary(int32))], arm));
+    }
+    const { api } = await run(program, "export const calls = []; export function next() { calls.push(1); return 4; }");
+    assert.deepEqual([api.same(1), api.other(1), api.sameCall(), api.otherCall()], [true, false, true, false]);
+    const { calls } = await import(folder + "/case" + number + "/provided.mjs");
+    assert.equal(calls.length, 2);
+});
 
 test("a value gets the tag of its arm, also from a union without tags", async () => {
     const { program, pixel, int32 } = start();
@@ -305,6 +389,15 @@ test("a call through an interface finds the function in the table of the class",
     assert.deepEqual([api.show0({ size: 3 }, 4), api.show1({ size: 3 }, 4)], [7, 103]);
     assert.match(text, /const Circle_table = \{ draw: draw, release: null \};/);
     assert.match(text, /\.table\.draw\(\$?\w+\.value, /);
+});
+
+test("R465: a call through an interface that no class has is emitted and never runs", async () => {
+    const program = new Program(), { int32 } = program, seen = program.view();
+    const code = program.code(), it = code.input(seen, "read"), by = code.input(int32);
+    finish(code, "call", int32, code.callMember(0, [it, by], code.temporary(int32)));
+    const { text, api } = await run(program);
+    assert.equal(typeof api.call, "function");
+    assert.match(text, /\.table\.member_0\(/);
 });
 
 test("an interface value that a function returns is computed once", async () => {
@@ -663,4 +756,15 @@ test("a loan that comes from two fields has the key of the one it comes from", a
     const { api } = await run(program), one = { red: 0, blue: 0 };
     assert.equal(api.run(one, 5, 0), 10);
     assert.deepEqual(one, { red: 5, blue: 6 });
+});
+
+test("a write into the arm of a union without tags changes the variable", async () => {
+    const program = new Program(), { int32, text } = program, choice = program.union(int32, text), code = program.code(), out = code.output(int32);
+    const value = code.local(choice);
+    code.write([value], code.widen(code.temporary(choice), int32, { constant: program.number(4) }));
+    code.writeConstant([value, arm(int32)], program.number(7));
+    code.leave(out, code.copy(code.temporary(int32), [value, arm(int32)]));
+    program.entry("run", code.done("run", out));
+    const { api } = await run(program);
+    assert.equal(api.run(), 7);
 });

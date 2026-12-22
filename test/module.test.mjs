@@ -50,10 +50,12 @@ function nested(wrap, depth) {
     finish(code, "count", code.copy(code.temporary(int32), [n]));
     return program;
 }
-for (const [name, wrap] of Object.entries(wraps)) test("384 blocks inside each other are written, and one more is refused: " + name, async () => {
-    const { api } = await run(nested(wrap, 384));
+// A part of a `try` is a block and a scope, and a `try` with a finalizer has a scope around it.
+const blocks = { handlers: 2, finalizers: 3 };
+for (const [name, wrap] of Object.entries(wraps)) test("384 blocks inside each other are written, and more are refused: " + name, async () => {
+    const most = 1 + Math.floor(383 / (blocks[name] ?? 1)), { api } = await run(nested(wrap, most));
     assert.equal(api.count(4), 5);
-    refused(nested(wrap, 385), "Statements are nested too deep");
+    refused(nested(wrap, most + 1), "Statements are nested too deep");
 });
 
 // A closure in a closure, which all add to the same variable.

@@ -10,7 +10,9 @@ export class LoanGraph {
     // Captures and temporaries. A closure writes a captured variable itself, without an address.
     private captures: Marks;
     private temporaries: Marks;
-    // Captures and temporaries whose place a closure assigns.
+    // Loans that only name a place. A write through them goes to the place.
+    private places: Marks;
+    // Captures, temporaries and names of a place whose place is assigned as a whole.
     assigned: Marks;
     needs: Marks;
     keys: Marks;
@@ -20,6 +22,7 @@ export class LoanGraph {
         this.backward = new Graph(count);
         this.captures = new Marks(count);
         this.temporaries = new Marks(count);
+        this.places = new Marks(count);
         this.assigned = new Marks(count);
         this.needs = new Marks(count);
         this.keys = new Marks(count);
@@ -27,6 +30,7 @@ export class LoanGraph {
 
     capture(this: mut<LoanGraph>, node: uint32): void { this.captures.set(node, 1); }
     temporary(this: mut<LoanGraph>, node: uint32): void { this.temporaries.set(node, 1); }
+    place(this: mut<LoanGraph>, node: uint32): void { this.places.set(node, 1); }
     need(this: mut<LoanGraph>, node: uint32): void { this.needs.set(node, 1); }
 
     // The loan in `from` is passed on to `to`.
@@ -43,7 +47,7 @@ export class LoanGraph {
 
     // The whole referent of the loan in this node is replaced.
     replace(this: mut<LoanGraph>, node: uint32): void {
-        if (this.captures.at(node) !== 0) this.assigned.set(node, 1);
+        if (this.captures.at(node) !== 0 || this.places.at(node) !== 0) this.assigned.set(node, 1);
         else this.needs.set(node, 1);
     }
 
@@ -58,7 +62,7 @@ export class LoanGraph {
         this.spreadKeys();
     }
 
-    // Follows a captured loan to the place it comes from. A loan that a named slot holds needs an address there.
+    // Follows a loan that stands for its place to where it comes from. A loan that a slot holds needs an address there.
     private assign(this: mut<LoanGraph>): void {
         let pending = new Uint32Vector(0xffff_ffff);
         for (let node: uint32 = 0; node < this.assigned.count(); node += 1) if (this.assigned.at(node) !== 0) pending.append(node);

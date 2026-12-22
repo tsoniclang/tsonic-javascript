@@ -11,7 +11,7 @@
   ],
   "files": {
     "main.ts": "export function run(): int32 { return 1; }export { run as again };",
-    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/module0.mjs\";\nassert.equal(api.run() + api.again(), 2);"
+    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/@entry\";\nassert.equal(api.run() + api.again(), 2);"
   },
   "runs": [
     {

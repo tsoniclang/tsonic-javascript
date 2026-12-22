@@ -226,7 +226,7 @@ test("the root scope releases like any other scope", async () => {
     const code = program.code(), a = code.input(file), b = code.input(task), stop = code.input(int32), kept = code.output(file);
     const own = (slot, type) => ({ place: [slot], type }), both = [own(b, task), own(a, file)];
     code.choose([code.compare(code.temporary(program.truth), "equal", [stop], 1)], () => { code.raise(code.input(program.text)); });
-    const thrown = code.last() - 1, sum = code.compute(code.temporary(int32), "Add", [stop], 1, true), failed = code.last();
+    const thrown = code.last() - 1, sum = code.compute(code.temporary(int32), "Add", [stop], 1), failed = code.last();
     code.leave(kept, code.move(code.temporary(file), [a]));
     code.facts({ root: [[thrown, "left", both], [failed, "failed", both], [code.last(), "left", [own(b, task)]]] });
     code.done("keep", kept);
@@ -414,4 +414,30 @@ test("leaving a loop inside a finalizer does not end the closing", async () => {
     const close = broken => seen(() => api.run(sink, { ...make(1), take() {} }, make(2, broken)).close());
     assert.deepEqual(close(false), [1, 2]);
     assert.deepEqual(close(true), [1, 2, "closing 2"]);
+});
+
+// for (;;) { try { return a; } finally { break; } } return b;
+test("a result that a finalizer abandons is released once", async () => {
+    const { program, file } = start(), code = program.code(), a = code.input(file), b = code.input(file), out = code.output(file);
+    let first, left, scope;
+    code.loop(mark => {
+        scope = code.scope(() => {
+            code.protect(() => { first = code.leave(out, code.move(code.temporary(file), [a])); }, undefined, () => { left = code.break(mark); });
+        });
+    });
+    code.write([out], code.move(code.temporary(file), [b]));
+    const second = code.last(), waiting = [{ place: [out], type: file, flag: 0 }];
+    code.end();
+    code.facts({
+        flags: [{ set: [[first, "left"], [second, "completed"]], clear: [] }],
+        previous: new Map([[second, waiting]]),
+        exits: [[[left, "left", waiting]]],
+    });
+    code.done("run", out);
+    const { api, text } = await run(program), { seen, file: make } = host();
+    let result;
+    assert.deepEqual(seen(() => { result = api.run(make(1), make(2)); }), [1]);
+    assert.equal(result.number, 2);
+    // Cleared on the way out of the loop, and not before the write.
+    assert.equal(text.match(/^ +flag = false;$/gm).length, 1);
 });

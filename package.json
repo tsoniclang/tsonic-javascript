@@ -7,11 +7,12 @@
     "node": ">=22.18"
   },
   "files": [
+    "cli",
     "dist",
     "examples",
     "runtime",
     "scripts",
-    "src/*.ts"
+    "src"
   ],
   "bin": {
     "tsonic-js": "dist/driver.js"

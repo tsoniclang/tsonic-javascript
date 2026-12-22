@@ -75,6 +75,18 @@ export class Outline {
     // Whether the block is the last one of its operation. In a `Protect` with a finalizer that is the finalizer.
     last(block: uint32): boolean { return block + 1 === this.count() || this.owner(block + 1) !== this.owner(block); }
 
+    // Whether a finalizer runs when the operation leaves the body.
+    finalized(rows: BodyRows, operation: OperationId): boolean {
+        let block = this.spot(operation).block;
+        while (block !== 0) {
+            const owner = new Id<OperationRow>(this.owner(block) - 1);
+            const around = rows.operations.at(owner).operation;
+            if (is<Protect>(around) && around.finalizer !== null && !this.last(block)) return true;
+            block = this.spot(owner).block;
+        }
+        return false;
+    }
+
     // The scope whose body is this block, or null.
     scopeOf(block: uint32): ScopeId | null {
         const mark = this.marks.at(block);

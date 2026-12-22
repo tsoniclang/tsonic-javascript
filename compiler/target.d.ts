@@ -10,6 +10,8 @@ export interface ExternalSite {
     readonly source: string;
     readonly start: number;
     readonly name: string;
+    readonly locations: boolean;
+    readonly arity: number;
 }
 export interface JavaScriptFile { readonly path: string; readonly text: string }
 export interface JavaScriptExport {

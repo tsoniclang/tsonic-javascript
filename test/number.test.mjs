@@ -18,17 +18,16 @@ let functions, text;
 before(async () => {
     const client = await compileClient("test/program/numbers.ts", { contracts: [formats()] });
     const link = client.createModule(client.createApp());
-    for (const checked of [false, true]) {
-        const suffix = checked ? "checked" : "wrapping";
+    for (const suffix of ["wrapping", "checked", "sure"]) {
         for (const type of integers) for (const operation of [...both, "Negate", "Complement"]) {
-            client.add(link, [operation, type, suffix].join("_"), operation, type, "", checked);
+            client.add(link, [operation, type, suffix].join("_"), operation, type, "", suffix);
         }
         for (const from of [...integers, ...floats]) for (const to of [...integers, ...floats]) {
-            client.add(link, [from, to, suffix].join("_"), "", from, to, checked);
+            client.add(link, [from, to, suffix].join("_"), "", from, to, suffix);
         }
     }
     for (const type of floats) for (const operation of ["Add", "Subtract", "Multiply", "Divide", "Remainder", "Negate"]) {
-        client.add(link, [operation, type].join("_"), operation, type, "", false);
+        client.add(link, [operation, type].join("_"), operation, type, "", "wrapping");
     }
     text = client.print(link);
     const folder = resolve(".temp/numbers");
@@ -95,6 +94,7 @@ for (const type of integers) test(`every operation of ${type}`, () => {
         for (const a of values) for (const b of shifts ? [...counts, BigInt(word() % bits(type))] : values) {
             const expected = outcome(type, exact(operation, type, a, b), checked);
             compare(name, expected, native(type, a), shifts ? Number(b) : native(type, b));
+            if (checked && typeof expected !== "string") compare([operation, type, "sure"].join("_"), expected, native(type, a), shifts ? Number(b) : native(type, b));
         }
     }
 });
@@ -102,7 +102,11 @@ for (const type of integers) test(`every operation of ${type}`, () => {
 test("every conversion between integers", () => {
     for (const from of integers) for (const to of integers) for (const checked of [false, true]) {
         const name = [from, to, checked ? "checked" : "wrapping"].join("_");
-        for (const value of samples(from)) compare(name, outcome(to, value, checked), native(from, value));
+        for (const value of samples(from)) {
+            const expected = outcome(to, value, checked);
+            compare(name, expected, native(from, value));
+            if (checked && typeof expected !== "string") compare([from, to, "sure"].join("_"), expected, native(from, value));
+        }
     }
 });
 
@@ -134,6 +138,7 @@ test("every conversion from a float to an integer", () => {
         const whole = Number.isFinite(input) ? BigInt(Math.trunc(input)) : null;
         const expected = whole !== null && fits(to, whole) ? native(to, whole) : "ConversionRange";
         compare([from, to, checked].join("_"), expected, input);
+        if (typeof expected !== "string") compare([from, to, "sure"].join("_"), expected, input);
     }
 });
 
@@ -155,4 +160,11 @@ test("a check is one comparison in place", () => {
     assert.match(body("Add_int32_checked"), /const (\S+) = a \+ b;\s+if \(\1 !== \(\1 \| 0\)\)/);
     assert.match(body("Add_int32_wrapping"), /return a \+ b \| 0;/);
     assert.match(body("Divide_uint32_checked"), /if \(b === 0\)/);
+});
+
+test("an operation that cannot fail has no check", () => {
+    const parts = text.split(/^function /m).filter(part => /^\w+_sure\(/.test(part));
+    assert.equal(parts.length, integers.length * (both.length + 2) + (integers.length + floats.length) ** 2);
+    for (const part of parts) assert.doesNotMatch(part, /\bif\b|site/, part);
+    assert.match(parts.find(part => part.startsWith("Add_int32_sure(")), /return a \+ b;/);
 });

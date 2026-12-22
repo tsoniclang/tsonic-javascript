@@ -1,6 +1,6 @@
 import type { TypeId } from "@types/type-rows";
 import type { BodyRows } from "@core/body";
-import { ArmStep, ElementStep, FieldStep, type Place, type Step, TargetStep } from "@core/place";
+import { ArmStep, type Place, type Step, stepType } from "@core/place";
 import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import type { Id } from "@base/id";
@@ -9,13 +9,6 @@ import { Error } from "tsonic/resources";
 import { ClassShape, type Shapes } from "./shape.js";
 
 export function stepAt(rows: BodyRows, place: Place, position: uint32): Step { return rows.steps.at(rows.pool.at(place.steps, position)); }
-
-export function stepType(step: Step): TypeId {
-    if (is<FieldStep>(step)) return step.type;
-    if (is<ElementStep>(step)) return step.type;
-    if (is<ArmStep>(step)) return step.type;
-    return is<TargetStep>(step) ? step.type : step.type;
-}
 
 // The type of the value after this many steps.
 export function typeAfter(rows: BodyRows, place: Place, count: uint32, rootType: TypeId): TypeId {

@@ -11,7 +11,7 @@ import type { Operation } from "@core/operation";
 import type { Operand, PlaceId, Taken } from "@core/place";
 import type { Run } from "@core/run";
 import type { Slot } from "@core/slot";
-import { Borrow, Copy, Move, type Transfer } from "@core/transfer";
+import { Borrow, Copy, Move, Pin, type Transfer, Unpin } from "@core/transfer";
 import { is, type mut, type uint32 } from "tsonic/core";
 
 // The constants that one operation reads. What the blocks inside the operation read is not included.
@@ -59,6 +59,8 @@ export class Operands {
         if (is<Copy>(operation)) this.place(rows, operation.place);
         else if (is<Move>(operation)) this.place(rows, operation.place);
         else if (is<Borrow>(operation)) this.place(rows, operation.place);
+        // A held place is not read.
+        else if (is<Pin>(operation) || is<Unpin>(operation)) return;
         else {
             this.place(rows, operation.place);
             this.taken(operation.value);
