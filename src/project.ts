@@ -1,4 +1,4 @@
-import type { DeclarationRef, EntryRef, ModuleKey, NodeRef, Span } from "@tsonic/host";
+import type { DeclarationRef, EntryRef, ModuleKey, ModuleRef, NodeRef, Span } from "@tsonic/host";
 
 // Evidence covers the identified implementation and its complete load closure.
 export class LoadingEvidence {
@@ -34,13 +34,28 @@ export class JavaScriptBinding {
     }
 }
 
+export class JavaScriptSelection {
+    readonly root: ModuleRef;
+    readonly name: string;
+    readonly entry: EntryRef | null;
+
+    constructor(root: ModuleRef, name: string, entry: EntryRef | null = null) {
+        this.root = root;
+        this.name = name;
+        this.entry = entry;
+    }
+}
+
 export class NodeESM {
+    readonly selections: readonly JavaScriptSelection[];
     readonly exports: readonly EntryRef[];
     readonly bindings: readonly JavaScriptBinding[];
 
     readonly worker: boolean;
 
-    constructor(exports: readonly EntryRef[], bindings: readonly JavaScriptBinding[], worker = false) {
+    constructor(exports: readonly EntryRef[], bindings: readonly JavaScriptBinding[], worker = false,
+        selections: readonly JavaScriptSelection[] = []) {
+        this.selections = selections;
         this.worker = worker;
         this.exports = exports;
         this.bindings = bindings;

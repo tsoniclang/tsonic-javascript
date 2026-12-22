@@ -5,7 +5,7 @@ import { Plan } from "./plan.js";
 import { JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, type JavaScriptArgument, type NodeESM } from "./project.js";
 import { identifier, quote } from "./text.js";
 
-export { JavaScriptBinding, LoadingEvidence, NodeESM } from "./project.js";
+export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "./project.js";
 export type { JavaScriptArgument, JavaScriptResult, JavaScriptDiagnostic, JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, TargetCode } from "./project.js";
 
 export function emitJavaScript(program: CheckedProgram, options: NodeESM): JavaScriptEmission {
@@ -20,18 +20,21 @@ export function emitJavaScript(program: CheckedProgram, options: NodeESM): JavaS
         proc.module.definitions.push(text);
     }
     const exports: JavaScriptExport[] = [];
+    for (const publication of plan.publications) {
+        const { module, proc, name } = publication;
+        const parameters = proc.homes.map((home): JavaScriptArgument =>
+            !home.indirect ? "Direct" : home.dynamic || home.selector === null ? "Location" : "Cell");
+        exports.push(new JavaScriptExport(proc.ref, module.path, name, parameters,
+            proc.result.indirect ? "Location" : "Direct"));
+        const local = module === proc.module ? proc.name : proc.linkName();
+        const alias = name === local ? "" : " as " + (identifier(name) ? name : quote(name));
+        const from = module === proc.module ? "" : " from " + quote("./" + proc.module.path);
+        module.definitions.push("export { " + local + alias + " }" + from + ";");
+    }
     for (const proc of plan.entries) {
-        if (proc.exported) {
-            const name = proc.entry.name();
-            const parameters = proc.homes.map((home): JavaScriptArgument =>
-                !home.indirect ? "Direct" : home.dynamic || home.selector === null ? "Location" : "Cell");
-            exports.push(new JavaScriptExport(proc.ref, proc.module.path, name, parameters,
-                proc.result.indirect ? "Location" : "Direct"));
-            const alias = name === proc.name ? "" : " as " + (identifier(name) ? name : quote(name));
+        if (proc.linked && !proc.publishesOwnName) {
+            const alias = proc.linkName() === proc.name ? "" : " as " + proc.linkName();
             proc.module.definitions.push("export { " + proc.name + alias + " };");
-        }
-        if (proc.linked && (!proc.exported || proc.entry.name() !== proc.name)) {
-            proc.module.definitions.push("export { " + proc.name + " };");
         }
     }
     const files: JavaScriptFile[] = [];

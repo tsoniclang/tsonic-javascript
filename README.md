@@ -28,6 +28,7 @@ node dist/driver.js --out out/selector --library examples/selector.ts --export a
 node dist/driver.js --out out/reader --library examples/reader.ts --export total
 node dist/driver.js --out out/reservation --library examples/reservation.ts --export start
 node dist/driver.js --worker --out out/account --library examples/account.ts --export open --export pay --export available
+node dist/driver.js --out out/audio --library examples/audio.ts --export balance --export amplify --export renderBlock --export sampleAt examples/levels.ts examples/selector.ts examples/ramp.ts
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -44,6 +45,7 @@ launcher calls the selected main function.
 
 | Example | Emitted operation |
 | --- | --- |
+| Audio | Forward four functions from three modules and publish `block128` as `renderBlock`. |
 | Pixel | Update a caller's field through a mutable scalar parameter. |
 | Levels | Return the selected one of two writable fields. |
 | Points | Copy a generic pair and shift its two independent points. |
@@ -113,6 +115,12 @@ layouts receive a target diagnostic.
 Call `emitJavaScript(program, new NodeESM(entries, bindings))` with the
 accepted checked program. For applications pass an empty entry list. For a
 library select concrete public entry references from its root modules.
+For a named export or re-export, use
+`new NodeESM([], bindings, false, [new JavaScriptSelection(root, name)])`.
+The root is a checked library module. A name with multiple concrete entries
+requires its chosen entry as the third argument to `JavaScriptSelection`.
+Type-only exports cannot provide a callable entry.
+
 Supply foreign bindings by declaration with the checked contract revision,
 the ESM import, and evidence covering inert loading of its dependency tree.
 The file driver handles source-only projects. Mutable foreign operations

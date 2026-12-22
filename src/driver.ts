@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Accepted, checkSource, EvaluationLimits, Invalid, Limited, ModuleKey, ProjectLimits,
-    ProjectRoot, SourceInput, SourceProject, type CheckedProgram, type EntryRef, type Outcome } from "@tsonic/host";
-import { emitJavaScript, NodeESM, type JavaScriptProject } from "./index.js";
+    ProjectRoot, SourceInput, SourceProject, type Outcome } from "@tsonic/host";
+import { emitJavaScript, JavaScriptSelection, NodeESM, type JavaScriptProject } from "./index.js";
 
 const usage = "Usage: tsonic-js [--worker] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
 const limits = new ProjectLimits(4096, 64 * 1024 * 1024, 4_000_000, 200, 512, 500_000_000,
@@ -29,29 +29,6 @@ function report(outcome: Outcome): void {
             console.error(issue.diagnosticPath() + ":" + issue.line() + ":" + issue.column(), issue.code());
         }
     }
-}
-
-function select(program: CheckedProgram, root: ModuleKey, names: string[]): EntryRef[] {
-    if (names.length === 0) return [];
-    const entries = program.entries();
-    const exports = new Map<string, EntryRef[]>();
-    for (let i = 0; i < entries.count(); i += 1) {
-        const ref = entries.at(i);
-        const entry = program.entry(ref).value();
-        const declaration = program.declaration(entry.declaration()).value();
-        if (!declaration.exported() || declaration.containingDeclaration() !== null) continue;
-        if (program.source(declaration.module()).value().key().compare(root) !== 0) continue;
-        const candidates = exports.get(entry.name()) ?? [];
-        candidates.push(ref);
-        exports.set(entry.name(), candidates);
-    }
-    return names.map(name => {
-        const candidates = exports.get(name);
-        if (candidates?.length !== 1 || candidates[0] === undefined) {
-            throw new Error("Expected one concrete exported entry for " + name + " in " + root.module());
-        }
-        return candidates[0];
-    });
 }
 
 async function publish(destination: string, project: JavaScriptProject, worker: boolean): Promise<void> {
@@ -112,7 +89,8 @@ async function compile(args: string[]): Promise<void> {
         return;
     }
     const program = outcome.program();
-    const emission = emitJavaScript(program, new NodeESM(select(program, entry, names), [], worker));
+    const selections = names.map(name => new JavaScriptSelection(program.root().libraryModule(0), name));
+    const emission = emitJavaScript(program, new NodeESM([], [], worker, selections));
     if (emission.diagnostic !== null) {
         const { code, message, span } = emission.diagnostic;
         console.error(span === null ? "" : span.key().module() + "@" + span.start(), code, message);

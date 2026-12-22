@@ -1,7 +1,7 @@
 import type { Captures } from "./capture.js";
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
-import { JavaScriptDiagnostic, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
+import { JavaScriptDiagnostic, type JavaScriptBinding, type JavaScriptSelection, type NodeESM, type TargetCode } from "./project.js";
 import { Mutexes } from "./mutex.js";
 import { Releases } from "./release.js";
 import { Unions } from "./unions.js";
@@ -93,6 +93,12 @@ export class Procedure {
     readonly boxedParameters = new Set<number>();
     exported = false;
     linked = false;
+    publishesOwnName = false;
+
+    linkName(): string {
+        if (this.publishesOwnName || !this.module.published.includes(this.name)) return this.name;
+        return this.prefix + "link" + this.name;
+    }
 
     constructor(plan: Plan, ref: EntryRef, slot: number) {
         this.ref = ref;
@@ -147,7 +153,20 @@ export class Procedure {
     }
 }
 
+class Publication {
+    readonly module: OutputModule;
+    readonly name: string;
+    readonly proc: Procedure;
+
+    constructor(module: OutputModule, name: string, proc: Procedure) {
+        this.module = module;
+        this.name = name;
+        this.proc = proc;
+    }
+}
+
 export class Plan {
+    readonly publications: Publication[] = [];
     readonly program: CheckedProgram;
     readonly unions = new Unions();
     readonly options: NodeESM;
@@ -236,7 +255,7 @@ export class Plan {
     roots(): void {
         const root = this.program.root();
         if (root.kind() === "Application") {
-            if (this.options.exports.length !== 0) {
+            if (this.options.exports.length !== 0 || this.options.selections.length !== 0) {
                 this.refuse("JS_ROOT", "Application emission uses the selected main entry", null, null);
                 return;
             }
@@ -244,9 +263,21 @@ export class Plan {
             this.publish(this.main);
             return;
         }
-        if (this.options.exports.length === 0) {
+        if (this.options.exports.length === 0 && this.options.selections.length === 0) {
             this.refuse("JS_ROOT", "Select concrete exported library entries", null, null);
             return;
+        }
+        for (const selection of this.options.selections) {
+            let allowed = false;
+            for (let i = 0; i < root.libraryCount(); i += 1) {
+                if (root.libraryModule(i).same(selection.root)) allowed = true;
+            }
+            if (!allowed) {
+                this.refuse("JS_ROOT", "Selected module is not a library root", null, null);
+                return;
+            }
+            this.select(selection);
+            if (this.diagnostic !== null) return;
         }
         for (const entry of this.options.exports) {
             if (!this.program.entry(entry).ok()) {
@@ -266,21 +297,65 @@ export class Plan {
         }
     }
 
-    private publish(proc: Procedure): void {
-        const name = proc.entry.name();
-        if (proc.module.published.includes(name)) {
+    private select(selection: JavaScriptSelection): void {
+        const module = this.module(selection.root);
+        const source = module.source;
+        const exposed: DeclarationRef[] = [];
+        const items = read(source.node(source.root())).children();
+        for (let i = 0; i < items.count(); i += 1) {
+            const list = read(source.node(items.at(i)));
+            if (list.kind() !== "ExportList") continue;
+            const links = list.children();
+            for (let j = 0; j < links.count(); j += 1) {
+                const ref = links.at(j);
+                const link = read(source.node(ref));
+                if (link.kind() !== "Link") continue;
+                const names = link.children();
+                if (read(source.node(names.at(names.count() - 1))).name() !== selection.name) continue;
+                const target = read(this.program.link(ref));
+                for (let k = 0; k < target.valueCount(); k += 1) exposed.push(target.valueAt(k));
+            }
+        }
+        const entries = this.program.entries();
+        let selected: EntryRef | null = null;
+        for (let i = 0; i < entries.count(); i += 1) {
+            const ref = entries.at(i);
+            if (selection.entry !== null && !ref.same(selection.entry)) continue;
+            const entry = read(this.program.entry(ref));
+            const declaration = this.declaration(entry.declaration());
+            if (declaration.containingDeclaration() !== null) continue;
+            const direct = declaration.module().same(selection.root) && declaration.exported() && entry.name() === selection.name;
+            if (!direct && !exposed.some(id => id.same(entry.declaration()))) continue;
+            if (selected !== null) {
+                this.refuse("JS_NAME", "Several concrete entries for export " + selection.name, null, null);
+                return;
+            }
+            selected = ref;
+        }
+        if (selected === null) {
+            this.refuse("JS_ROOT", "Missing concrete function export " + selection.name + " in " + source.key().module(), null, null);
+            return;
+        }
+        this.publish(this.require(selected), module, selection.name);
+    }
+
+    private publish(proc: Procedure, module = proc.module, name = proc.entry.name()): void {
+        if (module.published.includes(name)) {
             this.refuse("JS_NAME", "Several selected entries export " + name, proc, proc.entry.functionNode());
             return;
         }
-        proc.module.published.push(name);
+        module.published.push(name);
+        this.publications.push(new Publication(module, name, proc));
         proc.exported = true;
+        if (module !== proc.module) proc.linked = true;
+        else if (proc.name === name) proc.publishesOwnName = true;
     }
 
     call(caller: Procedure, ref: EntryRef): string {
         const callee = this.require(ref);
         if (callee.module === caller.module) return callee.name;
         callee.linked = true;
-        return caller.module.link("./" + callee.module.path, callee.name, this.prefix);
+        return caller.module.link("./" + callee.module.path, callee.linkName(), this.prefix);
     }
 
     provider(proc: Procedure, use: CheckedUse): string | null {
