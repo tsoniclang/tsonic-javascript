@@ -28,16 +28,18 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 
 | File | Types |
 | --- | --- |
-| runs.ts | `Run`, `Runs`: the pool |
+| run.ts, rows.ts | `Run`, and `Rows<Row>`: all rows of one type with the pool for lists of them |
+| block.ts | `Block`: the statements of a block. A function body belongs to an expression, so a block does not name the type of its statements; otherwise the files would import each other. |
 | binding.ts | `Binding { wanted: string \| null }`, `Label` |
-| operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and precedence |
+| operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and strength |
+| precedence.ts | the binding strength of every kind of expression |
 | intrinsic.ts | `Intrinsic`: the closed list of JavaScript globals that generated code uses, such as `Math.imul`, `Atomics.load`, `Float64Array` |
 | literal.ts | `TextLiteral`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null` and `void 0` |
 | expression.ts | the union `Expression` |
 | statement.ts | the union `Statement` |
-| routine.ts | `Routine { parameters, body, form }`, `Arrow` body |
-| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem`, `ConstantItem` |
-| tree.ts | `Tree`: the arenas, `add`, `run` and the readers |
+| routine.ts | `Routine { parameters, body }`, `RoutineForm` with the constants plain and generator |
+| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem` for a launcher |
+| tree.ts | `Tree`: the rows of every type |
 
 **Expressions**
 
@@ -49,7 +51,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Member` | object, name |
 | `Element` | object, index |
 | `Invoke` | callee, inputs |
-| `Create` | callee, inputs |
+| `Create` | an intrinsic, inputs. Generated code constructs only globals. |
 | `Unary` | operator, operand |
 | `Binary` | operator, left, right. `&&`, `\|\|` and `??` are operators. |
 | `Choice` | test, yes, no |
@@ -57,7 +59,8 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Sequence` | items |
 | `ArrayBuild` | items |
 | `ObjectBuild` | prototype or null, fields as a run of `FieldValue { name, value }` |
-| `Arrow` | routine |
+| `Arrow` | routine. It has no form, so a generator arrow cannot be expressed. |
+| `Anonymous` | form, routine: a function expression, used to start a generator in place |
 | `YieldValue` | value or null |
 
 **Statements**
@@ -65,7 +68,8 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | Class | Fields |
 | --- | --- |
 | `Evaluate` | value |
-| `Declare` | binding, value or null, constant or variable |
+| `Constant` | binding, value |
+| `Variable` | binding, value or null |
 | `Return` | value or null |
 | `Raise` | value |
 | `If` | test, yes, no or null |
@@ -74,7 +78,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Protect` | body, exit: `Caught { binding or null, handler, finalizer or null }` or `Finalized { finalizer }` |
 | `Group` | label or null, body |
 
-A block is a `Run<Statement>`.
+The exits of `Protect` are types of their own, so an empty one cannot be expressed.
 
 **Bindings, not names.** `emit` creates a binding with the name that the programmer wrote, or `null` for a temporary. It refers to the binding by its id. It never builds a name, checks for a conflict or looks for a free prefix.
 
@@ -82,7 +86,7 @@ A block is a `Run<Statement>`.
 
 The only code that produces JavaScript text.
 
-    export function printModule(tree: Tree, items: Run<ModuleItem>): string
+    export function printModule(tree: Tree): string
 
 | File | Owns |
 | --- | --- |
@@ -90,9 +94,8 @@ The only code that produces JavaScript text.
 | names.ts | the final name of each binding |
 | words.ts | reserved words, valid identifiers, quoting |
 | numbers.ts | text of numeric literals |
-| expressions.ts | expressions with the parentheses that precedence needs |
-| statements.ts | statements |
-| modules.ts | imports, items, exports |
+| code.ts | expressions, statements and functions. They contain each other, so they are one class; everything that does not recurse is in the files above. |
+| module.ts | imports, items, exports |
 
 **Names.** The wanted name is kept if it is a valid identifier, is not the root of an intrinsic and is not used by another binding that is visible at that point. If it is only taken, a number is added: `value_1`. If it is not a valid identifier, the binding gets a generated name like a temporary: `$1`, `$2`.
 
