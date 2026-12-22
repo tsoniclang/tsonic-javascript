@@ -1,3 +1,4 @@
+import { Units } from "./units.js";
 import { Homes } from "./homes.js";
 import type { MutexOperation } from "./platform/vocabulary.js";
 import { Imports } from "./imports.js";
@@ -164,67 +165,6 @@ class Publication {
     }
 }
 
-// Index the checked headers independently of output allocation. A re-export
-// can refer to an input unit that never needs a runtime module.
-class Unit {
-    readonly ref: ModuleRef;
-    readonly source: SourceUnit;
-    readonly direct = new Map<string, EntryRef[]>();
-    private readonly functions = new Map<number, EntryRef[]>();
-    private exposed: Map<string, DeclarationRef[]> | null = null;
-    output: OutputModule | null = null;
-    libraryRoot = false;
-
-    constructor(ref: ModuleRef, source: SourceUnit) {
-        this.ref = ref;
-        this.source = source;
-    }
-
-    start(site: NodeRef): number { return read(this.source.node(site)).span().start(); }
-
-    index(entry: CheckedEntry, ref: EntryRef, exported: boolean): void {
-        const position = this.start(entry.functionNode());
-        const family = this.functions.get(position);
-        if (family === undefined) this.functions.set(position, [ref]);
-        else family.push(ref);
-        if (exported) {
-            const name = entry.name();
-            const group = this.direct.get(name);
-            if (group === undefined) this.direct.set(name, [ref]);
-            else group.push(ref);
-        }
-    }
-
-    candidates(definition: NodeRef): readonly EntryRef[] {
-        return this.functions.get(this.start(definition)) ?? [];
-    }
-
-    links(program: CheckedProgram, name: string): readonly DeclarationRef[] {
-        if (this.exposed !== null) return this.exposed.get(name) ?? [];
-        this.exposed = new Map<string, DeclarationRef[]>();
-        const source = this.source;
-        const items = read(source.node(source.root())).children();
-        for (let i = 0; i < items.count(); i += 1) {
-            const list = read(source.node(items.at(i)));
-            if (list.kind() !== "ExportList") continue;
-            const links = list.children();
-            for (let j = 0; j < links.count(); j += 1) {
-                const ref = links.at(j);
-                const link = read(source.node(ref));
-                if (link.kind() !== "Link") continue;
-                const names = link.children();
-                const alias = read(source.node(names.at(names.count() - 1))).name();
-                const target = read(program.link(ref));
-                if (target.valueCount() === 0) continue;
-                const group = this.exposed.get(alias) ?? [];
-                for (let k = 0; k < target.valueCount(); k += 1) group.push(target.valueAt(k));
-                this.exposed.set(alias, group);
-            }
-        }
-        return this.exposed.get(name) ?? [];
-    }
-}
-
 export class Plan {
     readonly homes = new Homes();
     readonly publications: Publication[] = [];
@@ -232,7 +172,7 @@ export class Plan {
     readonly unions = new Unions();
     readonly options: NodeESM;
     readonly modules: OutputModule[] = [];
-    private readonly packages = new Map<string, Map<string, Unit>>();
+    private readonly units: Units;
     readonly entries: Procedure[] = [];
     readonly bindings: JavaScriptBinding[] = [];
     private readonly slots: DeclarationRef[] = [];
@@ -245,33 +185,8 @@ export class Plan {
     constructor(program: CheckedProgram, options: NodeESM) {
         this.program = program;
         this.options = options;
-        const modules = program.modules();
-        const reserved = new Set<string>();
-        for (let index = 0; index < modules.count(); index += 1) {
-            const ref = modules.at(index);
-            const unit = read(program.source(ref));
-            const key = unit.key();
-            let files = this.packages.get(key.packageInstance());
-            if (files === undefined) {
-                files = new Map<string, Unit>();
-                this.packages.set(key.packageInstance(), files);
-            }
-            if (files.has(key.module())) throw new Error("Duplicate checked module");
-            files.set(key.module(), new Unit(ref, unit));
-            const nodes = unit.nodes();
-            for (let i = 0; i < nodes.count(); i += 1) {
-                const node = read(unit.node(nodes.at(i)));
-                if (node.kind() !== "BindingName" && node.kind() !== "ReceiverName") continue;
-                const name = node.name();
-                if (name.charAt(0) !== "$") continue;
-                reserved.add("$");
-                const separator = name.indexOf("_");
-                if (separator >= 0) reserved.add(name.slice(0, separator + 1));
-            }
-        }
-        let prefix = "$";
-        for (let n = 0; reserved.has(prefix); n += 1) prefix = "$" + decimal(n) + "_";
-        this.prefix = prefix;
+        this.units = new Units(program);
+        this.prefix = this.units.prefix;
     }
 
     refuse(code: TargetCode, message: string, proc: Procedure | null, site: NodeRef | null): void {
@@ -300,17 +215,13 @@ export class Plan {
         return "m" + decimal(this.slots.length - 1);
     }
 
-    private unit(ref: ModuleRef): Unit {
-        const key = read(this.program.source(ref)).key();
-        const unit = this.packages.get(key.packageInstance())?.get(key.module());
-        if (unit === undefined || !unit.ref.same(ref)) throw new Error("Missing checked module");
-        return unit;
-    }
-
-    private module(unit: Unit): OutputModule {
-        if (unit.output !== null) return unit.output;
-        const next = new OutputModule(unit.ref, unit.source, this.modules.length, this.prefix);
-        unit.output = next;
+    private module(index: number): OutputModule {
+        const prior = this.units.output(index);
+        if (prior !== null) return item(this.modules, prior);
+        const ref = this.program.modules().at(index);
+        const position = this.modules.length;
+        const next = new OutputModule(ref, this.program.source(ref).value(), position, this.prefix);
+        this.units.install(index, position);
         this.modules.push(next);
         return next;
     }
@@ -318,9 +229,9 @@ export class Plan {
     require(ref: EntryRef): Procedure {
         const entry = read(this.program.entry(ref));
         const declaration = this.declaration(entry.declaration());
-        const unit = this.unit(declaration.module());
+        const unit = this.units.index(this.program, declaration.module());
         const module = this.module(unit);
-        const position = unit.start(entry.functionNode());
+        const position = module.source.node(entry.functionNode()).value().span().start();
         const bucket = module.procedures.get(position);
         // Concrete specializations share one source site. Only the checked
         // reference identifies the selected executable entry.
@@ -349,21 +260,10 @@ export class Plan {
             this.refuse("JS_ROOT", "Select concrete exported library entries", null, null);
             return;
         }
-        for (let i = 0; i < root.libraryCount(); i += 1) this.unit(root.libraryModule(i)).libraryRoot = true;
-        if (this.options.selections.length !== 0) {
-            const entries = this.program.entries();
-            for (let i = 0; i < entries.count(); i += 1) {
-                const ref = entries.at(i);
-                const entry = read(this.program.entry(ref));
-                const declaration = this.declaration(entry.declaration());
-                if (declaration.containingDeclaration() === null) {
-                    this.unit(declaration.module()).index(entry, ref, declaration.exported());
-                }
-            }
-        }
+        this.units.prepare(this.program, this.options.selections.length !== 0);
         for (const selection of this.options.selections) {
-            const unit = this.program.source(selection.root).ok() ? this.unit(selection.root) : null;
-            if (unit === null || !unit.libraryRoot) {
+            const unit = this.program.source(selection.root).ok() ? this.units.index(this.program, selection.root) : null;
+            if (unit === null || !this.units.root(unit)) {
                 this.refuse("JS_ROOT", "Selected module is not a library root", null, null);
                 return;
             }
@@ -376,7 +276,7 @@ export class Plan {
                 return;
             }
             const proc = this.require(entry);
-            if (!this.unit(proc.module.ref).libraryRoot || !proc.declaration.exported() || proc.declaration.containingDeclaration() !== null) {
+            if (!this.units.root(this.units.index(this.program, proc.module.ref)) || !proc.declaration.exported() || proc.declaration.containingDeclaration() !== null) {
                 this.refuse("JS_ROOT", "Expected a public function from a selected library root", proc, proc.entry.functionNode());
                 return;
             }
@@ -384,18 +284,13 @@ export class Plan {
         }
     }
 
-    private select(unit: Unit, selection: JavaScriptSelection): void {
+    private select(unit: number, selection: JavaScriptSelection): void {
         const module = this.module(unit);
-        const candidates = [...(unit.direct.get(selection.name) ?? [])];
-        for (const target of unit.links(this.program, selection.name)) {
-            const declaration = this.declaration(target);
-            const owner = this.unit(declaration.module());
-            for (const ref of owner.candidates(declaration.definition())) {
-                if (read(this.program.entry(ref)).declaration().same(target)) candidates.push(ref);
-            }
-        }
+        const candidates = this.units.candidates(this.program, unit, selection.name);
+        const entries = this.program.entries();
         let selected: EntryRef | null = null;
-        for (const ref of candidates) {
+        for (const position of candidates) {
+            const ref = entries.at(position);
             if (selection.entry !== null && !ref.same(selection.entry)) continue;
             if (selected !== null && selected.same(ref)) continue;
             if (selected !== null) {
@@ -405,7 +300,7 @@ export class Plan {
             selected = ref;
         }
         if (selected === null) {
-            this.refuse("JS_ROOT", "Missing concrete function export " + selection.name + " in " + unit.source.key().module(), null, null);
+            this.refuse("JS_ROOT", "Missing concrete function export " + selection.name + " in " + module.source.key().module(), null, null);
             return;
         }
         this.publish(this.require(selected), module, selection.name);
