@@ -1,6 +1,6 @@
 # Low-level design: JavaScript output
 
-Covers `src/tree`, `src/printer`, `src/runtime` and `src/project`. `src/layout` and `src/emit` are designed with the language parts that need them. The high-level design is `spec/current/HLD.md` in tsonic, section 9.
+Covers `src/tree`, `src/printer`, `src/runtime` and `src/project`. `src/layout` and `src/emit` are in [layout-and-emit.md](layout-and-emit.md). The high-level design is `spec/current/HLD.md` in tsonic, section 9.
 
     Program -> layout, emit -> tree -> printer -> text
                                  \-> project -> files, manifest
@@ -165,7 +165,7 @@ This part reads modules, entries and external declarations of `Program`. Its typ
 
 ## 6. Rules covered
 
-JS_ROOT and JS_NAME in `links`, JS_PROVIDER for bindings in `bindings`, JS_LIMIT for depth in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
+JS_ROOT and JS_NAME in `links`, JS_PROVIDER for bindings in `bindings`, JS_LIMIT for depth and for nested types in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
 
 ## 7. Tests
 
