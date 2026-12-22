@@ -28,6 +28,7 @@ node dist/driver.js --out out/selector --library examples/selector.ts --export a
 node dist/driver.js --out out/reader --library examples/reader.ts --export total
 node dist/driver.js --out out/reservation --library examples/reservation.ts --export start
 node dist/driver.js --worker --out out/account --library examples/account.ts --export open --export pay --export available
+node dist/driver.js --worker --out out/readings --library examples/readings.ts --export sensor --export recordRaw --export calibrate --export temperature
 node dist/driver.js --out out/audio --library examples/audio.ts --export balance --export amplify --export renderBlock --export sampleAt examples/levels.ts examples/selector.ts examples/ramp.ts
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
@@ -66,6 +67,7 @@ launcher calls the selected main function.
 | Reservation | Release a pending owner when a finalizer replaces a return. |
 | Reader | Move a shared owner into a closure and release it with the closure. |
 | Selector | Pass and return a writable location through a callable. |
+| Readings | Share an optional sensor reading and distinguish raw counts from calibrated temperatures. |
 | Account | Transfer a locked account between dedicated Node workers. |
 | App | Import the pixel constructor and function from the second module. |
 
@@ -113,8 +115,10 @@ On successful acquisition the worker owns the payload until guard cleanup
 packs it back into shared storage and wakes a waiter. A reentrant acquisition
 on that thread fails before waiting. A main-thread acquire fails. The
 provider supports fixed numeric and boolean storage, finite indices, fixed
-arrays and finite records of those components. Source uses requiring other
-layouts receive a target diagnostic.
+arrays, finite records and closed unions of those components, including
+absence. Each union stores a tag and room for its largest payload. The
+guard reads and writes only the active alternative. Source uses requiring
+other layouts receive a target diagnostic.
 
 ## Embedding
 

@@ -42,6 +42,39 @@ export class Mutexes {
             size = name.endsWith("64") ? 8 : name.endsWith("32") ? 4 : name.endsWith("16") ? 2 : 1;
             load = "view.get" + name + "(offset, true)" + (kind === "Boolean" ? " !== 0" : "");
             stores.push("view.set" + name + "(offset, value, true);");
+        } else if (kind === "Absence") {
+            load = "null";
+        } else if (kind === "Union") {
+            const count = type.alternativeCount();
+            const width = count <= 256 ? 1 : count <= 65536 ? 2 : 4;
+            const tag = "Uint" + decimal(width * 8);
+            const tagged = plan.unions.tagged(plan, ref);
+            const address = "view, offset + " + decimal(width);
+            const cases: string[] = [];
+            path.push(ref);
+            for (let i = 0; i < count; i += 1) {
+                const arm = type.alternative(i);
+                const absent = plan.type(arm).kind() === "Absence";
+                const child = absent ? null : this.layout(plan, proc, site, arm, path);
+                if (!absent && child === null) return null;
+                const index = decimal(i);
+                const test = plan.unions.check(plan, arm, tagged, "value");
+                stores.push("if (" + test + ") {", "    view.set" + tag + "(offset, " + index + ", true);");
+                let result = "null";
+                if (child !== null) {
+                    size = Math.max(size, child.size);
+                    result = child.load + "(" + address + ")";
+                    if (tagged) result = "{ tag: " + plan.unions.tag(arm) + ", value: " + result + " }";
+                    stores.push("    " + child.store + "(" + address + ", " + (tagged ? "value.value" : "value") + ");");
+                }
+                stores.push("    return;", "}");
+                cases.push("    case " + index + ": return " + result + ";");
+            }
+            path.pop();
+            size += width;
+            stores.push('throw new Error("InvalidMutexValue");');
+            intro = "switch (view.get" + tag + "(offset, true)) {\n    ";
+            load = cases.join("\n    ") + '\n    }\n    throw new Error("InvalidMutexTag")';
         } else if (kind === "Nominal") {
             path.push(ref);
             const fields: string[] = [];
@@ -135,7 +168,13 @@ export class Mutexes {
             + "        if (prior === owner) throw new Error(\"LockReentry\");\n"
             + "        Atomics.wait(mutex.owner, 0, prior);\n"
             + "    }\n"
-            + "    return { mutex, value: " + layout.load + "(mutex.data, 0) };");
+            + "    try {\n"
+            + "        return { mutex, value: " + layout.load + "(mutex.data, 0) };\n"
+            + "    } catch (error) {\n"
+            + "        Atomics.store(mutex.owner, 0, 0);\n"
+            + "        Atomics.notify(mutex.owner, 0, 1);\n"
+            + "        throw error;\n"
+            + "    }");
         return acquire + "(" + value + ")";
     }
 }
