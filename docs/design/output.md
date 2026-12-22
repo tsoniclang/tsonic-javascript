@@ -71,10 +71,10 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `If` | test, yes, no or null |
 | `Repeat` | label or null, test or null, step or null, body |
 | `Break`, `Continue` | label or null |
-| `Protect` | body, handler or null, finalizer or null |
+| `Protect` | body, exit: `Caught { binding or null, handler, finalizer or null }` or `Finalized { finalizer }` |
 | `Group` | label or null, body |
 
-A block is a `Run<Statement>`. A `Protect` without handler and finalizer is refused by `add`, because the types cannot exclude it.
+A block is a `Run<Statement>`.
 
 **Bindings, not names.** `emit` creates a binding with the name that the programmer wrote, or `null` for a temporary. It refers to the binding by its id. It never builds a name, checks for a conflict or looks for a free prefix.
 
@@ -94,7 +94,9 @@ The only code that produces JavaScript text.
 | statements.ts | statements |
 | modules.ts | imports, items, exports |
 
-**Names.** The wanted name is kept if it is a valid identifier, is not the root of an intrinsic and is not visible at that point. Otherwise a number is added: `value_1`. Temporaries are `$1`, `$2`. Names of the module are given first, then names inside each function in the order of declaration. When a block ends, its names are free again, so two loops one after the other can both use `i`. The result depends only on the tree.
+**Names.** The wanted name is kept if it is a valid identifier, is not the root of an intrinsic and is not used by another binding that is visible at that point. If it is only taken, a number is added: `value_1`. If it is not a valid identifier, the binding gets a generated name like a temporary: `$1`, `$2`.
+
+All names of a scope are given when the scope is entered: first the module, then the parameters of a function, then every block with all its declarations. An arrow can refer to a binding that is declared later in an enclosing block, so that binding has its name before the arrow is printed and no inner binding can take it. When a block ends, its names are free again, so two loops one after the other can both use `i`. The result depends only on the tree.
 
 **Parentheses.** Printed only where they are needed. Special cases of the JavaScript grammar: a statement that begins with `{` or `function`, an arrow body that begins with `{`, `??` beside `&&` or `||`, a negative left operand of `**`, a number before a dot, `yield` and assignment as operands.
 
@@ -161,7 +163,7 @@ JS_ROOT and JS_NAME in `links`, JS_PROVIDER for bindings in `bindings`, JS_LIMIT
 
 1. **Printer, by structure.** Printed text is parsed by an independent parser and compared with the tree. The trees are generated, with every expression in every operand position.
 2. **Printer, by value.** Generated arithmetic is evaluated by Node and by the test.
-3. **Names.** Reserved words, intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones.
+3. **Names.** Reserved words, invalid identifiers, roots of intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones or temporaries, an arrow that refers to a later binding of an enclosing block.
 4. **Runtime.** Each file directly in Node, including two threads for `mutex` and `shared-worker`.
 5. **Catalog.** Equal to the exports of the files.
 6. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
