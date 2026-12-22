@@ -142,4 +142,28 @@ export function genericPrograms(library) {
         assert.equal(run(0), 42);
         assert.equal(run(255), 42);
     });
+
+    test("an overload evaluates each argument once in source order and keeps the literal domain", async () => {
+        const { run } = await library(`
+            function next(n: mut<int32>): int32 { n += 1; return n; }
+            function pick(x: int32, y: int32, n: int16): int32 { return 0; }
+            function pick(x: int32, y: int32, n: int32): int32 { return x * 10 + y + n; }
+            export function run(): int32 {
+                let count = 0;
+                const result = pick(next(count), next(count), 28);
+                return result + count;
+            }
+        `);
+        assert.equal(run(), 42);
+    });
+
+    test("closing the types in a generic body keeps its original overload", async () => {
+        const { run } = await library(`
+            function describe<T>(value: T): string { return "generic"; }
+            function describe(value: int32): string { return "integer"; }
+            function display<T>(value: T): string { return describe(value); }
+            export function run(): string { return display<int32>(42); }
+        `);
+        assert.equal(run(), "generic");
+    });
 }
