@@ -22,8 +22,8 @@ const turn = () => new Promise(setImmediate);
 async function threads(...jobs) {
     return Promise.all(jobs.map(async workerData => {
         const worker = new Worker(new URL("runtime/thread.mjs", import.meta.url), { workerData });
-        const [answer] = await once(worker, "message");
-        await once(worker, "exit");
+        // Both are awaited from the start: the thread can end right after its answer.
+        const [[answer]] = await Promise.all([once(worker, "message"), once(worker, "exit")]);
         return answer;
     }));
 }

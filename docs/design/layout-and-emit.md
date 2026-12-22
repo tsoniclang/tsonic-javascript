@@ -46,14 +46,15 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/build | objects, arrays, and which file builds the other values | |
 | emit/closure | the expression for each capture, and the release of a closure | the body of the closure |
 | emit/array | an array from its elements, or with the zero value of its type | |
-| emit/view | interface values, their tables, and how a function gets the value inside | |
+| emit/view | interface values, the names in their tables, and how a function gets the value inside | |
+| emit/table | the constant with the functions of one class behind an interface, and its release | how an interface value is read: that is `emit/view` |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
 | emit/cases | the different lists of one region, and the number of each exit | statements |
 | emit/release | a list of releases as statements, the release function of a type, the variables of flags | when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
-| emit/suspend | tasks and sequences, `Await`, `Yield` | |
+| emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
 | emit/constant | constants as expressions, and constants of a module | |
 | emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
 | emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory`, tables and shared constants. | |
@@ -340,7 +341,7 @@ The error of a close is passed on, and a written handler catches it like any oth
 
 **Written `try`.** `Protect` becomes `try`, `catch` and `finally`. JavaScript keeps a waiting return or error while `finally` runs. If the finalizer leaves by itself, the exits contain the release of the waiting value. Then the result or the error is kept in a variable.
 
-**A type.** `cleanup(type)` becomes a function: the hook, then the parts in the given order. It exists once per module that needs it. A release that has only a hook is a direct call of the hook.
+**A type.** `cleanup(type)` becomes a function: the hook, then the parts in the given order. It exists once per module that needs it. A release that has only a hook is a direct call of the hook. If the hook takes an address, because something below it can replace the whole object, the function puts the object into an array of one element, and the parts are those of the object that is in it after the hook.
 
 | Type | Release |
 | --- | --- |
@@ -350,14 +351,24 @@ The error of a close is passed on, and a written handler catches it like any oth
 | `Shared` | `if (leave(value))`, then the payload |
 | task, sequence | `value.close()`, `value.return()` |
 | function | `value.release()`, if the closure has one |
-| interface | `value.table.release(value.value)`, if the class has something to release |
+| interface | `value.table.release(object)`, if the class has something to release. `object` is `value.value`, or what the address in it names. |
 | guard | `unlock(value, store)` |
 
 ## 7. Tasks and sequences
 
-The body becomes a generator function that is created in place and started by `startTask(frame, release)`; a sequence returns the generator itself. `Await` is `yield task`, `Yield` is `yield value`. Closing a generator runs its `finally` blocks.
+The body becomes a generator function. `Await` is `yield task`, `Yield` is `yield value`. Closing a generator runs its `finally` blocks.
 
-A generator that has not started has no block to run, so closing it would release nothing. A sequence therefore begins with `Start`. Here it is a first `yield`, and the function calls `next()` once before it returns the generator. Closing it then runs the blocks around `Start`.
+| Form | Output |
+| --- | --- |
+| task | an ordinary function with `return startTask(function* () { … }(), release);`. The parameters belong to the outer function. |
+| sequence that owns something at `Start` | an ordinary function that creates the generator in place, calls `next()` once and returns it |
+| any other sequence | `function* name(…) { … }`. `Start` is nothing. |
+
+`release` is the function for a result that nobody received, or `null` if a value of the result type needs no release. It is the hook of a class that has only a hook, otherwise the function of the type. The table of an interface value names its function in the same way.
+
+A generator that has not started has no block to run, so closing it would release nothing. A sequence therefore begins with `Start`. Here it is a first `yield`, and the function calls `next()` once before it returns the generator. Closing it then runs the blocks around `Start`. If nothing has to be released there, closing a generator that has not started is already correct.
+
+`writeBody(frame, source, form)` returns the form of the output function with its routine. Functions and closures use it in the same way; a closure is never a sequence.
 
 ## 8. Modules
 

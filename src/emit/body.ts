@@ -10,6 +10,7 @@ import type { ScopeId, ScopeMark } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
 import { type Slot, type SlotId, SlotUse } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
+import type { BodyForm } from "@program/function";
 import { Inputs } from "@program/inputs";
 import { type borrow, is, move, type mut, type origins, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
@@ -32,6 +33,7 @@ import { finallyForm, Regions } from "./regions.js";
 import { assign, declare, hold, keyName } from "./result.js";
 import { Scopes } from "./scope.js";
 import type { Source } from "./source.js";
+import { around, suspend, waits, type Written } from "./suspend.js";
 import { replace, Replaced, reusesObject, transfer, writtenValue } from "./transfer.js";
 
 // For each operation the slots that are declared before it, as a list through the slots.
@@ -107,6 +109,7 @@ class Part {
 class Writer {
     frame: mut<Frame, frame>;
     private readonly source: borrow<Source, source>;
+    private readonly exits: borrow<Exits, exits>;
     private scopes: origins<Scopes, source | outline | exits | regions>;
     private readonly homes: Homes;
     private readonly declarations: Declarations;
@@ -118,6 +121,7 @@ class Writer {
     constructor(frame: mut<Frame>, source: Source, outline: Outline, exits: Exits, regions: Regions) {
         this.frame = frame;
         this.source = source;
+        this.exits = exits;
         const homes = new Homes(source.code, source.layout, outline, exits, regions);
         this.declarations = new Declarations(source, outline, regions, homes);
         this.homes = move(homes);
@@ -181,8 +185,11 @@ class Writer {
         this.frame.take(count);
     }
 
-    // Whether the operation contains blocks or leaves one.
-    private structured(id: OperationId): boolean { return is<Control>(this.source.code.body.rows.operations.at(id).operation); }
+    // Whether the operation contains blocks or leaves one. An operation that waits can fail or be closed, as a call can fail.
+    private structured(id: OperationId): boolean {
+        const operation = this.source.code.body.rows.operations.at(id).operation;
+        return is<Control>(operation) && !waits(operation);
+    }
 
     private operation(this: mut<Writer>, id: OperationId): void {
         if (!this.structured(id)) {
@@ -220,7 +227,7 @@ class Writer {
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
         else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
-        else throw new Error("Expected an operation without blocks");
+        else suspend(this.frame, this.source, this.homes, this.exits, id);
     }
 
     // Whether the write releases the value that was there.
@@ -235,7 +242,7 @@ class Writer {
         else if (is<Loop>(operation)) this.loop(id, operation);
         else if (is<Protect>(operation)) this.protect(id, operation);
         else if (is<Leave>(operation)) this.leave(operation);
-        else throw new Error("Tasks and sequences are not written yet");
+        else throw new Error("Expected an operation with blocks");
     }
 
     private scope(this: mut<Writer>, scope: Scope): void {
@@ -458,8 +465,8 @@ class Writer {
     }
 }
 
-// The parameters and the statements of a function that is neither a task nor a sequence.
-export function writeBody(frame: mut<Frame>, source: Source): Routine {
+// The function of the output for a body of this form.
+export function writeBody(frame: mut<Frame>, source: Source, form: BodyForm): Written {
     const outline = new Outline(source.code.body);
     const exits = new Exits(source.code, source.layout.releasing, outline);
     const regions = new Regions(source.code, outline, exits);
@@ -469,5 +476,5 @@ export function writeBody(frame: mut<Frame>, source: Source): Routine {
     writer.block(source.code.body.root);
     const body = writer.frame.finish();
     const parameters = writer.frame.link.tree.bindings.run(inputs);
-    return new Routine(parameters, body);
+    return around(frame.link, source, exits, form, new Routine(parameters, body));
 }

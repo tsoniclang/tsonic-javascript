@@ -94,10 +94,11 @@ This is the complete list of the files in `src`. There is one backend and no pat
         scope.ts              releases on each way out
         source.ts             the body that is translated and the answers about it
         storage.ts            where the slots of a body are
-        suspend.ts            tasks and sequences (not written yet)
+        suspend.ts            tasks and sequences
+        table.ts              the functions behind an interface value, one table for each class
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
-        view.ts               interface values and their tables
+        view.ts               interface values
       project/                from modules to files
         bindings.ts           external functions and what implements them
         diagnostic.ts         why a program cannot be emitted
