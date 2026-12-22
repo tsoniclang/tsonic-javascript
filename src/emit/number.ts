@@ -1,14 +1,13 @@
 import { type Convert, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual,
     type NumericOperation } from "@core/compute";
-import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8,
-    type NumericDomain } from "@names/standard";
+import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, type NumericDomain } from "@names/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive,
     opRemainder, opShiftLeft, opShiftRight, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
 import { modeChecked } from "@types/operators";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { wide } from "../layout/shape.js";
+import { wide, width } from "../layout/shape.js";
 import { runtimeConversion, runtimeDivisor, runtimeOverflow, runtimeRound32, runtimeShift } from "../runtime/catalog.js";
 import { intrinsicAsIntN, intrinsicAsUintN, intrinsicBigInt, intrinsicFround, intrinsicImul, intrinsicNumber,
     intrinsicTrunc } from "../tree/intrinsic.js";
@@ -20,12 +19,6 @@ import { type BinaryOperator, operatorAdd, operatorAnd, operatorBitAnd, operator
 import type { Tree } from "../tree/tree.js";
 import { binary, type ExpressionId, integer, intrinsic1, intrinsic2, invoke1, reference, unary } from "./expression.js";
 import type { FaultSite, Frame } from "./frame.js";
-
-export function width(domain: NumericDomain): uint32 {
-    if (domain.same(domainInt8) || domain.same(domainUInt8)) return 8;
-    if (domain.same(domainInt16) || domain.same(domainUInt16)) return 16;
-    return wide(domain) || domain.same(domainFloat64) ? 64 : 32;
-}
 
 export function signed(domain: NumericDomain): boolean {
     return domain.same(domainInt8) || domain.same(domainInt16) || domain.same(domainInt32) || domain.same(domainInt64);

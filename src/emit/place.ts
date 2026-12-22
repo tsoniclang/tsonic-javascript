@@ -6,11 +6,12 @@ import type { Slot, SlotId } from "@core/slot";
 import type { Field } from "@program/layout";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
+import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
 import { concat, decimal } from "../platform/format.js";
 import { Element } from "../tree/expression.js";
 import type { Tree } from "../tree/tree.js";
-import { simple } from "./constant.js";
+import { constantValue } from "./constant.js";
 import { type ExpressionId, integer, member, text } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Source } from "./source.js";
@@ -63,6 +64,16 @@ export function fieldRow(source: Source, type: TypeId, position: uint32): Field 
     return source.program.rows.fields.at(fieldAt(source.program, source.layout.shapes, type, position));
 }
 
+function fieldNode(source: Source, type: TypeId, position: uint32): uint32 {
+    return source.layout.loans.field(fieldAt(source.program, source.layout.shapes, type, position));
+}
+
+// Whether a field has a second one for the key of its loan.
+export function fieldKeyed(source: Source, type: TypeId, position: uint32): boolean {
+    const node = fieldNode(source, type, position);
+    return fieldRow(source, type, position).content.mutable() && source.layout.loans.addressed(node) && source.layout.loans.key(node) === null;
+}
+
 // The name of the second field of a loan with an address.
 export function keyField(source: Source, type: TypeId, position: uint32): string {
     const wanted = concat(fieldRow(source, type, position).name, "_key");
@@ -94,11 +105,11 @@ export function slotAddress(frame: mut<Frame>, source: Source, slot: SlotId): Ad
 }
 
 export function taken(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
-    return is<Id<Slot>>(value) ? slotValue(frame, source, value) : simple(frame.link.tree, source.program, value);
+    return is<Id<Slot>>(value) ? slotValue(frame, source, value) : constantValue(frame.link, source.program, source.layout, value);
 }
 
 export function operand(frame: mut<Frame>, source: Source, value: Operand): ExpressionId {
-    return is<Id<Constant>>(value) ? simple(frame.link.tree, source.program, value) : placeValue(frame, source, value);
+    return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, source.layout, value) : placeValue(frame, source, value);
 }
 
 function typeBefore(source: Source, place: Place, position: uint32): TypeId {
@@ -138,12 +149,12 @@ function follow(frame: mut<Frame>, source: Source, step: Step, type: TypeId, obj
 
 // What the loan at this position refers to.
 function referent(frame: mut<Frame>, source: Source, place: Place, position: uint32, reached: Reached): ExpressionId {
-    const address = held(frame, source, place, position, reached);
+    const address = heldAddress(frame, source, place, position, reached);
     return address === null ? reached.value : content(frame.link.tree, address);
 }
 
 // The address that a slot or a field holds, or null if the loan is the object itself.
-function held(frame: mut<Frame>, source: Source, place: Place, position: uint32, reached: Reached): Address | null {
+function heldAddress(frame: mut<Frame>, source: Source, place: Place, position: uint32, reached: Reached): Address | null {
     const root = place.root;
     if (position === 0) {
         if (!is<Id<Slot>>(root) || !source.addressed(root)) return null;
@@ -154,7 +165,7 @@ function held(frame: mut<Frame>, source: Source, place: Place, position: uint32,
     const step = stepAt(source.code.body.rows, place, position - 1);
     if (!is<FieldStep>(step)) throw new Error("Only a slot or a field holds a loan");
     const type = typeBefore(source, place, position - 1);
-    const node = source.layout.loans.field(fieldAt(source.program, source.layout.shapes, type, step.position));
+    const node = fieldNode(source, type, step.position);
     if (!fieldRow(source, type, step.position).content.mutable() || !source.layout.loans.addressed(node)) return null;
     const known = source.layout.loans.key(node);
     if (known !== null) return new Address(reached.value, null, known);
@@ -172,13 +183,48 @@ export class Stored implements ImplicitlyCopyable {
     }
 }
 
+// A loan with an address as the storage of this node takes it: the object itself, the base, or base and key.
+export function handed(tree: mut<Tree>, loans: Loans, address: Address, node: uint32): Stored {
+    if (!loans.addressed(node)) return new Stored(content(tree, address), null);
+    return new Stored(address.base, loans.key(node) === null ? passedKey(tree, address) : null);
+}
+
+// A value that an operation takes. `node` is the storage that gets it, or null if that cannot hold a loan for change.
+export function incoming(frame: mut<Frame>, source: Source, value: Taken, node: uint32 | null): Stored {
+    if (!is<Id<Slot>>(value) || !source.addressed(value)) return new Stored(taken(frame, source, value), null);
+    if (node === null) throw new Error("The storage cannot hold a loan");
+    const address = slotAddress(frame, source, value);
+    return handed(frame.link.tree, source.layout.loans, address, node);
+}
+
+// The node of a storage that can hold a loan for change.
+export function storageNode(source: Source, id: PlaceId): uint32 | null {
+    const place = source.place(id);
+    const root = place.root;
+    const count = place.steps.count;
+    if (count === 0) return is<Id<Slot>>(root) ? source.node(root) : null;
+    const step = stepAt(source.code.body.rows, place, count - 1);
+    return is<FieldStep>(step) ? fieldNode(source, typeBefore(source, place, count - 1), step.position) : null;
+}
+
+// What a place holds, as the slot of the result takes it.
+export function held(frame: mut<Frame>, source: Source, id: PlaceId, result: SlotId): Stored {
+    const place = source.place(id);
+    const count = place.steps.count;
+    const reached = walk(frame, source, place, count);
+    const loan = source.slot(result).content.mutable() && storageNode(source, id) !== null;
+    const address = loan ? heldAddress(frame, source, place, count, reached) : null;
+    if (address === null) return new Stored(reached.value, null);
+    return handed(frame.link.tree, source.layout.loans, address, source.node(result));
+}
+
 // The storage itself, also if it holds a loan. Both parts can be the target of an assignment.
 export function stored(frame: mut<Frame>, source: Source, id: PlaceId): Stored {
     const place = source.place(id);
     const count = place.steps.count;
     const reached = walk(frame, source, place, count);
     if (count !== 0 && !is<FieldStep>(stepAt(source.code.body.rows, place, count - 1))) return new Stored(reached.value, null);
-    const address = held(frame, source, place, count, reached);
+    const address = heldAddress(frame, source, place, count, reached);
     return new Stored(reached.value, address === null ? null : address.key);
 }
 
@@ -189,8 +235,7 @@ export function keyedField(source: Source, id: PlaceId): boolean {
         const step = stepAt(source.code.body.rows, place, position);
         if (!is<FieldStep>(step)) continue;
         const type = typeBefore(source, place, position);
-        const node = source.layout.loans.field(fieldAt(source.program, source.layout.shapes, type, step.position));
-        if (fieldRow(source, type, step.position).content.mutable() && source.layout.loans.addressed(node) && source.layout.loans.key(node) === null) return true;
+        if (fieldKeyed(source, type, step.position)) return true;
     }
     return false;
 }
@@ -213,7 +258,7 @@ export function placeAddress(frame: mut<Frame>, source: Source, id: PlaceId): Ad
     const reached = walk(frame, source, place, depth - 1);
     const step = stepAt(source.code.body.rows, place, depth - 1);
     if (is<TargetStep>(step)) {
-        const address = held(frame, source, place, depth - 1, reached);
+        const address = heldAddress(frame, source, place, depth - 1, reached);
         if (address === null) throw new Error("The loan has no address");
         return address;
     }

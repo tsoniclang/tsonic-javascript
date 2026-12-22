@@ -65,6 +65,13 @@ function widenArm(tree: mut<Tree>, layout: Layout, arm: TypeId, value: Expressio
     return layout.shapes.form(arm).same(formNull) ? value : tagged(tree, layout.tags.at(arm), value);
 }
 
+// A value of one arm as a value of the union.
+export function inUnion(tree: mut<Tree>, layout: Layout, union: TypeId, arm: TypeId, value: ExpressionId): ExpressionId {
+    if (!layout.shapes.tagged(union)) return value;
+    if (!layout.shapes.form(arm).same(formNull) && layout.tags.at(arm) === 0) throw new Error("The type is not an arm of a union");
+    return widenArm(tree, layout, arm, value);
+}
+
 export function widen(tree: mut<Tree>, program: Program, layout: Layout, operation: Widen, value: ExpressionId): ExpressionId {
     if (!layout.shapes.tagged(operation.to) || layout.shapes.tagged(operation.from)) return value;
     if (!widensByArm(layout, operation)) return widenArm(tree, layout, operation.from, value);

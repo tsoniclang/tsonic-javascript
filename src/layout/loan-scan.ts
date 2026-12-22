@@ -188,7 +188,9 @@ export class LoanScan {
     }
 
     private call(this: mut<LoanScan>, at: LoanBody, call: Call): void {
-        for (let position: uint32 = 0; position < call.inputs.count; position += 1) {
+        // A function gets the loan inside an interface value. The node of the interface passes it on.
+        const start: uint32 = is<SlotTarget>(call.target) ? 1 : 0;
+        for (let position = start; position < call.inputs.count; position += 1) {
             const value = this.value(at, at.rows.taken.at(at.rows.pool.at(call.inputs, position)));
             if (value === nowhere) continue;
             const input = this.input(at, call, position);
@@ -251,11 +253,19 @@ export class LoanScan {
             else if (is<Call>(operation)) this.call(at, operation);
             else if (is<ClosureBuild>(operation)) this.closure(at, operation);
             else if (is<InterfaceBuild>(operation)) {
-                const value = this.value(at, operation.value);
-                const view = this.nodes.view(at.slot(operation.result).type);
-                this.pass(value, view);
+                this.view(at, operation);
             }
         }
+    }
+
+    // A value that is not a loan for change is put into an array if the functions need an address.
+    private view(this: mut<LoanScan>, at: LoanBody, build: InterfaceBuild): void {
+        const view = this.nodes.view(at.slot(build.result).type);
+        const value = this.value(at, build.value);
+        this.pass(value, view);
+        if (value !== nowhere) return;
+        const key = this.keys.constant("0");
+        this.graph.key(view, key);
     }
 
     read(this: mut<LoanScan>, program: Program, shapes: Shapes, bodies: Bodies): void {

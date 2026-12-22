@@ -7,10 +7,10 @@ import { Marks } from "../layout/graph.js";
 import type { RuntimeFunction } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { type Expression, Reference } from "../tree/expression.js";
+import { Element, type Expression, Reference } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { Constant, Evaluate, If, type Statement } from "../tree/statement.js";
-import { type ExpressionId, integer, invoke, reference, text } from "./expression.js";
+import { type ExpressionId, integer, invoke, list, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
 import { Storage } from "./storage.js";
 
@@ -41,6 +41,8 @@ export class Frame {
     private read: uint32;
     // Bindings that are never assigned again.
     private constants: Marks;
+    // The array in which a function returns the key of a loan.
+    private keyArray: Id<Binding> | null;
 
     constructor(link: mut<Link>, slots: uint32) {
         this.link = link;
@@ -51,6 +53,7 @@ export class Frame {
         this.starts = new Uint32Vector(0xffff_ffff);
         this.open = new IdList<Expression>();
         this.constants = new Marks(0);
+        this.keyArray = null;
     }
 
     // Adds an expression that a later operation takes with `take`.
@@ -82,6 +85,7 @@ export class Frame {
     }
 
     constant(binding: Id<Binding>): boolean {
+        if (this.link.declares(binding)) return true;
         return binding.position < this.constants.count() && this.constants.at(binding.position) !== 0;
     }
 
@@ -143,10 +147,34 @@ export class Frame {
         return this.link.tree.block(inside);
     }
 
+    // The array for a call that returns a loan with a passed key.
+    keys(this: mut<Frame>): ExpressionId {
+        let known = this.keyArray;
+        if (known === null) {
+            known = this.link.tree.bindings.add(new Binding("keys"));
+            this.keyArray = known;
+            this.settle(known);
+        }
+        return reference(this.link.tree, known);
+    }
+
+    // The key that the last call returned. The next call replaces it.
+    returnedKey(this: mut<Frame>): ExpressionId {
+        const keys = this.keys();
+        const zero = integer(this.link.tree, 0);
+        return this.link.tree.expressions.add(new Element(keys, zero));
+    }
+
     // The statements of a body that is complete.
     finish(this: mut<Frame>): Block {
         if (this.starts.count() !== 0 || this.open.count() !== 0) throw new Error("The body is not complete");
-        return this.link.tree.block(this.statements);
+        const keys = this.keyArray;
+        if (keys === null) return this.link.tree.block(this.statements);
+        const empty = list(this.link.tree, new IdList<Expression>());
+        let all = new IdList<Statement>();
+        all.append(this.link.tree.addStatement(new Constant(keys, empty)));
+        for (let position: uint32 = 0; position < this.statements.count(); position += 1) all.append(this.statements.at(position));
+        return this.link.tree.block(all);
     }
 
     // if (test) failure(operation, site, start, end);

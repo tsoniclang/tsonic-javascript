@@ -13,9 +13,12 @@ import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js"
 import { FunctionItem } from "../tree/module.js";
 import { plainRoutine, Routine } from "../tree/routine.js";
 import { If, Return, type Statement } from "../tree/statement.js";
+import { writeConstant } from "./constant.js";
 import { type ExpressionId, integer, invoke, invoke1, member, reference } from "./expression.js";
 import type { Link } from "./link.js";
+import { writeLoad, writeStore } from "./memory.js";
 import { active } from "./union.js";
+import { writeTable } from "./view.js";
 
 // Whether a copy can be the value itself.
 function same(layout: Layout, type: TypeId): boolean {
@@ -110,11 +113,21 @@ function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: Type
     link.item(new FunctionItem(binding, plainRoutine, new Routine(parameters, body)));
 }
 
-// Writes the functions of all types that the module asked for. A function can ask for another one.
+// Writes everything that the module asked for: functions for a type, tables and constants. One can ask for another.
+function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
+    const copy = link.nextCopy();
+    if (copy !== null) writeCopy(link, program, layout, copy);
+    const table = link.nextTable();
+    if (table !== null) writeTable(link, program, layout, table);
+    const load = link.nextLoad();
+    if (load !== null) writeLoad(link, program, layout, load);
+    const store = link.nextStore();
+    if (store !== null) writeStore(link, program, layout, store);
+    const constant = link.nextValue();
+    if (constant !== null) writeConstant(link, program, layout, constant);
+    return copy !== null || table !== null || load !== null || store !== null || constant !== null;
+}
+
 export function writeHelpers(link: mut<Link>, program: Program, layout: Layout): void {
-    let type = link.nextCopy();
-    while (type !== null) {
-        writeCopy(link, program, layout, type);
-        type = link.nextCopy();
-    }
+    while (writeNext(link, program, layout)) {}
 }
