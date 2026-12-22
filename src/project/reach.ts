@@ -1,6 +1,5 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { TypeDomain, TypeId } from "@base/ids";
 import { PairIndex } from "@base/pair-index";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
@@ -17,6 +16,7 @@ import { appendRow, createList, type List, rowAt, rowCount } from "@platform/lis
 import { type BodyForm, taskForm } from "@program/function";
 import type { Program } from "@program/program";
 import type { ModuleId, ModuleKey } from "@source/project";
+import type { TypeId, TypeRow } from "@types/type-rows";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Bodies } from "../layout/bodies.js";
@@ -112,7 +112,7 @@ export class Reach {
 
     // The hooks of the type and of everything inside it.
     private release(this: mut<Reach>, program: Program, from: ModuleId, type: TypeId): void {
-        let open = new IdList<TypeDomain>();
+        let open = new IdList<TypeRow>();
         open.append(type);
         while (open.count() !== 0) {
             const next = open.pop();

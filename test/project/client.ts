@@ -24,9 +24,8 @@ import type { ParameterRule } from "@source/parameter";
 import type { ModuleKey } from "@source/project";
 import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
-import type { TypeDomain, TypeId } from "@base/ids";
 import { Types } from "@types/formation";
-import { mutablePassing, ownedPassing } from "@types/type-rows";
+import { mutablePassing, ownedPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
 import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, profileMain, profileWorker,
     ProviderFunction } from "../../src/project/bindings.js";
@@ -50,7 +49,7 @@ class Project {
     }
 }
 
-function typeAt(position: uint32): TypeId { return new Id<TypeDomain>(position); }
+function typeAt(position: uint32): TypeId { return new Id<TypeRow>(position); }
 function slotAt(position: uint32): Id<Slot> { return new Id<Slot>(position); }
 function moduleAt(position: uint32): Id<ModuleKey> { return new Id<ModuleKey>(position); }
 function instanceAt(position: uint32): InstanceId { return new Id<InstanceKey>(position); }
