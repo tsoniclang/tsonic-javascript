@@ -157,7 +157,7 @@ export class Body {
             return new Place(base, key, "(" + choose + "), ");
         }
         if (role === "FieldRead" || role === "FieldPlace" || role === "FieldCopy") {
-            const base = this.expression(children.at(0));
+            const base = this.expression(children.at(0), null, true);
             const field = this.plan.declaration(use.declaration()).name();
             const key = quote(field);
             if (use.fieldAccess() === "Mut" && (role !== "FieldPlace" || use.fieldInstallation() === "Value")) {
@@ -174,13 +174,13 @@ export class Body {
             return new Place(temp, key, temp + " = " + base + ", ");
         }
         if (role === "PayloadRead" || role === "PayloadCopy" || role === "PayloadPlace") {
-            const base = this.expression(children.at(0));
+            const base = this.expression(children.at(0), null, true);
             if (!repeat) return new Place(base, quote("value"), "");
             const temp = this.temp();
             return new Place(temp, quote("value"), temp + " = " + base + ", ");
         }
         if (role === "IndexRead" || role === "IndexPlace" || role === "IndexCopy") {
-            const base = this.expression(children.at(0));
+            const base = this.expression(children.at(0), null, true);
             const index = this.expression(children.at(1));
             const dynamic = use.indexMode() === "Dynamic";
             if (!repeat && !dynamic) return new Place(base, index, "");
@@ -201,7 +201,12 @@ export class Body {
         return new Place(this.fail(site, "Cannot address " + role), null, "");
     }
 
-    private constant(site: NodeRef, value: CheckedConstant): string {
+    private constant(site: NodeRef, value: CheckedConstant, storage: TypeRef): string {
+        const expression = this.materialize(site, value);
+        return this.plan.unions.adapt(this.plan, value.type(), storage, expression, () => this.temp());
+    }
+
+    private materialize(site: NodeRef, value: CheckedConstant): string {
         const kind = value.kind();
         if (kind === "Boolean") return value.boolean() ? "true" : "false";
         if (kind === "String") return quote(value.text());
@@ -209,7 +214,8 @@ export class Body {
         if (kind === "Fin") return decimal(value.index());
         if (kind === "FixedArray") {
             const values: string[] = [];
-            for (let i = 0; i < value.count(); i += 1) values.push(this.constant(site, value.at(i)));
+            const element = this.plan.type(value.type()).typeArgument(0);
+            for (let i = 0; i < value.count(); i += 1) values.push(this.constant(site, value.at(i), element));
             return this.array(site, value.type(), values);
         }
         if (kind === "Nominal") {
@@ -218,7 +224,9 @@ export class Body {
             const fields: string[] = [];
             for (let i = 0; i < layout.fieldCount(); i += 1) {
                 const key = quote(this.plan.declaration(layout.fieldAt(i)).name());
-                fields.push("[" + key + "]: " + this.constant(site, value.at(i)));
+                const field = layout.fieldType(i);
+                if (field === null) return this.fail(site, "Unresolved constant field");
+                fields.push("[" + key + "]: " + this.constant(site, value.at(i), field));
             }
             return "({ " + fields.join(", ") + " })";
         }
@@ -234,8 +242,13 @@ export class Body {
         if (domain !== null) return "new " + arrayClass(domain) + "(" + (values === null ? length : "[" + values.join(", ") + "]") + ")";
         if (values !== null) return "[" + values.join(", ") + "]";
         if (element === "Boolean") return "new Array(" + length + ").fill(false)";
-        if (element === "String") return "new Array(" + length + ").fill(\"\")";
-        if (element === "Absence") return "new Array(" + length + ").fill(null)";
+        if (element === "Absence" || element === "Union") {
+            const storage = this.plan.type(type.typeArgument(0));
+            if (element === "Absence") return "new Array(" + length + ").fill(null)";
+            for (let i = 0; i < storage.alternativeCount(); i += 1) {
+                if (this.plan.type(storage.alternative(i)).kind() === "Absence") return "new Array(" + length + ").fill(null)";
+            }
+        }
         if (count === 0) return "[]";
         return this.fail(site, "No zero storage for " + element);
     }
@@ -253,15 +266,18 @@ export class Body {
     }
 
     private argument(site: NodeRef, type: TypeRef, owned: boolean, later: boolean, transfers: string[]): string {
-        const value = this.expression(site, type);
-        if (owned && !later) return value;
-        const origin = ungroup(this.plan, this.proc, site);
-        if (!owned && (origin.kind() === "FunctionValue" || origin.kind() === "ExternalValue"
-            || origin.releaseKind() === null || origin.releaseRole() !== "Temporary")) return value;
-        if (!owned && origin.kind() === "Closure" && (origin.captureCount() === 0 || origin.captureGrant(0) !== "Owned"
-            || !this.plan.hasEnvironment(origin.type()))) return value;
+        const value = this.expression(site, type, !owned);
+        if (!owned || !later) return value;
         const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, type);
-        return drop === null ? value : this.acquire(value, drop, owned ? transfers : null);
+        return drop === null ? value : this.acquire(value, drop, transfers);
+    }
+
+    private handoff(values: string[], transfers: string[]): void {
+        if (transfers.length === 0) return;
+        // No owner leaves the preparation scope until the final operand succeeds.
+        const last = values.length - 1;
+        const saved = this.temp();
+        values[last] = "(" + saved + " = " + item(values, last) + ", " + transfers.join(", ") + ", " + saved + ")";
     }
 
     private invocation(use: CheckedUse, output: string | null = null): string {
@@ -326,12 +342,7 @@ export class Body {
             else if (home.selector !== address.key) return this.fail(actual, "Inconsistent field location");
         }
         if (output !== null) args.push(output);
-        if (transfers.length !== 0) {
-            // The last argument completes before ownership leaves the caller.
-            const last = args.length - 1;
-            const saved = this.temp();
-            args[last] = "(" + saved + " = " + item(args, last) + ", " + transfers.join(", ") + ", " + saved + ")";
-        }
+        this.handoff(args, transfers);
         const call = target + "(" + args.join(", ") + ")";
         return setup === "" ? call : "(" + setup + call + ")";
     }
@@ -402,7 +413,7 @@ export class Body {
         return "((" + inputs.join(", ") + ") => " + closure + ")(" + values.join(", ") + ")";
     }
 
-    private expression(site: NodeRef, expected: TypeRef | null = null): string {
+    private expression(site: NodeRef, expected: TypeRef | null = null, observed = false): string {
         if (this.plan.diagnostic !== null) return "";
         if (this.depth >= 384) {
             this.plan.refuse("JS_LIMIT", "Expression nesting exceeds the Node emission limit", this.proc, site);
@@ -414,7 +425,7 @@ export class Body {
         const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
             || role === "PayloadCopy" || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
                 || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
-        let raw = this.captures?.find(this.plan, this.proc, site)?.read() ?? this.lower(use);
+        let raw = this.captures?.find(this.plan, this.proc, site)?.read() ?? this.lower(use, observed);
         if (role === "LocalRead" || role === "LocalCopy" || role === "ParameterRead" || role === "ParameterCopy"
             || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy"
             || role === "PayloadRead" || role === "PayloadCopy") {
@@ -432,6 +443,14 @@ export class Body {
             fields.push("drop: " + (drop ?? "null"));
             value = "({ " + fields.join(", ") + " })";
         }
+        if (observed && use.releaseKind() !== null && use.releaseRole() === "Temporary" && this.plan.diagnostic === null) {
+            const direct = role === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"
+                || !this.plan.hasEnvironment(use.type()));
+            if (!direct) {
+                const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, supply?.interfaceType() ?? use.releaseStorage());
+                if (drop !== null) value = this.acquire(value, drop, null);
+            }
+        }
         if (expected !== null && this.plan.type(expected).kind() === "Union" && this.plan.diagnostic === null) {
             value = this.plan.unions.adapt(this.plan, supply?.interfaceType() ?? use.type(), expected, value, () => this.temp());
         }
@@ -439,7 +458,7 @@ export class Body {
         return value;
     }
 
-    private lower(use: CheckedUse): string {
+    private lower(use: CheckedUse, observed: boolean): string {
         const role = use.kind();
         const site = use.node();
         const node = this.proc.node(site);
@@ -454,7 +473,7 @@ export class Body {
             if (kind === null) throw new Error("Missing numeric domain");
             return literal(kind, use.literalHigh(), use.literalLow());
         }
-        if (role === "StaticRead" || role === "Comptime" || role === "ConstantRead") return this.constant(site, use.constant());
+        if (role === "StaticRead" || role === "Comptime" || role === "ConstantRead") return this.constant(site, use.constant(), use.type());
         if (role === "LocalRead" || role === "LocalCopy" || role === "LocalPlace" || role === "ParameterRead"
             || role === "ParameterPlace" || role === "ParameterCopy" || role === "Receiver" || role === "ReceiverCopy") {
             return this.variable(use).read();
@@ -467,16 +486,16 @@ export class Body {
         if (role === "Discard") {
             const source = children.at(0);
             const origin = ungroup(this.plan, this.proc, source);
+            if (origin.releaseKind() === null || origin.releaseRole() !== "Temporary") return this.expression(source, null, true);
             const value = this.expression(source);
-            if (origin.releaseKind() === null || origin.releaseRole() !== "Temporary") return value;
             const drop = this.proc.module.releases.symbol(this.plan, this.proc, source, origin.releaseStorage());
             return drop === null ? value : drop + "(" + value + ")";
         }
-        if (role === "Group" || role === "LiteralSign") return this.expression(children.at(0));
-        if (role === "CheckOverflow") return this.expression(children.at(1));
+        if (role === "Group" || role === "LiteralSign") return this.expression(children.at(0), null, observed);
+        if (role === "CheckOverflow") return this.expression(children.at(1), null, observed);
         if (role === "Unsafe") {
             const arrow = this.proc.node(ungroup(this.plan, this.proc, children.at(1)).node()).children();
-            return this.expression(arrow.at(arrow.count() - 1));
+            return this.expression(arrow.at(arrow.count() - 1), null, observed);
         }
         if (role === "Await") return "(yield " + this.expression(children.at(0)) + ")";
         if (role === "Closure") return this.arrow(use);
@@ -490,14 +509,14 @@ export class Body {
         if (role === "TypeTest") {
             const arg = use.argumentAt(0);
             return this.plan.unions.partition(this.plan, this.use(arg).type(), use.matchedType(), use.remainingType(),
-                this.expression(arg), this.temp());
+                this.expression(arg, null, true), this.temp());
         }
-        if (role === "Conditional") return "(" + this.expression(children.at(0)) + " ? " + this.expression(children.at(1), use.type())
-            + " : " + this.expression(children.at(2), use.type()) + ")";
+        if (role === "Conditional") return "(" + this.expression(children.at(0)) + " ? " + this.expression(children.at(1), use.type(), observed)
+            + " : " + this.expression(children.at(2), use.type(), observed) + ")";
         if (role === "Coalesce") {
             const first = children.at(0);
-            const left = this.expression(first);
-            const right = this.expression(children.at(1), use.type());
+            const left = this.expression(first, null, observed);
+            const right = this.expression(children.at(1), use.type(), observed);
             const from = this.use(first).type();
             if (this.plan.unions.tagged(this.plan, from) === this.plan.unions.tagged(this.plan, use.type())) {
                 return "(" + left + " ?? " + right + ")";
@@ -508,7 +527,7 @@ export class Body {
         }
         if (role === "AndThen" || role === "OrElse" || role === "Equal" || role === "NotEqual") {
             const op = role === "AndThen" ? "&&" : role === "OrElse" ? "||" : role === "Equal" ? "===" : "!==";
-            return "(" + this.expression(children.at(0)) + " " + op + " " + this.expression(children.at(1)) + ")";
+            return "(" + this.expression(children.at(0), null, true) + " " + op + " " + this.expression(children.at(1), null, true) + ")";
         }
         if (role === "Arithmetic") {
             const left = this.expression(children.at(0));
@@ -585,7 +604,11 @@ export class Body {
         if (role === "FixedArrayElements") {
             const elements: string[] = [];
             const element = this.plan.type(use.type()).typeArgument(0);
-            for (let i = 0; i < use.argumentCount(); i += 1) elements.push(this.expression(use.argumentAt(i), element));
+            const transfers: string[] = [];
+            for (let i = 0; i < use.argumentCount(); i += 1) {
+                elements.push(this.argument(use.argumentAt(i), element, true, i + 1 < use.argumentCount(), transfers));
+            }
+            this.handoff(elements, transfers);
             return this.array(site, use.type(), elements);
         }
         if (role === "ResourceBuild") {
@@ -611,7 +634,7 @@ export class Body {
         }
         if (role === "ResourceCall") {
             const base = this.proc.node(use.callee()).children().at(0);
-            const handle = this.expression(base);
+            const handle = this.expression(base, null, true);
             const operation = use.resourceOperation();
             if (operation === "Weaken") return handle;
             if (operation === "Upgrade") {
