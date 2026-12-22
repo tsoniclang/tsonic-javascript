@@ -1,4 +1,5 @@
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
+import { deferred } from "./deferred.js";
 import { Construction } from "./construction.js";
 import { Captures } from "./capture.js";
 import { parameter, taggedPayload, ungroup } from "./locations.js";
@@ -416,6 +417,7 @@ export class Body {
             const arrow = this.proc.node(ungroup(this.plan, this.proc, children.at(1)).node()).children();
             return this.expression(arrow.at(arrow.count() - 1));
         }
+        if (role === "Await") return "(yield " + this.expression(children.at(0)) + ")";
         if (role === "Closure") return this.arrow(use);
         if (role === "ExplicitMove") {
             const source = use.argumentAt(0);
@@ -616,6 +618,7 @@ export class Body {
                 lines.push(pad + "try {");
                 pad += "    ";
             }
+            if (this.proc.declaration.functionKind() === "Generator") lines.push(pad + "yield;");
         }
         for (let i = 0; i < nodes.count() && this.plan.diagnostic === null; i += 1) {
             const child = nodes.at(i);
@@ -676,6 +679,7 @@ export class Body {
             }
             return "return " + this.expression(parts.at(0), this.returnType) + ";";
         }
+        if (role === "Yield") return "yield " + this.expression(parts.at(0), this.returnType) + ";";
         if (role === "Throw") return "throw " + this.expression(parts.at(0)) + ";";
         if (role === "Break") return "break;";
         if (role === "Continue") return "continue;";
@@ -718,7 +722,8 @@ export class Body {
 
     render(): string {
         const entry = this.proc.entry;
-        if (this.proc.declaration.functionKind() !== "Ordinary") return this.fail(entry.functionNode(), "Deferred function");
+        const mode = this.proc.declaration.functionKind();
+        if (mode !== "Ordinary") this.returnType = this.plan.type(this.proc.signature.resultType()).typeArgument(0);
         const args: string[] = [];
         const setup: string[] = [];
         if (this.proc.receiver) args.push(this.receiver);
@@ -747,6 +752,8 @@ export class Body {
         if (this.construction !== null) body = this.construction.protect(body, setup);
         const lead = this.preamble(setup);
         const tail = this.proc.constructorBody ? "    return " + this.receiver + ";\n" : "";
-        return "function " + this.proc.name + "(" + args.join(", ") + ") {" + lead + body.slice(1, -1) + tail + "}";
+        const content = "{" + lead + body.slice(1, -1) + tail + "}";
+        if (mode !== "Ordinary") return deferred(this.plan, this.proc, args, content);
+        return "function " + this.proc.name + "(" + args.join(", ") + ") " + content;
     }
 }

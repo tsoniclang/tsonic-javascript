@@ -23,6 +23,7 @@ node dist/driver.js --out out/measurement --library examples/measurement.ts --ex
 node dist/driver.js --out out/session --library examples/session.ts --export record
 node dist/driver.js --out out/column --library examples/column.ts --export adjust
 node dist/driver.js --out out/meter --library examples/meter.ts --export meter --export observe --export update --export read --export retain --export close
+node dist/driver.js --out out/series --library examples/series.ts --export range --export offset
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -31,19 +32,35 @@ by all other project sources under the current working directory. Repeat
 `--export NAME` for additional library functions. The installed command is
 `tsonic-js`.
 
-The pixel library exposes `tick` from `module0.mjs`. It takes a mutable pixel with
-an integer `red` field. The levels library writes through the channel selected by a
-mutable return. The points example copies a generic pair before shifting
-both points. The ramp library specializes a buffer loop for 128 binary32
-samples and exposes bounded access. Geometry dispatches through a checked
-interface. Transform passes and returns closures. Measurement distinguishes
-integer and floating-point cases and passes a writable payload. Session
-transfers an owner to a call whose later argument can fail. Column stores a
-checked array location in a mutable field. Meter uses a single Node agent
-for handle ownership and native atomics for scalar access. Call its `close`
-export once per strong handle created by `meter` or `retain`. The application imports
-its dependencies from
-`module1.mjs`. Only `start.mjs` invokes the application entry.
+## Generated projects
+
+Each library publishes the selected functions from `module0.mjs`. Importing
+the application modules does no application work. The separate `start.mjs`
+launcher calls the selected main function.
+
+| Example | Emitted operation |
+| --- | --- |
+| Pixel | Update a caller's field through a mutable scalar parameter. |
+| Levels | Return the selected one of two writable fields. |
+| Points | Copy a generic pair and shift its two independent points. |
+| Ramp | Specialize a loop for 128 binary32 samples and read by bounded index. |
+| Geometry | Select the supplied implementation of an interface method. |
+| Transform | Pass a borrowed closure and return a moved capture. |
+| Measurement | Distinguish integer and floating-point alternatives and update the integer payload. |
+| Session | Prepare an owner for a call whose next argument can fail. |
+| Column | Retain a checked array location in a mutable view field. |
+| Meter | Retain, upgrade and close handles to a shared atomic scalar. |
+| Series | Produce a lazy sequence and await a task. |
+| App | Import the pixel constructor and function from the second module. |
+
+Handle ownership and deferred work run on one Node agent. Keep handles
+opaque. For Meter, call `close` once per strong handle created by `meter` or
+`retain`. Scalar access uses native atomics. For Series, advance a sequence
+with `next()` and close an unfinished sequence with `return()`. A task runs
+its synchronous prefix at creation. Register one `take(callback)` to receive
+a microtask with `{ ok, value }`. A failed outcome carries the error in
+`value`. Calling `close()` before delivery cancels outstanding work and
+releases any undelivered result.
 
 ## Embedding
 
@@ -59,9 +76,12 @@ bindings and optional launcher through `result.project`. A target refusal
 supplies `result.diagnostic`. Source checking and file publication are
 separate from the pure target API.
 
-## Status
+## Verification and limits
 
-Initial emission covers direct source calls, constructors, field mutation,
-selected numeric operations and structured statements. Support for the
-complete checked language and executable acceptance is in progress. The
-examples are ordinary compiler inputs. Runtime behavior remains unverified.
+The production build and source-to-ESM path cover the examples above.
+Runtime behavior, provider conformance and full-language acceptance remain
+unverified. The compiler does not yet support mutex and guard providers,
+mutable external arguments, or all combinations of owned closure captures
+and mutable callable results. Pending results replaced by a finalizer and
+complex temporary cleanup still require review. No worker handoff or
+self-hosted compiler rebuild is claimed.

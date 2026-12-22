@@ -91,6 +91,10 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
         if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
     }
     const pending = [proc.entry.body(), ...proc.parameterSites];
+    if (proc.declaration.functionKind() === "Async") {
+        const result = plan.type(proc.signature.resultType()).typeArgument(0);
+        proc.module.releases.symbol(plan, proc, proc.entry.functionNode(), result);
+    }
     const owner = proc.entry.containingType();
     if (owner !== null && (proc.constructorBody || plan.use(proc, proc.entry.functionNode()).releaseKind() !== null)) {
         proc.module.releases.symbol(plan, proc, proc.entry.functionNode(), owner);

@@ -28,7 +28,7 @@ export function identifier(text: string): boolean {
 }
 
 export function bindingName(source: string, prefix: string, slot: number): string {
-    if (identifier(source) && !/^(?:Math|Number|BigInt|Array|Object|Error|RangeError|Atomics|SharedArrayBuffer|globalThis|[A-Za-z0-9]+Array)$/.test(source)) return source;
+    if (identifier(source) && !/^(?:Math|Number|BigInt|Array|Object|Error|RangeError|Atomics|queueMicrotask|SharedArrayBuffer|globalThis|[A-Za-z0-9]+Array)$/.test(source)) return source;
     return prefix + "binding" + decimal(slot);
 }
 

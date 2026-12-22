@@ -76,8 +76,11 @@ export class Releases {
             if (child !== null) actions.push("const payload = value.value;");
             actions.push("value.value = void 0;");
             if (child !== null) actions.push(child + "(payload);");
-        } else if (kind === "Mutex" || kind === "Guard"
-            || kind === "Sequence" || kind === "Task") {
+        } else if (kind === "Sequence") {
+            actions.push("value.return();");
+        } else if (kind === "Task") {
+            actions.push("value.close();");
+        } else if (kind === "Mutex" || kind === "Guard") {
             plan.refuse("JS_OPERATION", "Missing " + kind + " release implementation", proc, site);
         }
         if (actions.length === 0) row.symbol = null;
