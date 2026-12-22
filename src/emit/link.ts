@@ -1,14 +1,17 @@
-import type { Id } from "@base/id";
+import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { concat } from "../platform/format.js";
+import type { InstanceId, ModuleConstantId } from "@core/key";
 import type { Module } from "@program/boundary";
+import type { Program } from "@program/program";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { mut, uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
+import { Marks } from "../layout/graph.js";
 import type { RuntimeFunction } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js";
+import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
 import { TextLiteral } from "../tree/literal.js";
 import { ConstantItem, Import, type ModuleItem } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
@@ -24,6 +27,9 @@ export class Link {
     private runtimeNames: TextIndex;
     private runtimeBindings: IdList<Binding>;
     private siteBinding: Id<Binding> | null;
+    // One more than the position of a binding, or zero.
+    private instances: Marks;
+    private constants: Marks;
 
     constructor(module: Module, runtimeFolder: string) {
         this.tree = new Tree();
@@ -34,6 +40,8 @@ export class Link {
         this.runtimeNames = new TextIndex(0xffff_fff0);
         this.runtimeBindings = new IdList<Binding>();
         this.siteBinding = null;
+        this.instances = new Marks(0);
+        this.constants = new Marks(0);
     }
 
     item(this: mut<Link>, item: ModuleItem): void { appendRow(this.items, item); }
@@ -63,6 +71,29 @@ export class Link {
         const value: Id<Expression> = this.tree.expressions.add(new ObjectBuild(null, run));
         this.item(new ConstantItem(binding, value));
         return binding;
+    }
+
+    // The binding of a function of the program.
+    instance(this: mut<Link>, program: Program, id: InstanceId): Id<Binding> {
+        this.instances.grow(program.rows.instances.count());
+        const known = this.instances.at(id.position);
+        if (known !== 0) return new Id<Binding>(known - 1);
+        const name = program.rows.instances.at(id).name;
+        const binding = this.tree.bindings.add(new Binding(name));
+        this.instances.set(id.position, binding.position + 1);
+        return binding;
+    }
+
+    // A constant of a module, as an expression that can be used more than once.
+    constant(this: mut<Link>, program: Program, id: ModuleConstantId): Id<Expression> {
+        this.constants.grow(program.rows.moduleConstants.count());
+        let known = this.constants.at(id.position);
+        if (known === 0) {
+            const name = program.rows.moduleConstants.at(id).name;
+            known = this.tree.bindings.add(new Binding(name)).position + 1;
+            this.constants.set(id.position, known);
+        }
+        return this.tree.expressions.add(new Reference(new Id<Binding>(known - 1)));
     }
 
     // Imports first, then everything else in the order in which it was added.

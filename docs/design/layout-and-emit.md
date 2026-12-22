@@ -13,8 +13,19 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/fixed | types whose objects never change after they are complete | |
 | layout/release | types that have something to release, closures that own something | the order, which is in `Program` |
 | layout/thread | whether an object can be posted to a worker, or needs shared memory | whether the program may do so, which the frontend decides |
-| layout/loan | the graph of loans, and the answer for each: direct or address | |
+| layout/graph | `Graph`: edges between numbers. `Marks`: a number for each position, which can spread along the edges | what the numbers mean |
+| layout/bodies | one number for each body (instances, then closures) and for each slot | |
+| layout/order | all operations of a body in written order | control flow |
+| layout/place | the storage of a place, the type after each step | expressions |
+| layout/loan-nodes | one number for each storage that can hold a loan for change | |
+| layout/loan-scan | reads all operations and adds an edge for each loan that is passed on | |
+| layout/loan-graph | what follows from the edges: which nodes need an address, which keys reach them | |
+| layout/key | what is known about a key: nothing, one constant, different ones | |
+| layout/loan | the answers: direct or address, the key, slots that are kept in an array | |
 | layout/layout | `Layout`, which holds the answers of the files above | |
+| emit/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
+| emit/storage | for each slot the expression of its variable, its key and its array. These expressions can be used more than once. | |
+| emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
 | emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports and exports this needs | names, which the printer chooses |
 | emit/expression | short functions that add one expression to the tree | |
 | emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
@@ -120,6 +131,8 @@ A closure that owns something with a release gets the function `release`, which 
 `emit/body` goes over the operations once, in order. It keeps a list of **open expressions**: the results of nested temporaries (`Nesting` in Program) that no operation has used yet.
 
 - An operation with a nested result adds an expression to the list. Its own nested inputs are the last entries, and it takes them from there.
+- An operation takes as many entries as it has nested inputs and reads them from left to right. A nested loan with a key that is passed has two entries, the base and the key.
+- If an operation needs the object of a nested input twice, all entries get a name before it takes them.
 - An operation that becomes a statement first gives a name to every open expression, in order. So everything runs in the order of the operations. An open expression that is a constant or a variable that nobody assigns again stays open.
 
 There is no recursion over expressions, so a chain of any length works.
