@@ -28,7 +28,7 @@ import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@plat
 import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
 import { modeChecked } from "@types/operators";
 import { Delivery, Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@program/function";
+import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@program/function";
 import { ArmPart, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@program/layout";
 import { Program, ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@program/signature";
@@ -45,11 +45,15 @@ import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPass
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { emitModule } from "../../src/emit/module.js";
 import { Layout } from "../../src/layout/layout.js";
+import { concat, decimal } from "../../src/platform/format.js";
+import { printModule } from "../../src/printer/module.js";
 import { conventionLocations, ExternalBinding, LoadingEvidence, profileWorker, ProviderFunction } from "../../src/project/bindings.js";
-import type { JavaScriptFile } from "../../src/project/files.js";
+import { JavaScriptDiagnostic } from "../../src/project/diagnostic.js";
+import { JavaScriptFile, RuntimeFiles } from "../../src/project/files.js";
 import { connect } from "./links.js";
-import { literalParts, moduleText } from "./output.js";
+import { literalParts } from "./output.js";
 
 // Writes a program from plain numbers. A list is gathered first and taken by the next row that needs it.
 // A mode is 0 for a loan to read, 1 for a loan to change and 2 for a value.
@@ -545,6 +549,14 @@ function signature(builder: mut<Builder>, draft: Draft, type: uint32, mode: uint
     return new CallSignature(run, typeAt(type), passing(mode), builder.types.ownedBinding());
 }
 
+// The facts of the operations that have none yet: nothing waits, nothing is released, and the operation completes.
+export function plainFacts(facts: mut<Facts>, count: uint32): void {
+    const releases = facts.pool.run(new IdList<ReleaseStep>());
+    const live = facts.pool.run(new IdList<LivePlace>());
+    const continuations = facts.pool.run(new IdList<Continuation>());
+    while (facts.operations.count() < count) facts.operations.append(new OperationFacts(true, true, releases, live, continuations));
+}
+
 function finish(draft: owned<Draft>, result: uint32): Verified {
     const root = draft.code.block(draft.operations);
     const inputs = draft.code.pool.run(draft.inputSlots);
@@ -553,28 +565,28 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
     const code = move(draft.code);
     draft.code = move(empty);
     const body = new Body(move(code), inputs, captures, result === 0 ? null : slotAt(result - 1), root);
-    // Nothing waits, and nothing is released if the test does not say it.
     const none = new Facts();
     let facts = move(draft.facts);
     draft.facts = move(none);
-    const releases = facts.pool.run(new IdList<ReleaseStep>());
+    const nothing = facts.pool.run(new IdList<ReleaseStep>());
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
-    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
-        let known: uint32 = 0;
-        if (position < draft.previous.count()) known = draft.previous.at(position);
-        const completes = position >= draft.completes.count() || draft.completes.at(position) !== 0;
-        let previous = releases;
-        if (known !== 0) previous = rowAt(draft.runs, known - 1);
-        facts.operations.append(new OperationFacts(true, completes, previous, live, continuations));
+    for (let position: uint32 = 0; position < draft.previous.count(); position += 1) {
+        const known = draft.previous.at(position);
+        const previous = known === 0 ? nothing : rowAt(draft.runs, known - 1);
+        facts.operations.append(new OperationFacts(true, draft.completes.at(position) !== 0, previous, live, continuations));
     }
+    plainFacts(facts, body.rows.operations.count());
     return new Verified(move(body), move(facts));
 }
 
+function bodyForm(number: uint32): BodyForm {
+    if (number === 0) return ordinaryForm;
+    return number === 1 ? taskForm : sequenceForm;
+}
+
 export function instance(builder: mut<Builder>, draft: owned<Draft>, name: string, result: uint32, type: uint32, mode: uint32): uint32 {
-    let form = ordinaryForm;
-    if (draft.form === 1) form = taskForm;
-    else if (draft.form === 2) form = sequenceForm;
+    const form = bodyForm(draft.form);
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.instances.count();
     const named = definition(builder, name);
@@ -583,9 +595,10 @@ export function instance(builder: mut<Builder>, draft: owned<Draft>, name: strin
 }
 
 export function closure(builder: mut<Builder>, draft: owned<Draft>, result: uint32, type: uint32, mode: uint32): uint32 {
+    const form = bodyForm(draft.form);
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.closures.count();
-    builder.rows.closures.append(new Closure(origin(), ordinaryForm, header, finish(move(draft), result)));
+    builder.rows.closures.append(new Closure(origin(), form, header, finish(move(draft), result)));
     return position;
 }
 
@@ -667,8 +680,21 @@ export function external(builder: mut<Builder>, draft: Draft, name: string, spec
     return position;
 }
 
+// The output of a test program, or why there is none. One of `files` and `diagnostic` is empty.
+export class Output {
+    files: List<JavaScriptFile>;
+    runtime: RuntimeFiles;
+    diagnostic: JavaScriptDiagnostic | null;
+
+    constructor() {
+        this.files = createList<JavaScriptFile>();
+        this.runtime = new RuntimeFiles();
+        this.diagnostic = null;
+    }
+}
+
 // The text of each output module. All functions of the program are exported under their names.
-export function print(builder: owned<Builder>): List<JavaScriptFile> {
+export function print(builder: owned<Builder>): Output {
     const none = createList<ExternalBinding>();
     const bindings = move(builder.bindings);
     builder.bindings = move(none);
@@ -676,14 +702,31 @@ export function print(builder: owned<Builder>): List<JavaScriptFile> {
     const whole = program(move(builder));
     const links = connect(whole, bindings);
     const layout = new Layout(whole, worker);
-    let files = createList<JavaScriptFile>();
-    for (let file: uint32 = 0; file < links.modules.count(); file += 1) appendRow(files, moduleText(whole, layout, links, file));
-    return move(files);
+    let output = new Output();
+    for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
+        const tree = emitModule(whole, layout, links, file, output.runtime);
+        if (is<JavaScriptDiagnostic>(tree)) {
+            output.diagnostic = tree;
+            return move(output);
+        }
+        appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
+    }
+    return move(output);
 }
 
-export function fileCount(files: List<JavaScriptFile>): uint32 { return rowCount(files); }
-export function filePath(files: List<JavaScriptFile>, position: uint32): string { return rowAt(files, position).path; }
-export function fileText(files: List<JavaScriptFile>, position: uint32): string { return rowAt(files, position).text; }
+export function fileCount(output: Output): uint32 { return rowCount(output.files); }
+export function filePath(output: Output, position: uint32): string { return rowAt(output.files, position).path; }
+export function fileText(output: Output, position: uint32): string { return rowAt(output.files, position).text; }
+export function runtimeCount(output: Output): uint32 { return output.runtime.count(); }
+export function runtimeName(output: Output, position: uint32): string { return output.runtime.at(position); }
+// The code, the message and the place, or null.
+export function refused(output: Output): string | null {
+    const diagnostic = output.diagnostic;
+    if (diagnostic === null) return null;
+    const problem = concat(concat(diagnostic.code, " "), diagnostic.message);
+    const site = diagnostic.site;
+    return site === null ? problem : concat(concat(problem, " "), concat(concat(site.source, ":"), decimal(site.start)));
+}
 
 // How many operations of a function belong to a literal.
 export function literals(program: Program, instance: uint32): uint32 {

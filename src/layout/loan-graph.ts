@@ -10,7 +10,8 @@ export class LoanGraph {
     // Captures and temporaries. A closure writes a captured variable itself, without an address.
     private captures: Marks;
     private temporaries: Marks;
-    private assigned: Marks;
+    // Captures and temporaries whose place a closure assigns.
+    assigned: Marks;
     needs: Marks;
     keys: Marks;
 

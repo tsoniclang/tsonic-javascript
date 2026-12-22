@@ -12,7 +12,7 @@ Another backend repeats the folders. It has its own tree and printer, because th
 This is the complete list of the files in `src`. There is one backend and no path through the previous one. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
 
     src/
-      index.ts                what a caller of the backend can use (not written yet)
+      index.ts                what a caller of the backend can use
       tree/                   JavaScript as data
         binding.ts            bindings and labels
         block.ts              the statements of a block
@@ -68,10 +68,12 @@ This is the complete list of the files in `src`. There is one backend and no pat
         body.ts               one body, operation by operation
         build.ts              objects, and which file builds the other values
         call.ts               calls
+        closure.ts            what a closure uses, and its release
         closing.ts            handlers that an error passes while the body is closed
         compute.ts            arithmetic, comparison, tests and their operands
         constant.ts           constants
         control.ts            branches, loops, written `try`, ways out
+        depth.ts              how deep the blocks of a body are nested
         expression.ts         short functions that add an expression
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type
@@ -80,10 +82,11 @@ This is the complete list of the files in `src`. There is one backend and no pat
         link.ts               bindings for what a module refers to
         literal.ts            which objects are written as one literal
         memory.ts             load and store in shared memory
-        module.ts             one output module (not written yet)
+        module.ts             one output module
         number.ts             arithmetic, comparison, conversion
         outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
+        plan.ts               what is known about a body before it is written
         regions.ts            which operations of a scope a `try` contains
         exits.ts              the exits of each operation, and which releases can fail
         cases.ts              the different lists of a region, and their numbers
@@ -115,9 +118,9 @@ This is the complete list of the files in `src`. There is one backend and no pat
 
 Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
 
-The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. Until `src/index.ts` exists, the package cannot be built and the tests that run whole programs cannot pass. They stay unchanged, because they are the specification.
+The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. Until the frontend offers a `Program` for source files, the package cannot be built and the tests that run whole programs cannot pass. They are the specification.
 
-These files still call the interface of the previous backend. They are rewritten for `project` together with `src/index.ts`: `cli/*`, `compiler/target.d.ts`, `test/support`, `test/replay`, and in `scripts` the files `build`, `target`, `compiler-project`, `generate`, `build-frontend`, `check-frontend` and `load-compiler`.
+These files wait for the interface of the frontend: `cli/driver.js`, and in `scripts` the files `build`, `target`, `compiler-project`, `generate`, `build-frontend`, `check-frontend` and `load-compiler`.
 
 The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
 
@@ -219,7 +222,7 @@ All names of a scope are given when the scope is entered: first the module, then
 
 **Members.** `object.name` if the name is a valid identifier name, otherwise `object["name"]`. In an object literal the field `__proto__` is written `["__proto__"]`, because the plain form sets the prototype. `ObjectBuild.prototype` is the only way to set it.
 
-**Depth.** Printing recurses over the tree. The limit on written nesting bounds the depth. A left chain of binary operators, members and calls is printed by a loop.
+**Depth.** Printing recurses over the tree. `emit` bounds the depth of what it builds: blocks, expressions and constants (section 9 of [layout-and-emit.md](layout-and-emit.md)). A left chain of binary operators, members and calls is printed by a loop.
 
 ## 4. Runtime
 
@@ -262,7 +265,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| options.ts | what the caller selects: exports, bindings, main thread or worker | whether the selection is valid |
+| options.ts | what the caller selects, one choice after the other: exports, bindings, main thread or worker | whether the selection is valid |
 | diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
 | exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
 | reach.ts | which functions, module constants and external functions those need, and which of them are used in another module | the text of anything |
@@ -349,9 +352,38 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 
 **The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
 
+### The interface of the package
+
+`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes.
+
+| Function | Does |
+| --- | --- |
+| `createOptions(worker)` | `JavaScriptOptions` without a choice |
+| `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
+| `selectEntry(options, entry)` | adds an entry of the program by its position |
+| `externals(program)` | the external functions that the program can reach: `ExternalSite { source, start, name }` |
+| `providerFunction(specifier, symbol, locations)` | the function that implements an external one |
+| `loadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker)` | the evidence for it |
+| `bindExternal(options, external, revision, target, evidence)` | adds a binding. `external` is a position in `externals(program)`. |
+| `emitJavaScript(program, options)` | `JavaScriptEmission` |
+
+Options are used for one program. A result contains only texts, numbers, truth values, null, and lists of them, so a caller can write it as JSON without a function for each field. `compiler/target.d.ts` declares all of it for TypeScript, and a test compares its functions with those of `src/index.ts`.
+
+The files of the package that are not compiled:
+
+| File | Owns |
+| --- | --- |
+| cli/driver.js | the arguments, reading sources, printing diagnostics, the exit code |
+| cli/manifests.js | the files for contracts and providers, as data that is checked |
+| cli/messages.js | an explanation for each code |
+| cli/publish.js | writing the output: files, runtime, manifest. The folder appears complete or not at all. |
+| runtime/node.json | the platform files that are approved for the compiler itself |
+
+A provider for an external function that the program does not reach is not an error, but its place has to be a declaration in the contracts. So a wrong offset is always reported.
+
 ## 6. Rules covered
 
-JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for depth and for nested types in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
+JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for nested blocks, types and constants in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
 
 ## 7. Tests
 

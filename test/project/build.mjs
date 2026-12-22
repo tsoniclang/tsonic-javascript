@@ -7,7 +7,7 @@ import { formats } from "../../scripts/target-sources.mjs";
 let client;
 
 // Compiles the client once for a test process.
-export async function load() { return client ??= await compileClient("test/project/client.ts", { contracts: [formats()] }); }
+export async function load() { return client ??= await compileClient("test/project/client.ts", { contracts: [formats()], roots: ["src/index.ts"] }); }
 
 // One body while it is written. `start` numbers the operations in the source: 1, 2, 3 and so on after the declaration.
 class Code {
@@ -17,7 +17,12 @@ class Code {
     call(instance, ...constants) { this.take(constants); client.callsInstance(this.draft, this.node(), instance); }
     external(external, ...constants) { this.take(constants); client.callsExternal(this.draft, this.node(), external); }
     // Creates or locks a value in shared memory.
-    lock(type, creates = false) { client.locks(this.draft, this.node(), creates, type); }
+    lock(payload, creates = false) {
+        const type = this.project.mutex(payload), from = this.local(creates ? payload : type);
+        client.locks(this.draft, this.node(), creates, type, from);
+    }
+    // An operation that can fail.
+    double(slot) { client.doubles(this.draft, this.node(), slot, this.project.number); }
     take(constants) { for (const constant of constants) client.takeConstant(this.draft, constant); }
     input(type, change = false) { return client.input(this.draft, type, change); }
     output(type, change = false) { return client.output(this.draft, type, change); }
@@ -32,7 +37,8 @@ class Code {
 export class Project {
     constructor() {
         this.rows = client.createProject();
-        this.choices = client.createChoices();
+        // For each selection what it does to the options, which know the thread first.
+        this.choices = [];
         this.number = client.number(this.rows);
         this.none = client.none(this.rows);
         this.arrow = client.arrow(this.rows);
@@ -40,6 +46,8 @@ export class Project {
     }
 
     module(name) { return client.module(this.rows, name); }
+    // A function that takes a value of each type and does nothing.
+    taking(module, name, ...types) { return this.function(module, name, code => { for (const type of types) code.input(type); }); }
     // `write` fills the body and returns the slot of the result, if there is one. Functions start at 100, 200 and so on.
     function(module, name, write = () => {}, task = false) {
         const start = this.next += 100, code = new Code(this, module, start);
@@ -60,11 +68,13 @@ export class Project {
     constant(module, name, type, value) {
         return client.moduleConstant(this.rows, module, name, type, value, client.site(this.rows, module, 0));
     }
+    whole(value) { return client.whole(this.rows, value); }
     functionValue(instance) { return client.functionValue(this.rows, this.arrow, instance); }
     externalValue(external) { return client.externalValue(this.rows, this.arrow, external); }
-    aggregate(...parts) {
-        for (const part of parts) client.part(this.rows, part);
-        return client.aggregate(this.rows, this.none);
+    // An object of a class with one field.
+    aggregate(type, part) {
+        client.part(this.rows, part);
+        return client.aggregate(this.rows, type);
     }
     get words() { return client.words(this.rows); }
     mutex(type) { return client.mutexOf(this.rows, type); }
@@ -75,23 +85,29 @@ export class Project {
     // A class that releases with a hook.
     owner(name) { return client.owner(this.rows, name); }
     hook(type, instance) { client.hook(this.rows, type, instance); }
+    owns(type) { return client.owns(this.rows, type); }
     face() { return client.face(this.rows); }
     shown(concrete, seen, instance) { return client.shown(this.rows, concrete, seen, instance); }
 
     entry(root, name, instance) { return client.entry(this.rows, root, name, instance); }
     main(instance) { client.starts(this.rows, instance); }
 
-    choose(root, ...names) { for (const name of names) client.chooseName(this.choices, root, name); }
-    chooseEntry(entry) { client.chooseEntry(this.choices, entry); }
+    choose(root, ...names) { for (const name of names) this.choices.push(options => client.selectName(options, root, name)); }
+    chooseEntry(entry) { this.choices.push(options => client.selectEntry(options, entry)); }
     // An entry of the root, and the choice of its name.
     publish(root, name, instance) { this.entry(root, name, instance); this.choose(root, name); }
     bind(external, options = {}) {
         const { revision = "1", specifier = "../provider.mjs", symbol = "run", locations = false, artifact = "a", closure = "c",
             run = "r", inert = true, worker = false } = options;
-        client.bind(this.choices, external, revision, client.provider(specifier, symbol, locations),
-            client.evidence(artifact, closure, run, inert, worker));
+        this.choices.push(options => client.bindExternal(options, external, revision, client.providerFunction(specifier, symbol, locations),
+            client.loadingEvidence(artifact, closure, run, inert, worker)));
     }
-    emit(worker = false) { return client.emit(this.rows, this.choices, worker); }
+    emit(worker = false) {
+        const options = client.createOptions(worker);
+        for (const choose of this.choices) choose(options);
+        return client.emit(this.rows, options);
+    }
+    externals() { return client.externalSites(this.rows); }
 
     done(worker) {
         const { project, diagnostic } = this.emit(worker);

@@ -4,6 +4,7 @@ import type { OperationId } from "@core/operation";
 import type { Slot, SlotId } from "@core/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
 import { is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { keepPlace, lasting } from "./closure.js";
 import type { Frame } from "./frame.js";
 import { copied } from "./helper.js";
 import type { Homes } from "./homes.js";
@@ -114,12 +115,18 @@ export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: Op
         write(frame, source, homes, id, operation);
     } else if (is<Borrow>(operation)) {
         const loan = lend(frame, source, operation);
-        give(frame, source, homes, operation.result, loan);
+        if (source.lent(operation.result)) keepPlace(frame, operation.result, loan, lasting(source, homes, operation.place, true));
+        else give(frame, source, homes, operation.result, loan);
     } else if (is<Move>(operation)) {
         const value = held(frame, source, operation.place, operation.result);
-        give(frame, source, homes, operation.result, value);
+        if (source.lent(operation.result)) keepPlace(frame, operation.result, value, lasting(source, homes, operation.place, false));
+        else give(frame, source, homes, operation.result, value);
     } else {
         const old = held(frame, source, operation.place, operation.result);
+        if (source.lent(operation.result)) {
+            keepPlace(frame, operation.result, old, lasting(source, homes, operation.place, false));
+            return;
+        }
         const slot = source.slot(operation.result);
         const value = slot.content.owned() ? copied(frame.link, source.layout, slot.type, old.value) : old.value;
         give(frame, source, homes, operation.result, new Stored(value, old.key));

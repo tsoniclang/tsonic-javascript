@@ -5,7 +5,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild, InterfaceBuild } from "@core/build";
 import { builtLock, builtMutex, BuiltInTarget, Call, EvaluationTarget, RequirementTarget } from "@core/call";
-import { AggregateConstant, CallableConstant, type ConstantId } from "@core/constant";
+import { AggregateConstant, CallableConstant, type Constant, type ConstantId } from "@core/constant";
 import type { ClosureKey, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import type { Origin } from "@core/origin";
@@ -110,17 +110,21 @@ export class Reach {
         this.constant(program, row.module, row.value, origin);
     }
 
+    // Everything inside the constant, in its order.
     private constant(this: mut<Reach>, program: Program, from: ModuleId, id: ConstantId, origin: Origin): void {
-        if (this.built.insert(from.position, id.position, 0) !== null) return;
-        const row = program.rows.constants.at(id);
-        if (is<CallableConstant>(row)) {
-            const target = row.target;
-            if (is<Id<InstanceKey>>(target)) this.instance(program, from, target);
-            else this.external(target, origin);
-        } else if (is<AggregateConstant>(row)) {
-            const components = row.components;
-            for (let position: uint32 = 0; position < components.count; position += 1) {
-                this.constant(program, from, program.rows.pool.at(components, position), origin);
+        let open = new IdList<Constant>();
+        open.append(id);
+        while (open.count() !== 0) {
+            const next = open.pop();
+            if (this.built.insert(from.position, next.position, 0) !== null) continue;
+            const row = program.rows.constants.at(next);
+            if (is<CallableConstant>(row)) {
+                const target = row.target;
+                if (is<Id<InstanceKey>>(target)) this.instance(program, from, target);
+                else this.external(target, origin);
+            } else if (is<AggregateConstant>(row)) {
+                const components = row.components;
+                for (let position = components.count; position > 0; position -= 1) open.append(program.rows.pool.at(components, position - 1));
             }
         }
     }
