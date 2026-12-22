@@ -1,0 +1,28 @@
+{
+  "name": "@tsonic/javascript",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "files": ["dist", "examples"],
+  "bin": { "tsonic-js": "dist/driver.js" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@tsonic/host": "0.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "25.9.1",
+    "@tsonic/host": "file:../tsonic",
+    "typescript": "6.0.3"
+  }
+}

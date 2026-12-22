@@ -1,0 +1,252 @@
+import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
+    DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
+import { JavaScriptDiagnostic, JavaScriptExport, type JavaScriptBinding, type NodeESM, type TargetCode } from "./project.js";
+import { Helpers } from "./numbers.js";
+import { bindingName, decimal, identifier, item, quote } from "./text.js";
+
+export function read<Value>(result: Read<Value>): Value {
+    if (!result.ok()) throw new Error("Inconsistent checked reference " + result.issue().code());
+    return result.value();
+}
+
+export class OutputModule {
+    readonly ref: ModuleRef;
+    readonly source: SourceUnit;
+    readonly path: string;
+    readonly imports: string[] = [];
+    readonly definitions: string[] = [];
+    readonly published: string[] = [];
+    readonly helpers: Helpers;
+    private readonly names = new Set<string>();
+    private readonly links = new Map<string, string>();
+
+    constructor(ref: ModuleRef, source: SourceUnit, position: number, prefix: string) {
+        this.helpers = new Helpers(prefix);
+        this.ref = ref;
+        this.source = source;
+        this.path = "module" + decimal(position) + ".mjs";
+    }
+
+    name(preferred: string, generated: string): string {
+        const selected = identifier(preferred) && !this.names.has(preferred) ? preferred : generated;
+        this.names.add(selected);
+        return selected;
+    }
+
+    link(specifier: string, name: string, prefix: string): string {
+        const key = quote(specifier) + quote(name);
+        const existing = this.links.get(key);
+        if (existing !== undefined) return existing;
+        const local = prefix + "import" + decimal(this.links.size);
+        this.links.set(key, local);
+        this.imports.push("import { " + (identifier(name) ? name : quote(name)) + " as " + local + " } from " + quote(specifier) + ";");
+        return local;
+    }
+
+    render(): string {
+        const head = this.imports.length === 0 ? "" : this.imports.join("\n") + "\n\n";
+        const helpers = this.helpers.print();
+        return head + (helpers === "" ? "" : helpers + "\n\n") + this.definitions.join("\n\n") + "\n";
+    }
+}
+
+export class ParameterHome {
+    indirect = false;
+    // A constant selector can be omitted from the physical arguments.
+    selector: string | null = null;
+    dynamic = false;
+
+    include(selector: string | null): void {
+        if (selector === null || (this.selector !== null && this.selector !== selector)) this.dynamic = true;
+        else this.selector = selector;
+    }
+}
+
+export class Procedure {
+    readonly ref: EntryRef;
+    readonly entry: CheckedEntry;
+    readonly module: OutputModule;
+    readonly declaration: CheckedDeclaration;
+    readonly signature: CheckedType;
+    readonly name: string;
+    readonly parameters: string[] = [];
+    readonly homes: ParameterHome[] = [];
+    readonly constructorBody: boolean;
+    readonly receiver: boolean;
+    readonly boxed: NodeRef[] = [];
+    readonly boxedParameters = new Set<number>();
+    exported = false;
+    linked = false;
+
+    constructor(plan: Plan, ref: EntryRef, slot: number) {
+        this.ref = ref;
+        this.entry = read(plan.program.entry(ref));
+        this.declaration = plan.declaration(this.entry.declaration());
+        this.module = plan.module(this.declaration.module());
+        this.signature = plan.type(this.entry.callableType());
+        const definition = this.node(this.entry.functionNode());
+        this.constructorBody = definition.kind() === "Constructor";
+        this.receiver = this.entry.containingType() !== null && !this.constructorBody;
+        const owner = this.declaration.containingDeclaration();
+        const wanted = this.constructorBody && owner !== null ? plan.declaration(owner).name() : this.entry.name();
+        const generated = plan.prefix + "function" + decimal(slot);
+        this.name = this.module.name(bindingName(wanted, plan.prefix, slot), generated);
+        const children = definition.children();
+        for (let position = 0; position < children.count(); position += 1) {
+            const child = this.node(children.at(position));
+            if (child.kind() !== "Parameter") continue;
+            const name = this.node(child.children().at(0)).name();
+            this.homes.push(new ParameterHome());
+            this.parameters.push(bindingName(name, plan.prefix + "arg", this.parameters.length));
+        }
+        if (this.parameters.length !== this.signature.parameterCount()) throw new Error("Crossed parameter positions");
+    }
+
+    node(site: NodeRef): CheckedNode { return read(this.module.source.node(site)); }
+
+    box(site: NodeRef): void {
+        if (!this.isBoxed(site)) this.boxed.push(site);
+    }
+
+    isBoxed(site: NodeRef): boolean {
+        for (const other of this.boxed) if (other.same(site)) return true;
+        return false;
+    }
+}
+
+export class Plan {
+    readonly program: CheckedProgram;
+    readonly options: NodeESM;
+    readonly modules: OutputModule[] = [];
+    readonly entries: Procedure[] = [];
+    readonly exports: JavaScriptExport[] = [];
+    readonly bindings: JavaScriptBinding[] = [];
+    readonly prefix: string;
+    diagnostic: JavaScriptDiagnostic | null = null;
+    main: Procedure | null = null;
+
+    constructor(program: CheckedProgram, options: NodeESM) {
+        this.program = program;
+        this.options = options;
+        const modules = program.modules();
+        let width = 0;
+        for (let index = 0; index < modules.count(); index += 1) {
+            const unit = read(program.source(modules.at(index)));
+            const nodes = unit.nodes();
+            for (let i = 0; i < nodes.count(); i += 1) {
+                const node = read(unit.node(nodes.at(i)));
+                if (node.kind() !== "BindingName" && node.kind() !== "ReceiverName") continue;
+                const name = node.name();
+                let n = 0;
+                while (name.charAt(n) === "$") n += 1;
+                if (n > width) width = n;
+            }
+        }
+        this.prefix = "$".repeat(width + 1);
+    }
+
+    refuse(code: TargetCode, message: string, proc: Procedure | null, site: NodeRef | null): void {
+        if (this.diagnostic !== null) return;
+        const span = proc === null || site === null ? null : proc.node(site).span();
+        this.diagnostic = new JavaScriptDiagnostic(code, message, site, span);
+    }
+
+    use(proc: Procedure, site: NodeRef): CheckedUse { return read(this.program.use(site, proc.entry.context())); }
+    declaration(ref: DeclarationRef): CheckedDeclaration { return read(this.program.declaration(ref)); }
+    type(ref: TypeRef): CheckedType { return read(this.program.type(ref)); }
+
+    module(ref: ModuleRef): OutputModule {
+        for (const known of this.modules) if (known.ref.same(ref)) return known;
+        const next = new OutputModule(ref, read(this.program.source(ref)), this.modules.length, this.prefix);
+        this.modules.push(next);
+        return next;
+    }
+
+    require(ref: EntryRef): Procedure {
+        for (const known of this.entries) if (known.ref.same(ref)) return known;
+        const proc = new Procedure(this, ref, this.entries.length);
+        this.entries.push(proc);
+        return proc;
+    }
+
+    roots(): void {
+        const root = this.program.root();
+        if (root.kind() === "Application") {
+            if (this.options.exports.length !== 0) {
+                this.refuse("JS_ROOT", "Application emission uses the selected main entry", null, null);
+                return;
+            }
+            this.main = this.require(root.entry());
+            this.publish(this.main);
+            return;
+        }
+        if (this.options.exports.length === 0) {
+            this.refuse("JS_ROOT", "Select concrete exported library entries", null, null);
+            return;
+        }
+        for (const entry of this.options.exports) {
+            if (!this.program.entry(entry).ok()) {
+                this.refuse("JS_ROOT", "Entry belongs to another checked program", null, null);
+                return;
+            }
+            const proc = this.require(entry);
+            let fromRoot = false;
+            for (let position = 0; position < root.libraryCount(); position += 1) {
+                if (proc.module.ref.same(root.libraryModule(position))) fromRoot = true;
+            }
+            if (!fromRoot || !proc.declaration.exported() || proc.declaration.containingDeclaration() !== null) {
+                this.refuse("JS_ROOT", "Expected a public function from a selected library root", proc, proc.entry.functionNode());
+                return;
+            }
+            this.publish(proc);
+        }
+    }
+
+    private publish(proc: Procedure): void {
+        const name = proc.entry.name();
+        if (proc.module.published.includes(name)) {
+            this.refuse("JS_NAME", "Several selected entries export " + name, proc, proc.entry.functionNode());
+            return;
+        }
+        proc.module.published.push(name);
+        proc.exported = true;
+        this.exports.push(new JavaScriptExport(proc.ref, proc.module.path, name));
+    }
+
+    call(caller: Procedure, ref: EntryRef): string {
+        const callee = this.require(ref);
+        if (callee.module === caller.module) return callee.name;
+        callee.linked = true;
+        return caller.module.link("./" + callee.module.path, callee.name, this.prefix);
+    }
+
+    provider(proc: Procedure, use: CheckedUse): string | null {
+        const reference = use.declaration();
+        const declaration = this.declaration(reference);
+        const contract = declaration.external();
+        if (contract === null) throw new Error("Missing checked external contract");
+        let selected: JavaScriptBinding | null = null;
+        for (const candidate of this.options.bindings) {
+            if (!reference.same(candidate.declaration)) continue;
+            if (selected !== null) {
+                this.refuse("JS_PROVIDER", "Duplicate binding for " + declaration.name(), proc, use.node());
+                return null;
+            }
+            selected = candidate;
+        }
+        if (selected === null || selected.revision !== contract.revision()) {
+            this.refuse("JS_PROVIDER", "Expected a binding for " + declaration.name() + " at " + contract.revision(), proc, use.node());
+            return null;
+        }
+        const evidence = selected.evidence;
+        if (!evidence.inert || !evidence.artifact.trim() || !evidence.dependencyClosure.trim() || !evidence.importOnlyRun.trim()
+            || !selected.symbol.trim() || !selected.specifier.trim()) {
+            this.refuse("JS_PROVIDER", "Incomplete Node loading evidence for " + declaration.name(), proc, use.node());
+            return null;
+        }
+        if (!this.bindings.includes(selected)) this.bindings.push(selected);
+        return proc.module.link(selected.specifier, selected.symbol, this.prefix);
+    }
+}
+
+export function input(proc: Procedure, position: number): string { return item(proc.parameters, position); }

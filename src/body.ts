@@ -1,0 +1,416 @@
+import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
+import { parameter, ungroup } from "./locations.js";
+import { arrayClass, literal, numeric } from "./numbers.js";
+import { input, type Plan, type Procedure, read } from "./plan.js";
+import { bindingName, decimal, item, quote } from "./text.js";
+
+// A compile-time description only. No runtime accessor object or delayed writeback.
+class Place {
+    readonly base: string;
+    readonly key: string | null;
+    readonly setup: string;
+
+    constructor(base: string, key: string | null, setup: string) {
+        this.base = base;
+        this.key = key;
+        this.setup = setup;
+    }
+
+    read(): string { return this.key === null ? this.base : this.base + "[" + this.key + "]"; }
+
+    withSetup(text: string): string { return this.setup === "" ? text : "(" + this.setup + text + ")"; }
+}
+
+class Alias {
+    readonly binding: NodeRef;
+    readonly place: Place;
+
+    constructor(binding: NodeRef, place: Place) {
+        this.binding = binding;
+        this.place = place;
+    }
+}
+
+export class Body {
+    private readonly plan: Plan;
+    private readonly proc: Procedure;
+    private readonly receiver: string;
+    private readonly scratch: string[] = [];
+    private readonly aliases: Alias[] = [];
+    private depth = 0;
+
+    constructor(plan: Plan, proc: Procedure) {
+        this.plan = plan;
+        this.proc = proc;
+        this.receiver = plan.prefix + "self";
+    }
+
+    private use(site: NodeRef): CheckedUse { return this.plan.use(this.proc, site); }
+
+    private fail(site: NodeRef, reason: string): string {
+        this.plan.refuse("JS_OPERATION", reason, this.proc, site);
+        return "";
+    }
+
+    private temp(): string {
+        const name = this.plan.prefix + "t" + decimal(this.scratch.length);
+        this.scratch.push(name);
+        return name;
+    }
+
+    private local(site: NodeRef): string {
+        const node = this.proc.node(site);
+        const name = this.proc.node(node.children().at(0)).name();
+        return bindingName(name, this.plan.prefix + "local", node.span().start());
+    }
+
+    private selector(position: number): string {
+        const home = item(this.proc.homes, position);
+        return home.dynamic || home.selector === null ? this.plan.prefix + "key" + decimal(position) : home.selector;
+    }
+
+    private variable(use: CheckedUse): Place {
+        const role = use.kind();
+        if (role === "Receiver" || role === "ReceiverCopy") return new Place(this.receiver, null, "");
+        if (role === "ParameterRead" || role === "ParameterPlace" || role === "ParameterCopy") {
+            const position = parameter(use);
+            const name = input(this.proc, position);
+            if (item(this.proc.homes, position).indirect) return new Place(name, this.selector(position), "");
+            return new Place(name, this.proc.boxedParameters.has(position) ? "0" : null, "");
+        }
+        const binding = use.local();
+        for (const alias of this.aliases) if (alias.binding.same(binding)) return alias.place;
+        return new Place(this.local(binding), this.proc.isBoxed(binding) ? "0" : null, "");
+    }
+
+    private address(site: NodeRef, repeat: boolean): Place {
+        const use = ungroup(this.plan, this.proc, site);
+        const role = use.kind();
+        const children = this.proc.node(use.node()).children();
+        if (role === "FieldRead" || role === "FieldPlace" || role === "FieldCopy") {
+            const base = this.expression(children.at(0));
+            const key = quote(this.plan.declaration(use.declaration()).name());
+            if (!repeat) return new Place(base, key, "");
+            const temp = this.temp();
+            return new Place(temp, key, temp + " = " + base + ", ");
+        }
+        if (role === "IndexRead" || role === "IndexPlace" || role === "IndexCopy") {
+            const base = this.expression(children.at(0));
+            const index = this.expression(children.at(1));
+            const dynamic = use.indexMode() === "Dynamic";
+            if (!repeat && !dynamic) return new Place(base, index, "");
+            const holder = this.temp();
+            const offset = this.temp();
+            let checked = index;
+            if (dynamic) {
+                const verify = this.proc.module.helpers.define("index", "array, index",
+                    "    if (!(index >= 0 && index < array.length)) throw new RangeError(\"Bounds\");\n    return index;");
+                checked = verify + "(" + holder + ", " + index + ")";
+            }
+            return new Place(holder, offset, holder + " = " + base + ", " + offset + " = " + checked + ", ");
+        }
+        if (role === "ParameterRead" || role === "ParameterPlace" || role === "ParameterCopy"
+            || role === "LocalRead" || role === "LocalCopy" || role === "LocalPlace" || role === "Receiver") {
+            return this.variable(use);
+        }
+        return new Place(this.fail(site, "Cannot address " + role), null, "");
+    }
+
+    private constant(site: NodeRef, value: CheckedConstant): string {
+        const kind = value.kind();
+        if (kind === "Boolean") return value.boolean() ? "true" : "false";
+        if (kind === "String") return quote(value.text());
+        if (kind === "Absence") return "null";
+        if (kind === "Fin") return decimal(value.index());
+        if (kind === "FixedArray") {
+            const values: string[] = [];
+            for (let i = 0; i < value.count(); i += 1) values.push(this.constant(site, value.at(i)));
+            return this.array(site, value.type(), values);
+        }
+        if (kind === "Nominal") return this.fail(site, "Nominal constant requires a field layout");
+        return literal(kind, value.high(), value.low());
+    }
+
+    private array(site: NodeRef, ref: TypeRef, values: string[] | null): string {
+        const type = this.plan.type(ref);
+        const element = this.plan.type(type.typeArgument(0)).kind();
+        const count = this.plan.type(type.typeArgument(1)).staticLow();
+        const domain = numeric(element);
+        const length = decimal(count);
+        if (domain !== null) return "new " + arrayClass(domain) + "(" + (values === null ? length : "[" + values.join(", ") + "]") + ")";
+        if (values !== null) return "[" + values.join(", ") + "]";
+        if (element === "Boolean") return "new Array(" + length + ").fill(false)";
+        if (element === "String") return "new Array(" + length + ").fill(\"\")";
+        if (element === "Absence") return "new Array(" + length + ").fill(null)";
+        if (count === 0) return "[]";
+        return this.fail(site, "No zero storage for " + element);
+    }
+
+    private invocation(use: CheckedUse): string {
+        const role = use.kind();
+        const site = use.node();
+        const args: string[] = [];
+        let target: string;
+        let callee: Procedure | null = null;
+        if (role === "ExternalCall") {
+            const name = this.plan.provider(this.proc, use);
+            if (name === null) return "";
+            target = name;
+        } else if (role === "ValueCall") {
+            target = "(" + this.expression(use.callee()) + ")";
+        } else {
+            if (role === "Construct" && use.initializer() === null) return "({})";
+            callee = this.plan.require(use.entry());
+            target = this.plan.call(this.proc, callee.ref);
+            if (role === "MethodCall") {
+                const receiver = use.receiver();
+                if (receiver !== null) args.push(this.expression(receiver));
+            }
+        }
+        for (let index = 0; index < use.argumentCount(); index += 1) {
+            const actual = use.argumentAt(index);
+            if (use.argumentAccess(index) !== "MutArgument") {
+                args.push(this.expression(actual));
+                continue;
+            }
+            if (callee === null) return this.fail(site, "An indirect mutable input requires a provider or callable location convention");
+            const home = item(callee.homes, index);
+            if (!home.indirect) {
+                args.push(this.expression(actual));
+                continue;
+            }
+            const address = this.address(actual, false);
+            if (address.key === null) return this.fail(actual, "Mutable input has no caller-owned storage");
+            args.push(address.withSetup(address.base));
+            if (home.dynamic || home.selector === null) args.push(address.key);
+            else if (home.selector !== address.key) return this.fail(actual, "Inconsistent field location");
+        }
+        return target + "(" + args.join(", ") + ")";
+    }
+
+    private expression(site: NodeRef): string {
+        if (this.plan.diagnostic !== null) return "";
+        if (this.depth >= 384) {
+            this.plan.refuse("JS_LIMIT", "Expression nesting exceeds the Node emission limit", this.proc, site);
+            return "";
+        }
+        this.depth += 1;
+        const value = this.lower(this.use(site));
+        this.depth -= 1;
+        return value;
+    }
+
+    private lower(use: CheckedUse): string {
+        const role = use.kind();
+        const site = use.node();
+        const node = this.proc.node(site);
+        const children = node.children();
+        const helpers = this.proc.module.helpers;
+        if (role === "True") return "true";
+        if (role === "False") return "false";
+        if (role === "Absence") return "null";
+        if (role === "String") return quote(node.stringValue());
+        if (role === "Numeric") {
+            const kind = numeric(this.plan.type(use.type()).kind());
+            if (kind === null) throw new Error("Missing numeric domain");
+            return literal(kind, use.literalHigh(), use.literalLow());
+        }
+        if (role === "StaticRead" || role === "Comptime") return this.constant(site, use.constant());
+        if (role === "ConstantRead") {
+            const definition = this.plan.declaration(use.declaration()).definition();
+            const contexts = read(this.plan.program.contexts(definition));
+            return this.constant(site, read(this.plan.program.use(definition, contexts.at(0))).constant());
+        }
+        if (role === "LocalRead" || role === "LocalCopy" || role === "LocalPlace" || role === "ParameterRead"
+            || role === "ParameterPlace" || role === "ParameterCopy" || role === "Receiver" || role === "ReceiverCopy") {
+            return this.variable(use).read();
+        }
+        if (role === "FieldRead" || role === "FieldPlace" || role === "FieldCopy" || role === "IndexRead"
+            || role === "IndexPlace" || role === "IndexCopy") {
+            const place = this.address(site, false);
+            return place.withSetup(place.read());
+        }
+        if (role === "Group" || role === "LiteralSign" || role === "Discard") return this.expression(children.at(0));
+        if (role === "CheckOverflow") return this.expression(children.at(1));
+        if (role === "Unsafe") {
+            const arrow = this.proc.node(ungroup(this.plan, this.proc, children.at(1)).node()).children();
+            return this.expression(arrow.at(arrow.count() - 1));
+        }
+        if (role === "ExplicitMove" || role === "MoveClosure") return this.expression(use.argumentAt(0));
+        if (role === "Not") return "(!" + this.expression(children.at(0)) + ")";
+        if (role === "Conditional") return "(" + this.expression(children.at(0)) + " ? " + this.expression(children.at(1))
+            + " : " + this.expression(children.at(2)) + ")";
+        if (role === "AndThen" || role === "OrElse" || role === "Coalesce" || role === "Equal" || role === "NotEqual") {
+            const op = role === "AndThen" ? "&&" : role === "OrElse" ? "||" : role === "Coalesce" ? "??" : role === "Equal" ? "===" : "!==";
+            return "(" + this.expression(children.at(0)) + " " + op + " " + this.expression(children.at(1)) + ")";
+        }
+        if (role === "Arithmetic") {
+            const left = this.expression(children.at(0));
+            const right = children.count() === 2 ? this.expression(children.at(1)) : null;
+            return helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
+        }
+        if (role === "Compound" || role === "OperatorUpdate") {
+            const address = this.address(children.at(0), true);
+            const left = address.read();
+            const right = this.expression(children.at(1));
+            const result = role === "Compound" ? helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right)
+                : this.plan.call(this.proc, use.entry()) + "(" + left + ", " + right + ")";
+            return address.withSetup(left + " = " + result);
+        }
+        if (role === "InitializeField" || role === "ReplaceField" || role === "ConditionalFieldWrite"
+            || role === "InitializeLocal" || role === "ReplaceLocal" || role === "ConditionalLocalWrite"
+            || role === "InitializeParameter" || role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "ReplaceIndex") {
+            const address = this.address(children.at(0), false);
+            return address.withSetup(address.read() + " = " + this.expression(children.at(1)));
+        }
+        if (role === "Convert") {
+            const arg = use.argumentAt(0);
+            const from = numeric(this.plan.type(this.use(arg).type()).kind());
+            const to = numeric(this.plan.type(use.type()).kind());
+            if (from === null || to === null) return this.fail(site, "Missing numeric conversion domain");
+            return helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), this.expression(arg));
+        }
+        if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall"
+            || role === "Construct" || role === "OperatorCall") return this.invocation(use);
+        if (role === "FunctionValue") return this.plan.call(this.proc, use.entry());
+        if (role === "ExternalValue") return this.plan.provider(this.proc, use) ?? "";
+        if (role === "FixedArrayZero") return this.array(site, use.type(), null);
+        if (role === "FixedArrayElements") {
+            const elements: string[] = [];
+            for (let i = 0; i < use.argumentCount(); i += 1) elements.push(this.expression(use.argumentAt(i)));
+            return this.array(site, use.type(), elements);
+        }
+        if (role === "ResourceBuild" && this.plan.type(use.type()).kind() === "Error") {
+            return "new Error(" + this.expression(use.argumentAt(0)) + ")";
+        }
+        return this.fail(site, "Unsupported expression " + role);
+    }
+private declaration(use: CheckedUse): string {
+        const site = use.node();
+        const node = this.proc.node(site);
+        const children = node.children();
+        const name = this.local(site);
+        const boxed = this.proc.isBoxed(site);
+        if (use.kind() === "DeclareLocal") return "let " + name + (boxed ? " = []" : "");
+        const source = children.at(children.count() - 1);
+        if (use.localAccess() !== "Value") {
+            const location = this.address(source, false);
+            if (location.key === null) return this.fail(source, "Borrowed initializer requires addressable storage");
+            const key = this.plan.prefix + "slot" + decimal(node.span().start());
+            this.aliases.push(new Alias(site, new Place(name, key, "")));
+            return "const " + name + " = " + location.withSetup(location.base) + ", " + key + " = " + location.key;
+        }
+        const value = this.expression(source);
+        return (node.kind() === "Const" ? "const " : "let ") + name + " = " + (boxed ? "[" + value + "]" : value);
+    }
+
+    private simple(site: NodeRef): string {
+        const use = this.use(site);
+        if (use.kind() === "DeclareLocal" || use.kind() === "BindLocal") return this.declaration(use);
+        return this.expression(site);
+    }
+
+    private block(site: NodeRef, indent: string): string {
+        const nodes = this.proc.node(site).children();
+        const lines: string[] = ["{"];
+        const releases: string[] = [];
+        let pad = indent + "    ";
+        for (let i = 0; i < nodes.count() && this.plan.diagnostic === null; i += 1) {
+            const child = nodes.at(i);
+            const use = this.use(child);
+            lines.push(pad + this.statement(child, pad));
+            if (use.releaseKind() === null || use.releaseRole() !== "Binding") continue;
+            const type = this.plan.type(use.releaseStorage());
+            const drop = type.kind() === "Nominal" ? type.dropEntry() : null;
+            if (drop === null || use.kind() !== "BindLocal") return this.fail(child, "Unsupported binding cleanup");
+            const value = this.local(child) + (this.proc.isBoxed(child) ? "[0]" : "");
+            releases.push(this.plan.call(this.proc, drop) + "(" + value + ");");
+            lines.push(pad + "try {");
+            pad += "    ";
+        }
+        for (let i = releases.length; i > 0; i -= 1) {
+            pad = pad.slice(4);
+            lines.push(pad + "} finally {", pad + "    " + item(releases, i - 1), pad + "}");
+        }
+        lines.push(indent + "}");
+        return lines.join("\n");
+    }
+
+    private statement(site: NodeRef, indent: string): string {
+        if (this.depth >= 384) {
+            this.plan.refuse("JS_LIMIT", "Statement nesting exceeds the Node emission limit", this.proc, site);
+            return "";
+        }
+        this.depth += 1;
+        const text = this.control(site, indent);
+        this.depth -= 1;
+        return text;
+    }
+
+    private control(site: NodeRef, indent: string): string {
+        const node = this.proc.node(site);
+        const syntax = node.kind();
+        if (syntax === "Block") return this.block(site, indent);
+        const use = this.use(site);
+        const role = use.kind();
+        const parts = node.children();
+        if (role === "Return") {
+            if (parts.count() === 0) return this.proc.constructorBody ? "return " + this.receiver + ";" : "return;";
+            return "return " + this.expression(parts.at(0)) + ";";
+        }
+        if (role === "Throw") return "throw " + this.expression(parts.at(0)) + ";";
+        if (role === "Break") return "break;";
+        if (role === "Continue") return "continue;";
+        if (role === "Branch" && syntax === "If") {
+            const test = this.expression(parts.at(0));
+            const then = this.statement(parts.at(1), indent);
+            const other = parts.count() === 3 ? " else " + this.statement(parts.at(2), indent) : "";
+            return "if (" + test + ") " + then + other;
+        }
+        if (role === "Branch" && (syntax === "While" || syntax === "For")) {
+            const init = use.loopInitializer();
+            const test = use.loopTest();
+            const step = use.loopStep();
+            const initial = init === null ? "" : this.simple(init);
+            const condition = test === null ? "" : this.expression(test);
+            const update = step === null ? "" : this.simple(step);
+            const head = syntax === "While" ? "while (" + condition + ")" : "for (" + initial + "; " + condition + "; " + update + ")";
+            return head + " " + this.statement(use.loopBody(), indent);
+        }
+        if (role === "Try") {
+            let result = "try " + this.statement(parts.at(0), indent);
+            for (let i = 1; i < parts.count(); i += 1) {
+                const clause = this.proc.node(parts.at(i));
+                const body = clause.children();
+                if (clause.kind() === "Finally") result += " finally ";
+                else result += body.count() === 2 ? " catch (" + this.local(body.at(0)) + ") " : " catch ";
+                result += this.statement(body.at(body.count() - 1), indent);
+            }
+            return result;
+        }
+        if (role === "Discard" || role === "DeclareLocal" || role === "BindLocal") return this.simple(site) + ";";
+        return this.fail(site, "Unsupported statement " + role);
+    }
+
+    render(): string {
+        const entry = this.proc.entry;
+        if (this.proc.declaration.functionKind() !== "Ordinary") return this.fail(entry.functionNode(), "Deferred function");
+        if (this.proc.signature.resultAccess() !== "Value") return this.fail(entry.functionNode(), "A borrowed result needs an address");
+        const args: string[] = [];
+        const setup: string[] = [];
+        if (this.proc.receiver) args.push(this.receiver);
+        if (this.proc.constructorBody) setup.push("const " + this.receiver + " = {};");
+        for (let i = 0; i < this.proc.parameters.length; i += 1) {
+            const name = input(this.proc, i);
+            const home = item(this.proc.homes, i);
+            args.push(name);
+            if (home.indirect && (home.dynamic || home.selector === null)) args.push(this.selector(i));
+            if (this.proc.boxedParameters.has(i)) setup.push(name + " = [" + name + "];");
+        }
+        const body = this.statement(entry.body(), "");
+        if (this.scratch.length !== 0) setup.push("let " + this.scratch.join(", ") + ";");
+        const lead = setup.length === 0 ? "" : "\n    " + setup.join("\n    ");
+        const tail = this.proc.constructorBody ? "    return " + this.receiver + ";\n" : "";
+        return "function " + this.proc.name + "(" + args.join(", ") + ") {" + lead + body.slice(1, -1) + tail + "}";
+    }
+}
