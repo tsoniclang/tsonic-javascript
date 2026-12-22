@@ -111,15 +111,20 @@ All names of a scope are given when the scope is entered: first the module, then
 
 Real `.mjs` files with their own tests, copied into the output if they are used. A runtime file knows no Tsonic type.
 
-| File | Contents | Needs |
+| File | Functions | Needs |
 | --- | --- | --- |
-| fault.mjs | the failures of the language: `divisor`, `bounds`, `overflow`, `shift`, `conversion`, `reentry`. Each throws and never returns. | |
-| round.mjs | exact `bigint` to `float32` | |
-| task.mjs | start, await and close of a task | |
-| mutex.mjs | acquire and release of a shared lock | fault |
-| shared.mjs | upgrade of a weak handle on one thread | |
-| shared-worker.mjs | count, copy and upgrade across threads | |
-| worker.mjs | start of a program in a worker | |
+| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. | |
+| round.mjs | `round32(value)`: exact `bigint` to `float32` | |
+| task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
+| atomic.mjs | `createAtomic(Kind, value)` | |
+| mutex.mjs | `createMutex(size, store, value)`, `lock(mutex, load, operation, site, start, end)`, `unlock(guard, store)` | fault |
+| shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
+| shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
+| worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
+
+`leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
+
+A task waits for any object with `take` and `close`, so a platform can provide its own tasks. If a task is closed, it closes the task it waits for, runs its own cleanup and releases a result that nobody received.
 
 `catalog.ts` lists every function as a constant `RuntimeFunction { file, name }`, and for each file the files it needs. `emit` can only call what is in the list. A test compares the list with the exports of the files.
 
@@ -137,7 +142,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 `site` is a constant of the module with the package and the source path.
 
-**Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex.mjs` gets the load and store functions of the type as inputs.
+**Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex.mjs` gets the load and store functions of the type as inputs. Each is called as `load(view, offset)` and `store(view, offset, value)`.
 
 ## 5. Project
 
