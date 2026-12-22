@@ -34,6 +34,19 @@ export class Home implements ImplicitlyCopyable {
     }
 }
 
+// The variable that a write of the place assigns, or null. An arm of an untagged union is the variable itself.
+function assigned(source: Source, id: PlaceId): SlotId | null {
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    const place = source.place(id);
+    const root = place.root;
+    if (!is<Id<Slot>>(root)) return null;
+    const depth = storageDepth(rows, source.layout.shapes, place, source.slot(root).type);
+    if (depth === 0) return root;
+    const named = source.named(root);
+    // Behind the loan are only arms of an untagged union.
+    return depth === 1 && named !== null ? assigned(source, named) : null;
+}
+
 // Whether every write of the result is followed by the return, and no finalizer runs in between.
 function returnsAtOnce(code: Verified, outline: Outline, result: SlotId): boolean {
     const rows: borrow<BodyRows> = code.body.rows;
@@ -86,7 +99,7 @@ export class Homes {
         this.direct = null;
         this.operations(source, levels);
         for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
-            this.exits(code, exits, levels, new Id<ScopeMark>(position));
+            this.exits(source, exits, levels, new Id<ScopeMark>(position));
         }
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(levels, position)) this.constants.set(position, 1);
         const result = code.body.result;
@@ -130,9 +143,12 @@ export class Homes {
         this.positions.set(slot.position, joined.position);
     }
 
-    private use(this: mut<Homes>, slot: SlotId, levels: Levels, spot: Spot): void {
+    // A loan that only names a place reads that place.
+    private use(this: mut<Homes>, source: Source, slot: SlotId, levels: Levels, spot: Spot): void {
         this.reads.set(slot.position, 1);
         this.mention(slot, levels, spot);
+        const named = source.named(slot);
+        if (named !== null) this.place(source, levels, named, spot);
     }
 
     private write(this: mut<Homes>, slot: SlotId, levels: Levels, id: OperationId): void {
@@ -155,18 +171,16 @@ export class Homes {
             const object = this.literals.has(id) ? builtObject(rows, operation) : null;
             for (let input: uint32 = 0; input < inputs.count(); input += 1) {
                 const slot = inputs.at(input).slot;
-                if (object === null || !slot.same(object)) this.use(slot, levels, spot);
+                if (object === null || !slot.same(object)) this.use(source, slot, levels, spot);
             }
             if (is<Complete>(operation) && object !== null) this.write(object, levels, id);
             if (is<ClosureBuild>(operation)) this.captures(source, levels, operation, spot);
             const result = resultOf(operation);
             if (result !== null && !this.literals.has(id)) this.write(result, levels, id);
             if (is<Write>(operation)) {
-                const place = rows.places.at(operation.place);
-                const root = place.root;
-                // An arm of an untagged union is the variable itself.
-                if (is<Id<Slot>>(root) && storageDepth(rows, source.layout.shapes, place, source.slot(root).type) === 0) this.write(root, levels, id);
-                this.releases(code, levels, code.facts.operations.at(id).previous, spot);
+                const target = assigned(source, operation.place);
+                if (target !== null) this.write(target, levels, id);
+                this.releases(source, levels, code.facts.operations.at(id).previous, spot);
             }
         }
     }
@@ -176,7 +190,7 @@ export class Homes {
         const rows: borrow<BodyRows> = source.code.body.rows;
         for (let position: uint32 = 0; position < build.captures.count; position += 1) {
             const id = rows.captures.at(rows.pool.at(build.captures, position)).source;
-            this.place(rows, levels, id, spot);
+            this.place(source, levels, id, spot);
             const place = rows.places.at(id);
             const root = place.root;
             if (!is<Id<Slot>>(root) || !source.slot(root).content.owned() || source.boxed(root)) continue;
@@ -188,40 +202,43 @@ export class Homes {
         }
     }
 
-    private place(this: mut<Homes>, rows: BodyRows, levels: Levels, id: PlaceId, spot: Spot): void {
+    private place(this: mut<Homes>, source: Source, levels: Levels, id: PlaceId, spot: Spot): void {
+        const rows: borrow<BodyRows> = source.code.body.rows;
         const place = rows.places.at(id);
         const root = place.root;
-        if (is<Id<Slot>>(root)) this.use(root, levels, spot);
+        if (is<Id<Slot>>(root)) this.use(source, root, levels, spot);
         for (let position: uint32 = 0; position < place.steps.count; position += 1) {
             const step = rows.steps.at(rows.pool.at(place.steps, position));
             if (!is<ElementStep>(step)) continue;
             const index = step.index;
-            if (is<Id<Slot>>(index)) this.use(index, levels, spot);
+            if (is<Id<Slot>>(index)) this.use(source, index, levels, spot);
         }
     }
 
     // A release in place is at the operation that leaves. The `try` has all the others after it.
-    private exits(this: mut<Homes>, code: Verified, exits: Exits, levels: Levels, scope: Id<ScopeMark>): void {
+    private exits(this: mut<Homes>, source: Source, exits: Exits, levels: Levels, scope: Id<ScopeMark>): void {
+        const code: borrow<Verified> = source.code;
         const run = code.facts.scopes.at(scope);
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const id = code.facts.pool.at(run, position);
             if (!exits.matters(id)) continue;
             const exit = code.facts.exits.at(id);
             const spot = levels.operation(exit.edge.operation);
-            this.releases(code, levels, exit.releases, levels.outside(scope, spot));
+            this.releases(source, levels, exit.releases, levels.outside(scope, spot));
         }
     }
 
-    private releases(this: mut<Homes>, code: Verified, levels: Levels, run: Run<ReleaseStep>, spot: Spot): void {
+    private releases(this: mut<Homes>, source: Source, levels: Levels, run: Run<ReleaseStep>, spot: Spot): void {
+        const code: borrow<Verified> = source.code;
         let pending = new IdList<ReleaseStep>();
         for (let position: uint32 = 0; position < run.count; position += 1) pending.append(code.facts.pool.at(run, position));
         while (pending.count() !== 0) {
             const step = code.facts.releases.at(pending.pop());
             if (is<Release>(step)) {
                 if (step.plain) continue;
-                this.place(code.body.rows, levels, step.place, spot);
+                this.place(source, levels, step.place, spot);
                 const when = step.when;
-                if (is<ByArm>(when)) this.place(code.body.rows, levels, when.place, spot);
+                if (is<ByArm>(when)) this.place(source, levels, when.place, spot);
             } else {
                 for (let position: uint32 = 0; position < step.first.count; position += 1) pending.append(code.facts.pool.at(step.first, position));
                 for (let position: uint32 = 0; position < step.second.count; position += 1) pending.append(code.facts.pool.at(step.second, position));

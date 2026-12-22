@@ -5,7 +5,7 @@ import type { Place } from "@core/place";
 import type { Slot } from "@core/slot";
 import { createList } from "@platform/list";
 import type { Program } from "@program/program";
-import { modeChecked, modeWrapping, NumericOperation } from "@types/operators";
+import { modeChecked, modeWrapping, NumericConversion, NumericOperation } from "@types/operators";
 import { move, type mut, type uint32 } from "tsonic/core";
 import { reference } from "../../src/emit/expression.js";
 import { FaultSite, Frame } from "../../src/emit/frame.js";
@@ -44,8 +44,8 @@ function publish(link: mut<Link>, name: string, body: Routine): void {
     link.item(new Export(binding, name));
 }
 
-// Adds a function of one or two inputs. For a conversion, `operation` is empty and `to` is the target.
-export function add(link: mut<Link>, name: string, operation: string, from: string, to: string, checked: boolean): void {
+// Adds a function of one or two inputs. `mode` is wrapping, checked, or sure for a checked operation that cannot fail. For a conversion, `operation` is empty and `to` is the target.
+export function add(link: mut<Link>, name: string, operation: string, from: string, to: string, mode: string): void {
     const left = link.tree.bindings.add(new Binding("a"));
     const right = link.tree.bindings.add(new Binding("b"));
     let inputs = new IdList<Binding>();
@@ -58,15 +58,16 @@ export function add(link: mut<Link>, name: string, operation: string, from: stri
     const first = reference(frame.link.tree, left);
     const second = reference(frame.link.tree, right);
     const site = new FaultSite(operation === "" ? "Convert" : operation, 3, 7);
-    const policy = checked ? modeChecked : modeWrapping;
+    const policy = mode === "wrapping" ? modeWrapping : modeChecked;
+    const fault = mode === "sure" ? null : site;
     if (operation === "") {
-        const row = new Convert(new Id<Slot>(0), domain(from), domain(to), policy, new Id<Place>(0));
-        const value = convert(frame, row, first, site);
+        const row = new Convert(new Id<Slot>(0), new NumericConversion(domain(from), domain(to), policy), new Id<Place>(0), mode !== "sure");
+        const value = convert(frame, row, first, fault);
         frame.statement(new Return(value));
     } else {
         const row = new NumericOperation(operator(operation), domain(from), policy);
         const one = operation === "Negate" || operation === "Complement";
-        const value = one ? single(frame, row, first, site) : arithmetic(frame, row, first, second, site);
+        const value = one ? single(frame, row, first, fault) : arithmetic(frame, row, first, second, fault);
         frame.statement(new Return(value));
     }
     const body = frame.finish();

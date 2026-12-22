@@ -96,7 +96,7 @@ function declared(source: Source, homes: Homes, slot: SlotId): boolean {
     const role = source.slot(slot).role;
     if (!is<SlotUse>(role)) return false;
     if (role.label === "error" || homes.returned(slot)) return false;
-    return !source.nested(slot) && !source.lent(slot) && homes.read(slot);
+    return !source.nested(slot) && !source.lent(slot) && source.named(slot) === null && !source.pin(slot) && homes.read(slot);
 }
 
 // A block that is complete: its statements, and the parts of the value that a branch ends with.

@@ -17,7 +17,7 @@ import { type Operation, OperationRow } from "@core/operation";
 import { Origin, roleWritten } from "@core/origin";
 import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, SlotUse, temporarySlot } from "@core/slot";
-import { Borrow, Copy, Move, Write } from "@core/transfer";
+import { Borrow, Copy, Move, Pin, Unpin, Write } from "@core/transfer";
 import { always, ByArm, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, type ReleaseStep, ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import { Facts, OperationFacts, Verified } from "@core/verified";
@@ -28,7 +28,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive, opRemainder,
     opShiftLeft, opShiftRight, opSubtract } from "@syntax/operators";
-import { compareIdentity, compareIndex, type CompareSubject, compareText, compareTruth, modeChecked, modeWrapping, NumericOperation, policy,
+import { compareIdentity, compareIndex, type CompareSubject, compareText, compareTruth, modeChecked, modeWrapping, NumericConversion, NumericOperation, policy,
     type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual, relationNotEqual } from "@types/operators";
 import { Delivery } from "@core/delivery";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
@@ -241,6 +241,8 @@ export class Draft {
     captured: IdList<Capture>;
     inputSlots: IdList<Slot>;
     captureSlots: IdList<Slot>;
+    // The scopes that are written now.
+    scopes: IdList<ScopeMark>;
     operations: IdList<OperationRow>;
     // Blocks that are written now, by the number of operations before each, and those that are complete.
     starts: Uint32Vector;
@@ -273,7 +275,9 @@ export class Draft {
         this.operands = createList<Operand>();
         this.form = 0;
         let code = new BodyRows();
-        code.scopes.add(new ScopeMark());
+        const root = code.scopes.add(new ScopeMark());
+        this.scopes = new IdList<ScopeMark>();
+        this.scopes.append(root);
         this.code = move(code);
         this.steps = new IdList<Step>();
         this.taken = new IdList<Taken>();
@@ -288,7 +292,7 @@ export function createDraft(): Draft { return new Draft(); }
 
 // Slots and places.
 function addSlot(draft: mut<Draft>, role: SlotRole, type: uint32, mode: uint32): Id<Slot> {
-    return draft.code.slots.add(new Slot(role, typeAt(type), passing(mode), null, new Id<ScopeMark>(0)));
+    return draft.code.slots.add(new Slot(role, typeAt(type), passing(mode), null, draft.scopes.at(draft.scopes.count() - 1)));
 }
 
 export function input(draft: mut<Draft>, type: uint32, mode: uint32): uint32 {
@@ -353,6 +357,8 @@ export function lends(draft: mut<Draft>, result: uint32, source: uint32, mode: u
 export function writes(draft: mut<Draft>, destination: uint32, value: uint32): void {
     add(draft, new Write(placeAt(destination), slotAt(value)));
 }
+export function pins(draft: mut<Draft>, result: uint32, source: uint32): void { add(draft, new Pin(slotAt(result), placeAt(source))); }
+export function unpins(draft: mut<Draft>, pin: uint32): void { add(draft, new Unpin(slotAt(pin))); }
 export function begins(draft: mut<Draft>, result: uint32, type: uint32): void { add(draft, new Begin(slotAt(result), typeAt(type))); }
 export function completes(draft: mut<Draft>, object: uint32): void { add(draft, new Complete(slotAt(object))); }
 
@@ -426,21 +432,22 @@ function subject(name: string): CompareSubject {
     if (name === "index") return compareIndex;
     return name === "identity" ? compareIdentity : domain(name);
 }
-export function computes(draft: mut<Draft>, result: uint32, name: string, type: string, checked: boolean): void {
+// `mode` is wrapping, checked, or sure for a checked operation that cannot fail.
+export function computes(draft: mut<Draft>, result: uint32, name: string, type: string, mode: string): void {
     const right = popRow(draft.operands);
     const left = popRow(draft.operands);
     const known = operator(name);
-    const operation = new NumericOperation(known, domain(type), policy(known, domain(type), checked));
-    add(draft, new Arithmetic(slotAt(result), operation, left, right));
+    const operation = new NumericOperation(known, domain(type), policy(known, domain(type), mode !== "wrapping"));
+    add(draft, new Arithmetic(slotAt(result), operation, left, right, mode !== "sure"));
 }
-export function computesOne(draft: mut<Draft>, result: uint32, name: string, type: string, checked: boolean): void {
+export function computesOne(draft: mut<Draft>, result: uint32, name: string, type: string, mode: string): void {
     const operand = popRow(draft.operands);
     const known = operator(name);
-    add(draft, new Unary(slotAt(result), new NumericOperation(known, domain(type), policy(known, domain(type), checked)), operand));
+    add(draft, new Unary(slotAt(result), new NumericOperation(known, domain(type), policy(known, domain(type), mode !== "wrapping")), operand, mode !== "sure"));
 }
-export function converts(draft: mut<Draft>, result: uint32, from: string, to: string, checked: boolean): void {
+export function converts(draft: mut<Draft>, result: uint32, from: string, to: string, mode: string): void {
     const operand = popRow(draft.operands);
-    add(draft, new Convert(slotAt(result), domain(from), domain(to), checked ? modeChecked : modeWrapping, operand));
+    add(draft, new Convert(slotAt(result), new NumericConversion(domain(from), domain(to), mode === "wrapping" ? modeWrapping : modeChecked), operand, mode !== "sure"));
 }
 export function bounds(draft: mut<Draft>): void {
     const length = popRow(draft.operands);
@@ -525,9 +532,14 @@ export function shows(draft: mut<Draft>, result: uint32, delivery: uint32, mode:
 }
 
 // Scopes, and what they release.
-export function scope(draft: mut<Draft>): uint32 { return draft.code.scopes.add(new ScopeMark()).position; }
+export function scope(draft: mut<Draft>): uint32 {
+    const mark = draft.code.scopes.add(new ScopeMark());
+    draft.scopes.append(mark);
+    return mark.position;
+}
 export function scoped(draft: mut<Draft>, mark: uint32): void {
     const body = lastBlock(draft);
+    draft.scopes.pop();
     add(draft, new Scope(new Id<ScopeMark>(mark), body));
 }
 export function protects(draft: mut<Draft>, error: uint32, pending: uint32): void {

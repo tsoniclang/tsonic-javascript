@@ -15,10 +15,11 @@ import { Caught, Evaluate, Finalized, If, Protect, Raise, type Statement, Variab
 import { type Cases, Numbers } from "./cases.js";
 import { binary, type ExpressionId, integer, reference } from "./expression.js";
 import { activeSteps, type ExitId, type Exits, failure, stepThrows } from "./exits.js";
+import { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
 import type { Outline } from "./outline.js";
 import { finallyForm, type Region, type Regions } from "./regions.js";
-import { Chain, Flags, releaseSteps } from "./release.js";
+import { Chain, releaseSteps } from "./release.js";
 import { assign } from "./result.js";
 import type { Source } from "./source.js";
 
@@ -200,7 +201,7 @@ export class Scopes {
         frame.enter();
         const last = cases.count() - 1;
         if (state === null) {
-            const all = releaseSteps(frame, this.source, this.flags, cases.at(last));
+            const all = releaseSteps(frame, this.source, this.flags, cases.at(last), true);
             for (let position: uint32 = 0; position < all.count(); position += 1) frame.include(all.at(position));
         } else if (chained(cases)) this.tests(frame, cases, state);
         else this.branches(frame, cases, state);
@@ -223,7 +224,7 @@ export class Scopes {
                 if (stepThrows(this.source.code, this.source.layout.releasing, this.source.code.facts.releases.at(step))) throws = true;
                 position += 1;
             }
-            const inside = releaseSteps(frame, this.source, this.flags, group);
+            const inside = releaseSteps(frame, this.source, this.flags, group, true);
             if (least === 0) {
                 // The last group. What can throw in it is protected already.
                 for (let row: uint32 = 0; row < inside.count(); row += 1) chain.include(inside.at(row), false);
@@ -244,7 +245,7 @@ export class Scopes {
         for (let position: uint32 = 0; position < cases.count(); position += 1) {
             const list: borrow<IdList<ReleaseStep>> = cases.at(position);
             if (list.count() === 0) continue;
-            const inside = releaseSteps(frame, this.source, this.flags, list);
+            const inside = releaseSteps(frame, this.source, this.flags, list, true);
             const block = frame.link.tree.block(inside);
             const number = reference(frame.link.tree, state);
             const wanted = integer(frame.link.tree, position);
@@ -278,7 +279,7 @@ export class Scopes {
         if (steps.count() === 0) return;
         // The value that the scope or the `return` gives is computed before.
         frame.flush();
-        const statements = releaseSteps(frame, this.source, this.flags, steps);
+        const statements = releaseSteps(frame, this.source, this.flags, steps, true);
         for (let position: uint32 = 0; position < statements.count(); position += 1) frame.include(statements.at(position));
     }
 
@@ -318,7 +319,7 @@ export class Scopes {
         const run = this.source.code.facts.operations.at(operation).previous;
         const steps = activeSteps(this.source.code, this.source.layout.releasing, run);
         if (this.exits.replacedThrows(operation)) this.on(frame, operation, wayReleased);
-        return releaseSteps(frame, this.source, this.flags, steps);
+        return releaseSteps(frame, this.source, this.flags, steps, false);
     }
 }
 

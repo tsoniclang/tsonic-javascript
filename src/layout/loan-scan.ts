@@ -19,6 +19,7 @@ import { Marks } from "./graph.js";
 import { Keys, keyVaries } from "./key.js";
 import { LoanGraph } from "./loan-graph.js";
 import { LoanNodes } from "./loan-nodes.js";
+import { PlaceLoans } from "./loan-place.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "./place.js";
 import type { Shapes } from "./shape.js";
 
@@ -31,6 +32,7 @@ class LoanBody {
     readonly bodies: borrow<Bodies, bodies>;
     readonly rows: borrow<BodyRows, rows>;
     readonly body: uint32;
+    readonly names: PlaceLoans;
 
     constructor(program: Program, shapes: Shapes, bodies: Bodies, rows: BodyRows, body: uint32) {
         this.program = program;
@@ -38,6 +40,7 @@ class LoanBody {
         this.bodies = bodies;
         this.rows = rows;
         this.body = body;
+        this.names = new PlaceLoans(rows);
     }
 
     slot(id: Id<Slot>): Slot { return this.rows.slots.at(id); }
@@ -129,6 +132,8 @@ export class LoanScan {
         const node = this.nodes.slots.at(at.body, borrowed.result);
         const type = at.rootType(place);
         const depth = storageDepth(at.rows, at.shapes, place, type);
+        // It has no address itself. The loan that the place goes through can need one.
+        if (at.names.at(borrowed.result) !== null && (depth === 0 || !is<TargetStep>(stepAt(at.rows, place, depth - 1)))) return;
         if (depth === 0) {
             const root = place.root;
             if (!is<Id<Slot>>(root)) throw new Error("A constant cannot be changed");
@@ -251,6 +256,7 @@ export class LoanScan {
             const role = at.slot(id).role;
             const node = this.nodes.slots.at(at.body, id);
             if (is<CaptureSlot>(role) && stored.at(position) === 0) this.graph.capture(node);
+            else if (at.names.at(id) !== null) this.graph.place(node);
             else if (is<SlotUse>(role) && role.same(temporarySlot)) this.graph.temporary(node);
         }
     }

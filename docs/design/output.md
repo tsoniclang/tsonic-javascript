@@ -54,6 +54,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         layout.ts             the answers of all files
         loan-graph.ts         where loans go, and what follows from it
         loan-nodes.ts         one number for each storage that can hold a loan
+        loan-place.ts         which loans only name a place
         loan-scan.ts          the operations that make, pass on or use a loan
         loan.ts               the answers about loans
         memory.ts             the size of a type in shared memory
@@ -76,6 +77,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         control.ts            branches, loops, written `try`, ways out
         depth.ts              how deep the blocks of a body are nested
         expression.ts         short functions that add an expression
+        flags.ts              the variables that say whether an owner is there
         frame.ts              statements and open expressions of one body
         helper.ts             functions for one type
         homes.ts              where each slot is declared
@@ -91,7 +93,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         regions.ts            which operations of a scope a `try` contains
         exits.ts              the exits of each operation, and which releases can fail
         cases.ts              the different lists of a region, and their numbers
-        release.ts            a list of releases as statements, and its flags
+        release.ts            a list of releases as statements
         result.ts             the way from an operation to the slot of its result
         scope.ts              releases on each way out
         shared.ts             the operations of `Shared` and `Weak`

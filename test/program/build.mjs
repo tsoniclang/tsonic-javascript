@@ -12,7 +12,7 @@ const mode = { read: 0, change: 1, value: 2 };
 
 // One function while it is written. A place is [slot, ...steps], a step is made by `field`, `element`, `arm` or `target`.
 class Code {
-    constructor(program) { this.program = program; this.draft = client.createDraft(); this.types = []; this.steps = new Map(); this.known = new Map(); this.lists = new Map(); }
+    constructor(program) { this.program = program; this.draft = client.createDraft(); this.types = []; this.steps = new Map(); this.known = new Map(); this.lists = new Map(); this.marks = [0]; }
 
     slot(kind, type, content) {
         const position = client[kind](this.draft, type, mode[content]);
@@ -44,6 +44,14 @@ class Code {
     copy(result, place) { client.copies(this.draft, result, this.place(place)); return result; }
     lend(result, place, content = "change") { client.lends(this.draft, result, this.place(place), mode[content]); return result; }
     write(place, from) { client.writes(this.draft, this.place(place), from); }
+    // Holds the place while `inside` is written.
+    held(place, inside) {
+        const pin = this.temporary(place.length === 1 ? this.types[place[0]] : place.at(-1).at(-1), "read");
+        client.pins(this.draft, pin, this.place(place));
+        const result = inside();
+        client.unpins(this.draft, pin);
+        return result;
+    }
     begin(result) { client.begins(this.draft, result, this.types[result]); return result; }
     complete(object) { client.completes(this.draft, object); }
     identity(result, left, right) { this.compare(result, "equal", left, right, "identity"); }
@@ -58,17 +66,18 @@ class Code {
             else client.readsPlace(this.draft, this.place(operand));
         }
     }
-    compute(result, name, left, right, type = "int32", checked = true) {
+    // `mode` is checked, wrapping, or sure for a checked operation that cannot fail.
+    compute(result, name, left, right, type = "int32", mode = "checked") {
         this.reads(left, right);
-        client.computes(this.draft, result, name, type, checked);
+        client.computes(this.draft, result, name, type, mode);
         return result;
     }
-    computeOne(result, name, operand, type = "int32", checked = true) {
+    computeOne(result, name, operand, type = "int32", mode = "checked") {
         this.reads(operand);
-        client.computesOne(this.draft, result, name, type, checked);
+        client.computesOne(this.draft, result, name, type, mode);
         return result;
     }
-    convert(result, from, to, operand, checked = false) { this.reads(operand); client.converts(this.draft, result, from, to, checked); return result; }
+    convert(result, from, to, operand, mode = "wrapping") { this.reads(operand); client.converts(this.draft, result, from, to, mode); return result; }
     bound(index, length) { this.reads(index, length); client.bounds(this.draft); }
     // `subject` is a numeric type, or truth, text, index or identity.
     compare(result, name, left, right, subject = "int32") { this.reads(left, right); client.compares(this.draft, result, name, subject); return result; }
@@ -93,14 +102,34 @@ class Code {
     last() { return client.lastOperation(this.draft); }
     scope(body) {
         const mark = client.scope(this.draft);
-        this.inside(() => body(mark));
-        client.scoped(this.draft, mark);
+        this.marks.push(mark);
+        this.enclosed(mark, body);
         return mark;
     }
+    enclosed(mark, body) {
+        this.inside(() => body(mark));
+        client.scoped(this.draft, mark);
+    }
+    error() { return client.errorSlot(this.draft, this.program.failure()); }
+    // Each part is one scope. With a finalizer the operation is alone in a scope that has the waiting error.
+    // `facts` counts only the scopes that a test writes itself.
     protect(body, handler, finalizer) {
-        const error = handler ? client.errorSlot(this.draft, this.program.text) : -1, pending = finalizer ? client.errorSlot(this.draft, this.program.text) : -1;
+        const part = write => write && (() => this.enclosed(client.scope(this.draft), write));
+        const guard = pending => this.guard(part(body), handler && (() => {
+            let error;
+            this.enclosed(client.scope(this.draft), () => { error = this.error(); handler(error); });
+            return error;
+        }), part(finalizer), pending);
+        if (!finalizer) return guard(-1);
+        let last;
+        this.enclosed(client.scope(this.draft), () => { last = guard(this.error()); });
+        return last;
+    }
+    // The parts write their scopes. `handler` returns the slot of its error.
+    guard(body, handler, finalizer, pending) {
+        let error = -1;
         this.inside(body);
-        if (handler) this.inside(() => handler(error));
+        if (handler) this.inside(() => { error = handler(); });
         if (finalizer) this.inside(finalizer);
         client.protects(this.draft, error + 1, pending + 1);
         return this.last();
@@ -133,8 +162,9 @@ class Code {
     // `root` is a list of [operation, way, steps] for the root scope, `exits` has such a list for each other scope.
     // A flag is { scope, start, set, clear } with lists of [operation, way, unless]. Without a scope it belongs to the root.
     facts({ root = [], exits = [], flags = [], previous = new Map(), open = new Set() }) {
-        for (const [mark, list] of [root, ...exits].entries()) {
-            for (const [operation, way, steps] of list) client.exit(this.draft, mark, operation, way, this.list(steps));
+        const lists = new Map([root, ...exits].map((list, position) => [this.marks[position], list]));
+        for (let mark = 0; mark <= Math.max(...lists.keys()); mark += 1) {
+            for (const [operation, way, steps] of lists.get(mark) ?? []) client.exit(this.draft, mark, operation, way, this.list(steps));
             client.exits(this.draft);
         }
         for (const { scope = 0, start = false, set, clear } of flags) {

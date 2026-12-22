@@ -73,12 +73,12 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
         const left = operand(frame, source, operation.left);
         const right = operand(frame, source, operation.right);
         const row = new NumericOperation(operation.operator, operation.domain, operation.policy);
-        return arithmetic(frame, row, left, right, faultSite(source, id, operation.operator.label));
+        return arithmetic(frame, row, left, right, operation.fails ? faultSite(source, id, operation.operator.label) : null);
     }
     if (is<Unary>(operation)) {
         const value = operand(frame, source, operation.operand);
         const row = new NumericOperation(operation.operator, operation.domain, operation.policy);
-        return single(frame, row, value, faultSite(source, id, operation.operator.label));
+        return single(frame, row, value, operation.fails ? faultSite(source, id, operation.operator.label) : null);
     }
     if (is<Compare>(operation)) {
         const left = compared(frame, source, operation, operation.left);
@@ -91,7 +91,7 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
     }
     if (is<Convert>(operation)) {
         const value = operand(frame, source, operation.operand);
-        return convert(frame, operation, value, faultSite(source, id, "Convert"));
+        return convert(frame, operation, value, operation.fails ? faultSite(source, id, "Convert") : null);
     }
     return test(frame, source, operation);
 }

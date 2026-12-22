@@ -240,7 +240,7 @@ export function callsExternal(draft: mut<Draft>, node: uint32, external: uint32)
 export function doubles(draft: mut<Draft>, node: uint32, slot: uint32, type: uint32): void {
     const value = place(draft, slot, type, false);
     const result = temporary(draft, type);
-    add(draft, node, new Arithmetic(slotAt(result), new NumericOperation(opAdd, domainInt32, modeChecked), value, value));
+    add(draft, node, new Arithmetic(slotAt(result), new NumericOperation(opAdd, domainInt32, modeChecked), value, value, true));
 }
 
 // Replaces what the loan in the slot refers to.

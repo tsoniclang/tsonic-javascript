@@ -154,6 +154,7 @@ class Loans {
         if (from === null) {
             if (type !== this.int32) return;
             value = this.number(code);
+            if (this.pick(3) === 0) return this.update(code, to.place, value);
         } else {
             value = code.copy(code.temporary(type), from.place);
             code.steps.push(slots => { slots[value] = structuredClone(read(follow(slots, from.place))); });
@@ -161,6 +162,15 @@ class Loans {
         code.write(to.place, value);
         code.steps.push(slots => store(follow(slots, to.place), slots[value]));
         this.count(type === this.int32 ? "number" : "object");
+    }
+
+    // The place is borrowed once, read, and written with the sum.
+    update(code, place, value) {
+        const loan = code.loan(place, this.int32), held = [loan, target(this.int32)], before = code.copy(code.temporary(this.int32), held);
+        const sum = code.compute(code.temporary(this.int32), "Add", [before], [value], "int32", "wrapping");
+        code.write(held, sum);
+        code.steps.push(slots => store(follow(slots, place), read(follow(slots, place)) + slots[value] | 0));
+        this.count("update");
     }
 
     // A loan in a named slot, or in an object, that is used more than once.

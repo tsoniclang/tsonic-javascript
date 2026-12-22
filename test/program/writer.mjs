@@ -220,29 +220,48 @@ export class Writer {
         });
     }
 
+    // Each part is a scope, and with a finalizer the operation is alone in a scope that has the waiting error.
     protect(depth) {
         const { code } = this, limit = this.limit, handled = this.pick(3) > 0, last = !handled || this.pick(2) === 0;
-        let body, handler, finalizer, ends = false, handlerEnds = false;
-        this.limit = this.scopes.length;
-        const inside = barrier => {
+        let body, handler, finalizer, ends = false, handlerEnds = false, operation;
+        // The steps of a scope that `write` fills.
+        const part = (barrier, write) => {
             let mark;
-            const write = () => code.scope(own => {
+            const steps = this.gather(() => code.scope(own => {
                 mark = own;
                 this.exits[mark] ??= [];
                 this.scopes.push({ mark, owners: [], barrier });
-                this.finish(this.block(depth));
-            });
-            const steps = this.gather(write);
+                this.finish(write());
+            }));
             if (!this.ended) this.open.add(code.last());
             return [run => run.scope(mark, steps)];
         };
-        this.finalizers += last ? 1 : 0;
-        const operation = code.protect(() => { body = inside(handled); ends = this.ended; },
-            handled ? () => { handler = inside(false); handlerEnds = this.ended; } : undefined,
-            last ? () => { finalizer = this.gather(() => { this.finalizers -= 1; const loops = this.loops; this.loops = []; this.finalizing = true; this.report(); if (this.pick(3) === 0) this.fail(); this.finalizing = false; this.loops = loops; }); } : undefined);
+        const guard = pending => {
+            this.limit = this.scopes.length;
+            this.finalizers += last ? 1 : 0;
+            operation = code.guard(() => { body = part(handled, () => this.block(depth)); ends = this.ended; }, handled ? () => {
+                let error;
+                handler = part(false, () => { error = code.error(); return this.block(depth); });
+                handlerEnds = this.ended;
+                return error;
+            } : undefined, last ? () => {
+                finalizer = part(false, () => {
+                    this.finalizers -= 1;
+                    const loops = this.loops;
+                    this.loops = []; this.finalizing = true;
+                    this.report();
+                    if (this.pick(3) === 0) this.fail();
+                    this.finalizing = false; this.loops = loops;
+                    return true;
+                });
+            } : undefined, pending);
+            if (!ends && !handlerEnds) this.open.add(operation);
+            this.step(run => run.protect(body, handler, finalizer));
+            return ends || handlerEnds;
+        };
+        if (last) for (const step of part(false, () => guard(code.error()))) this.step(step);
+        else guard(-1);
         this.limit = limit;
-        this.step(run => run.protect(body, handler, finalizer));
-        if (!ends && !handlerEnds) this.open.add(operation);
         return ends || handlerEnds;
     }
 
