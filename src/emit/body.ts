@@ -21,6 +21,7 @@ import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type St
 import { Routine } from "../tree/routine.js";
 import { build, reusesValue } from "./build.js";
 import { call, reusesInput } from "./call.js";
+import { Closing } from "./closing.js";
 import { compute } from "./compute.js";
 import { afterTest, branch, choice, headTest, Loops, repeat, separated, stepValue } from "./control.js";
 import { Exits, needed } from "./exits.js";
@@ -111,6 +112,7 @@ class Writer {
     private readonly source: borrow<Source, source>;
     private readonly exits: borrow<Exits, exits>;
     private scopes: origins<Scopes, source | outline | exits | regions>;
+    private closing: Closing;
     private readonly homes: Homes;
     private readonly declarations: Declarations;
     private inputs: Inputs;
@@ -126,6 +128,7 @@ class Writer {
         this.declarations = new Declarations(source, outline, regions, homes);
         this.homes = move(homes);
         this.scopes = new Scopes(source, outline, exits, regions);
+        this.closing = new Closing(source.code, source.layout.releasing, outline, exits);
         this.inputs = new Inputs();
         this.loops = new Loops(source.code.body.rows.loops.count());
         this.out = null;
@@ -159,7 +162,10 @@ class Writer {
         return move(result);
     }
 
-    start(this: mut<Writer>): void { this.scopes.flags.declare(this.frame, this.source); }
+    start(this: mut<Writer>): void {
+        this.scopes.flags.declare(this.frame, this.source);
+        this.closing.declare(this.frame);
+    }
 
     block(this: mut<Writer>, block: Block): void { this.range(block, 0, block.count); }
 
@@ -227,7 +233,7 @@ class Writer {
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
         else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
-        else suspend(this.frame, this.source, this.homes, this.exits, id);
+        else suspend(this.frame, this.source, this.homes, this.exits, this.closing, id);
     }
 
     // Whether the write releases the value that was there.
@@ -410,6 +416,7 @@ class Writer {
             binding = error;
             if (!this.homes.written(handler.error)) this.frame.settle(error);
             this.frame.enter();
+            this.closing.pass(this.frame, id, error);
             const value = reference(this.frame.link.tree, error);
             hold(this.frame, this.source, handler.error, value);
             this.block(handler.body);

@@ -216,3 +216,40 @@ test("a result that nobody receives is released, and a function that waits for n
     answer({ ok: true, value: 1 });
     assert.deepEqual(await new Promise(done => running.take(done)), { ok: true, value: 2 });
 });
+
+test("a value that waits to be returned is released if the finalizer leaves by itself", async () => {
+    for (const way of ["throw", "return"]) {
+        const { program, int32, file } = start(), code = program.code(), which = code.input(int32), a = code.input(file), b = code.input(file);
+        const out = code.output(file), failure = program.failure(), error = code.input(failure);
+        let first, last, end;
+        const other = [{ place: [b], type: file }], waiting = [{ place: [out], type: file, flag: 0 }, ...other];
+        code.scope(() => {
+            code.protect(() => { first = code.leave(out, code.move(code.temporary(file), [a])); }, undefined, () => {
+                code.choose([code.compare(code.temporary(program.truth), "equal", [which], 1)], () => {
+                    if (way === "throw") last = code.raise(code.move(code.temporary(failure), [error]));
+                    else {
+                        // The new result releases the old one, which waits.
+                        code.write([out], code.move(code.temporary(file), [b]));
+                        end = code.last();
+                        last = code.end();
+                    }
+                });
+            });
+        });
+        const throws = way === "throw";
+        code.facts({
+            flags: [{ set: [[first, "left"]], clear: [] }],
+            previous: throws ? new Map() : new Map([[end, [{ place: [out], type: file }]]]),
+            exits: [[[first, "left", other], [last, "left", throws ? waiting : []]]],
+        });
+        code.done("run", out);
+        const { api } = await run(program), { seen, file: make } = host();
+        let result;
+        const go = value => seen(() => { result = api.run(value, make(1), make(2), new Error("left")); });
+        // Without its own way out, the finalizer runs before the scope releases.
+        assert.deepEqual(go(0), [2]);
+        assert.equal(result.number, 1);
+        assert.deepEqual(go(1), throws ? [1, 2, "left"] : [1]);
+        if (!throws) assert.equal(result.number, 2);
+    }
+});

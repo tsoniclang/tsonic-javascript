@@ -6,6 +6,7 @@ import { Loans } from "./loan.js";
 import { SharedMemory } from "./memory.js";
 import { Releasing } from "./release.js";
 import { Shapes } from "./shape.js";
+import { Threads } from "./thread.js";
 import { Tags } from "./union.js";
 import { Views } from "./view.js";
 
@@ -19,8 +20,10 @@ export class Layout {
     readonly loans: Loans;
     readonly views: Views;
     readonly memory: SharedMemory;
+    readonly threads: Threads;
 
-    constructor(program: Program) {
+    // `worker`: the output runs in a worker, so other threads can exist.
+    constructor(program: Program, worker: boolean) {
         const bodies = new Bodies(program);
         const shapes = new Shapes(program);
         this.tags = new Tags(program, shapes);
@@ -29,6 +32,7 @@ export class Layout {
         this.loans = new Loans(program, shapes, bodies);
         this.views = new Views(program);
         this.memory = new SharedMemory(program, shapes);
+        this.threads = new Threads(program, shapes, worker);
         this.bodies = move(bodies);
         this.shapes = move(shapes);
     }

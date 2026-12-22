@@ -19,9 +19,8 @@ function parts(program) {
 
 class Left { constructor(kind, mark) { this.kind = kind; this.mark = mark; } }
 class Failure extends Error {}
-// Closing reached the operation that waits, or an operation that waits while the body is closed.
+// The body is closed at the operation that waits.
 class Closed {}
-class Suspending { constructor(trace) { this.trace = trace; } }
 
 // Writes a random body with scopes and owners. While it writes, it does the work of verify: it knows which owners
 // each scope has at each point, and lists what every way out releases. The interpreter does not use these lists:
@@ -54,7 +53,8 @@ class Writer {
     // The scopes inside the innermost written `try`.
     handler() { return Math.max(this.scopes.findLastIndex(scope => scope.barrier), 0) - 1; }
     closes(owners) { return owners.some(owner => owner.type === this.types.task); }
-    fails(operation) { this.exit(operation, "failed", this.handler()); }
+    // In a finalizer that runs while the body is closed, an error passes the handlers around.
+    fails(operation) { this.exit(operation, "failed", this.finalizing && this.form !== "ordinary" ? -1 : this.handler()); }
     // The releases at this operation can fail: the scopes around those that end see it.
     released(operation, ended, depth) {
         if (!this.closes(ended)) return;
@@ -108,6 +108,16 @@ class Writer {
     }
     // Closing leaves all scopes and enters no handler.
     closed(operation) { this.exit(operation, "closed"); }
+
+    // A new owner in the current scope, from the host.
+    acquire() {
+        const { code } = this, number = 300 + (this.tick += 1), slot = code.local(this.types.task), here = this.here();
+        const task = code.callValue(this.make, [{ constant: this.program.number(number) }], code.temporary(this.types.task));
+        this.fails(code.last());
+        code.write([slot], task);
+        here.owners.push({ slot, type: this.types.task });
+        this.step(run => run.own(here.mark, slot, number));
+    }
 
     here() { return this.scopes.at(-1); }
     // An owner that can be moved here: not from outside of a loop or a `try`, and not one with a flag.
@@ -210,6 +220,11 @@ class Writer {
                     result.push(inFirst);
                     continue;
                 }
+                if (inSecond?.flag !== undefined) {
+                    this.flags[inSecond.flag][inFirst ? "set" : "clear"].push([choose, "yes"]);
+                    result.push(inSecond);
+                    continue;
+                }
                 this.flags.push({ set: [[choose, inFirst ? "yes" : "no"]], clear: [[choose, inFirst ? "no" : "yes"]] });
                 result.push({ slot: owner.slot, type: owner.type, flag: this.flags.length - 1 });
             }
@@ -236,7 +251,7 @@ class Writer {
         this.finalizers += last ? 1 : 0;
         const operation = code.protect(() => { body = inside(handled); ends = this.ended; },
             handled ? () => { handler = inside(false); handlerEnds = this.ended; } : undefined,
-            last ? () => { finalizer = this.gather(() => { this.finalizers -= 1; const loops = this.loops; this.loops = []; this.report(); this.loops = loops; }); } : undefined);
+            last ? () => { finalizer = this.gather(() => { this.finalizers -= 1; const loops = this.loops; this.loops = []; this.finalizing = true; this.report(); if (this.pick(3) === 0) this.fail(); this.finalizing = false; this.loops = loops; }); } : undefined);
         this.limit = limit;
         this.step(run => run.protect(body, handler, finalizer));
         if (!ends && !handlerEnds) this.open.add(operation);
@@ -286,6 +301,7 @@ class Writer {
     block(depth) {
         for (let count = 1 + this.pick(4); count > 0; count -= 1) {
             if (this.form !== "ordinary" && this.pick(3) === 0) this.wait();
+            if (this.pick(5) === 0) this.acquire();
             const kind = this.pick(depth === 0 ? 6 : 11);
             if (kind < 1) this.report();
             else if (kind < 3) this.fail();
@@ -305,8 +321,9 @@ class Writer {
         this.switches = [0, 1, 2, 3].map(() => code.input(int32));
         this.out = this.form === "sequence" ? -1 : code.output(int32);
         this.sink = code.local(int32);
-        const gate = program => program.callable([int32], task);
-        if (this.form === "task") this.gate = code.input(gate(this.program));
+        const calls = this.program.callable([int32], task);
+        this.make = code.input(calls);
+        if (this.form === "task") this.gate = code.input(calls);
         const inputs = [part, part, task, part, task].map(type => ({ slot: code.input(type), type }));
         this.inputs = inputs.map(input => input.slot);
         this.loops = []; this.limit = 0; this.branch = 0; this.finalizers = 0;
@@ -340,7 +357,7 @@ class Writer {
             },
             release(value) { trace.push(value); if (value >= 200 && broken) throw new Failure("closing " + value); },
             wait(number, fails) {
-                if (closing) throw new Suspending(trace.join(" "));
+                assert.equal(closing, false, "waits while it is closed");
                 if (suspends === 0) trace.push("y" + number);
                 if ((suspensions += 1) === last) {
                     closing = true;
@@ -364,7 +381,7 @@ class Writer {
             protect(body, handler, finalizer) {
                 run.guarded(() => {
                     try { run.all(body); } catch (error) {
-                        if (handler === undefined || !(error instanceof Failure)) throw error;
+                        if (closing || handler === undefined || !(error instanceof Failure)) throw error;
                         run.all(handler);
                     }
                 }, () => { if (finalizer) run.all(finalizer); });
@@ -387,9 +404,9 @@ class Writer {
 function outcome(trace, action, closing = () => false) {
     let end = "end";
     try { action(); } catch (error) {
-        if (error instanceof Suspending) return error.trace + " suspending";
         if (!(error instanceof Left) && !(error instanceof Closed)) {
-            if (!(error instanceof Failure) && !(error instanceof RangeError)) throw error;
+            // Anything else is a defect of the output, for example a release of something that is not there.
+            if (!(error instanceof Failure) && !(error instanceof RangeError)) return trace.join(" ") + " " + error;
             end = error.message.startsWith("closing") ? error.message : "failure";
         }
     }
@@ -410,7 +427,7 @@ test("random scopes release what they own on every way out", async () => {
         const log = { set text(value) { trace.push(value); } };
         const part = number => ({ log, number });
         const task = number => ({ close() { trace.push(number); if (broken) throw new Failure("closing " + number); } });
-        const found = outcome(trace, () => api["run" + seed](log, ...switches, part(100), part(101), task(200), part(103), task(204)));
+        const found = outcome(trace, () => api["run" + seed](log, ...switches, task, part(100), part(101), task(200), part(103), task(204)));
         if (found !== wanted) assert.fail("seed " + seed + " with " + switches + (broken ? " broken" : "") + "\nwanted " + wanted + "\nfound  " + found + "\n" + printed(text, "run" + seed));
         const kind = wanted.replace(/^.* /, "").replace(/\d+/, "");
         kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
@@ -425,7 +442,7 @@ async function drive(form, body, switches, broken, last, start) {
     const gate = number => ({ take(receive) { waiting = { number, receive }; }, close() { trace.push("c" + number); } });
     const log = { set text(value) { trace.push(value); } }, part = number => ({ log, number });
     const task = number => ({ close() { trace.push(number); if (broken) throw new Failure("closing " + number); } });
-    const inputs = [log, ...switches, ...form === "task" ? [gate] : [], part(100), part(101), task(200), part(103), task(204)];
+    const inputs = [log, ...switches, task, ...form === "task" ? [gate] : [], part(100), part(101), task(200), part(103), task(204)];
     let running;
     const finish = action => {
         try { const end = action(); return trace.join(" ") + " " + end; } catch (error) {

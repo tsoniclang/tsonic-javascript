@@ -89,7 +89,7 @@ export function emitProject(program: Program, options: JavaScriptOptions, emit: 
     if (is<JavaScriptDiagnostic>(supplied)) return refused(supplied);
     const modules = new OutputModules(program, publications.rows, reach);
     const links = new Links(program, publications.rows, reach, move(modules), move(supplied));
-    const layout = new Layout(program);
+    const layout = new Layout(program, options.profile.same(profileWorker));
     const lock = checkLocks(program, layout, reach, options.profile);
     if (lock !== null) return refused(lock);
     let runtime = new RuntimeFiles();

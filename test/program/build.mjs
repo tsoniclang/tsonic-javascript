@@ -187,6 +187,13 @@ export class Program {
         }
         return client.record(this.builder, name);
     }
+    // A class with `@reference`.
+    reference(name, fields) {
+        client.byReference(this.builder, true);
+        const type = this.record(name, fields);
+        client.byReference(this.builder, false);
+        return type;
+    }
     // A part is [position of the field, type], or [kind, type] with the kind arm, elements or payload.
     cleanup(type, parts = [], hook = -1) {
         for (const [place, part] of parts) typeof place === "number" ? client.fieldPart(this.builder, place, part) : client[place + "Part"](this.builder, part);
@@ -218,10 +225,11 @@ export class Program {
         for (const input of inputs) { const [type, content] = [input, "value"].flat(); client.input(draft, type, mode[content]); }
         return client.external(this.builder, draft, name, specifier, result, mode[content]);
     }
-    layout() {
-        const layout = client.layout(client.program(this.builder));
+    forWorker() { client.forWorker(this.builder); }
+    layout(worker = false) {
+        const layout = client.layout(client.program(this.builder), worker);
         const ask = name => (...inputs) => client[name](layout, ...inputs);
-        return Object.fromEntries(["tagged", "tag", "fixed", "releases", "throws", "addressed", "key", "boxed"].map(name => [name, ask(name)]));
+        return Object.fromEntries(["tagged", "tag", "fixed", "releases", "throws", "addressed", "key", "boxed", "counting"].map(name => [name, ask(name)]));
     }
 }
 

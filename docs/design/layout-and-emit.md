@@ -14,7 +14,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/release | types that have something to release, closures that own something | the order, which is in `Program` |
 | layout/view | for each interface the names of the functions in its tables | the functions themselves |
 | layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
-| layout/thread | whether an object can be posted to a worker, or needs shared memory | whether the program may do so, which the frontend decides |
+| layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
 | layout/graph | `Graph`: edges between numbers. `Marks`: a number for each position, which can spread along the edges | what the numbers mean |
 | layout/bodies | one number for each body (instances, then closures) and for each slot | |
 | layout/order | all operations of a body in written order | control flow |
@@ -51,7 +51,9 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/cases | the different lists of one region, and the number of each exit | statements |
 | emit/release | a list of releases as statements, the release function of a type, the variables of flags | when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
+| emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
 | emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
+| emit/closing | which handlers an error passes while the body is closed, and the variable for it | |
 | emit/constant | constants as expressions, and constants of a module | |
 | emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
 | emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory`, tables and shared constants. | |
@@ -103,6 +105,16 @@ An interface value was an object with the table as its prototype. Measured with 
 `value` is the object of the class. There is one exception: if a function behind the interface replaces its receiver as a whole, it needs an address. Then `value` is the base in every value of this interface, and the key is a third field `key`, unless the loan graph knows it. A value that is not a loan for change is put into an array with one element and has the key 0. The object is then `shape.value[shape.key]`.
 
 **Shared memory.** The value of a `Mutex` is stored without gaps, little endian: numbers in their width, a boolean in 1 byte, a `Fin` in 4, the fields of a class and the elements of an array one after the other. A union has the position of its arm in 1 byte (2 for more than 256 arms, 4 for more than 65536), then the arm; its size is that of the largest arm. For each type with parts there are two functions, `load(view, offset)` and `store(view, offset, value)`. A type that does not have a fixed size is refused before anything is emitted (see `locks` in [output.md](output.md)).
+
+**Owners of a `Shared`.** `layout/thread` selects one of three ways for each type inside a `Shared` or a `Weak`:
+
+| Way | When | Output |
+| --- | --- | --- |
+| simple | the output is for the main thread | a number: `share(value)` |
+| across | the output is for a worker, and a copy of the value in another thread cannot be told apart from the value | a count in shared memory: `shareAcross(value)` |
+| local | the output is for a worker, and the value has to stay in its thread | a number, and the handle cannot be posted: `keepLocal(share(value))` |
+
+These have to stay: functions, interface values, tasks, sequences, guards, errors, objects of a `@reference` class, objects with a loan in a field, and everything that contains one of them. An `Atomic` and a `Mutex` have their state in shared memory, so a copy of the object is the same one.
 
 ## 3. Loans
 
@@ -286,7 +298,7 @@ Such a sequence exists if every list is the end of the next longer one. Otherwis
 
 **`finally` instead of `catch`.** Used in three cases, and then it covers the normal ways out too:
 1. all edges out of the scope have the same list, which gives the shortest code;
-2. the body can be closed while it is suspended. Closing runs `finally` but no `catch`. Usually the scope releases the same after a failure of the suspended operation. If the two lists differ, the block has a `catch` as well: it releases the list of the failure, sets the number to an empty list and passes the error on;
+2. the body can be closed while it is suspended. Closing runs `finally` but no `catch`. After a failure of the suspended operation the scope releases the same (LLD 00, section 5 of the compiler), so one number is enough for both;
 3. a `Leave` crosses a written `finally` inside the scope. Its releases have to run after that.
 
 Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `catch` with a number 7.1 ns, one `finally` with a number 8.2 ns, one `finally` that tests the variables 10.1 ns, no protection 7.5 ns. The differences are close to the noise. One block with a number has the smallest code and is correct in every case, so there is no second form.
@@ -345,6 +357,24 @@ The body becomes a generator function. `Await` is `yield task`, `Yield` is `yiel
 A generator that has not started has no block to run, so closing it would release nothing. A sequence therefore begins with `Start`. Here it is a first `yield`, and the function calls `next()` once before it returns the generator. Closing it then runs the blocks around `Start`. If nothing has to be released there, closing a generator that has not started is already correct.
 
 `writeBody(frame, source, form)` returns the form of the output function with its routine. Functions and closures use it in the same way; a closure is never a sequence.
+
+**Closing.** Closing is final: an error of a release or of a finalizer passes every handler around the suspension (LLD 00, section 5 of the compiler). In JavaScript `return()` runs the `finally` blocks, and a `catch` further out would catch their errors. So a handler that such an error can reach begins with a test:
+
+    let closing = false;
+    try {
+        try {
+            closing = true;
+            try { value = yield task; } catch (error) { closing = false; throw error; }
+            closing = false;
+        } finally {
+            child.close();
+        }
+    } catch (error) {
+        if (closing) throw error;
+        …
+    }
+
+Only a handler needs the test that has a suspension in its `try` and between the two a finalizer or a release that can fail. Only these suspensions set the variable. A handler inside a finalizer has no suspension in its `try`, so it works as always. A `yield` of a sequence cannot fail and needs no `catch`.
 
 ## 8. Modules
 

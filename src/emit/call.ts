@@ -12,7 +12,7 @@ import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Loans } from "../layout/loan.js";
 import { formBoolean, NumberShape, ResourceShape } from "../layout/shape.js";
-import { type RuntimeFunction, runtimeCreateAtomic, runtimeCreateMutex, runtimeLock, runtimeShare, runtimeUpgrade } from "../runtime/catalog.js";
+import { type RuntimeFunction, runtimeCreateAtomic, runtimeCreateMutex, runtimeLock } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicAtomicsLoad, intrinsicAtomicsStore, intrinsicError, intrinsicUint8Array } from "../tree/intrinsic.js";
 import { operatorNotEqual } from "../tree/operator.js";
@@ -23,6 +23,7 @@ import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import { Address, content, handed, incoming, slotAddress, Stored, taken } from "./place.js";
 import { give } from "./result.js";
+import { share, upgrade } from "./shared.js";
 import type { Source } from "./source.js";
 import { memberName, receiver } from "./view.js";
 
@@ -210,8 +211,8 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     }
     const first = inputs.at(0);
     const wanted: BuiltIn = target.operation;
-    if (wanted.same(builtShared)) return runtime(frame, runtimeShare, inputs);
-    if (wanted.same(builtUpgrade)) return runtime(frame, runtimeUpgrade, inputs);
+    if (wanted.same(builtShared)) return share(frame.link, source.layout, target.type, first);
+    if (wanted.same(builtUpgrade)) return upgrade(frame.link, source.layout, target.type, first);
     if (wanted.same(builtAtomic)) return createAtomic(frame, source, target.type, first);
     if (wanted.same(builtMutex)) return createMutex(frame, source, target.type, first);
     if (wanted.same(builtError)) return create1(frame.link.tree, intrinsicError, first);

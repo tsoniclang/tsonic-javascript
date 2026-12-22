@@ -66,6 +66,9 @@ export class Builder {
     // The module of what is added now.
     module: uint32;
     bindings: List<ExternalBinding>;
+    worker: boolean;
+    // Whether the next class has `@reference`.
+    reference: boolean;
 
     constructor() {
         this.types = new Types();
@@ -79,6 +82,8 @@ export class Builder {
         this.declarations = 0;
         this.module = 0;
         this.bindings = createList<ExternalBinding>();
+        this.worker = false;
+        this.reference = false;
     }
 }
 
@@ -94,6 +99,10 @@ function origin(): Origin { return new Origin(new Id<Node>(0), roleWritten); }
 function definition(builder: Builder, name: string): Definition { return new Definition(origin(), new Id<ModuleKey>(builder.module), name); }
 
 // A program with one module.
+// Whether the classes that follow have `@reference`.
+export function byReference(builder: mut<Builder>, reference: boolean): void { builder.reference = reference; }
+// The output is for a worker.
+export function forWorker(builder: mut<Builder>): void { builder.worker = true; }
 export function createBuilder(): Builder {
     let builder = new Builder();
     builder.rows.modules.append(new Module("app", "main", "src/main.ts"));
@@ -184,7 +193,7 @@ export function record(builder: mut<Builder>, name: string): uint32 {
 export function layoutOf(builder: mut<Builder>, type: TypeId, name: string): void {
     const fields = builder.rows.pool.run(builder.fields);
     builder.fields.clear();
-    builder.rows.addClass(new ClassLayout(origin(), type, name, false, fields));
+    builder.rows.addClass(new ClassLayout(origin(), type, name, builder.reference, fields));
 }
 
 export function fieldPart(builder: mut<Builder>, position: uint32, type: uint32): void {
@@ -663,9 +672,10 @@ export function print(builder: owned<Builder>): List<JavaScriptFile> {
     const none = createList<ExternalBinding>();
     const bindings = move(builder.bindings);
     builder.bindings = move(none);
+    const worker = builder.worker;
     const whole = program(move(builder));
     const links = connect(whole, bindings);
-    const layout = new Layout(whole);
+    const layout = new Layout(whole, worker);
     let files = createList<JavaScriptFile>();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) appendRow(files, moduleText(whole, layout, links, file));
     return move(files);
@@ -677,11 +687,12 @@ export function fileText(files: List<JavaScriptFile>, position: uint32): string 
 
 // How many operations of a function belong to a literal.
 export function literals(program: Program, instance: uint32): uint32 {
-    return literalParts(program, new Layout(program), new Id<InstanceKey>(instance));
+    return literalParts(program, new Layout(program, false), new Id<InstanceKey>(instance));
 }
 
 // Answers of layout.
-export function layout(program: Program): Layout { return new Layout(program); }
+export function layout(program: Program, worker: boolean): Layout { return new Layout(program, worker); }
+export function counting(layout: Layout, payload: uint32): string { return layout.threads.counting(typeAt(payload)).label; }
 export function tagged(layout: Layout, type: uint32): boolean { return layout.shapes.tagged(typeAt(type)); }
 export function tag(layout: Layout, type: uint32): uint32 { return layout.tags.at(typeAt(type)); }
 export function fixed(layout: Layout, type: uint32): boolean { return layout.fixed.fixed(typeAt(type)); }
