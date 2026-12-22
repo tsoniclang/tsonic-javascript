@@ -1,0 +1,24 @@
+{
+  "arguments": [
+    "--worker",
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "then"
+  ],
+  "files": {
+    "main.ts": "export function then(): int32 { return 17; }"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "JS_NAME",
+        "place": "main.ts@0"
+      }
+    ]
+  }
+}

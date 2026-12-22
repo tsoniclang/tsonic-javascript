@@ -1,0 +1,25 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "run",
+    "--export",
+    "same"
+  ],
+  "files": {
+    "main.ts": "export function run(): int32 { return 1; }export function same<T>(value: owned<T>): T { return move(value); }"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "JS_ROOT",
+        "place": null
+      }
+    ]
+  }
+}

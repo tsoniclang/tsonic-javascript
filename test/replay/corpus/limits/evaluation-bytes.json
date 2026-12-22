@@ -1,0 +1,16 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--app",
+    "main.ts"
+  ],
+  "files": {
+    "main.ts": "function spin(): int32 {\n    let n: int32 = 0;\n    while (true) { n = 1 - n; }\n    return n;\n}\nexport function main(): void { const x = comptime(spin()); }\n"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "limited",
+    "dimension": "evaluationBytes"
+  }
+}

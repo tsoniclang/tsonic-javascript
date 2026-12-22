@@ -23,7 +23,6 @@ function client(root, names, body, ...others) {
             function given(name, value) {
                 const mode = entries.find(entry => entry.name === name).parameters[0];
                 if (mode === "Direct") return [value];
-                if (mode === "Cell") return [[value]];
                 assert.equal(mode, "Location");
                 return [[value], 0];
             }
@@ -50,9 +49,9 @@ const ramp = name => `
 client("levels", ["balance"], levels);
 client("ramp", ["block128", "sampleAt"], ramp("block128"));
 client("audio", ["balance", "amplify", "renderBlock", "sampleAt"], levels + ramp("renderBlock") + `
-    const channel = [{level: 40}];
-    amplify(channel, 2);
-    assert.equal(channel[0].level, 42);
+    const channel = {level: 40};
+    amplify(...given("amplify", channel), 2);
+    assert.equal(channel.level, 42);
 `, "levels", "selector", "ramp");
 
 client("geometry", ["areaOf"], `
@@ -104,11 +103,11 @@ client("meter", ["meter","observe","update","read","retain","close"], `
 `);
 client("mix", ["mix","silence","addTrack","snapshot","samples","close"], `
     const stereo = [{left: 1, right: 2}];
-    mix(stereo, 2, 3);
+    mix(stereo, 0, 2, 3);
     assert.deepEqual([stereo[0].left, stereo[0].right], [3, 5]);
     const out = [silence()];
     const original = snapshot(out[0]);
-    addTrack(out, stereo[0]);
+    addTrack(out, 0, stereo[0]);
     assert.equal(samples(original).left, 0);
     assert.equal(samples(out[0]).right, 5);
     close(original);

@@ -1,0 +1,18 @@
+{
+  "arguments": [
+    "--diagnostics",
+    "1",
+    "--out",
+    "out",
+    "--app",
+    "main.ts"
+  ],
+  "files": {
+    "main.ts": "export function main(): void {\n    const first: int32 = \"text\";\n    const second: int32 = \"text\";\n}\n"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "limited",
+    "dimension": "diagnostics"
+  }
+}

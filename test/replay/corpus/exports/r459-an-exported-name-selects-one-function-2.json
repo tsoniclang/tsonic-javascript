@@ -1,0 +1,25 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "run",
+    "--export",
+    "run"
+  ],
+  "files": {
+    "main.ts": "export function run(): int32 { return 1; }"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "JS_NAME",
+        "place": "main.ts@0"
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--app",
+    "main.ts"
+  ],
+  "files": {
+    "main.ts": "export function main():void{}\nfunction answer(width:uint32):boolean{return width;}"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "BODY02",
+        "place": "main.ts:2:46"
+      }
+    ]
+  }
+}
