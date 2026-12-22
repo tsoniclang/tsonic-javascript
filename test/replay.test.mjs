@@ -148,6 +148,17 @@ test("the command compares the cases that it is given", async () => {
     assert.deepEqual(selected(["a/b", "a/c", "ab/c"], ["a"]), ["a/b", "a/c"]);
 });
 
+test("the table of the differences has the entries of the high-level design, in their order", async () => {
+    const list = await readFile(new URL("../spec/current/HLD.md", import.meta.resolve("@tsonic/host/build")), "utf8");
+    const section = list.slice(list.indexOf("\n## 11."), list.indexOf("\n## 12."));
+    const entries = [...section.matchAll(/^- (.*)$/gm)].map(([, text]) => text).slice(0, -1);
+    const table = await readFile("docs/design/comparison.md", "utf8");
+    const rows = [...table.slice(table.indexOf("| Entry | Reason |")).split("\n\n")[0].matchAll(/^\| (.*?) \|/gm)].map(([, text]) => text).slice(2);
+    assert.deepEqual(entries.filter((entry, position) => !entry.startsWith(rows[position] ?? "(no row)")), []);
+    assert.equal(rows.length, entries.length);
+    for (const { name, reason } of intended) if (typeof reason.entry === "string") assert.ok(rows.includes(reason.entry), name);
+});
+
 test("the corpus is complete", async () => {
     const names = await caseNames(), texts = new Set();
     assert.ok(names.length > 0);

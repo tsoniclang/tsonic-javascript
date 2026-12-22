@@ -21,8 +21,8 @@ export const intended = [
             "null [2,1]", "null []", '{"ok":true,"value":30} [2,4,1]',
             "ZeroDivisor [2,1]", "null []", '{"ok":true,"value":30} [2,3,4,1]') }),
     },
-    { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: target(2), expected: refused("SYN11", "main.ts:2:5") },
-    { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: target(3), expected: refused("SYN12", "main.ts:3:3") },
+    { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: frontend("`return` with its value on the next line"), expected: refused("SYN11", "main.ts:2:5") },
+    { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: frontend("`return` with its value on the next line"), expected: refused("SYN12", "main.ts:3:3") },
     {
         name: "language/a-type-error-together-with-an-ownership-error",
         reason: frontend("A function with a type error"), expected: refused("BODY02", "main.ts:11:26"),

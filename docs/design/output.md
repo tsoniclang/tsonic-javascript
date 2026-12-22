@@ -420,6 +420,4 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 Differences from 0.2.0 that are intended. The comparison of both compilers names them, and any other difference is a defect.
 
 1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
-2. An escape in a string that the language does not know is refused with SYN11. 0.2.0 accepted `"a\q"`.
-3. A value on the line after `return` is refused with SYN12. 0.2.0 took it as a bare `return` and a further statement.
-4. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
+2. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
