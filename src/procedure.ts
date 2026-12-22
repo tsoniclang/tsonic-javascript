@@ -55,7 +55,7 @@ export class OutputModule {
 
 export class Procedure {
     readonly id: uint32;
-    readonly ref: origins<EntryRef, EntryRef>;
+    readonly ref: EntryRef;
     readonly entry: origins<Read<CheckedEntry>, CheckedProgram>;
     readonly declaration: origins<Read<CheckedDeclaration>, CheckedProgram>;
     readonly signature: origins<Read<CheckedType>, CheckedProgram>;

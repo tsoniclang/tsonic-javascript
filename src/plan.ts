@@ -1,4 +1,4 @@
-import type { CheckedDeclaration, CheckedProgram, CheckedType, CheckedUse, DeclarationRef, EntryRef, NodeRef, Span,
+import type { CheckedDeclaration, CheckedProgram, CheckedType, CheckedUse, DeclarationRef, EntryRef, NodeRef,
     Read, TypeRef } from "@tsonic/host";
 import { Homes } from "./homes.js";
 import { inputAt, inputCount } from "./platform/input.js";
@@ -7,7 +7,7 @@ import { type List, appendRow, createList, editRow, item, rowCount } from "./pla
 import { findName } from "./platform/names.js";
 import type { MutexOperation } from "./platform/vocabulary.js";
 import { OutputModule, Procedure } from "./procedure.js";
-import { JavaScriptDiagnostic, type JavaScriptBinding, type JavaScriptSelection, type NodeESM, type TargetCode } from "./project.js";
+import { JavaScriptDiagnostic, type JavaScriptSelection, type NodeESM, type TargetCode } from "./project.js";
 import { Units, register } from "./units.js";
 import { Unions } from "./unions.js";
 import { concat, decimal, join3, join4, nonblank } from "./text.js";
@@ -35,40 +35,6 @@ class Publication {
     }
 }
 
-// A planning failure can outlive the temporary use reader that reported it.
-// Keep only positions in the public ranges, never a loan from that reader.
-class Failure {
-    readonly code: TargetCode;
-    readonly message: string;
-    readonly unit: uint32;
-    readonly position: uint32;
-    readonly span: Span | null;
-
-    constructor(code: TargetCode, message: string, unit: uint32, position: uint32, span: Span | null) {
-        this.code = code;
-        this.message = message;
-        this.unit = unit;
-        this.position = position;
-        this.span = span;
-    }
-}
-
-export function publishFailure(CheckedProgram: CheckedProgram, failure: Failure): origins<JavaScriptDiagnostic, CheckedProgram> {
-    if (failure.span === null) return new JavaScriptDiagnostic(failure.code, failure.message, null, null);
-    const module = CheckedProgram.modules().at(failure.unit);
-    const source = CheckedProgram.source(module);
-    const nodes = source.value().nodes();
-    return new JavaScriptDiagnostic(failure.code, failure.message, nodes.at(failure.position), failure.span);
-}
-
-function failureAt(code: TargetCode, message: string, unit: uint32, proc: Procedure, site: NodeRef): Failure {
-    const nodes = proc.source.value().nodes();
-    for (let i: uint32 = 0; i < nodes.count(); i += 1) {
-        if (nodes.at(i).same(site)) return new Failure(code, message, unit, i, proc.node(site).value().span());
-    }
-    throw new Error("Diagnostic node outside the current source");
-}
-
 export class Plan {
     homes: Homes;
     publications: List<Publication>;
@@ -78,12 +44,12 @@ export class Plan {
     modules: List<OutputModule>;
     private units: Units;
     entries: List<Procedure>;
-    bindings: List<JavaScriptBinding>;
+    bindings: List<uint32>;
     private slots: List<DeclarationRef>;
     private fields: List<DeclarationRef>;
     private grants: List<uint32>;
     readonly prefix: string;
-    diagnostic: Failure | null;
+    diagnostic: JavaScriptDiagnostic | null;
     main: uint32 | null;
 
     constructor(CheckedProgram: CheckedProgram, NodeESM: NodeESM) {
@@ -93,7 +59,7 @@ export class Plan {
         this.publications = createList<Publication>();
         this.modules = createList<OutputModule>();
         this.entries = createList<Procedure>();
-        this.bindings = createList<JavaScriptBinding>();
+        this.bindings = createList<uint32>();
         this.unions = new Unions();
         this.slots = createList<DeclarationRef>();
         this.fields = createList<DeclarationRef>();
@@ -107,18 +73,15 @@ export class Plan {
     refuse(this: mut<Plan>, code: TargetCode, message: string, proc: uint32 | null, site: NodeRef | null): void {
         if (this.diagnostic !== null) return;
         if (proc === null || site === null) {
-            this.diagnostic = new Failure(code, message, 0, 0, null);
+            this.diagnostic = new JavaScriptDiagnostic(code, message, null, null);
             return;
         }
-        const entry = item(this.entries, proc);
-        const unit = item(this.modules, entry.module).unit;
-        this.diagnostic = failureAt(code, message, unit, entry, site);
+        const node = item(this.entries, proc).node(site);
+        this.diagnostic = new JavaScriptDiagnostic(code, message, site, node.value().span());
     }
 
     private rejectEntry(this: mut<Plan>, code: TargetCode, message: string, id: uint32): void {
-        const proc = item(this.entries, id);
-        const unit = item(this.modules, proc.module).unit;
-        this.diagnostic = failureAt(code, message, unit, proc, proc.entry.value().functionNode());
+        this.refuse(code, message, id, item(this.entries, id).entry.value().functionNode());
     }
 
     use(proc: Procedure, site: NodeRef): origins<Read<CheckedUse>, this> {
@@ -321,7 +284,7 @@ export class Plan {
             position = i;
         }
         const selected = position === null ? null : inputAt(options.bindings, position);
-        if (selected === null || selected.revision !== contract.revision()) {
+        if (position === null || selected === null || selected.revision !== contract.revision()) {
             this.refuse("JS_PROVIDER", join4("Expected a binding for ", declaration.name(), " at ", contract.revision()), proc, use.node());
             return null;
         }
@@ -347,11 +310,11 @@ export class Plan {
             return null;
         }
         for (let i: uint32 = 0; i < rowCount(this.bindings); i += 1) {
-            if (reference.same(item(this.bindings, i).declaration)) {
+            if (position === item(this.bindings, i)) {
                 return this.output(proc).imports.link(selected.specifier, selected.symbol);
             }
         }
-        appendRow(this.bindings, selected);
+        appendRow(this.bindings, position);
         return this.output(proc).imports.link(selected.specifier, selected.symbol);
     }
 }

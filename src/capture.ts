@@ -1,5 +1,5 @@
 import type { CheckedProgram, CheckedUse, ContextRef, NodeRef, SourceUnit } from "@tsonic/host";
-import { type borrow, type ImplicitlyCopyable, type mut, type origins, type uint32 } from "./platform/core.js";
+import { type borrow, type ImplicitlyCopyable, type mut, type uint32 } from "./platform/core.js";
 import { appendRow, createList, editRow, item, rowCount, type List } from "./platform/rows.js";
 import { concat, decimal, join4 } from "./text.js";
 
@@ -16,7 +16,7 @@ export class Capture implements ImplicitlyCopyable {
 }
 
 class Occurrence {
-    readonly node: origins<NodeRef, NodeRef>;
+    readonly node: NodeRef;
     readonly depth: uint32;
     readonly slot: uint32;
 
@@ -46,7 +46,7 @@ class Scope {
 }
 
 class Environment {
-    readonly arrow: origins<NodeRef, NodeRef>;
+    readonly arrow: NodeRef;
     readonly scope: uint32;
 
     constructor(NodeRef: NodeRef, scope: uint32) {

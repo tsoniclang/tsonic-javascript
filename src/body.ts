@@ -31,7 +31,7 @@ class Place implements ImplicitlyCopyable {
 }
 
 class Alias implements ImplicitlyCopyable {
-    readonly binding: origins<NodeRef, NodeRef>;
+    readonly binding: NodeRef;
     readonly place: Place;
 
     constructor(NodeRef: NodeRef, place: Place) {
@@ -67,7 +67,7 @@ export class Frame {
     readonly id: uint32;
     readonly entry: origins<Read<CheckedEntry>, CheckedProgram>;
     readonly source: origins<Read<SourceUnit>, CheckedProgram>;
-    readonly result: origins<TypeRef, TypeRef>;
+    readonly result: TypeRef;
 
     constructor(CheckedProgram: CheckedProgram, NodeESM: NodeESM, id: uint32, ref: EntryRef, TypeRef: TypeRef) {
         this.program = CheckedProgram;

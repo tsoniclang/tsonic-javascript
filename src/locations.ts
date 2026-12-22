@@ -1,6 +1,6 @@
 import type { NodeESM } from "./project.js";
 import { prepare } from "./release.js";
-import { Error, type mut, type origins, type uint32 } from "./platform/core.js";
+import { Error, type mut, type uint32 } from "./platform/core.js";
 import { editRow, item, type List, appendRow, createList, popRow, rowCount } from "./platform/rows.js";
 import type { CheckedProgram, CheckedUse, NodeRef } from "@tsonic/host";
 import { ungroup, type Plan, type Procedure } from "./plan.js";
@@ -43,7 +43,7 @@ function incomingHome(plan: mut<Plan>, id: uint32, actual: CheckedUse): uint32 |
 
 class Connection {
     readonly caller: uint32;
-    readonly site: origins<NodeRef, NodeRef>;
+    readonly site: NodeRef;
     readonly formal: uint32;
     readonly capture: uint32 | null;
 

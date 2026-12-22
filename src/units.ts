@@ -1,5 +1,5 @@
 import type { CheckedProgram, DeclarationRef, ModuleKey, ModuleRef, NodeRef, SourceUnit } from "@tsonic/host";
-import { Error, move, type borrow, type mut, type owned, type uint32 } from "./platform/core.js";
+import { Error, move, type borrow, type mut, type ImplicitlyCopyable, type uint32 } from "./platform/core.js";
 import { appendRow, createList, editRow, item, rowCount, type List } from "./platform/rows.js";
 import { createNames, findName, internName, type Names } from "./platform/names.js";
 import { findUnits, startsAt } from "./platform/characters.js";
@@ -11,7 +11,7 @@ export function register(names: mut<Names>, key: string): uint32 {
     return position;
 }
 
-export class Groups<Value> {
+export class Groups<Value extends ImplicitlyCopyable> {
     private keys: Names;
     private groups: List<List<Value>>;
 
@@ -20,10 +20,10 @@ export class Groups<Value> {
         this.groups = createList<List<Value>>();
     }
 
-    add(this: mut<Groups<Value>>, key: string, value: owned<Value>): void {
+    add(this: mut<Groups<Value>>, key: string, value: Value): void {
         const slot = register(this.keys, key);
         if (slot === rowCount(this.groups)) appendRow(this.groups, createList<Value>());
-        appendRow(editRow(this.groups, slot), move(value));
+        appendRow(editRow(this.groups, slot), value);
     }
 
     count(key: string): uint32 {

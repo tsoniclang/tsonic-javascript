@@ -1,4 +1,4 @@
-import { move, type ImplicitlyCopyable, type origins, type owned } from "./platform/core.js";
+import { move, type ImplicitlyCopyable, type owned } from "./platform/core.js";
 import type { InputList } from "./platform/input.js";
 import type { List } from "./platform/rows.js";
 import type { Convention, JavaScriptArgument, JavaScriptResult, Profile, TargetCode } from "./platform/vocabulary.js";
@@ -24,7 +24,7 @@ export class LoadingEvidence implements ImplicitlyCopyable {
 }
 
 export class JavaScriptBinding implements ImplicitlyCopyable {
-    readonly declaration: origins<DeclarationRef, DeclarationRef>;
+    readonly declaration: DeclarationRef;
     readonly revision: string;
     readonly specifier: string;
     readonly symbol: string;
@@ -43,9 +43,9 @@ export class JavaScriptBinding implements ImplicitlyCopyable {
 }
 
 export class JavaScriptSelection implements ImplicitlyCopyable {
-    readonly root: origins<ModuleRef, ModuleRef>;
+    readonly root: ModuleRef;
     readonly name: string;
-    readonly entry: origins<EntryRef | null, EntryRef>;
+    readonly entry: EntryRef | null;
 
     constructor(ModuleRef: owned<ModuleRef>, name: string, EntryRef: owned<EntryRef | null>) {
         this.root = ModuleRef;
@@ -83,7 +83,7 @@ export class JavaScriptFile {
 }
 
 export class JavaScriptExport {
-    readonly entry: origins<EntryRef, EntryRef>;
+    readonly entry: EntryRef;
     readonly module: string;
     readonly name: string;
 
@@ -117,7 +117,7 @@ export class JavaScriptProject {
 export class JavaScriptDiagnostic implements ImplicitlyCopyable {
     readonly code: TargetCode;
     readonly message: string;
-    readonly node: origins<NodeRef | null, NodeRef>;
+    readonly node: NodeRef | null;
     readonly span: Span | null;
 
     constructor(code: TargetCode, message: string, NodeRef: owned<NodeRef | null>, span: Span | null) {
@@ -130,7 +130,7 @@ export class JavaScriptDiagnostic implements ImplicitlyCopyable {
 
 export class JavaScriptEmission {
     readonly project: JavaScriptProject | null;
-    readonly diagnostic: origins<JavaScriptDiagnostic | null, JavaScriptDiagnostic>;
+    readonly diagnostic: JavaScriptDiagnostic | null;
 
     constructor(project: owned<JavaScriptProject | null>, JavaScriptDiagnostic: owned<JavaScriptDiagnostic | null>) {
         this.project = move(project);

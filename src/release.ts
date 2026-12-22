@@ -2,12 +2,12 @@ import { concat, join3, join4 } from "./text.js";
 import type { CheckedProgram, NodeRef, TypeRef } from "@tsonic/host";
 import type { OutputModule } from "./procedure.js";
 import type { Plan } from "./plan.js";
-import { move, type mut, type origins, type uint32 } from "./platform/core.js";
+import { move, type mut, type uint32 } from "./platform/core.js";
 import { appendRow, createList, editRow, item, rowCount, popRow, type List } from "./platform/rows.js";
 import { decimal, join, quote } from "./text.js";
 
 class Release {
-    readonly ref: origins<TypeRef, TypeRef>;
+    readonly ref: TypeRef;
     readonly key: string;
     children: List<uint32>;
     symbol: string | null;
