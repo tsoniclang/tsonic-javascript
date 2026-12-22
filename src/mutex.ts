@@ -1,6 +1,6 @@
 import type { MutexOperation } from "./platform/vocabulary.js";
 import type { CheckedProgram, TypeRef } from "@tsonic/host";
-import { arrayClass, type Helpers, numeric } from "./numbers.js";
+import { arrayClass, fault, faultParameters, type Helpers, numeric } from "./numbers.js";
 import type { Imports } from "./imports.js";
 import type { Unions } from "./unions.js";
 import type { TargetCode } from "./project.js";
@@ -176,7 +176,7 @@ export class Mutexes {
     }
 
     operation(this: mut<Mutexes>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, imports: mut<Imports>,
-        worker: boolean, payload: TypeRef, role: MutexOperation, value: string): string {
+        worker: boolean, payload: TypeRef, role: MutexOperation, value: string, site: string): string {
         if (!worker) {
             this.error = "Synchronous mutex operations require the Node worker profile";
             return "";
@@ -199,17 +199,17 @@ export class Mutexes {
                 ".mutex.owner, 0, 1)"));
         }
         const id = imports.link("node:worker_threads", "threadId");
-        const acquire = helpers.define(concat("acquire", suffix), "mutex",
+        const acquire = helpers.define(concat("acquire", suffix), concat("mutex", faultParameters),
             concat(join6("    const owner = ", id,
                 ";\n    if (owner <= 0 || owner > 2147483647) throw new Error(\"WorkerRequired\");\n",
                 "    while (true) {\n",
                 "        const prior = Atomics.compareExchange(mutex.owner, 0, 0, owner);\n",
                 "        if (prior === 0) break;\n"),
-                join6("        if (prior === owner) throw new Error(\"LockReentry\");\n",
+                join6(join3("        if (prior === owner) ", fault("LockReentry"), "\n"),
                 "        Atomics.wait(mutex.owner, 0, prior);\n    }\n    try {\n",
                 "        return { mutex, value: ", layout.load,
                 "(mutex.data, 0) };\n    } catch (error) {\n        Atomics.store(mutex.owner, 0, 0);\n",
                 "        Atomics.notify(mutex.owner, 0, 1);\n        throw error;\n    }")));
-        return join4(acquire, "(", value, ")");
+        return join6(acquire, "(", value, ", ", site, ")");
     }
 }

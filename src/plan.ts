@@ -10,7 +10,7 @@ import { OutputModule, Procedure } from "./procedure.js";
 import { JavaScriptDiagnostic, locationArguments, type JavaScriptSelection, type NodeESM, type TargetCode } from "./project.js";
 import { Units, register } from "./units.js";
 import { Unions } from "./unions.js";
-import { concat, decimal, join3, join4, nonblank } from "./text.js";
+import { concat, decimal, join3, join4, join5, nonblank, quote } from "./text.js";
 
 export type { Procedure } from "./procedure.js";
 
@@ -232,6 +232,12 @@ export class Plan {
     }
 
     private publish(this: mut<Plan>, id: uint32, module: uint32, name: string): void {
+        // Dynamic import resolves its promise with the module namespace.
+        // A callable then export would be invoked before the caller sees it.
+        if (name === "then") {
+            this.rejectEntry("JS_NAME", "Export then under a different name for safe dynamic import", id);
+            return;
+        }
         if (findName(item(this.modules, module).published, name) !== null) {
             this.rejectEntry("JS_NAME", concat("Several selected entries export ", name), id);
             return;
@@ -245,7 +251,8 @@ export class Plan {
     }
 
     linkName(proc: Procedure): string {
-        if (proc.publishesOwnName || findName(item(this.modules, proc.module).published, proc.name) === null) return proc.name;
+        if (proc.publishesOwnName || (proc.name !== "then"
+            && findName(item(this.modules, proc.module).published, proc.name) === null)) return proc.name;
         return join3(this.prefix, "link", proc.name);
     }
 
@@ -260,11 +267,20 @@ export class Plan {
         return editRow(this.modules, owner).imports.link(specifier, name);
     }
 
+    faultSite(proc: uint32, site: NodeRef, operation: string): string {
+        const unit = this.program.source(item(this.entries, proc).source);
+        const span = unit.value().node(site).value().span();
+        const key = unit.value().key();
+        return concat(join5(quote(operation), ", ", quote(key.packageInstance()), ", ", quote(key.module())),
+            join4(", ", decimal(span.start()), ", ", decimal(span.end())));
+    }
+
     mutex(this: mut<Plan>, proc: uint32, site: NodeRef, payload: TypeRef, role: MutexOperation, value: string): string {
+        const location = role === "acquire" ? this.faultSite(proc, site, "Lock") : "";
         const index = item(this.entries, proc).module;
         let module: mut<OutputModule> = editRow(this.modules, index);
         const output = module.mutexes.operation(this.program, this.unions, module.helpers, module.imports,
-            this.options.worker, payload, role, value);
+            this.options.worker, payload, role, value, location);
         const code = module.mutexes.code;
         const error = module.mutexes.error;
         if (error !== null) this.refuse(code, error, proc, site);

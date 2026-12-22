@@ -376,13 +376,15 @@ export class Body {
         if (role === "Arithmetic") {
             const left = this.expression(ctx, children.at(0), null, false);
             const right = children.count() === 2 ? this.expression(ctx, children.at(1), null, false) : null;
-            return this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
+            const location = this.plan.faultSite(ctx.id, site, use.operator());
+            return this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right, location);
         }
         if (role === "Compound") {
             const address = emitAddress(this, ctx, children.at(0), true, use.updatePlace() === "Payload");
             const left = address.read();
             const right = this.expression(ctx, children.at(1), null, false);
-            const result = this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right);
+            const location = this.plan.faultSite(ctx.id, site, use.operator());
+            const result = this.plan.output(ctx.id).helpers.arithmetic(use.operandDomain(), use.operator(), use.arithmeticPolicy(), left, right, location);
             return address.withSetup(join3(left, " = ", result));
         }
         if (role === "InitializeField" || role === "ReplaceField" || role === "ConditionalFieldWrite"
@@ -436,7 +438,8 @@ export class Body {
             const to = numeric(ctx.program.type(use.type()).value().kind());
             if (from === null || to === null) return this.fail(ctx, site, "Missing numeric conversion domain");
             const raw = this.expression(ctx, arg, null, false);
-            return this.plan.output(ctx.id).helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), raw);
+            const location = this.plan.faultSite(ctx.id, site, "Convert");
+            return this.plan.output(ctx.id).helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), raw, location);
         }
         if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
             const result = emitAddress(this, ctx, site, false, false);
