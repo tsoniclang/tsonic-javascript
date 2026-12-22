@@ -85,9 +85,16 @@ function add(inputs: mut<IdList<Expression>>, value: Stored): void {
     if (key !== null) inputs.append(key);
 }
 
+// A function or an interface value that is called. It can be behind a loan with an address.
+function behind(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
+    if (!is<Id<Slot>>(value) || !source.addressed(value)) return taken(frame, source, value);
+    const address = slotAddress(frame, source, value);
+    return content(frame.link.tree, address);
+}
+
 // The function, before the inputs are read.
 function callee(frame: mut<Frame>, source: Source, target: Target): ExpressionId {
-    if (is<ValueTarget>(target)) return taken(frame, source, target.callee);
+    if (is<ValueTarget>(target)) return behind(frame, source, target.callee);
     if (is<Id<InstanceKey>>(target)) {
         const binding = frame.link.instance(source.program, target);
         return reference(frame.link.tree, binding);
@@ -97,17 +104,11 @@ function callee(frame: mut<Frame>, source: Source, target: Target): ExpressionId
     return reference(frame.link.tree, binding);
 }
 
-function interfaceValue(frame: mut<Frame>, source: Source, view: Taken): ExpressionId {
-    if (!is<Id<Slot>>(view) || !source.addressed(view)) return taken(frame, source, view);
-    const address = slotAddress(frame, source, view);
-    return content(frame.link.tree, address);
-}
-
 // shape.table.draw, with shape.value as the first input
 function method(frame: mut<Frame>, source: Source, operation: Call, target: SlotTarget, inputs: mut<IdList<Expression>>): ExpressionId {
     const view = inputAt(source, operation, 0);
     const seen = typeOf(source, view);
-    const value = interfaceValue(frame, source, view);
+    const value = behind(frame, source, view);
     const node = source.layout.loans.member(seen, target.position, 0);
     const first = receiver(frame.link.tree, source.layout, seen, value, node);
     add(inputs, first);

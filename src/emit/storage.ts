@@ -26,6 +26,7 @@ export class Storage {
     // The array with one element that holds the slot.
     setBox(this: mut<Storage>, slot: SlotId, box: ExpressionId): void { this.boxes.set(slot.position, box.position + 1); }
 
+    has(slot: SlotId): boolean { return this.homes.at(slot.position) !== 0; }
     home(slot: SlotId): ExpressionId { return this.known(this.homes, slot); }
     key(slot: SlotId): ExpressionId { return this.known(this.keys, slot); }
 

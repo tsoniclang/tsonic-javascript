@@ -24,11 +24,14 @@ import type { Source } from "./source.js";
 // Where a slot is declared, and how.
 export class Home implements ImplicitlyCopyable {
     readonly spot: Spot;
-    // The operation there writes it, and nothing else does.
+    // The operation there gives it its first value.
+    readonly starts: boolean;
+    // Nothing else writes it.
     readonly constant: boolean;
 
-    constructor(spot: Spot, constant: boolean) {
+    constructor(spot: Spot, starts: boolean, constant: boolean) {
         this.spot = spot;
+        this.starts = starts;
         this.constant = constant;
     }
 }
@@ -79,10 +82,11 @@ export class Homes {
     // One more than the block of the first mention, or zero, and the position there.
     private blocks: Marks;
     private positions: Marks;
-    // The number of writes, and one more than the last operation of this body that writes, or zero.
+    // The number of writes, and one more than the first operation of this body that writes, or zero.
     private writes: Marks;
     private writers: Marks;
-    private constants: Marks;
+    // Whether that operation is where the slot is declared.
+    private starts: Marks;
     private reads: Marks;
     private readonly literals: Literals;
     // Every write of the result slot is followed by the return.
@@ -96,14 +100,14 @@ export class Homes {
         this.writes = new Marks(slots);
         this.writers = new Marks(slots);
         this.reads = new Marks(slots);
-        this.constants = new Marks(slots);
+        this.starts = new Marks(slots);
         this.literals = new Literals(code, source.layout, outline, levels);
         this.direct = null;
         this.operations(source, levels);
         for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
             this.exits(source, exits, levels, new Id<ScopeMark>(position));
         }
-        for (let position: uint32 = 0; position < slots; position += 1) if (this.first(levels, position)) this.constants.set(position, 1);
+        for (let position: uint32 = 0; position < slots; position += 1) if (this.first(code, levels, position)) this.starts.set(position, 1);
         const result = code.body.result;
         const direct = result !== null && this.reads.at(result.position) === 0 && returnsAtOnce(code, outline, this.literals, result);
         this.direct = direct ? result : null;
@@ -111,10 +115,13 @@ export class Homes {
         if (result !== null) this.reads.set(result.position, 1);
     }
 
-    // Whether the only operation that writes the slot is where the slot is declared.
-    private first(levels: Levels, slot: uint32): boolean {
-        if (this.writes.at(slot) !== 1 || this.writers.at(slot) === 0) return false;
-        const written = levels.operation(new Id<OperationRow>(this.writers.at(slot) - 1));
+    // Whether the first operation that writes the slot is where the slot is declared.
+    private first(code: Verified, levels: Levels, slot: uint32): boolean {
+        if (this.writers.at(slot) === 0) return false;
+        const id = new Id<OperationRow>(this.writers.at(slot) - 1);
+        // The release of an earlier value needs the variable.
+        if (code.facts.operations.at(id).previous.count !== 0) return false;
+        const written = levels.operation(id);
         return written.block + 1 === this.blocks.at(slot) && written.position === this.positions.at(slot);
     }
 
@@ -135,7 +142,8 @@ export class Homes {
         const block = this.blocks.at(slot.position);
         if (block === 0) return null;
         const spot = new Spot(block - 1, this.positions.at(slot.position));
-        return new Home(spot, this.constants.at(slot.position) !== 0);
+        const starts = this.starts.at(slot.position) !== 0;
+        return new Home(spot, starts, starts && this.writes.at(slot.position) === 1);
     }
 
     private mention(this: mut<Homes>, slot: SlotId, levels: Levels, spot: Spot): void {
@@ -156,8 +164,11 @@ export class Homes {
     private write(this: mut<Homes>, slot: SlotId, levels: Levels, id: OperationId): void {
         const count = this.writes.at(slot.position) + 1;
         this.writes.set(slot.position, count);
-        this.writers.set(slot.position, id.position + 1);
         const spot = levels.operation(id);
+        const first = this.writers.at(slot.position);
+        if (first === 0 || spot.position < levels.operation(new Id<OperationRow>(first - 1)).position) {
+            this.writers.set(slot.position, id.position + 1);
+        }
         this.mention(slot, levels, spot);
     }
 

@@ -59,7 +59,7 @@ class Declarations {
             const slot = new Id<Slot>(position - 1);
             if (!declared(source, homes, slot)) continue;
             const home = homes.at(slot);
-            if (home === null || home.constant) continue;
+            if (home === null || home.starts) continue;
             this.add(levels, slot, home.spot);
         }
     }

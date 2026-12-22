@@ -48,9 +48,9 @@ function constant(frame: mut<Frame>, name: string | null, value: ExpressionId): 
     return reference(frame.link.tree, binding);
 }
 
-function variable(frame: mut<Frame>, name: string | null): ExpressionId {
+function variable(frame: mut<Frame>, name: string | null, value: ExpressionId | null): ExpressionId {
     const binding = frame.link.tree.bindings.add(new Binding(name));
-    frame.statement(new Variable(binding, null));
+    frame.statement(new Variable(binding, value));
     return reference(frame.link.tree, binding);
 }
 
@@ -62,25 +62,25 @@ export function declare(frame: mut<Frame>, source: Source, slot: SlotId): void {
         box(frame, slot, name, empty);
         return;
     }
-    const home = variable(frame, name);
+    const home = variable(frame, name, null);
     frame.storage.place(slot, home);
     if (!source.keyed(slot)) return;
-    const key = variable(frame, keyName(name));
+    const key = variable(frame, keyName(name), null);
     frame.storage.setKey(slot, key);
 }
 
-// The only write of a slot, where the slot is declared.
-function define(frame: mut<Frame>, source: Source, slot: SlotId, value: Stored): void {
+// The first write of a slot, where the slot is declared.
+function define(frame: mut<Frame>, source: Source, slot: SlotId, value: Stored, only: boolean): void {
     const name = source.name(slot);
     if (source.boxed(slot)) {
         box(frame, slot, name, value.value);
         return;
     }
-    const home = constant(frame, name, value.value);
+    const home = only ? constant(frame, name, value.value) : variable(frame, name, value.value);
     frame.storage.place(slot, home);
     const key = value.key;
     if (key === null) return;
-    const second = constant(frame, keyName(name), key);
+    const second = only ? constant(frame, keyName(name), key) : variable(frame, keyName(name), key);
     frame.storage.setKey(slot, second);
 }
 
@@ -102,8 +102,9 @@ export function give(frame: mut<Frame>, source: Source, homes: Homes, slot: Slot
         return;
     }
     const home = homes.at(slot);
-    if (home !== null && home.constant) {
-        define(frame, source, slot, value);
+    // An input has its variable already, and so has a slot after its first write.
+    if (home !== null && (home.constant || (home.starts && !frame.storage.has(slot)))) {
+        define(frame, source, slot, value, home.constant);
         return;
     }
     const target = frame.storage.home(slot);

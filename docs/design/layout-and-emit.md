@@ -100,7 +100,7 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Test of an arm.** The arms of a generic union can have become one type. Then the place has no arm to test, and the answer is written as `true` or `false`: whether the operation names that type. A test can also name no arm at all, because none of the wanted types is left in the instance. Then the answer is `false`, for a union as well. A value that was computed only for a test with a known answer is still computed. Otherwise the place is a union. In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
 
-**Constants.** A function is used by its binding. A number, a text and a union without a tag that holds one of these are written in place. An object, an array or a union with a tag is one constant of the module in cases 1 and 2, with the wanted name `constant`; objects inside it are written inside its literal. In case 3 every use builds a new object. A constant of the source is always one constant of its own module, and its value is written in its declaration. A filled array is written as in `ArrayFill`; if some elements differ, `change` of the runtime sets them, as in `change(new Uint8Array(1000), [5, 9], [1, 2])`.
+**Constants.** A `StaticConstant` belongs to a template and never reaches this compiler. If one is there, the program is broken and the compiler stops with an error. A function is used by its binding. A number, a text and a union without a tag that holds one of these are written in place. An object, an array or a union with a tag is one constant of the module in cases 1 and 2, with the wanted name `constant`; objects inside it are written inside its literal. In case 3 every use builds a new object. A constant of the source is always one constant of its own module, and its value is written in its declaration. A filled array is written as in `ArrayFill`; if some elements differ, `change` of the runtime sets them, as in `change(new Uint8Array(1000), [5, 9], [1, 2])`.
 
 **Fixed arrays.** From elements: `new Int32Array([a, b])` or `[a, b]`. With the zero value: `new Int32Array(4)`, `new Array(4).fill(false)`, or `fill(null)` for a type with absence. No other type has a zero value.
 
@@ -226,6 +226,8 @@ An arrow is emitted where it is built and uses the variables around it. There is
 
 **A value.** The expression of the copy or of the moved place is the variable itself if the variable is never assigned again and the copy is the value (cases 1 and 2 of section 2). Then the closure uses this variable. Every other value gets a constant before the closure. It is a `let` if the closure assigns it, and an array with one element if the closure needs its address.
 
+**Calls of a function value.** The callee is a loan of the place that has the function, or a temporary with a computed function (LLD 06, section 7 of the compiler). It is evaluated before the inputs. The frontend guarantees that nothing changes the place before the call, so the loan is written as the place: `k(next())`. If the loan has an address, the function is read from it: `it[key](next())`. The backend does not use which function is known to be called. `k(x)` is as short as a direct call, and all functions of one type take their inputs in the same form.
+
 **Release.** A closure that owns something with a release gets the function `release`, which releases the captures, the last one first:
 
     const send = () => { … };
@@ -248,7 +250,8 @@ There is no recursion over expressions. The printer does recurse, so an expressi
 | --- | --- |
 | result nested | part of a larger expression |
 | result not nested, written once | `const name = …` |
-| slot written several times, or first in an inner block | `let name` before the operation that contains the first write |
+| slot written several times, first where it is declared | `let name = …` |
+| slot written first in an inner block | `let name` before the operation that contains the first write |
 | result not used | `…;` |
 
 **Blocks.** `emit/body` calls itself for a block inside an operation; the depth is limited (section 9). The files `control`, `scope` and `suspend` get blocks that are complete and put them together, so they do not know `body`. Each block has its own statements and its own open expressions. A statement in it gives names only to the open expressions of that block. Those of the block around it get their names before the operation that contains the block, if it becomes a statement.
@@ -287,7 +290,7 @@ Otherwise the object starts with all fields as `void 0`, and gets them one by on
 - Every operation belongs to a block. Both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The body of a scope belongs to the block around it, because a scope adds no braces: the frontend makes one for every full expression, and a value of it is often used after it. Only the operations that the `try` of a scope contains are a block, inside the one of the scope. `emit/levels` computes this.
 - A slot is mentioned where an operation reads or writes it, and where a release needs it. A release on a normal way out is at the operation that leaves. A release in a `catch` or `finally` is outside the `try`.
 - The slot is declared in the innermost block that contains all its mentions, before the first operation there that contains one.
-- It is a `const` if it is written once and that operation is where it is declared. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
+- It is a `const` if it is written once and that operation is where it is declared. If it is written more often and the first write is where it is declared, it is a `let` with that value. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
 - A slot that is never read gets no variable. Its operation becomes a statement.
 - An input is a parameter, and the error of a handler is the binding of the `catch`. A slot whose value every write passes directly to a return needs no variable.
 - A loan with a key that is passed has two variables with the same declaration.
@@ -310,7 +313,7 @@ A check needs its value twice, so the value gets a name:
 
 A conversion from a float to an integer up to 32 bits uses the same comparison, which also finds NaN and the infinities. For 64 bits the truncated number is compared with the limits of the type.
 
-`Arithmetic`, `Unary` and `Convert` say with `fails` whether they can fail (LLD 08, section 2 of the compiler). If they cannot, there is no test, and the exact result needs no comparison. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
+`Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (LLD 08, section 2 of the compiler). If they cannot, there is no test, and the exact result needs no comparison. Nothing is written for such a `Bound`. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
 
 ## 6. Releases
 
@@ -464,7 +467,7 @@ An expression has no limit, because a part of it gets a name (section 5).
 
 ## 10. Tests
 
-1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit.test.mjs` does this for objects, arrays, interface values, constants and calls, `test/closure.test.mjs` for closures.
+1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/emit.test.mjs` does this for objects, arrays, interface values, constants and calls, `test/closure.test.mjs` for closures, `test/callee.test.mjs` for calls of function values and for each kind of capture in LLD 06 of the compiler.
 2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter. The bodies must contain calls: without an effect in between, a wrong order of open expressions cannot be noticed. If `flush` in `emit/frame` leaves the expressions open, this test has to fail.
 3. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
    Releases that throw are part of it: the others still run, and the first error arrives.
