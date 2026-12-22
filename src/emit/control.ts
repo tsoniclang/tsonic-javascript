@@ -90,7 +90,7 @@ export class Loops {
 
     next(this: mut<Loops>, tree: mut<Tree>, loop: LoopId): Break | Continue {
         const body = this.known(this.inner.at(loop.position));
-        return new Continue(this.target(tree, loop));
+        return body === null ? new Continue(this.target(tree, loop)) : new Break(body);
     }
 }
 
