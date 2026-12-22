@@ -1,5 +1,5 @@
 import type { Id } from "@base/id";
-import type { InstanceId } from "@core/key";
+import type { ClosureId, InstanceId } from "@core/key";
 import type { SlotId } from "@core/slot";
 import type { Field } from "@program/layout";
 import type { Program } from "@program/program";
@@ -35,6 +35,9 @@ export class Loans {
     input(program: Program, bodies: Bodies, id: InstanceId, position: uint32): uint32 {
         return this.scan.nodes.slots.listed(program, bodies, bodies.instance(id), false, position);
     }
+    capture(program: Program, bodies: Bodies, id: ClosureId, position: uint32): uint32 {
+        return this.scan.nodes.slots.listed(program, bodies, bodies.closure(id), true, position);
+    }
     functionInput(type: TypeId, position: uint32): uint32 { return this.scan.nodes.functionInput(type, position); }
     functionResult(program: Program, type: TypeId): uint32 { return this.scan.nodes.functionResult(program, type); }
     outside(): uint32 { return this.scan.nodes.outside; }
@@ -56,6 +59,9 @@ export class Loans {
 
     // The key if it is always the same, and null if it is passed with the base.
     key(node: uint32): string | null { return this.scan.keys.name(this.scan.graph.keys.at(node)); }
+
+    // Whether a closure replaces the whole referent of the loan in this capture, so that it assigns the place itself.
+    replaced(node: uint32): boolean { return this.scan.graph.assigned.at(node) !== 0; }
 
     // Whether an array with one element holds the slot.
     boxed(body: uint32, slot: SlotId): boolean { return this.boxes.at(this.slot(body, slot)) !== 0; }

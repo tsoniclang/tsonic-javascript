@@ -14,12 +14,13 @@ import type { Verified } from "@core/verified";
 import { Inputs, resultOf } from "@program/inputs";
 import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
+import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
-import type { Layout } from "../layout/layout.js";
 import { Levels } from "./levels.js";
 import { Literals } from "./literal.js";
 import { type Outline, Spot } from "./outline.js";
 import type { Regions } from "./regions.js";
+import type { Source } from "./source.js";
 
 // Where a slot is declared, and how.
 export class Home implements ImplicitlyCopyable {
@@ -71,7 +72,8 @@ export class Homes {
     // Every write of the result slot is followed by the return.
     private direct: SlotId | null;
 
-    constructor(code: Verified, layout: Layout, outline: Outline, exits: Exits, regions: Regions) {
+    constructor(source: Source, outline: Outline, exits: Exits, regions: Regions) {
+        const code: borrow<Verified> = source.code;
         const slots = code.body.rows.slots.count();
         const levels = new Levels(outline, regions, code.body.rows.scopes.count());
         this.blocks = new Marks(slots);
@@ -80,9 +82,9 @@ export class Homes {
         this.writers = new Marks(slots);
         this.reads = new Marks(slots);
         this.constants = new Marks(slots);
-        this.literals = new Literals(code, layout, outline, levels);
+        this.literals = new Literals(code, source.layout, outline, levels);
         this.direct = null;
-        this.operations(code, levels);
+        this.operations(source, levels);
         for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
             this.exits(code, exits, levels, new Id<ScopeMark>(position));
         }
@@ -141,7 +143,8 @@ export class Homes {
         this.mention(slot, levels, spot);
     }
 
-    private operations(this: mut<Homes>, code: Verified, levels: Levels): void {
+    private operations(this: mut<Homes>, source: Source, levels: Levels): void {
+        const code: borrow<Verified> = source.code;
         const rows: borrow<BodyRows> = code.body.rows;
         let inputs = new Inputs();
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
@@ -155,7 +158,7 @@ export class Homes {
                 if (object === null || !slot.same(object)) this.use(slot, levels, spot);
             }
             if (is<Complete>(operation) && object !== null) this.write(object, levels, id);
-            if (is<ClosureBuild>(operation)) this.captures(rows, levels, operation, spot);
+            if (is<ClosureBuild>(operation)) this.captures(source, levels, operation, spot);
             const result = resultOf(operation);
             if (result !== null && !this.literals.has(id)) this.write(result, levels, id);
             if (is<Write>(operation)) {
@@ -167,10 +170,18 @@ export class Homes {
         }
     }
 
-    // A closure uses the captured place itself.
-    private captures(this: mut<Homes>, rows: BodyRows, levels: Levels, build: ClosureBuild, spot: Spot): void {
+    // A closure uses the captured place itself. If it replaces a whole variable, this is one more write.
+    private captures(this: mut<Homes>, source: Source, levels: Levels, build: ClosureBuild, spot: Spot): void {
+        const rows: borrow<BodyRows> = source.code.body.rows;
         for (let position: uint32 = 0; position < build.captures.count; position += 1) {
-            this.place(rows, levels, rows.captures.at(rows.pool.at(build.captures, position)).source, spot);
+            const id = rows.captures.at(rows.pool.at(build.captures, position)).source;
+            this.place(rows, levels, id, spot);
+            const place = rows.places.at(id);
+            const root = place.root;
+            if (!is<Id<Slot>>(root) || !source.slot(root).content.owned() || source.boxed(root)) continue;
+            if (storageDepth(rows, source.layout.shapes, place, source.slot(root).type) !== 0) continue;
+            const node = source.layout.loans.capture(source.program, source.layout.bodies, build.body, position);
+            if (source.layout.loans.replaced(node)) this.writes.set(root.position, this.writes.at(root.position) + 1);
         }
     }
 

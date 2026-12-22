@@ -3,7 +3,6 @@ import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import { is, type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Marks } from "../layout/graph.js";
 import type { RuntimeFunction } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
@@ -13,6 +12,9 @@ import { Constant, Evaluate, If, type Statement } from "../tree/statement.js";
 import { type ExpressionId, integer, invoke, list, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
 import { Storage } from "./storage.js";
+
+// How many expressions can be inside each other. A deeper one gets a name.
+const highest: uint32 = 100;
 
 // The operation and the part of the source that a failure names.
 export class FaultSite implements ImplicitlyCopyable {
@@ -38,11 +40,12 @@ export class Frame {
     private bases: Uint32Vector;
     // Results of nested temporaries, in the order of their operations.
     private open: IdList<Expression>;
+    // How many expressions are inside each other in each of them, and in what was taken last.
+    private heights: Uint32Vector;
+    private height: uint32;
     // What the current operation took from the open expressions, and how much of it was read.
     private taken: IdList<Expression>;
     private read: uint32;
-    // Bindings that are never assigned again.
-    private constants: Marks;
     // The array in which a function returns the key of a loan.
     private keyArray: Id<Binding> | null;
 
@@ -55,23 +58,35 @@ export class Frame {
         this.starts = new Uint32Vector(0xffff_ffff);
         this.bases = new Uint32Vector(0xffff_ffff);
         this.open = new IdList<Expression>();
-        this.constants = new Marks(0);
+        this.heights = new Uint32Vector(0xffff_ffff);
+        this.height = 0;
         this.keyArray = null;
     }
 
     // Adds an expression that a later operation takes with `take`.
-    push(this: mut<Frame>, value: ExpressionId): void { this.open.append(value); }
+    push(this: mut<Frame>, value: ExpressionId): void {
+        const height = this.stable(value) ? 0 : this.height + 1;
+        this.add(height > highest ? this.keep(value, null) : value, height > highest ? 0 : height);
+    }
+
+    private add(this: mut<Frame>, value: ExpressionId, height: uint32): void {
+        this.open.append(value);
+        this.heights.append(height);
+    }
 
     // An operation takes the last open expressions, and then reads them from left to right with `next`.
     take(this: mut<Frame>, count: uint32): void {
         const start = this.open.count() - count;
         this.taken.clear();
         this.read = 0;
+        this.height = 0;
         for (let position = start; position < this.open.count(); position += 1) {
             const value = this.open.at(position);
             this.taken.append(value);
+            if (this.heights.at(position) > this.height) this.height = this.heights.at(position);
         }
         this.open.truncate(start);
+        this.heights.truncate(start);
         // A block inside a `try` can use names that were given before it.
         if (start >= this.base()) return;
         const last = this.bases.count() - 1;
@@ -87,7 +102,7 @@ export class Frame {
     // Whether the value can be used twice, and later, without a difference.
     stable(value: ExpressionId): boolean {
         const row = this.link.tree.expressions.at(value);
-        if (is<Reference>(row)) return this.constant(row.binding);
+        if (is<Reference>(row)) return this.link.settled(row.binding);
         return is<IntegerLiteral>(row) || is<TextLiteral>(row) || is<TruthLiteral>(row) || is<WideLiteral>(row) || is<FloatLiteral>(row);
     }
 
@@ -97,16 +112,8 @@ export class Frame {
         return this.stable(value) && (!is<Reference>(row) || row.binding.position < bindings);
     }
 
-    constant(binding: Id<Binding>): boolean {
-        if (this.link.declares(binding)) return true;
-        return binding.position < this.constants.count() && this.constants.at(binding.position) !== 0;
-    }
-
     // Marks a binding that is never assigned again, for example an input that no operation writes.
-    settle(this: mut<Frame>, binding: Id<Binding>): void {
-        this.constants.grow(binding.position + 1);
-        this.constants.set(binding.position, 1);
-    }
+    settle(this: mut<Frame>, binding: Id<Binding>): void { this.link.settle(binding); }
 
     // Every open expression of this block is computed before what comes next.
     flush(this: mut<Frame>): void {
@@ -119,7 +126,8 @@ export class Frame {
             named.append(this.stable(value) ? value : this.name(value, null));
         }
         this.open.truncate(start);
-        for (let position: uint32 = 0; position < named.count(); position += 1) this.open.append(named.at(position));
+        this.heights.truncate(start);
+        for (let position: uint32 = 0; position < named.count(); position += 1) this.add(named.at(position), 0);
     }
 
     private base(): uint32 { return this.bases.count() === 0 ? 0 : this.bases.at(this.bases.count() - 1); }
@@ -130,7 +138,11 @@ export class Frame {
     // Whether this block has no statement yet.
     bare(): boolean { return this.statements.count() === this.starts.at(this.starts.count() - 1); }
 
-    pop(this: mut<Frame>): ExpressionId { return this.open.pop(); }
+    pop(this: mut<Frame>): ExpressionId {
+        const height = this.heights.pop();
+        if (height > this.height) this.height = height;
+        return this.open.pop();
+    }
 
     private name(this: mut<Frame>, value: ExpressionId, wanted: string | null): ExpressionId {
         const binding = this.link.tree.bindings.add(new Binding(wanted));

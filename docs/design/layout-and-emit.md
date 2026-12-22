@@ -385,7 +385,7 @@ Three limits are reported as `JS_LIMIT`, with a place in the source. Nothing of 
 | --- | --- | --- |
 | Statements are nested too deep | more than 512 blocks of core inside each other. The body of a closure is inside the block that builds it. | in `emit/depth`, before the function is written, because `emit/body` and the printer both recurse over blocks. It goes over the operations with a list, so the depth does not matter there. The place is the operation that contains the first block that is too deep. |
 | Types are nested too deep | more than 256 functions for types that call each other | in `emit/link`. A function that a body asks for has the depth 1, and one that another type function asks for first has one more than that. A type that was asked for before keeps its depth, so a recursive type is not affected. The place is the function whose body asked first. |
-| Constant is nested too deep | more than 256 objects inside each other in one constant | in `emit/constant` while it is built. The place is the function or the constant that uses it. |
+| Constant is nested too deep | more than 256 values with parts inside each other in one constant | in `emit/constant` while it is built. The place is the function or the constant that uses it. |
 
 The parser accepts 128 levels, but a chain of `else if` is one block deeper for each test, and a constant that the compiler evaluated can have any depth. The numbers are far below what the stack of Node holds. A test runs functions with the largest depth.
 

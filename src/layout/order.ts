@@ -3,7 +3,8 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { Block } from "@core/block";
 import type { BodyRows } from "@core/body";
 import { Choose, Loop, Protect, Scope } from "@core/control";
-import type { OperationId, OperationRow } from "@core/operation";
+import type { Operation, OperationId, OperationRow } from "@core/operation";
+import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { is, move, type mut, type uint32 } from "tsonic/core";
 
 // Blocks that still have operations. The last one runs next.
@@ -40,22 +41,29 @@ class OpenBlocks {
     }
 }
 
-function open(blocks: mut<OpenBlocks>, rows: BodyRows, id: OperationId): void {
-    const operation = rows.operations.at(id).operation;
-    if (is<Scope>(operation)) blocks.push(operation.body);
+// The blocks of an operation as they are written.
+export function blocksOf(operation: Operation): List<Block> {
+    let result = createList<Block>();
+    if (is<Scope>(operation)) appendRow(result, operation.body);
     else if (is<Choose>(operation)) {
-        blocks.push(operation.no);
-        blocks.push(operation.yes);
+        appendRow(result, operation.yes);
+        appendRow(result, operation.no);
     } else if (is<Loop>(operation)) {
-        blocks.push(operation.step);
-        blocks.push(operation.body);
+        appendRow(result, operation.body);
+        appendRow(result, operation.step);
     } else if (is<Protect>(operation)) {
-        const finalizer = operation.finalizer;
-        if (finalizer !== null) blocks.push(finalizer.body);
+        appendRow(result, operation.body);
         const handler = operation.handler;
-        if (handler !== null) blocks.push(handler.body);
-        blocks.push(operation.body);
+        if (handler !== null) appendRow(result, handler.body);
+        const finalizer = operation.finalizer;
+        if (finalizer !== null) appendRow(result, finalizer.body);
     }
+    return move(result);
+}
+
+function open(blocks: mut<OpenBlocks>, rows: BodyRows, id: OperationId): void {
+    const inside = blocksOf(rows.operations.at(id).operation);
+    for (let position = rowCount(inside); position > 0; position -= 1) blocks.push(rowAt(inside, position - 1));
 }
 
 // All operations of a body as they are written, an operation before those in its blocks.
