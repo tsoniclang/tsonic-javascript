@@ -25,11 +25,11 @@ It still allocated 63.5% more than the historical TypeScript build.
 On the changed source, the self-build checked 4,065 entries and used
 44.2% fewer check bytes than the pin on those inputs.
 
-The [starting compiler](../../README.md#current-self-hosted-build)
-builds the installed package. Its own emitter predates private comparison
-constants. The installed package emits the optimization for applications
-and for its next self-build. This distinction matters when profiling
-`--package` versus the regenerated compiler.
+In this table, “pinned compiler” means the historical bootstrap used
+before the npm switch. The 0.2.0 package was built by that older emitter.
+It already applies constant sharing when generating applications or
+rebuilding itself. Source builds using [0.2.0 as their starting compiler](../../README.md#current-self-hosted-build)
+now contain the shared constants from the first generation.
 
 ### Isolated change
 
