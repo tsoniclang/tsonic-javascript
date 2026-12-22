@@ -40,7 +40,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/build | objects, arrays, closures, interface values, widening | |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
-| emit/scope | what a scope releases on each way out | |
+| emit/release | a list of releases as statements, the release function of a type, the variables of flags | when a list applies |
+| emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/suspend | tasks and sequences, `Await`, `Yield` | |
 | emit/constant | constants as expressions, and constants of a module | |
 | emit/helper | functions for one type: copy, release, load and store in shared memory | |
@@ -235,6 +236,16 @@ Such a sequence exists if every list is the end of the next longer one. Otherwis
 
 Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `catch` with a number 7.1 ns, one `finally` with a number 8.2 ns, one `finally` that tests the variables 10.1 ns, no protection 7.5 ns. The differences are close to the noise. One block with a number has the smallest code and is correct in every case, so there is no second form.
 
+**Which form an edge needs.**
+- A `throw` is a failure. Its releases are in the handler and not before the statement, because the handler would catch the error and release again.
+- A `finally` reaches to the end of its scope. After it the owners would be gone, but the operations that follow can still use them.
+- If a `return`, `break` or `continue` goes through the `finally` of an inner scope, the scopes around it release in a `finally` as well. In place they would release before the inner one.
+- If a release in place can throw and is inside the `try` of the same scope, the number is set to the empty list before it.
+
+**Values across the `try`.** Open expressions get their names before the `try`. A value that is computed inside and used after it gets a `let` before the `try` and an assignment at its end.
+
+**The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone.
+
 **A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. `layout/release` marks the types that contain one. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
     try { task.close(); } finally { close(file); }
@@ -245,11 +256,22 @@ The error of a close is passed on. It does not enter a written handler of the sa
 
 **A store.** The new value is computed first, then the destination, once. The previous value is released after that, and then the new one is stored. If the computation fails, the old value is still there.
 
-**Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation and taken back after it.
+**Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation. After it the variable gets back the value it had, from a constant. The variables are declared as `false` at the beginning of the function.
 
 **Written `try`.** `Protect` becomes `try`, `catch` and `finally`. JavaScript keeps a waiting return or error while `finally` runs. If the finalizer leaves by itself, the exits contain the release of the waiting value. Then the result or the error is kept in a variable.
 
 **A type.** `cleanup(type)` becomes a function: the hook, then the parts in the given order. It exists once per module that needs it. A release that has only a hook is a direct call of the hook.
+
+| Type | Release |
+| --- | --- |
+| class | the hook, then the fields |
+| array | the elements, the last one first |
+| union | the active arm |
+| `Shared` | `if (leave(value))`, then the payload |
+| task, sequence | `value.close()`, `value.return()` |
+| function | `value.release()`, if the closure has one |
+| interface | `value.table.release(value.value)`, if the class has something to release |
+| guard | `unlock(value, store)` |
 
 ## 7. Tasks and sequences
 
