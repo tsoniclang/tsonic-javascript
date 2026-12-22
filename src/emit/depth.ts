@@ -10,7 +10,7 @@ import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "tsonic/co
 import type { Bodies } from "../layout/bodies.js";
 import { blocksOf } from "../layout/order.js";
 
-const deepest: uint32 = 512;
+const deepest: uint32 = 384;
 
 // A block of a body, and how many blocks are around it, with itself.
 class Level implements ImplicitlyCopyable {

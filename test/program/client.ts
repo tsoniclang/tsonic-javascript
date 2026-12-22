@@ -540,6 +540,14 @@ function signature(builder: mut<Builder>, draft: Draft, type: uint32, mode: uint
     return new CallSignature(run, typeAt(type), passing(mode), builder.types.ownedBinding());
 }
 
+// The facts of the operations that have none yet: nothing waits, nothing is released, and the operation completes.
+export function plainFacts(facts: mut<Facts>, count: uint32): void {
+    const releases = facts.pool.run(new IdList<ReleaseStep>());
+    const live = facts.pool.run(new IdList<LivePlace>());
+    const continuations = facts.pool.run(new IdList<Continuation>());
+    while (facts.operations.count() < count) facts.operations.append(new OperationFacts(true, true, releases, live, continuations));
+}
+
 function finish(draft: owned<Draft>, result: uint32): Verified {
     const root = draft.code.block(draft.operations);
     const inputs = draft.code.pool.run(draft.inputSlots);
@@ -548,21 +556,18 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
     const code = move(draft.code);
     draft.code = move(empty);
     const body = new Body(move(code), inputs, captures, result === 0 ? null : slotAt(result - 1), root);
-    // Nothing waits, and nothing is released if the test does not say it.
     const none = new Facts();
     let facts = move(draft.facts);
     draft.facts = move(none);
-    const releases = facts.pool.run(new IdList<ReleaseStep>());
+    const nothing = facts.pool.run(new IdList<ReleaseStep>());
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
-    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
-        let known: uint32 = 0;
-        if (position < draft.previous.count()) known = draft.previous.at(position);
-        const completes = position >= draft.completes.count() || draft.completes.at(position) !== 0;
-        let previous = releases;
-        if (known !== 0) previous = rowAt(draft.runs, known - 1);
-        facts.operations.append(new OperationFacts(true, completes, previous, live, continuations));
+    for (let position: uint32 = 0; position < draft.previous.count(); position += 1) {
+        const known = draft.previous.at(position);
+        const previous = known === 0 ? nothing : rowAt(draft.runs, known - 1);
+        facts.operations.append(new OperationFacts(true, draft.completes.at(position) !== 0, previous, live, continuations));
     }
+    plainFacts(facts, body.rows.operations.count());
     return new Verified(move(body), move(facts));
 }
 

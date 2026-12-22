@@ -118,44 +118,41 @@ test("only what the selection needs is emitted", () => {
     assert.match(files["module1.mjs"], /function inner/);
 });
 
-// Each way in which a body can need the function `needed` of another module.
+// Each way in which a body can need the function `needed` of another module. `need` makes it with these inputs.
+const file = (project, need) => { const type = project.owner("File"); project.hook(type, need(type)); return type; };
 const ways = {
-    "a call": (project, code, needed) => code.call(needed),
-    "a function value": (project, code, needed) => code.call(project.function(0, "take"), project.functionValue(needed)),
-    "a function inside a constant": (project, code, needed) =>
-        code.call(project.function(0, "take"), project.aggregate(project.aggregate(project.functionValue(needed)))),
-    "a module constant": (project, code, needed) => code.read(project.constant(0, "table", project.arrow, project.functionValue(needed)), project.arrow),
-    "a closure": (project, code, needed) => code.close(project.closure(0, project.number, inner => inner.call(needed)), code.local(project.number), project.number),
-    "a release": (project, code, needed) => {
-        const type = project.owner("File");
-        project.hook(type, needed);
-        code.release(code.local(type), type);
+    "a call": (project, code, need) => code.call(need()),
+    "a function value": (project, code, need) => code.call(project.taking(0, "take", project.arrow), project.functionValue(need())),
+    "a function inside a constant": (project, code, need) => {
+        const inner = project.holder(project.arrow), outer = project.holder(inner);
+        code.call(project.taking(0, "take", outer), project.aggregate(outer, project.aggregate(inner, project.functionValue(need()))));
     },
-    "a captured owner": (project, code, needed) => {
-        const type = project.owner("File");
-        project.hook(type, needed);
-        code.close(project.closure(0, type), code.local(type), type);
+    "a module constant": (project, code, need) => code.read(project.constant(0, "table", project.arrow, project.functionValue(need())), project.arrow),
+    "a closure": (project, code, need) => {
+        const needed = need();
+        code.close(project.closure(0, project.number, inner => inner.call(needed)), code.local(project.number), project.number);
     },
-    "an interface member": (project, code, needed) => {
+    "a release": (project, code, need) => { const type = file(project, need); code.release(code.local(type), type); },
+    "a captured owner": (project, code, need) => { const type = file(project, need); code.close(project.closure(0, type), code.local(type), type); },
+    "an interface member": (project, code, need) => {
         const type = project.owner("File"), seen = project.face();
-        code.show(project.shown(type, seen, needed), code.local(type), seen);
+        code.show(project.shown(type, seen, need(type)), code.local(type), seen);
     },
-    "the release of an interface value": (project, code, needed) => {
-        const type = project.owner("File"), seen = project.face();
-        project.hook(type, needed);
-        code.show(project.shown(type, seen, project.function(0, "draw")), code.local(type), seen);
+    "the release of an interface value": (project, code, need) => {
+        const type = file(project, need), seen = project.face();
+        code.show(project.shown(type, seen, project.taking(0, "draw", type)), code.local(type), seen);
     },
 };
 for (const [name, use] of Object.entries(ways)) test("a body needs a function through " + name, () => {
-    const { project, main } = library(), leaf = project.module("leaf.ts"), needed = project.function(leaf, "needed");
-    project.publish(main, "run", project.function(main, "run", code => use(project, code, needed)));
-    assert.match(texts(project.done())["module1.mjs"], /function needed\(\) \{\s*\}\s*export \{ needed \};/);
+    const { project, main } = library(), leaf = project.module("leaf.ts"), need = (...types) => project.taking(leaf, "needed", ...types);
+    project.publish(main, "run", project.function(main, "run", code => use(project, code, need)));
+    assert.match(texts(project.done())["module1.mjs"], /function needed\((\$1)?\) \{\s*\}\s*export \{ needed \};/);
 });
 
 test("a task releases its result, and a plain release needs nothing", () => {
     const start = write => {
         const { project, main } = library(), leaf = project.module("leaf.ts"), type = project.owner("File");
-        project.hook(type, project.function(leaf, "close"));
+        project.hook(type, project.taking(leaf, "close", type));
         write(project, main, type);
         return project.done().files.length;
     };
@@ -192,7 +189,7 @@ test("link names keep the names for the caller and get a number if they are take
     project.bind(run);
     const output = project.done(), files = texts(output), exported = files["module1.mjs"].match(/(?<= as |\{ )[\w$]+(?= \};)/g);
     assert.deepEqual(exported, ["size", "size_1", "size_2", "size_3", "then_1", "size_4"]);
-    assert.match(files["module0.mjs"], /import \{ size \} from "\.\/module1\.mjs"/);
+    assert.match(files["module0.mjs"], /import \{ size as size_2 \} from "\.\/module1\.mjs"/);
     const at = await store(output, { "provider.mjs": provider });
     (await import(at("module0.mjs"))).all();
     assert.equal((await import(at("../provider.mjs"))).calls.length, 4);
@@ -253,7 +250,7 @@ test("two bindings are refused, and a worker needs evidence for a worker", () =>
     const start = () => {
         const { project, main } = library(), print = project.external(project.module("native.ts"), "print");
         // The use is a constant, and its place is the operation that reads it.
-        const take = project.function(main, "take");
+        const take = project.taking(main, "take", project.arrow);
         project.publish(main, "run", project.function(main, "run", code => code.call(take, project.externalValue(print))));
         return { project, print };
     };
@@ -283,7 +280,7 @@ for (const [name, type, message] of [
     ["a number", project => project.holder(project.number), null],
 ]) test("a mutex with " + name + (message === null ? " is emitted" : " is refused") + " for a worker", () => {
     const start = () => {
-        const { project, main } = library(), plain = project.mutex(project.number), mutex = project.mutex(type(project));
+        const { project, main } = library(), plain = project.number, mutex = type(project);
         // Nothing reaches the first function, so its place does not count.
         project.function(main, "unused", code => code.lock(mutex));
         project.publish(main, "run", project.function(main, "run", code => { code.lock(plain, true); code.lock(mutex); code.lock(mutex); }));
@@ -307,7 +304,7 @@ test("the manifest says which parameters are addresses", () => {
 
 test("a value is direct if an external function has the same type", () => {
     const { project, main } = library(), print = project.external(project.module("native.ts"), "print");
-    const count = project.function(main, "count", code => code.output(project.number)), take = project.function(main, "take");
+    const count = project.function(main, "count", code => code.output(project.number)), take = project.taking(main, "take", project.arrow, project.arrow);
     project.publish(main, "count", count);
     project.publish(main, "run", project.function(main, "run", code => code.call(take, project.functionValue(count), project.externalValue(print))));
     project.bind(print);
@@ -315,18 +312,25 @@ test("a value is direct if an external function has the same type", () => {
 });
 
 test("a diagnostic of emit ends the emission", () => {
-    const { project, main } = library();
-    project.publish(main, "deep", project.function(main, "deep"));
-    assert.equal(project.refused(), "JS_LIMIT Too deep");
+    const { project, main } = library(), first = project.owner("File");
+    project.hook(first, project.taking(main, "close", first));
+    // Every class releases the one inside it.
+    let type = first;
+    for (let depth = 0; depth < 300; depth += 1) type = project.owns(type);
+    project.publish(main, "deep", project.function(main, "deep", code => code.output(type), true));
+    assert.equal(project.refused(), "JS_LIMIT Types are nested too deep at main.ts@200");
 });
 
 for (const worker of [false, true]) test("an application runs" + (worker ? " in a worker" : "") + " with the runtime files it uses", async () => {
     const { project, main } = library(), print = project.external(project.module("native.ts"), "print");
-    const lock = project.function(main, "lock", code => code.external(print));
-    project.main(project.function(main, "main", code => code.call(lock)));
+    const report = project.function(main, "report", code => { code.double(code.input(project.number)); code.external(print); });
+    project.main(project.function(main, "main", code => {
+        code.call(report, project.whole(4));
+        if (worker) code.lock(project.number, true);
+    }));
     project.bind(print, { worker });
     const output = project.done(worker);
-    assert.deepEqual(output.runtime, ["mutex.mjs", "fault.mjs", ...worker ? ["worker.mjs"] : []]);
+    assert.deepEqual(output.runtime, ["fault.mjs", ...worker ? ["mutex.mjs", "worker.mjs"] : []]);
     assert.deepEqual(output.files.map(file => file.path), ["module0.mjs", "start.mjs", ...worker ? ["worker.mjs"] : []]);
     const at = await store(output, { "provider.mjs":
         'import { isMainThread } from "node:worker_threads";\nexport function run() { console.log(isMainThread ? "main" : "worker"); }\n' });

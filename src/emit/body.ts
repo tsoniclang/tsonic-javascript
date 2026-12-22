@@ -484,7 +484,10 @@ class Writer {
 function arrow(frame: mut<Frame>, inside: Source, plan: Plan, captures: List<Captured>, form: BodyForm): Written {
     let own = new Frame(frame.link, inside.code.body.rows.slots.count());
     install(own, captures);
-    return writeBody(own, inside, plan, form);
+    const written = writeBody(own, inside, plan, form);
+    const height = own.tallest;
+    frame.contain(height);
+    return written;
 }
 
 // The function of the output for a body of this form.

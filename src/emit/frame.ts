@@ -43,6 +43,8 @@ export class Frame {
     // How many expressions are inside each other in each of them, and in what was taken last.
     private heights: Uint32Vector;
     private height: uint32;
+    // The highest expression of this body so far.
+    tallest: uint32;
     // What the current operation took from the open expressions, and how much of it was read.
     private taken: IdList<Expression>;
     private read: uint32;
@@ -60,6 +62,7 @@ export class Frame {
         this.open = new IdList<Expression>();
         this.heights = new Uint32Vector(0xffff_ffff);
         this.height = 0;
+        this.tallest = 0;
         this.keyArray = null;
     }
 
@@ -70,6 +73,7 @@ export class Frame {
             return;
         }
         const height = this.height + 1;
+        if (height > this.tallest) this.tallest = height;
         if (height <= highest) {
             this.add(value, height);
             return;
@@ -81,6 +85,12 @@ export class Frame {
     private add(this: mut<Frame>, value: ExpressionId, height: uint32): void {
         this.open.append(value);
         this.heights.append(height);
+    }
+
+    // The current operation builds an arrow, and this is the highest expression in its body.
+    contain(this: mut<Frame>, height: uint32): void {
+        if (height > this.height) this.height = height;
+        if (height > this.tallest) this.tallest = height;
     }
 
     // An operation takes the last open expressions, and then reads them from left to right with `next`.
