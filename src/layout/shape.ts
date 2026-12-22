@@ -1,6 +1,6 @@
 import { Id } from "@base/id";
 import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
-import { domainInt64, domainUInt64, type Library, libraryFin, libraryFixedArray, NumericDomain } from "@names/standard";
+import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryFin, libraryFixedArray, NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassLayout } from "@program/layout";
 import type { Program } from "@program/program";
@@ -109,6 +109,13 @@ function plainForm(kind: Kind): Form {
 }
 
 export function wide(domain: NumericDomain): boolean { return domain.same(domainInt64) || domain.same(domainUInt64); }
+
+// The number of bits.
+export function width(domain: NumericDomain): uint32 {
+    if (domain.same(domainInt8) || domain.same(domainUInt8)) return 8;
+    if (domain.same(domainInt16) || domain.same(domainUInt16)) return 16;
+    return wide(domain) || domain.same(domainFloat64) ? 64 : 32;
+}
 
 function nullable(types: Types, union: TypeId): boolean {
     for (let position: uint32 = 0; position < types.alternativeCount(union); position += 1) {

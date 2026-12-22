@@ -1,17 +1,16 @@
 import { Id } from "@base/id";
+import { IdList } from "@base/id-list";
 import type { OperationId } from "@core/operation";
-import type { Taken } from "@core/place";
-import type { Slot } from "@core/slot";
+import type { Slot, SlotId } from "@core/slot";
 import { Borrow, Copy, Move, type Transfer, Write } from "@core/transfer";
-import { is, type mut } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { is, move, type mut, type owned, type uint32 } from "tsonic/core";
 import type { Frame } from "./frame.js";
 import { copied } from "./helper.js";
 import type { Homes } from "./homes.js";
-import { keyedField, passedKey, placeAddress, placeValue, slotAddress, Stored, stored, taken } from "./place.js";
-import { needed } from "./regions.js";
+import { held, incoming, keyedField, passedKey, placeAddress, placeValue, storageNode, Stored, stored } from "./place.js";
 import { assign, give } from "./result.js";
 import type { Source } from "./source.js";
+import { Finalized, Protect, type Statement } from "../tree/statement.js";
 
 // Whether an object that the operation takes is used twice.
 export function reusesObject(source: Source, operation: Transfer): boolean {
@@ -20,11 +19,15 @@ export function reusesObject(source: Source, operation: Transfer): boolean {
     return is<Borrow>(operation) ? keyedField(source, operation.place) : keyedField(source, operation.place);
 }
 
-// A value, or both parts of a loan.
-function incoming(frame: mut<Frame>, source: Source, value: Taken): Stored {
-    if (!is<Id<Slot>>(value) || !source.addressed(value)) return new Stored(taken(frame, source, value), null);
-    const address = slotAddress(frame, source, value);
-    return new Stored(address.base, address.key);
+// The release of the previous value.
+export class Replaced {
+    readonly statements: IdList<Statement>;
+    readonly throws: boolean;
+
+    constructor(statements: owned<IdList<Statement>>, throws: boolean) {
+        this.statements = move(statements);
+        this.throws = throws;
+    }
 }
 
 function lend(frame: mut<Frame>, source: Source, operation: Borrow): Stored {
@@ -35,18 +38,71 @@ function lend(frame: mut<Frame>, source: Source, operation: Borrow): Stored {
     return new Stored(address.base, key);
 }
 
-function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Write): void {
-    const facts = source.code.facts.operations.at(id);
-    if (needed(source.code, source.layout.releasing, facts.previous)) throw new Error("The release of a previous value is not written yet");
+// The new value under a name, because the release of the old one comes before the store.
+export function writtenValue(frame: mut<Frame>, source: Source, operation: Write): Stored {
+    const node = storageNode(source, operation.place);
+    const value = incoming(frame, source, operation.value, node);
+    const kept = frame.keep(value.value, null);
+    const key = value.key;
+    if (key === null) return new Stored(kept, null);
+    return new Stored(kept, frame.keep(key, null));
+}
+
+// Releases the old value and stores the new one, which is stored also if the release fails.
+export function replace(frame: mut<Frame>, source: Source, homes: Homes, operation: Write, value: Stored, released: Replaced): void {
+    if (!released.throws) {
+        for (let position: uint32 = 0; position < released.statements.count(); position += 1) frame.include(released.statements.at(position));
+        store(frame, source, homes, operation, value);
+        return;
+    }
+    const body = frame.link.tree.block(released.statements);
+    frame.enter();
+    store(frame, source, homes, operation, value);
+    const after = frame.leave();
+    const end = frame.link.tree.block(after);
+    frame.statement(new Protect(body, new Finalized(end)));
+}
+
+// The slot that the write changes as a whole, or null.
+function wholeSlot(source: Source, operation: Write): SlotId | null {
     const place = source.place(operation.place);
     const root = place.root;
-    if (is<Id<Slot>>(root) && place.steps.count === 0) {
-        const value = incoming(frame, source, operation.value);
-        give(frame, source, homes, root, value);
+    return is<Id<Slot>>(root) && place.steps.count === 0 ? root : null;
+}
+
+function store(frame: mut<Frame>, source: Source, homes: Homes, operation: Write, value: Stored): void {
+    const slot = wholeSlot(source, operation);
+    if (slot !== null) {
+        give(frame, source, homes, slot, value);
         return;
     }
     const target = stored(frame, source, operation.place);
-    const value = incoming(frame, source, operation.value);
+    put(frame, target, value);
+}
+
+// The destination is computed before the value.
+function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Write): void {
+    const node = storageNode(source, operation.place);
+    if (homes.literal(id)) {
+        // `Complete` takes the values of all fields.
+        const part = incoming(frame, source, operation.value, node);
+        frame.push(part.value);
+        const key = part.key;
+        if (key !== null) frame.push(key);
+        return;
+    }
+    const slot = wholeSlot(source, operation);
+    if (slot !== null) {
+        const value = incoming(frame, source, operation.value, node);
+        give(frame, source, homes, slot, value);
+        return;
+    }
+    const target = stored(frame, source, operation.place);
+    const value = incoming(frame, source, operation.value, node);
+    put(frame, target, value);
+}
+
+function put(frame: mut<Frame>, target: Stored, value: Stored): void {
     assign(frame, target.value, value.value);
     const key = target.key;
     const next = value.key;
@@ -60,10 +116,10 @@ export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: Op
         const loan = lend(frame, source, operation);
         give(frame, source, homes, operation.result, loan);
     } else if (is<Move>(operation)) {
-        const value = stored(frame, source, operation.place);
+        const value = held(frame, source, operation.place, operation.result);
         give(frame, source, homes, operation.result, value);
     } else {
-        const old = stored(frame, source, operation.place);
+        const old = held(frame, source, operation.place, operation.result);
         const slot = source.slot(operation.result);
         const value = slot.content.owned() ? copied(frame.link, source.layout, slot.type, old.value) : old.value;
         give(frame, source, homes, operation.result, new Stored(value, old.key));

@@ -5,7 +5,7 @@ import { ClosureBuild } from "@core/build";
 import type { DeliveryKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import type { Slot } from "@core/slot";
-import { type Library, libraryAtomic, libraryError, librarySequence, libraryTask, libraryWeak } from "@names/standard";
+import { type Library, libraryAtomic, libraryError, libraryMutex, librarySequence, libraryTask, libraryWeak } from "@names/standard";
 import { ArmPart, type Cleanup, type CleanupPart, ElementsPart, FieldPart } from "@program/layout";
 import type { Program } from "@program/program";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
@@ -75,7 +75,7 @@ export class Releasing {
 
 // The garbage collector does the rest for the others.
 function counted(library: Library): boolean {
-    return !library.same(libraryWeak) && !library.same(libraryAtomic) && !library.same(libraryError);
+    return !library.same(libraryWeak) && !library.same(libraryAtomic) && !library.same(libraryError) && !library.same(libraryMutex);
 }
 
 export function partType(part: CleanupPart): TypeId {

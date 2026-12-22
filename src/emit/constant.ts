@@ -1,15 +1,25 @@
-import { AbsentConstant, type ConstantId, ScalarConstant, TextConstant } from "@core/constant";
+import type { Id } from "@base/id";
+import { IdList } from "@base/id-list";
+import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, ScalarConstant, TextConstant } from "@core/constant";
+import type { InstanceKey } from "@core/key";
 import type { Program } from "@program/program";
 import { domainFloat32, NumericDomain } from "@names/standard";
 import { floating, kindBoolean } from "@types/domains";
+import type { TypeId } from "@types/type-rows";
 import type { Scalar } from "@types/value";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { wide } from "../layout/shape.js";
-import { FloatLiteral, IntegerLiteral, keywordNull, TruthLiteral, WideLiteral } from "../tree/literal.js";
+import type { Layout } from "../layout/layout.js";
+import { ArrayShape, ClassShape, formString, UnionShape, wide, width } from "../layout/shape.js";
+import { type Expression, FieldValue } from "../tree/expression.js";
+import { FloatLiteral, IntegerLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import type { Tree } from "../tree/tree.js";
-import { type ExpressionId, integer, text } from "./expression.js";
-import { signed, width } from "./number.js";
+import { ConstantItem } from "../tree/module.js";
+import { arrayOf } from "./array.js";
+import { type ExpressionId, integer, nothing, object, reference, text } from "./expression.js";
+import type { Link } from "./link.js";
+import { signed } from "./number.js";
+import { inUnion } from "./union.js";
 
 function number(tree: mut<Tree>, domain: NumericDomain, high: uint32, low: uint32): ExpressionId {
     if (floating(domain)) return tree.expressions.add(new FloatLiteral(high, low, domain.same(domainFloat32)));
@@ -31,11 +41,73 @@ export function scalar(tree: mut<Tree>, value: Scalar): ExpressionId {
     return integer(tree, value.bits.low);
 }
 
-// A constant without parts. The others belong to a module and come from the link.
-export function simple(tree: mut<Tree>, program: Program, id: ConstantId): ExpressionId {
+// Whether the constant is an object of its own.
+function built(program: Program, layout: Layout, constant: Constant): boolean {
+    if (!is<AggregateConstant>(constant)) return false;
+    if (!is<UnionShape>(layout.shapes.at(constant.type)) || layout.shapes.tagged(constant.type)) return true;
+    return built(program, layout, program.rows.constants.at(program.rows.pool.at(constant.components, 0)));
+}
+
+// A constant where it is used. An object that never changes belongs to the module, any other one is built here.
+export function constantValue(link: mut<Link>, program: Program, layout: Layout, id: ConstantId): ExpressionId {
     const constant = program.rows.constants.at(id);
-    if (is<ScalarConstant>(constant)) return scalar(tree, constant.value);
-    if (is<TextConstant>(constant)) return text(tree, constant.value);
-    if (is<AbsentConstant>(constant)) return tree.expressions.add(keywordNull);
-    throw new Error("Expected a constant without parts");
+    if (is<AggregateConstant>(constant) && layout.fixed.fixed(constant.type) && built(program, layout, constant)) {
+        const shared = link.value(id);
+        return reference(link.tree, shared);
+    }
+    return newConstant(link, program, layout, id);
+}
+
+// The constant itself, for the declaration of it.
+export function newConstant(link: mut<Link>, program: Program, layout: Layout, id: ConstantId): ExpressionId {
+    const constant = program.rows.constants.at(id);
+    if (is<ScalarConstant>(constant)) return scalar(link.tree, constant.value);
+    if (is<TextConstant>(constant)) return text(link.tree, constant.value);
+    if (is<AbsentConstant>(constant)) return nothing(link.tree);
+    if (is<CallableConstant>(constant)) {
+        const target = constant.target;
+        const callee = is<Id<InstanceKey>>(target) ? link.instance(program, target) : link.external(program, target);
+        return reference(link.tree, callee);
+    }
+    return aggregate(link, program, layout, constant);
+}
+
+function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: AggregateConstant): ExpressionId {
+    const shape = layout.shapes.at(constant.type);
+    let parts = new IdList<Expression>();
+    for (let position: uint32 = 0; position < constant.components.count; position += 1) {
+        parts.append(newConstant(link, program, layout, program.rows.pool.at(constant.components, position)));
+    }
+    if (is<ArrayShape>(shape)) return arrayOf(link.tree, shape, parts);
+    if (is<UnionShape>(shape)) {
+        const arm = armOf(program, layout, constant);
+        return inUnion(link.tree, layout, constant.type, arm, parts.at(0));
+    }
+    if (!is<ClassShape>(shape)) throw new Error("Expected a constant with parts");
+    let fields = new IdList<FieldValue>();
+    for (let position: uint32 = 0; position < parts.count(); position += 1) {
+        const name = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position)).name;
+        fields.append(link.tree.fields.add(new FieldValue(name, parts.at(position))));
+    }
+    return object(link.tree, fields);
+}
+
+// The arm of a union that a constant holds. A text is the only constant that does not name its type.
+function armOf(program: Program, layout: Layout, union: AggregateConstant): TypeId {
+    const value = program.rows.constants.at(program.rows.pool.at(union.components, 0));
+    if (is<ScalarConstant>(value)) return value.type;
+    if (is<AbsentConstant>(value)) return value.type;
+    if (is<AggregateConstant>(value)) return value.type;
+    if (is<CallableConstant>(value)) return value.type;
+    for (let position: uint32 = 0; position < program.types.alternativeCount(union.type); position += 1) {
+        const arm = program.types.alternative(union.type, position);
+        if (layout.shapes.form(arm).same(formString)) return arm;
+    }
+    throw new Error("The union has no text");
+}
+
+export function writeConstant(link: mut<Link>, program: Program, layout: Layout, id: ConstantId): void {
+    const binding = link.value(id);
+    const value = newConstant(link, program, layout, id);
+    link.item(new ConstantItem(binding, value));
 }

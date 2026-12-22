@@ -2,9 +2,9 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { mut, uint32 } from "tsonic/core";
 import type { Binding } from "../tree/binding.js";
-import { Binary, type Expression, Invoke, Member, Reference, Unary } from "../tree/expression.js";
+import { ArrayBuild, Binary, Create, type Expression, type FieldValue, Invoke, Member, ObjectBuild, Reference, Unary } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";
-import { IntegerLiteral, TextLiteral } from "../tree/literal.js";
+import { IntegerLiteral, keywordNull, TextLiteral } from "../tree/literal.js";
 import type { BinaryOperator, UnaryOperator } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
 
@@ -14,6 +14,25 @@ export function reference(tree: mut<Tree>, binding: Id<Binding>): ExpressionId {
 export function integer(tree: mut<Tree>, value: uint32): ExpressionId { return tree.expressions.add(new IntegerLiteral(false, value)); }
 export function text(tree: mut<Tree>, value: string): ExpressionId { return tree.expressions.add(new TextLiteral(value)); }
 export function member(tree: mut<Tree>, object: ExpressionId, name: string): ExpressionId { return tree.expressions.add(new Member(object, name)); }
+
+export function nothing(tree: mut<Tree>): ExpressionId { return tree.expressions.add(keywordNull); }
+
+export function list(tree: mut<Tree>, items: IdList<Expression>): ExpressionId {
+    const run = tree.expressions.run(items);
+    return tree.expressions.add(new ArrayBuild(run));
+}
+
+export function object(tree: mut<Tree>, fields: IdList<FieldValue>): ExpressionId {
+    const run = tree.fields.run(fields);
+    return tree.expressions.add(new ObjectBuild(null, run));
+}
+
+export function create1(tree: mut<Tree>, callee: Intrinsic, input: ExpressionId): ExpressionId {
+    let inputs = new IdList<Expression>();
+    inputs.append(input);
+    const run = tree.expressions.run(inputs);
+    return tree.expressions.add(new Create(callee, run));
+}
 
 export function binary(tree: mut<Tree>, operator: BinaryOperator, left: ExpressionId, right: ExpressionId): ExpressionId {
     return tree.expressions.add(new Binary(operator, left, right));

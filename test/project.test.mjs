@@ -269,6 +269,31 @@ test("two bindings are refused, and a worker needs evidence for a worker", () =>
     assert.equal(worker.project.done(true).profile, "NodeWorker");
 });
 
+const largest = 2 ** 29 - 1;
+for (const [name, type, message] of [
+    ["a text", project => project.words, "JS_PROVIDER Worker mutex has no transferable layout for String"],
+    ["a function", project => project.arrow, "JS_PROVIDER Worker mutex has no transferable layout for Callable"],
+    ["an interface", project => project.holder(project.face()), "JS_PROVIDER Worker mutex has no transferable layout for Interface"],
+    ["a resource", project => project.shared(project.number), "JS_PROVIDER Worker mutex has no transferable layout for Shared"],
+    ["a loan", project => project.holder(project.number, true), "JS_PROVIDER Worker mutex cannot transfer a loan or an unresolved field"],
+    ["a class that contains itself", project => project.endless(), "JS_PROVIDER Worker mutex needs finite inline storage"],
+    ["too many numbers", project => project.numbers(largest + 1), "JS_LIMIT Worker mutex payload exceeds the supported buffer size"],
+    ["too many bytes together", project => project.holder(project.holder(project.numbers(largest + 1))), "JS_LIMIT Worker mutex payload exceeds the supported buffer size"],
+    ["the largest array", project => project.numbers(largest), null],
+    ["a number", project => project.holder(project.number), null],
+]) test("a mutex with " + name + (message === null ? " is emitted" : " is refused") + " for a worker", () => {
+    const start = () => {
+        const { project, main } = library(), plain = project.mutex(project.number), mutex = project.mutex(type(project));
+        // Nothing reaches the first function, so its place does not count.
+        project.function(main, "unused", code => code.lock(mutex));
+        project.publish(main, "run", project.function(main, "run", code => { code.lock(plain, true); code.lock(mutex); code.lock(mutex); }));
+        return project;
+    };
+    if (message === null) assert.equal(start().done(true).profile, "NodeWorker");
+    else assert.equal(start().refused(true), message + " at main.ts@202");
+    assert.equal(start().refused(false), "JS_PROVIDER Synchronous mutex operations require the Node worker profile at main.ts@201");
+});
+
 test("the manifest says which parameters are addresses", () => {
     const { project, main } = library(), { number } = project, pixel = project.owner("Pixel");
     project.publish(main, "raise", project.function(main, "raise", code => {
