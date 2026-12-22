@@ -169,6 +169,33 @@ test("a guard writes its value back and lets the next one in", async () => {
     assert.equal(await new Promise((done, failed) => worker.once("message", done).once("error", failed)), "open");
 });
 
+test("an owner that is taken out of one union and put into another one keeps its release", async () => {
+    const { program, int32, file, log } = start();
+    const other = program.record("Other", { log: [log, "change"], number: int32, more: int32 }), hook = program.code();
+    report(hook, hook.input(other, "change"), other, log);
+    program.cleanup(other, [], hook.done("endOther"));
+    const maybe = program.union(file, program.absence), few = program.union(file, other), many = program.union(file, other, int32);
+    for (const [type, arms] of [[maybe, [file]], [few, [file, other]], [many, [file, other]]]) program.cleanup(type, arms.map(part => ["arm", part]));
+    drop(program, many, "many");
+    // The caller has made sure that the file is there. The place owes nothing after the move.
+    for (const [name, from, to] of [["maybeMany", maybe, many], ["fewMany", few, many], ["fewMaybe", few, maybe], ["maybeFew", maybe, few]]) {
+        const code = program.code(), it = code.input(from), out = code.output(to);
+        const taken = code.move(code.temporary(file), [it, arm(file)]);
+        code.leave(out, code.widen(code.temporary(to), file, taken));
+        code.done(name, out);
+    }
+    for (const type of [few, maybe]) {
+        const code = program.code(), value = code.input(file), out = code.output(type);
+        code.leave(out, code.widen(code.temporary(type), file, value));
+        code.done(type === few ? "asFew" : "asMaybe", out);
+    }
+    const { api } = await run(program), { seen, file: make } = host();
+    assert.deepEqual(seen(() => api.many(api.fewMany(api.asFew(make(1))))), [1]);
+    assert.deepEqual(seen(() => api.many(api.maybeMany(api.asMaybe(make(2))))), [2]);
+    assert.deepEqual(seen(() => api.many(api.maybeMany(api.fewMaybe(api.asFew(make(3)))))), [3]);
+    assert.deepEqual(seen(() => api.many(api.fewMany(api.maybeFew(api.asMaybe(make(4)))))), [4]);
+});
+
 test("two ways that acquire in a different order release in their own order", async () => {
     const { program, int32, file } = start(), code = program.code(), which = code.input(int32), a = code.input(file), b = code.input(file);
     const first = code.local(file), second = code.local(file), one = { place: [first], type: file }, two = { place: [second], type: file };
@@ -187,6 +214,74 @@ test("two ways that acquire in a different order release in their own order", as
     const { api } = await run(program), { seen, file: make } = host();
     assert.deepEqual(seen(() => api.run(1, make(1), make(2))), [2, 1]);
     assert.deepEqual(seen(() => api.run(0, make(1), make(2))), [1, 2]);
+});
+
+test("the root scope releases like any other scope", async () => {
+    const { program, int32, file, task } = start();
+    // An owned input and nothing else. A `return;` at the end is not written.
+    const eat = program.code(), it = eat.input(file);
+    eat.facts({ root: [[eat.end(), "left", [{ place: [it], type: file }]]] });
+    eat.done("eat");
+    // Two inputs, an early return inside a block, a call that can fail, and one that is moved before the end.
+    const code = program.code(), a = code.input(file), b = code.input(task), stop = code.input(int32), kept = code.output(file);
+    const own = (slot, type) => ({ place: [slot], type }), both = [own(b, task), own(a, file)];
+    code.choose([code.compare(code.temporary(program.truth), "equal", [stop], 1)], () => { code.raise(code.input(program.text)); });
+    const thrown = code.last() - 1, sum = code.compute(code.temporary(int32), "Add", [stop], 1, true), failed = code.last();
+    code.leave(kept, code.move(code.temporary(file), [a]));
+    code.facts({ root: [[thrown, "left", both], [failed, "failed", both], [code.last(), "left", [own(b, task)]]] });
+    code.done("keep", kept);
+    const { api, text } = await run(program), { seen, file: make, task: job } = host();
+    assert.deepEqual(seen(() => api.eat(make(1))), [1]);
+    assert.doesNotMatch(text, /return;/);
+    assert.deepEqual(seen(() => api.keep(make(1), job(2), 5, "stopped")), [2]);
+    assert.deepEqual(seen(() => { try { api.keep(make(1), job(2), 1, new Error("stopped")); } catch { return; } throw new Error("no error"); }), [2, 1]);
+    assert.equal(seen(() => api.keep(make(1), job(2), 0x7fffffff, "")).slice(0, 2).join(), "2,1");
+});
+
+test("a flag is clear again in each round of a loop", async () => {
+    // for (n = 0; n < 4; n += 1) { let r: File; if (n == 1) r = move(given); }
+    const { program, int32, truth = program.truth, file } = start();
+    const code = program.code(), given = code.input(file), n = code.input(int32), it = code.local(file);
+    let filled, scope, left, tail;
+    code.loop(mark => {
+        scope = code.scope(() => {
+            code.choose([code.compare(code.temporary(truth), "equal", [n], 1)], () => {
+                code.write([it], code.move(code.temporary(file), [given]));
+                filled = code.last();
+            });
+            code.write([n], code.compute(code.temporary(int32), "Add", [n], 1));
+            code.choose([code.compare(code.temporary(truth), "equal", [n], 4)], () => { left = code.break(mark); });
+            tail = code.last();
+        });
+    });
+    code.end();
+    const steps = [{ place: [it], type: file, flag: 0 }];
+    code.facts({ flags: [{ scope, set: [[filled, "completed"]], clear: [] }], exits: [[[left, "left", steps], [tail, "completed", steps]]] });
+    code.done("run");
+    const { api } = await run(program), { seen, file: make } = host();
+    assert.deepEqual(seen(() => api.run(make(1), 0)), [1]);
+});
+
+test("a change of a flag can depend on another flag", async () => {
+    // if (which) first = a; second = b; first = c. The last one is an arrival only if `first` was empty.
+    // If nothing releases the old value, only the change of the other flag still reads whether it was there.
+    const { program, int32, file } = start(), there = 0, after = 1;     // `first` is there; `second` came after `first`
+    for (const [name, replaced] of [["replaces", true], ["ignores", false]]) {
+        const code = program.code(), which = code.input(int32), [a, b, c] = [1, 2, 3].map(() => code.input(file)), first = code.local(file), second = code.local(file);
+        const move = (to, from) => { code.write([to], code.move(code.temporary(file), [from])); return code.last(); };
+        let early;
+        code.choose([code.compare(code.temporary(program.truth), "equal", [which], 1)], () => { early = move(first, a); });
+        const other = move(second, b), late = move(first, c), one = { place: [first], type: file }, two = { place: [second], type: file };
+        code.facts({
+            flags: [{ set: [[early, "completed"], [late, "completed"]], clear: [] }, { set: [[other, "completed"]], clear: [[late, "completed", there]] }],
+            previous: replaced ? new Map([[late, [{ ...one, flag: there }]]]) : new Map(),
+            root: [[code.end(), "left", [{ flag: after, first: [two, one], second: [one, two] }]]],
+        });
+        code.done(name);
+    }
+    const { api } = await run(program), { seen, file: make } = host(), go = (name, which) => seen(() => api[name](which, make(1), make(2), make(3)));
+    assert.deepEqual([go("replaces", 1), go("replaces", 0)], [[1, 2, 3], [3, 2]]);
+    assert.deepEqual([go("ignores", 1), go("ignores", 0)], [[2, 3], [3, 2]]);
 });
 
 test("a result that nobody receives is released, and a function that waits for nothing is a plain generator", async () => {

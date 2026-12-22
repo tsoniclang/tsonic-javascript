@@ -3,7 +3,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { Block } from "@core/block";
 import type { Body, BodyRows } from "@core/body";
 import { Choose, Loop, Protect, Scope } from "@core/control";
-import type { ScopeId, ScopeMark } from "@core/marks";
+import { rootScope, type ScopeId, type ScopeMark } from "@core/marks";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
@@ -44,6 +44,8 @@ export class Outline {
         this.firsts = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
         this.add(body.root, 0);
+        // The root block is the body of the root scope, which has no operation.
+        this.marks.replace(0, rootScope().position + 1);
         for (let block: uint32 = 0; block < this.owners.count(); block += 1) this.number(body.rows, block);
     }
 

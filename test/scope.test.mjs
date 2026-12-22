@@ -225,7 +225,7 @@ class Writer {
                     result.push(inSecond);
                     continue;
                 }
-                this.flags.push({ set: [[choose, inFirst ? "yes" : "no"]], clear: [[choose, inFirst ? "no" : "yes"]] });
+                this.flags.push({ scope: scope.mark, set: [[choose, inFirst ? "yes" : "no"]], clear: [[choose, inFirst ? "no" : "yes"]] });
                 result.push({ slot: owner.slot, type: owner.type, flag: this.flags.length - 1 });
             }
             scope.owners = result;
@@ -328,16 +328,15 @@ class Writer {
         this.inputs = inputs.map(input => input.slot);
         this.loops = []; this.limit = 0; this.branch = 0; this.finalizers = 0;
         code.compute(this.sink, "Subtract", 0, 0);
-        code.scope(mark => {
-            this.exits[mark] = [];
-            this.scopes.push({ mark, owners: inputs, barrier: false });
-            if (this.form === "sequence") { this.closed(code.start()); this.step(run => run.wait(0, 0)); }
-            this.report();
-            if (this.block(3)) this.leave();
-            this.scopes.pop();
-        });
+        // The inputs belong to the root scope.
+        this.exits[0] = [];
+        this.scopes.push({ mark: 0, owners: inputs, barrier: false });
+        if (this.form === "sequence") { this.closed(code.start()); this.step(run => run.wait(0, 0)); }
+        this.report();
+        if (this.block(3)) this.leave();
+        this.scopes.pop();
         this.root = 0;
-        code.facts(this);
+        code.facts({ ...this, root: this.exits[0], exits: this.exits.slice(1) });
         return this;
     }
 

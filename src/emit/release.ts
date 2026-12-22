@@ -1,10 +1,11 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import { type Edge, wayClosed, wayCompleted, type EdgeWay, wayFailed, wayReleased } from "@core/edge";
+import { wayClosed, wayCompleted, type EdgeWay, wayFailed, wayReleased } from "@core/edge";
 import type { InstanceId } from "@core/key";
+import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
-import { ByArm, ByFlag, Either, type Flag, type FlagId, Release, type ReleaseStep } from "@core/release";
+import { ByArm, ByFlag, Either, type Flag, type FlagChange, type FlagId, Release, type ReleaseStep } from "@core/release";
 import type { Run } from "@core/run";
 import { libraryGuard, librarySequence, libraryShared, libraryTask } from "@names/standard";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
@@ -19,7 +20,7 @@ import { typeAfter } from "../layout/place.js";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
 import { runtimeUnlock } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
-import { Assign, Element, type Expression } from "../tree/expression.js";
+import { Assign, Choice, Element, type Expression } from "../tree/expression.js";
 import { keywordEmpty, keywordNull, TruthLiteral } from "../tree/literal.js";
 import { FunctionItem } from "../tree/module.js";
 import { operatorNotEqual, operatorOr, operatorSubtract } from "../tree/operator.js";
@@ -306,10 +307,13 @@ class FlagEdge implements ImplicitlyCopyable {
     readonly flag: FlagId;
     readonly way: EdgeWay;
     readonly value: boolean;
+    // The flag that keeps this one as it is if it was set before the operation.
+    readonly unless: FlagId | null;
     // One more than the next edge of the same operation, or zero.
     readonly next: uint32;
 
-    constructor(flag: FlagId, way: EdgeWay, value: boolean, next: uint32) {
+    constructor(flag: FlagId, way: EdgeWay, value: boolean, unless: FlagId | null, next: uint32) {
+        this.unless = unless;
         this.flag = flag;
         this.way = way;
         this.value = value;
@@ -346,31 +350,56 @@ export class Flags {
         }
     }
 
+    // A flag that is read, and those that decide about its changes.
+    private mark(this: mut<Flags>, source: Source, id: FlagId): void {
+        if (this.used.at(id.position) !== 0) return;
+        this.used.set(id.position, 1);
+        const flag = source.code.facts.flags.at(id);
+        this.conditions(source, flag.set);
+        this.conditions(source, flag.clear);
+    }
+
+    // A flag that is named as a condition has no conditions itself.
+    private conditions(this: mut<Flags>, source: Source, changes: Run<FlagChange>): void {
+        for (let position: uint32 = 0; position < changes.count; position += 1) {
+            const unless = source.code.facts.changes.at(source.code.facts.pool.at(changes, position)).unless;
+            if (unless !== null) this.used.set(unless.position, 1);
+        }
+    }
+
     private use(this: mut<Flags>, source: Source, id: Id<ReleaseStep>): void {
         const step = source.code.facts.releases.at(id);
         if (!does(source.code, source.layout.releasing, step)) return;
         if (is<Either>(step)) {
-            this.used.set(step.flag.position, 1);
+            this.mark(source, step.flag);
             return;
         }
         const condition = step.when;
-        if (is<ByFlag>(condition)) this.used.set(condition.flag.position, 1);
+        if (is<ByFlag>(condition)) this.mark(source, condition.flag);
     }
 
-    private list(this: mut<Flags>, source: Source, flag: FlagId, edges: Run<Edge>, value: boolean): void {
-        for (let position: uint32 = 0; position < edges.count; position += 1) {
-            const edge = source.code.facts.edges.at(source.code.facts.pool.at(edges, position));
+    private list(this: mut<Flags>, source: Source, flag: FlagId, changes: Run<FlagChange>, value: boolean): void {
+        for (let position: uint32 = 0; position < changes.count; position += 1) {
+            const change = source.code.facts.changes.at(source.code.facts.pool.at(changes, position));
+            const edge = change.edge;
             const next = this.first.at(edge.operation.position);
-            appendRow(this.edges, new FlagEdge(flag, edge.way, value, next));
+            appendRow(this.edges, new FlagEdge(flag, edge.way, value, change.unless, next));
             this.first.set(edge.operation.position, rowCount(this.edges));
         }
     }
 
-    declare(this: mut<Flags>, frame: mut<Frame>, source: Source): void {
-        for (let position: uint32 = 0; position < source.code.facts.flags.count(); position += 1) {
-            const binding = frame.link.tree.bindings.add(new Binding("flag"));
-            this.bindings.append(binding);
-            if (this.used.at(position) === 0) continue;
+    // Before anything else is written.
+    name(this: mut<Flags>, frame: mut<Frame>): void {
+        for (let position: uint32 = 0; position < this.used.count(); position += 1) {
+            this.bindings.append(frame.link.tree.bindings.add(new Binding("flag")));
+        }
+    }
+
+    // Where the scope begins. In a loop that is once in each round.
+    declare(frame: mut<Frame>, source: Source, scope: ScopeId): void {
+        for (let position: uint32 = 0; position < this.bindings.count(); position += 1) {
+            if (this.used.at(position) === 0 || !source.code.facts.flags.at(new Id<Flag>(position)).scope.same(scope)) continue;
+            const binding = this.bindings.at(position);
             const value = frame.link.tree.expressions.add(new TruthLiteral(false));
             frame.statement(new Variable(binding, value));
         }
@@ -380,17 +409,29 @@ export class Flags {
 
     // The assignments for one way out of the operation.
     on(frame: mut<Frame>, operation: OperationId, way: EdgeWay): void {
+        this.change(frame, operation, way, true);
+        this.change(frame, operation, way, false);
+    }
+
+    // The changes with a condition come first, because they need the old value of the other flag.
+    private change(frame: mut<Frame>, operation: OperationId, way: EdgeWay, conditional: boolean): void {
         let link = this.first.at(operation.position);
         while (link !== 0) {
             const edge = rowAt(this.edges, link - 1);
             link = edge.next;
-            if (edge.way.same(way)) this.set(frame, edge);
+            if (edge.way.same(way) && (edge.unless !== null) === conditional) this.set(frame, edge);
         }
     }
 
     private set(frame: mut<Frame>, edge: FlagEdge): void {
         const target = this.value(frame.link.tree, edge.flag);
-        const value = frame.link.tree.expressions.add(new TruthLiteral(edge.value));
+        let value = frame.link.tree.expressions.add(new TruthLiteral(edge.value));
+        const unless = edge.unless;
+        if (unless !== null) {
+            const other = this.value(frame.link.tree, unless);
+            const old = this.value(frame.link.tree, edge.flag);
+            value = frame.link.tree.expressions.add(new Choice(other, old, value));
+        }
         const row = frame.link.tree.expressions.add(new Assign(target, value));
         frame.statement(new Evaluate(row));
     }
@@ -409,8 +450,9 @@ export class Flags {
             frame.statement(new Constant(binding, old));
             this.flags.append(edge.flag);
             this.values.append(reference(frame.link.tree, binding));
-            this.set(frame, edge);
         }
+        this.on(frame, operation, wayFailed);
+        this.on(frame, operation, wayClosed);
     }
 
     completed(this: mut<Flags>, frame: mut<Frame>, operation: OperationId): void {

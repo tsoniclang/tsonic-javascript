@@ -1,5 +1,5 @@
 import { Id } from "@base/id";
-import type { ScopeMark } from "@core/marks";
+import { rootScope, type ScopeMark } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
 import type { borrow, uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
@@ -16,6 +16,7 @@ export class Levels {
         this.outline = outline;
         this.regions = regions;
         this.depths = new Marks(outline.count() + scopes);
+        this.depths.set(outline.count() + rootScope().position, 1);
         for (let block: uint32 = 1; block < outline.count(); block += 1) {
             const around = this.around(new Spot(block, 0));
             const depth = this.depths.at(around.block) + 1;
