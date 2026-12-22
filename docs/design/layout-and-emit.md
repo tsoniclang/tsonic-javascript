@@ -296,7 +296,7 @@ Division and remainder test the divisor and leave the test out if it is a consta
 
 ## 6. Releases
 
-A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it.
+A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
 
 **Normal ways out.** At the end of the scope and before a `Leave`, the releases are written in place. A returned value that is not constant gets a name first.
 
