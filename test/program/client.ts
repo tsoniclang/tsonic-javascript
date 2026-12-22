@@ -8,7 +8,8 @@ import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex
     Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { Arithmetic, Compare, compareIdentity, Not, NumericOperation, relationEqual, relationLess, Test } from "@core/compute";
 import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, ScalarConstant, TextConstant } from "@core/constant";
-import { BreakExit, Choose, ContinueExit, Leave, Loop, returnExit } from "@core/control";
+import { BreakExit, Choose, ContinueExit, Leave, Loop, returnExit, Scope } from "@core/control";
+import { Edge, wayFailed } from "@core/edge";
 import { Block } from "@core/block";
 import type { ClosureKey, DeliveryKey, ExternalKey, InstanceKey, ModuleConstantKey } from "@core/key";
 import { LoopMark, ScopeMark } from "@core/marks";
@@ -17,7 +18,7 @@ import { Origin, roleWritten } from "@core/origin";
 import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Write } from "@core/transfer";
-import type { Continuation, LivePlace, ReleaseStep } from "@core/release";
+import { always, type Continuation, type LivePlace, Release, type ReleaseStep, ScopeExit } from "@core/release";
 import { Facts, OperationFacts, Verified } from "@core/verified";
 import type { Declaration } from "@names/declaration";
 import { domainInt32, domainUInt32 } from "@names/standard";
@@ -43,20 +44,11 @@ import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPass
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
-import { writeBody } from "../../src/emit/body.js";
-import { newConstant } from "../../src/emit/constant.js";
-import { Frame } from "../../src/emit/frame.js";
-import { writeHelpers } from "../../src/emit/helper.js";
-import { Link } from "../../src/emit/link.js";
-import { Source } from "../../src/emit/source.js";
 import { Layout } from "../../src/layout/layout.js";
-import { printModule } from "../../src/printer/module.js";
 import { conventionLocations, ExternalBinding, LoadingEvidence, profileWorker, ProviderFunction } from "../../src/project/bindings.js";
-import { JavaScriptFile } from "../../src/project/files.js";
-import type { Links } from "../../src/project/links.js";
-import { ConstantItem, Export, FunctionItem } from "../../src/tree/module.js";
-import { plainRoutine } from "../../src/tree/routine.js";
+import type { JavaScriptFile } from "../../src/project/files.js";
 import { connect } from "./links.js";
+import { literalParts, moduleText } from "./output.js";
 
 // Writes a program from plain numbers. A list is gathered first and taken by the next row that needs it.
 // A mode is 0 for a loan to read, 1 for a loan to change and 2 for a value.
@@ -213,6 +205,8 @@ export class Draft {
     inputSlots: IdList<Slot>;
     captureSlots: IdList<Slot>;
     operations: IdList<OperationRow>;
+    facts: Facts;
+    exits: IdList<ScopeExit>;
     // Blocks that are written now, by the number of operations before each, and those that are complete.
     starts: Uint32Vector;
     firsts: Uint32Vector;
@@ -224,6 +218,8 @@ export class Draft {
         this.firsts = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
         this.operands = createList<Operand>();
+        this.facts = new Facts();
+        this.exits = new IdList<ScopeExit>();
         this.code = new BodyRows();
         this.steps = new IdList<Step>();
         this.taken = new IdList<Taken>();
@@ -336,6 +332,20 @@ export function repeats(draft: mut<Draft>, mark: uint32): void {
     const body = lastBlock(draft);
     add(draft, new Loop(new Id<LoopMark>(mark), body, step));
 }
+// The scope of all releases. A body has at most one.
+export function scopes(draft: mut<Draft>): void {
+    const body = lastBlock(draft);
+    const mark = draft.code.scopes.add(new ScopeMark());
+    add(draft, new Scope(mark, body));
+}
+// What is released if the last operation fails.
+export function fails(draft: mut<Draft>, place: uint32, type: uint32): void {
+    const operation = new Id<OperationRow>(draft.code.operations.count() - 1);
+    let steps = new IdList<ReleaseStep>();
+    steps.append(draft.facts.releases.add(new Release(placeAt(place), typeAt(type), always, false)));
+    const run = draft.facts.pool.run(steps);
+    draft.exits.append(draft.facts.exits.add(new ScopeExit(new Id<ScopeMark>(0), new Edge(operation, wayFailed), run)));
+}
 export function returns(draft: mut<Draft>): void { add(draft, new Leave(returnExit)); }
 export function breaks(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new BreakExit(new Id<LoopMark>(mark)))); }
 export function continues(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new ContinueExit(new Id<LoopMark>(mark)))); }
@@ -443,8 +453,11 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
     const code = move(draft.code);
     draft.code = move(empty);
     const body = new Body(move(code), inputs, captures, result === 0 ? null : slotAt(result - 1), root);
-    // Nothing is released, and nothing waits.
-    let facts = new Facts();
+    // Nothing else is released, and nothing waits.
+    const noFacts = new Facts();
+    let facts = move(draft.facts);
+    draft.facts = move(noFacts);
+    if (body.rows.scopes.count() !== 0) facts.scopes.append(facts.pool.run(draft.exits));
     const releases = facts.pool.run(new IdList<ReleaseStep>());
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
@@ -556,42 +569,18 @@ export function print(builder: owned<Builder>): List<JavaScriptFile> {
     const links = connect(whole, bindings);
     const layout = new Layout(whole);
     let files = createList<JavaScriptFile>();
-    for (let file: uint32 = 0; file < links.modules.count(); file += 1) appendRow(files, printed(whole, layout, links, file));
+    for (let file: uint32 = 0; file < links.modules.count(); file += 1) appendRow(files, moduleText(whole, layout, links, file));
     return move(files);
 }
 
-function printed(program: Program, layout: Layout, links: Links, file: uint32): JavaScriptFile {
-    let link = new Link(program, links, file);
-    const module = links.modules.at(file);
-    for (let position: uint32 = 0; position < module.functions.count(); position += 1) {
-        const id = module.functions.at(position);
-        const code: borrow<Verified> = program.rows.instances.at(id).code;
-        const source = new Source(program, layout, code, id.position);
-        let frame = new Frame(link, code.body.rows.slots.count());
-        const routine = writeBody(frame, source);
-        const binding = link.instance(program, id);
-        link.item(new FunctionItem(binding, plainRoutine, routine));
-    }
-    for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
-        const id = module.constants.at(position);
-        const value = newConstant(link, program, layout, program.rows.moduleConstants.at(id).value);
-        const binding = link.constantBinding(program, id);
-        link.item(new ConstantItem(binding, value));
-    }
-    const exports = links.exports(file);
-    for (let position: uint32 = 0; position < rowCount(exports); position += 1) {
-        const row = rowAt(exports, position);
-        const target = row.target;
-        const binding = is<Id<InstanceKey>>(target) ? link.instance(program, target) : link.constantBinding(program, target);
-        link.item(new Export(binding, row.name));
-    }
-    writeHelpers(link, program, layout);
-    link.finish();
-    return new JavaScriptFile(module.path, printModule(link.tree));
-}
 export function fileCount(files: List<JavaScriptFile>): uint32 { return rowCount(files); }
 export function filePath(files: List<JavaScriptFile>, position: uint32): string { return rowAt(files, position).path; }
 export function fileText(files: List<JavaScriptFile>, position: uint32): string { return rowAt(files, position).text; }
+
+// How many operations of a function belong to a literal.
+export function literals(program: Program, instance: uint32): uint32 {
+    return literalParts(program, new Layout(program), new Id<InstanceKey>(instance));
+}
 
 // Answers of layout.
 export function layout(program: Program): Layout { return new Layout(program); }

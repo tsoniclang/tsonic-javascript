@@ -57,7 +57,7 @@ export class Literals {
                 this.begin(id, operation, width(layout, operation));
                 continue;
             }
-            const kept = this.continued(code, outline, id);
+            const kept = this.continued(code, id);
             if (is<Complete>(operation) && kept !== null) this.complete(levels, outline, id, kept);
             inputs.read(code.body.rows, operation);
             for (let input: uint32 = 0; input < inputs.count(); input += 1) {
@@ -80,7 +80,7 @@ export class Literals {
     }
 
     // The object that this operation goes on building, or null.
-    private continued(this: mut<Literals>, code: Verified, outline: Outline, id: OperationId): SlotId | null {
+    private continued(this: mut<Literals>, code: Verified, id: OperationId): SlotId | null {
         const operation = code.body.rows.operations.at(id).operation;
         let object: SlotId | null = null;
         if (is<Complete>(operation)) object = operation.object;
@@ -92,7 +92,6 @@ export class Literals {
             const inner = this.open.pop();
             this.last.set(inner.position, 0);
         }
-        if (outline.spot(new Id<OperationRow>(last - 1)).block !== outline.spot(id).block) return null;
         this.prior.set(id.position, last);
         this.last.set(object.position, id.position + 1);
         return object;
@@ -115,10 +114,13 @@ export class Literals {
         this.last.set(object.position, 0);
         if (this.done.at(object.position) !== this.fields.at(object.position)) return;
         const block = levels.operation(id).block;
+        const outer = outline.spot(id).block;
         for (let part = this.prior.at(id.position); part !== 0; part = this.prior.at(part - 1)) {
-            const spot = levels.operation(new Id<OperationRow>(part - 1));
+            const operation = new Id<OperationRow>(part - 1);
+            if (outline.spot(operation).block !== outer) return;
             const begins = this.prior.at(part - 1) === 0;
-            if (!begins && spot.block !== block && spot.block !== outline.spot(id).block) return;
+            const inside = levels.operation(operation).block;
+            if (!begins && inside !== block && inside !== outer) return;
         }
         for (let part = id.position + 1; part !== 0; part = this.prior.at(part - 1)) this.parts.set(part - 1, 1);
     }

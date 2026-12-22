@@ -4,7 +4,7 @@ import type { NumericDomain } from "@names/standard";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { floating } from "@types/domains";
-import { is, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import type { Layout } from "../layout/layout.js";
 import { armBytes } from "../layout/memory.js";
 import { ArrayShape, ClassShape, formBoolean, formNull, NumberShape, PlainShape, type Shape, UnionShape, wide, width } from "../layout/shape.js";
@@ -44,6 +44,17 @@ class Access {
         if (this.start === 0) return offset;
         const bytes = integer(tree, this.start);
         return binary(tree, operatorAdd, offset, bytes);
+    }
+}
+
+// The program and the answers about its types.
+class Closed {
+    readonly program: borrow<Program, program>;
+    readonly layout: borrow<Layout, layout>;
+
+    constructor(program: Program, layout: Layout) {
+        this.program = program;
+        this.layout = layout;
     }
 }
 
@@ -173,14 +184,14 @@ function storeArray(link: mut<Link>, layout: Layout, shape: ArrayShape, at: Acce
     return link.tree.block(statements);
 }
 
-function loadClass(link: mut<Link>, program: Program, layout: Layout, shape: ClassShape, at: Access): Block {
+function loadClass(link: mut<Link>, types: Closed, shape: ClassShape, at: Access): Block {
     let fields = new IdList<FieldValue>();
     let bytes: uint32 = 0;
     for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-        const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position));
-        const value = loaded(link, layout, field.type, at.at(bytes));
+        const field = types.program.rows.fields.at(types.program.rows.pool.at(shape.layout.fields, position));
+        const value = loaded(link, types.layout, field.type, at.at(bytes));
         fields.append(link.tree.fields.add(new FieldValue(field.name, value)));
-        bytes += layout.memory.size(field.type);
+        bytes += types.layout.memory.size(field.type);
     }
     let statements = new IdList<Statement>();
     const result = object(link.tree, fields);
@@ -188,17 +199,17 @@ function loadClass(link: mut<Link>, program: Program, layout: Layout, shape: Cla
     return link.tree.block(statements);
 }
 
-function storeClass(link: mut<Link>, program: Program, layout: Layout, shape: ClassShape, at: Access, value: ExpressionId): Block {
+function storeClass(link: mut<Link>, types: Closed, shape: ClassShape, at: Access, value: ExpressionId): Block {
     let statements = new IdList<Statement>();
     let bytes: uint32 = 0;
     for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-        const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position));
-        if (!layout.shapes.form(field.type).same(formNull)) {
+        const field = types.program.rows.fields.at(types.program.rows.pool.at(shape.layout.fields, position));
+        if (!types.layout.shapes.form(field.type).same(formNull)) {
             const part = member(link.tree, value, field.name);
-            const write = storing(link, layout, field.type, at.at(bytes), part);
+            const write = storing(link, types.layout, field.type, at.at(bytes), part);
             evaluate(link.tree, statements, write);
         }
-        bytes += layout.memory.size(field.type);
+        bytes += types.layout.memory.size(field.type);
     }
     return link.tree.block(statements);
 }
@@ -215,17 +226,17 @@ function branch(tree: mut<Tree>, statements: mut<IdList<Statement>>, test: Expre
     }
 }
 
-function loadUnion(link: mut<Link>, program: Program, layout: Layout, type: TypeId, at: Access): Block {
-    const count = program.types.alternativeCount(type);
+function loadUnion(link: mut<Link>, types: Closed, type: TypeId, at: Access): Block {
+    const count = types.program.types.alternativeCount(type);
     const bytes = armBytes(count);
     let statements = new IdList<Statement>();
     const binding = link.tree.bindings.add(new Binding("arm"));
     const stored = access(link.tree, at, unsigned(bytes), null);
     statements.append(link.tree.addStatement(new Constant(binding, stored)));
     for (let position: uint32 = 0; position < count; position += 1) {
-        const arm = program.types.alternative(type, position);
-        const value = loaded(link, layout, arm, at.at(bytes));
-        const result = inUnion(link.tree, layout, type, arm, value);
+        const arm = types.program.types.alternative(type, position);
+        const value = loaded(link, types.layout, arm, at.at(bytes));
+        const result = inUnion(link.tree, types.layout, type, arm, value);
         let inside = new IdList<Statement>();
         inside.append(link.tree.addStatement(new Return(result)));
         const body = link.tree.block(inside);
@@ -237,25 +248,25 @@ function loadUnion(link: mut<Link>, program: Program, layout: Layout, type: Type
     return link.tree.block(statements);
 }
 
-function storeUnion(link: mut<Link>, program: Program, layout: Layout, type: TypeId, at: Access, value: ExpressionId): Block {
-    const count = program.types.alternativeCount(type);
+function storeUnion(link: mut<Link>, types: Closed, type: TypeId, at: Access, value: ExpressionId): Block {
+    const count = types.program.types.alternativeCount(type);
     const bytes = armBytes(count);
     let statements = new IdList<Statement>();
     for (let position: uint32 = 0; position < count; position += 1) {
-        const arm = program.types.alternative(type, position);
+        const arm = types.program.types.alternative(type, position);
         const last = position + 1 === count;
         const number = integer(link.tree, position);
         let inside = new IdList<Statement>();
         const mark = access(link.tree, at, unsigned(bytes), number);
         evaluate(link.tree, inside, mark);
-        if (!layout.shapes.form(arm).same(formNull)) {
-            const part = layout.shapes.tagged(type) ? member(link.tree, value, "value") : value;
-            const write = storing(link, layout, arm, at.at(bytes), part);
+        if (!types.layout.shapes.form(arm).same(formNull)) {
+            const part = types.layout.shapes.tagged(type) ? member(link.tree, value, "value") : value;
+            const write = storing(link, types.layout, arm, at.at(bytes), part);
             evaluate(link.tree, inside, write);
         }
         if (!last) inside.append(link.tree.addStatement(new Return(null)));
         const body = link.tree.block(inside);
-        const test = active(link.tree, layout, type, value, arm);
+        const test = active(link.tree, types.layout, type, value, arm);
         branch(link.tree, statements, test, body, last);
     }
     return link.tree.block(statements);
@@ -275,15 +286,16 @@ function simply(link: mut<Link>, layout: Layout, type: TypeId, at: Access, value
 }
 
 export function writeLoad(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
+    const types = new Closed(program, layout);
     let inputs = new IdList<Binding>();
     inputs.append(link.tree.bindings.add(new Binding("view")));
     inputs.append(link.tree.bindings.add(new Binding("offset")));
     const at = new Access(inputs.at(0), inputs.at(1), 0);
     const shape = layout.shapes.at(type);
     let body: Block | null = null;
-    if (is<ClassShape>(shape)) body = loadClass(link, program, layout, shape, at);
+    if (is<ClassShape>(shape)) body = loadClass(link, types, shape, at);
     else if (is<ArrayShape>(shape)) body = loadArray(link, layout, shape, at);
-    else if (is<UnionShape>(shape)) body = loadUnion(link, program, layout, type, at);
+    else if (is<UnionShape>(shape)) body = loadUnion(link, types, type, at);
     else body = simply(link, layout, type, at, null);
     const parameters = link.tree.bindings.run(inputs);
     const binding = link.load(type);
@@ -291,6 +303,7 @@ export function writeLoad(link: mut<Link>, program: Program, layout: Layout, typ
 }
 
 export function writeStore(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
+    const types = new Closed(program, layout);
     let inputs = new IdList<Binding>();
     inputs.append(link.tree.bindings.add(new Binding("view")));
     inputs.append(link.tree.bindings.add(new Binding("offset")));
@@ -299,9 +312,9 @@ export function writeStore(link: mut<Link>, program: Program, layout: Layout, ty
     const value = reference(link.tree, inputs.at(2));
     const shape = layout.shapes.at(type);
     let body: Block | null = null;
-    if (is<ClassShape>(shape)) body = storeClass(link, program, layout, shape, at, value);
+    if (is<ClassShape>(shape)) body = storeClass(link, types, shape, at, value);
     else if (is<ArrayShape>(shape)) body = storeArray(link, layout, shape, at, value);
-    else if (is<UnionShape>(shape)) body = storeUnion(link, program, layout, type, at, value);
+    else if (is<UnionShape>(shape)) body = storeUnion(link, types, type, at, value);
     else body = simply(link, layout, type, at, value);
     const parameters = link.tree.bindings.run(inputs);
     const binding = link.store(type);

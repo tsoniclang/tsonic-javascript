@@ -66,6 +66,9 @@ class Code {
         this.inside(() => step(mark));
         client.repeats(this.draft, mark);
     }
+    scope(write) { this.inside(write); client.scopes(this.draft); }
+    // What is released if the last operation fails.
+    fails(place, type) { client.fails(this.draft, this.place(place), type); }
     leave(result, from) { this.write([result], from); client.returns(this.draft); }
     end() { client.returns(this.draft); }
     break(mark) { client.breaks(this.draft, mark); }
@@ -139,6 +142,8 @@ export class Program {
         const files = client.print(this.builder);
         return Array.from({ length: client.fileCount(files) }, (_, at) => ({ path: client.filePath(files, at), text: client.fileText(files, at) }));
     }
+    // How many operations of the function build an object as one literal.
+    literals(instance) { return client.literals(client.program(this.builder), instance); }
     print() { return this.files()[0].text; }
     module(name) { client.module(this.builder, name); }
     // Constants. The parts are constants.

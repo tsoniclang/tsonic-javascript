@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { before, test } from "node:test";
 import { element, field, load, Program, target } from "./program/build.mjs";
 
-const folder = resolve(".temp/emit" + process.pid);
+const folder = resolve(".temp/emit");
 let number = 0;
 before(async () => {
     await load();
@@ -16,8 +16,9 @@ before(async () => {
 // The functions and the text of the first output module.
 async function run(program, provided = "") {
     const place = folder + "/case" + (number += 1), files = program.files();
-    await mkdir(place);
-    await symlink(folder + "/runtime", place + "/runtime");
+    await mkdir(place, { recursive: true });
+    // A run before this one made the same folders.
+    await symlink(folder + "/runtime", place + "/runtime").catch(error => { if (error.code !== "EEXIST") throw error; });
     await writeFile(place + "/provided.mjs", provided);
     for (const { path, text } of files) await writeFile(place + "/" + path, text);
     return { text: files[0].text, texts: files.map(file => file.text), api: await import(place + "/" + files[0].path) };
@@ -128,6 +129,59 @@ for (const [name, write] of Object.entries(separate)) test(`an object is written
     assert.deepEqual(api.make(2, 3), { red: 2, blue: 5 });
     assert.deepEqual(Object.keys(api.make(2, 3)), ["red", "blue"]);
     assert.match(text, /\{ red: void 0, blue: void 0 \}/);
+});
+
+// The call for the second field fails, and something is released.
+const failures = [["needs a field of it", made => [made, 0], false, 0], ["needs something else", (made, other) => [other], false, 4],
+    ["needs something else, in a `try` that ends before the object", (made, other) => [other], true, 0]];
+for (const [name, owner, inside, parts] of failures) test("an object while a release " + name, () => {
+    const { program, int32 } = start(), file = program.record("File", { handle: int32 }), pair = program.record("Pair", { file, size: int32 });
+    const hook = program.code();
+    hook.input(file, "change");
+    program.cleanup(file, [], hook.done("close"));
+    const next = program.external("next", "./provided.mjs", [], int32), code = program.code(), one = code.input(file), other = code.input(file);
+    const made = code.local(pair), [slot, ...position] = owner(made, other), place = [slot, ...position.map(at => field(at, file))];
+    const call = () => { const value = code.callExternal(next, [], code.temporary(int32)); code.fails(inside ? [other] : place, file); return value; };
+    const write = () => {
+        code.begin(made);
+        if (inside) call();
+        code.write([made, field(0, file)], code.move(code.temporary(file), [one]));
+        code.write([made, field(1, int32)], call());
+        code.complete(made);
+    };
+    if (inside) code.scope(write);
+    else write();
+    assert.equal(program.literals(code.done("make")), parts);
+});
+
+test("two branches can complete the same object", async () => {
+    const { program, pixel, int32 } = start();
+    const code = program.code(), a = code.input(int32), b = code.input(int32), made = code.local(pixel);
+    code.begin(made);
+    const side = (first, second) => () => {
+        code.write([made, field(0, int32)], first);
+        code.write([made, field(1, int32)], second);
+        code.complete(made);
+    };
+    code.choose([code.compare(code.temporary(program.truth), "less", [a], [b])], side(a, b), side(b, a));
+    finish(code, "sorted", pixel, code.move(code.temporary(pixel), [made]));
+    const { api } = await run(program);
+    assert.deepEqual([api.sorted(1, 2), api.sorted(5, 2)], [{ red: 1, blue: 2 }, { red: 2, blue: 5 }]);
+});
+
+test("a branch can leave before all fields are written", async () => {
+    const { program, pixel, int32 } = start();
+    const code = program.code(), a = code.input(int32), other = code.input(pixel), made = code.local(pixel), out = code.output(pixel);
+    code.begin(made);
+    code.write([made, field(0, int32)], a);
+    const less = code.compare(code.temporary(program.truth), "less", [a], 3);
+    code.choose([less], () => code.write([made, field(1, int32)], a), () => code.leave(out, code.move(code.temporary(pixel), [other])));
+    code.complete(made);
+    code.leave(out, code.move(code.temporary(pixel), [made]));
+    code.done("make", out);
+    const { text, api } = await run(program), given = { red: 9, blue: 9 };
+    assert.deepEqual([api.make(1, given), api.make(3, given)], [{ red: 1, blue: 1 }, given]);
+    assert.match(text, /void 0/);
 });
 
 test("two objects that are built at the same time are not mixed", async () => {
@@ -248,6 +302,20 @@ test("a call through an interface finds the function in the table of the class",
     assert.match(text, /\.table\.draw\(\$?\w+\.value, /);
 });
 
+test("an interface value that a function returns is computed once", async () => {
+    const program = new Program(), { int32 } = program, { seen, kinds, deliveries } = shapes(program, false), { type } = kinds[0];
+    const next = program.external("next", "./provided.mjs", [], int32), make = program.code();
+    const circle = build(make, make.local(type), [make.callExternal(next, [], make.temporary(int32))]);
+    const shown = make.show(make.temporary(seen), deliveries[0], make.move(make.temporary(type), [circle]), "value");
+    const made = finish(make, "make", seen, shown), code = program.code(), row = program.array(int32, 2);
+    const parts = [code.callExternal(next, [], code.temporary(int32)),
+        code.callMember(0, [code.call(made, [], code.temporary(seen)), { constant: program.number(100) }], code.temporary(int32))];
+    finish(code, "all", row, code.items(code.temporary(row), parts));
+    const { api } = await run(program, "let count = 0; export function next() { return count += 1; }");
+    assert.deepEqual([...api.all()], [1, 102]);
+    assert.deepEqual([...api.all()], [3, 104]);
+});
+
 test("the names in a table are different, and none is release", async () => {
     const program = new Program(), { int32 } = program, type = program.record("Lock", {}), seen = program.view();
     const members = ["release", "read", "read"].map((name, position) => {
@@ -288,6 +356,31 @@ test("a value that is replaced through an interface has a base, and the key if t
         assert.deepEqual(list, [{ red: 1, blue: 1 }, added]);
         assert.match(text, /key: /);
         api.read(added);
+    }
+});
+
+test("an interface that owns its value sees the value that replaces it", async () => {
+    for (const several of [false, true]) {
+        const { program, pixel, int32 } = start(), seen = program.view();
+        const member = program.code(), it = member.input(pixel, "change"), from = member.input(pixel);
+        member.write([it, target(pixel)], from);
+        const replace = member.done("replace"), getter = program.code(), one = getter.input(pixel, "read");
+        const delivery = program.delivery(pixel, seen, [replace, finish(getter, "red", int32, getter.copy(getter.temporary(int32), [one, target(pixel), field(0, int32)]))]);
+        const code = program.code(), first = code.input(pixel), next = code.input(pixel);
+        if (several) {
+            // A second caller with another key.
+            const other = program.code(), row = program.array(pixel, 1), rows = other.input(row, "change"), at = other.input(int32), given = other.input(pixel);
+            other.callMember(0, [other.show(other.temporary(seen, "change"), delivery, other.loan([rows, target(row), element(at, pixel)], pixel)), given]);
+            other.done("other");
+        }
+        const shown = code.show(code.local(seen), delivery, first, "value");
+        const red = () => code.callMember(1, [code.lend(code.temporary(seen, "read"), [shown], "read")], code.temporary(int32));
+        const before = red();
+        code.callMember(0, [code.loan([shown], seen), next]);
+        finish(code, "run", int32, code.compute(code.temporary(int32), "Add", [red()], [before]));
+        const { text, api } = await run(program);
+        assert.equal(api.run({ red: 1, blue: 0 }, { red: 20, blue: 0 }), 21);
+        assert.equal(/key: 0/.test(text), several);
     }
 });
 
@@ -397,7 +490,8 @@ test("a returned loan brings its key back, also through functions, function valu
         call(code, it);
         code.done(name);
     }
-    const { api } = await run(program);
+    const { text, api } = await run(program);
+    assert.doesNotMatch(text, /^ {4}.*\)\[keys\[0\]\];$/m, "nothing reads through a loan that is not used");
     for (const name of Object.keys(ways)) {
         const one = { row: Int32Array.of(0, 0, 0) }, other = { row: Int32Array.of(0, 0, 0) };
         api[name](one, 2, other);
@@ -503,4 +597,42 @@ test("a value comes back from shared memory as it was", async () => {
     assert.deepEqual(whole, [-3, true, false]);
     assert.deepEqual(arms.slice(0, 2), [arms[2], null]);
     assert.match(text, /"Lock", site, 3, 7\)/);
+});
+
+test("a constant without parts is written in place, and a name of the module needs no second one", async () => {
+    const { program, int32 } = start();
+    const either = program.union(int32, program.text), base = program.constant("base", int32, program.number(5));
+    const plain = program.code(), out = plain.output(either);
+    plain.writeConstant([out], program.aggregate(either, [program.number(7)]));
+    plain.end();
+    plain.done("plain", out);
+    const take = program.external("take", "./provided.mjs", [int32, int32], int32), code = program.code(), a = code.input(int32);
+    const inputs = [code.constant(code.temporary(int32), base), code.compute(code.temporary(int32), "Add", [a], 1)];
+    finish(code, "sum", int32, code.callExternal(take, inputs, code.temporary(int32)));
+    const { text, api } = await run(program, "export function take(left, right) { return left + right; }");
+    assert.deepEqual([api.plain(), api.sum(2)], [7, 8]);
+    assert.match(text, /return 7;/);
+    assert.match(text, /return take\(base, \$\d+\);/);
+});
+
+test("a loan that comes from two fields has the key of the one it comes from", async () => {
+    const { program, pixel, int32 } = start(), set = setter(program);
+    const cursor = program.record("Cursor", { first: [int32, "change"], second: [int32, "change"], third: int32 });
+    const body = program.code(), at = body.input(pixel, "change"), next = body.input(int32), count = body.input(int32), slot = body.local(cursor), both = body.local(int32, "change");
+    const loan = position => body.loan([at, target(pixel), field(position, int32)], int32);
+    body.begin(slot);
+    body.write([slot, field(0, int32)], loan(0));
+    body.write([slot, field(1, int32)], loan(1));
+    body.write([slot, field(2, int32)], count);
+    body.complete(slot);
+    for (const position of [0, 1]) {
+        body.move(both, [slot, field(position, int32)]);
+        body.call(set, [body.loan([both, target(int32)], int32), body.compute(body.temporary(int32), "Add", [next], position)]);
+    }
+    const direct = body.move(body.local(int32, "change"), [slot, field(0, int32)]);
+    const sum = body.compute(body.temporary(int32), "Add", [direct, target(int32)], [direct, target(int32)]);
+    finish(body, "run", int32, sum);
+    const { api } = await run(program), one = { red: 0, blue: 0 };
+    assert.equal(api.run(one, 5, 0), 10);
+    assert.deepEqual(one, { red: 5, blue: 6 });
 });
