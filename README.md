@@ -9,17 +9,20 @@ or generated application needs no installed host package.
 
 ## Call your first library
 
-Follow [the build instructions](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#starting-compiler)
-in the sibling frontend. Run
-`npm ci --ignore-scripts` and `npm run build` in this repository. Then compile
-[tick.ts](examples/tick.ts).
+Install the prebuilt compiler in an empty directory. It includes the CLI,
+the public checker and emitter APIs, and [tick.ts](examples/tick.ts).
+Use Node 22.18, 24.24 or 26.13, or a later release of the same major
+version. For embedding, use a regular dependency and import
+`@tsonic/javascript`.
 
 ```sh
-node dist/driver.js --out out/pixel --library examples/tick.ts --export tick
+npm install --save-dev @tsonic/javascript@0.2.0
+cp node_modules/@tsonic/javascript/examples/tick.ts tick.ts
+npx tsonic-js --out out/pixel --library tick.ts --export tick
 ```
 
 The library publishes a `manifest.json` and an ESM module. Save the
-following caller as `call.mjs` in the repository root and run `node call.mjs`.
+following caller as `call.mjs` next to `tick.ts` and run `node call.mjs`.
 
 ```js
 import { readFile } from "node:fs/promises";
@@ -52,10 +55,11 @@ Its internal helper returns the quieter channel as a base plus a selector.
 
 ## Build and emit
 
-Build on Linux x64 with Node 26.13.1. The build downloads the
-[starting compiler](https://github.com/tsoniclang/tsonic-javascript/releases/download/bootstrap-js-1/bootstrap-js-1.json.gz) and checks its SHA-256
-digest before use. Set `TSONIC_BOOTSTRAP` to an absolute path to that
-file for offline builds. A failed download or bad file stops the build.
+For the remaining examples use sibling [frontend](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#starting-compiler)
+and target source checkouts. Build on Linux x64 with Node 26.13.1.
+The builder downloads the [0.2.0 npm tarball](https://registry.npmjs.org/@tsonic/javascript/-/javascript-0.2.0.tgz)
+and checks its SHA-512 integrity before extracting the compiler. Set
+`TSONIC_BOOTSTRAP` to the absolute path of that file for offline builds. A failed download or bad file stops the build.
 Refresh the local development dependency after changing
 `../tsonic`. All input projects use the linked compiler at runtime.
 
@@ -351,6 +355,7 @@ mkdir -p .temp
 node ../tsonic/scripts/frontend-project.mjs .temp/input
 node scripts/verify-platform.mjs .temp/input .temp/runtime
 node scripts/build-frontend.mjs .temp/input .temp/runtime .temp/initial --target
+diff -qr dist/compiler .temp/initial
 node scripts/check-frontend.mjs .temp/input .temp/initial --target .temp/first
 diff -qr .temp/initial .temp/first
 node scripts/check-frontend.mjs .temp/input .temp/first --target .temp/second
@@ -370,11 +375,11 @@ checks the combined compiler without emitting files.
 
 ### Clean rebuild
 
-Take the following files from the installed JavaScript package into a
+Take the following files from the built JavaScript source checkout into a
 fresh directory alongside the exported `input/src`, `input/project.json`, `input/input.ts`
 and the complete `.temp/first` output renamed to `emitted`.
 
-- All portable `src/*.ts` files in the package
+- All portable `src/*.ts` files in the checkout
 - `scripts/check-frontend.mjs`, `scripts/load-compiler.mjs`,
   `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
   `scripts/target-sources.mjs` and `scripts/platform-files.mjs`
@@ -401,18 +406,16 @@ match in `.temp/initial`, `.temp/first` and each later rebuild. The
 manifest SHA-256 is
 `12f3e26d0c82025f9ce25893beaa6224c9a1d2dc3245baba5eb2968042622b83`.
 
-The starting compiler is older. It builds the current emitter into
-`dist/compiler`. When that emitter builds `.temp/initial`, it can share
-constant records passed to a proven field comparison. The [eligibility
-check](src/constants.ts) excludes writable and borrowed fields, arrays,
-cleanup, indirect calls and escaping arguments. In this compiler, 2,127
-private constants replace 3,420 inline arguments. Restoring the original
-expressions reproduces the previous output byte for byte. The normal
-regeneration check begins at `.temp/initial`.
+The npm compiler already applies the [constant sharing rule](src/constants.ts).
+`dist/compiler` now matches `.temp/initial` and every later rebuild.
+Compared with the compiler shipped inside 0.2.0, 122 modules now share
+2,127 private constants across 3,420 arguments. Expanding them reproduces
+the previous bytes exactly. The manifest and provider files are unchanged.
 
-The integrated run passed 911 frontend checks and 116 JS checks, with
-751 overlapping checks against a separately installed host. A separate
-download test checks refusal paths. The
+The npm-based build passed 913 frontend and 116 JavaScript checks.
+The [recovery guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#recover-the-archive)
+uses the [release metadata](docs/recovery/0.2.0) to recreate the tarball.
+The earlier cutover repeated 751 checks against an installed host. The
 [replay](test/replay/README.md) covers 99 emissions, 31 refusals and
 126 executions. It includes one additional program that mutates a
 returned object and repeats the comparison. The frozen projects below
@@ -468,7 +471,7 @@ allocated 4.10 GB against 1.36 GB.
 
 ### Limits of this result
 
-- The runs used Linux x64 and Node 26.13.1. The declared Node minimum of 22.18 was untested in this verification.
+- The full suites and rebuilds used Linux x64 and Node 26.13.1. Packed installs on Linux x64 checked the API, compiled the pixel and ran the output under Node 22.18.0, 22.24.0, 24.24.0 and 26.13.1.
 - [Worker ownership](#worker-ownership) requires the same build on both agents and a transferable payload throughout. Worker mutexes require a [supported fixed layout](#worker-mutexes). A receiver that dies before releasing a transferred owner leaks that owner.
 - The cutover adds independent Tsonic readers. Standalone and linked traversal match the historical F01 observation. Internal storage tests run against separate test roots, and malformed JavaScript inputs exercise the installed package.
 - A generic `Pair` forwarding ambiguous input lifetimes needs explicit origins for each field. A returned callable or interface may retain its input. Use an owned flag such as `owned<boolean>` when a factory must be independent.

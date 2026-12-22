@@ -1,7 +1,7 @@
 import { targetSources, formats } from "./target-sources.mjs";
 
 export const target = {
-    bootstrap: "dd1f2cb1a6f870d39d11cb9bbdb296c7a8b1122d6aedc4ceb649af88e07c48e8",
+    bootstrap: "sha512-/k8CRiofrOlihJ9TpxLUo8OscfWUnYDb1yuzSTvTWq/aNxQLVeQLLvVfzuDv4QuRqiTg6eDSTboIi6HM6rAT/A==",
     roots: ["src", "compiler", "cli", "scripts", "runtime"],
     instance: "@tsonic/javascript",
     extend: targetSources,
