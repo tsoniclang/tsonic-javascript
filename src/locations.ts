@@ -1,5 +1,5 @@
 import type { CheckedUse, NodeRef } from "@tsonic/host";
-import { type ParameterHome, type Plan, type Procedure } from "./plan.js";
+import { type Home, type Plan, type Procedure } from "./plan.js";
 import { item, quote } from "./text.js";
 
 export function parameter(use: CheckedUse): number {
@@ -17,18 +17,34 @@ export function ungroup(plan: Plan, proc: Procedure, start: NodeRef): CheckedUse
 class Connection {
     readonly proc: Procedure;
     readonly actual: CheckedUse;
-    readonly formal: ParameterHome;
-    readonly incoming: ParameterHome | null;
+    readonly formal: Home;
+    readonly incoming: Home | null;
 
-    constructor(proc: Procedure, actual: CheckedUse, formal: ParameterHome) {
+    constructor(plan: Plan, proc: Procedure, actual: CheckedUse, formal: Home) {
         this.proc = proc;
         this.actual = actual;
         this.formal = formal;
         this.incoming = null;
-        if (actual.kind() === "ParameterRead" || actual.kind() === "ParameterPlace") {
+        if (actual.kind() === "LocalRead" || actual.kind() === "LocalPlace") {
+            if (actual.localAccess() === "Mut") this.incoming = proc.loan(actual.local());
+        } else if (actual.kind() === "SourceCall" || actual.kind() === "MethodCall" && actual.endpoint() === "SourceEndpoint") {
+            this.incoming = plan.require(actual.entry()).result;
+        } else if (actual.kind() === "ParameterRead" || actual.kind() === "ParameterPlace") {
             const index = parameter(actual);
             if (proc.signature.parameterAccess(index) === "MutArgument") this.incoming = item(proc.homes, index);
         }
+    }
+}
+
+function connect(plan: Plan, proc: Procedure, source: NodeRef, target: Home, links: Connection[]): void {
+    const pending = [source];
+    while (pending.length !== 0) {
+        const use = ungroup(plan, proc, item(pending, pending.length - 1));
+        pending.pop();
+        if (use.kind() === "Conditional") {
+            const arms = proc.node(use.node()).children();
+            pending.push(arms.at(1), arms.at(2));
+        } else links.push(new Connection(plan, proc, use, target));
     }
 }
 
@@ -68,9 +84,20 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 const index = parameter(use);
                 if (proc.signature.parameterAccess(index) === "MutArgument") item(proc.homes, index).indirect = true;
             }
-            if (role === "BindLocal" && use.localAccess() !== "Value") {
+            if (role === "BindLocal" && use.localAccess() === "Mut") {
                 const children = proc.node(site).children();
-                retain(plan, proc, ungroup(plan, proc, children.at(children.count() - 1)));
+                const home = proc.loan(site);
+                const kind = plan.type(use.type()).kind();
+                if (kind !== "Nominal" && kind !== "FixedArray") home.indirect = true;
+                connect(plan, proc, children.at(children.count() - 1), home, links);
+            }
+            if ((role === "ReplaceLocal" || role === "ConditionalLocalWrite") && use.localAccess() === "Mut") {
+                proc.loan(use.local()).indirect = true;
+            }
+            if (role === "Return" && proc.signature.resultAccess() === "Mut") {
+                const kind = plan.type(proc.signature.resultType()).kind();
+                if (kind !== "Nominal" && kind !== "FixedArray") proc.result.indirect = true;
+                connect(plan, proc, proc.node(site).children().at(0), proc.result, links);
             }
             if (role === "ExternalCall" || role === "ExternalValue") plan.provider(proc, use);
             if (role === "FunctionValue") plan.require(use.entry());
@@ -83,8 +110,7 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
                 const callee = plan.require(use.entry());
                 for (let index = 0; index < use.argumentCount(); index += 1) {
                     if (use.argumentAccess(index) === "MutArgument") {
-                        const actual = ungroup(plan, proc, use.argumentAt(index));
-                        links.push(new Connection(proc, actual, item(callee.homes, index)));
+                        connect(plan, proc, use.argumentAt(index), item(callee.homes, index), links);
                     }
                 }
             }
@@ -108,8 +134,8 @@ export function planLocations(plan: Plan): void {
     for (let i = 0; i < plan.entries.length && plan.diagnostic === null; i += 1) {
         discover(plan, item(plan.entries, i), links);
     }
-    const upstream = new Map<ParameterHome, ParameterHome[]>();
-    const pending: ParameterHome[] = [];
+    const upstream = new Map<Home, Home[]>();
+    const pending: Home[] = [];
     for (const edge of links) {
         if (edge.incoming === null) continue;
         let callers = upstream.get(edge.formal);
@@ -135,9 +161,27 @@ export function planLocations(plan: Plan): void {
     for (const proc of plan.entries) {
         if (proc.exported) for (const home of proc.homes) if (home.indirect) home.include("0");
     }
+    const downstream = new Map<Home, Home[]>();
     for (const edge of links) {
         if (!edge.formal.indirect) continue;
-        if (edge.incoming !== null) edge.formal.include(null);
-        else edge.formal.include(retain(plan, edge.proc, edge.actual));
+        if (edge.incoming === null) edge.formal.include(retain(plan, edge.proc, edge.actual));
+        else {
+            const targets = downstream.get(edge.incoming);
+            if (targets === undefined) downstream.set(edge.incoming, [edge.formal]);
+            else targets.push(edge.formal);
+        }
+    }
+    // A selector goes from unknown to a single key to varying at most once.
+    for (const source of downstream.keys()) pending.push(source);
+    while (pending.length > 0) {
+        const source = pending.pop();
+        if (source === undefined || (!source.dynamic && source.selector === null)) continue;
+        const targets = downstream.get(source);
+        if (targets === undefined) continue;
+        for (const target of targets) {
+            if (target.dynamic || (!source.dynamic && target.selector === source.selector)) continue;
+            target.include(source.dynamic ? null : source.selector);
+            pending.push(target);
+        }
     }
 }

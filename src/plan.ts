@@ -50,7 +50,7 @@ export class OutputModule {
     }
 }
 
-export class ParameterHome {
+export class Home {
     indirect = false;
     // A constant selector can be omitted from the physical arguments.
     selector: string | null = null;
@@ -70,7 +70,9 @@ export class Procedure {
     readonly signature: CheckedType;
     readonly name: string;
     readonly parameters: string[] = [];
-    readonly homes: ParameterHome[] = [];
+    readonly homes: Home[] = [];
+    readonly result = new Home();
+    private readonly loans = new Map<number, Home>();
     readonly constructorBody: boolean;
     readonly receiver: boolean;
     readonly boxed: NodeRef[] = [];
@@ -86,7 +88,8 @@ export class Procedure {
         this.signature = plan.type(this.entry.callableType());
         const definition = this.node(this.entry.functionNode());
         this.constructorBody = definition.kind() === "Constructor";
-        this.receiver = this.entry.containingType() !== null && !this.constructorBody;
+        this.receiver = this.entry.containingType() !== null && !this.constructorBody
+            && plan.use(this, this.entry.functionNode()).kind() !== "StaticMethod";
         const owner = this.declaration.containingDeclaration();
         const wanted = this.constructorBody && owner !== null ? plan.declaration(owner).name() : this.entry.name();
         const generated = plan.prefix + "function" + decimal(slot);
@@ -96,13 +99,23 @@ export class Procedure {
             const child = this.node(children.at(position));
             if (child.kind() !== "Parameter") continue;
             const name = this.node(child.children().at(0)).name();
-            this.homes.push(new ParameterHome());
+            this.homes.push(new Home());
             this.parameters.push(bindingName(name, plan.prefix + "arg", this.parameters.length));
         }
         if (this.parameters.length !== this.signature.parameterCount()) throw new Error("Crossed parameter positions");
     }
 
     node(site: NodeRef): CheckedNode { return read(this.module.source.node(site)); }
+
+    loan(site: NodeRef): Home {
+        const position = this.node(site).span().start();
+        let home = this.loans.get(position);
+        if (home === undefined) {
+            home = new Home();
+            this.loans.set(position, home);
+        }
+        return home;
+    }
 
     box(site: NodeRef): void {
         if (!this.isBoxed(site)) this.boxed.push(site);

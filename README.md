@@ -14,6 +14,7 @@ Repeat `npm ci` after rebuilding the host.
 npm ci
 npm run build
 node dist/driver.js --out out/pixel --library examples/tick.ts --export tick
+node dist/driver.js --out out/levels --library examples/levels.ts --export balance
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -22,8 +23,9 @@ by all other project sources under the current working directory. Repeat
 `--export NAME` for additional library functions. The installed command is
 `tsonic-js`.
 
-The library exposes `tick` from `module0.mjs`. It takes a mutable pixel with
-an integer `red` field. The application imports its dependencies from
+The pixel library exposes `tick` from `module0.mjs`. It takes a mutable pixel with
+an integer `red` field. The levels library writes through the channel selected by a
+mutable return. The application imports its dependencies from
 `module1.mjs`. Only `start.mjs` invokes the application entry.
 
 ## Embedding

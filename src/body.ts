@@ -38,6 +38,7 @@ export class Body {
     private readonly scratch: string[] = [];
     private readonly aliases: Alias[] = [];
     private depth = 0;
+    private keyBuffer = false;
 
     constructor(plan: Plan, proc: Procedure) {
         this.plan = plan;
@@ -87,6 +88,31 @@ export class Body {
         const use = ungroup(this.plan, this.proc, site);
         const role = use.kind();
         const children = this.proc.node(use.node()).children();
+        if (role === "SourceCall" || role === "MethodCall" && use.endpoint() === "SourceEndpoint") {
+            const home = this.plan.require(use.entry()).result;
+            if (!home.indirect) return new Place(this.invocation(use), null, "");
+            if (!home.dynamic && home.selector !== null) return new Place(this.invocation(use), home.selector, "");
+            this.keyBuffer = true;
+            const buffer = this.plan.prefix + "keys";
+            const base = this.temp();
+            const key = this.temp();
+            return new Place(base, key, base + " = " + this.invocation(use, buffer) + ", " + key + " = " + buffer + "[0], ");
+        }
+        if (role === "Conditional") {
+            const condition = this.expression(children.at(0));
+            const first = this.address(children.at(1), false);
+            const second = this.address(children.at(2), false);
+            if (first.key === second.key) {
+                const base = "(" + condition + " ? " + first.withSetup(first.base) + " : " + second.withSetup(second.base) + ")";
+                return new Place(base, first.key, "");
+            }
+            if (first.key === null || second.key === null) return new Place(this.fail(site, "Incompatible conditional places"), null, "");
+            const base = this.temp();
+            const key = this.temp();
+            const choose = condition + " ? (" + first.setup + base + " = " + first.base + ", " + key + " = " + first.key + ")"
+                + " : (" + second.setup + base + " = " + second.base + ", " + key + " = " + second.key + ")";
+            return new Place(base, key, "(" + choose + "), ");
+        }
         if (role === "FieldRead" || role === "FieldPlace" || role === "FieldCopy") {
             const base = this.expression(children.at(0));
             const key = quote(this.plan.declaration(use.declaration()).name());
@@ -146,7 +172,7 @@ export class Body {
         return this.fail(site, "No zero storage for " + element);
     }
 
-    private invocation(use: CheckedUse): string {
+    private invocation(use: CheckedUse, output: string | null = null): string {
         const role = use.kind();
         const site = use.node();
         const args: string[] = [];
@@ -185,6 +211,7 @@ export class Body {
             if (home.dynamic || home.selector === null) args.push(address.key);
             else if (home.selector !== address.key) return this.fail(actual, "Inconsistent field location");
         }
+        if (output !== null) args.push(output);
         return target + "(" + args.join(", ") + ")";
     }
 
@@ -270,7 +297,11 @@ export class Body {
             if (from === null || to === null) return this.fail(site, "Missing numeric conversion domain");
             return helpers.convert(from, to, use.conversionRule(), use.arithmeticPolicy(), this.expression(arg));
         }
-        if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall"
+        if (role === "SourceCall" || role === "MethodCall" && use.endpoint() === "SourceEndpoint") {
+            const result = this.address(site, false);
+            return result.withSetup(result.read());
+        }
+        if (role === "MethodCall" || role === "ValueCall" || role === "ExternalCall"
             || role === "Construct" || role === "OperatorCall") return this.invocation(use);
         if (role === "FunctionValue") return this.plan.call(this.proc, use.entry());
         if (role === "ExternalValue") return this.plan.provider(this.proc, use) ?? "";
@@ -285,7 +316,8 @@ export class Body {
         }
         return this.fail(site, "Unsupported expression " + role);
     }
-private declaration(use: CheckedUse): string {
+
+    private declaration(use: CheckedUse): string {
         const site = use.node();
         const node = this.proc.node(site);
         const children = node.children();
@@ -293,12 +325,14 @@ private declaration(use: CheckedUse): string {
         const boxed = this.proc.isBoxed(site);
         if (use.kind() === "DeclareLocal") return "let " + name + (boxed ? " = []" : "");
         const source = children.at(children.count() - 1);
-        if (use.localAccess() !== "Value") {
+        if (use.localAccess() === "Mut" && this.proc.loan(site).indirect) {
             const location = this.address(source, false);
             if (location.key === null) return this.fail(source, "Borrowed initializer requires addressable storage");
-            const key = this.plan.prefix + "slot" + decimal(node.span().start());
+            const home = this.proc.loan(site);
+            const fixed = !home.dynamic && home.selector !== null;
+            const key = fixed ? location.key : this.plan.prefix + "slot" + decimal(node.span().start());
             this.aliases.push(new Alias(site, new Place(name, key, "")));
-            return "const " + name + " = " + location.withSetup(location.base) + ", " + key + " = " + location.key;
+            return "const " + name + " = " + location.withSetup(location.base) + (fixed ? "" : ", " + key + " = " + location.key);
         }
         const value = this.expression(source);
         return (node.kind() === "Const" ? "const " : "let ") + name + " = " + (boxed ? "[" + value + "]" : value);
@@ -356,6 +390,15 @@ private declaration(use: CheckedUse): string {
         const parts = node.children();
         if (role === "Return") {
             if (parts.count() === 0) return this.proc.constructorBody ? "return " + this.receiver + ";" : "return;";
+            const result = this.proc.result;
+            if (result.indirect) {
+                const address = this.address(parts.at(0), false);
+                if (address.key === null) return this.fail(site, "Mutable result needs a stable home");
+                if (!result.dynamic && result.selector !== null) return "return " + address.withSetup(address.base) + ";";
+                const base = this.temp();
+                return "return (" + address.setup + base + " = " + address.base + ", " + this.plan.prefix
+                    + "out[0] = " + address.key + ", " + base + ");";
+            }
             return "return " + this.expression(parts.at(0)) + ";";
         }
         if (role === "Throw") return "throw " + this.expression(parts.at(0)) + ";";
@@ -395,7 +438,6 @@ private declaration(use: CheckedUse): string {
     render(): string {
         const entry = this.proc.entry;
         if (this.proc.declaration.functionKind() !== "Ordinary") return this.fail(entry.functionNode(), "Deferred function");
-        if (this.proc.signature.resultAccess() !== "Value") return this.fail(entry.functionNode(), "A borrowed result needs an address");
         const args: string[] = [];
         const setup: string[] = [];
         if (this.proc.receiver) args.push(this.receiver);
@@ -407,7 +449,10 @@ private declaration(use: CheckedUse): string {
             if (home.indirect && (home.dynamic || home.selector === null)) args.push(this.selector(i));
             if (this.proc.boxedParameters.has(i)) setup.push(name + " = [" + name + "];");
         }
+        const result = this.proc.result;
+        if (result.indirect && (result.dynamic || result.selector === null)) args.push(this.plan.prefix + "out");
         const body = this.statement(entry.body(), "");
+        if (this.keyBuffer) setup.push("const " + this.plan.prefix + "keys = [];");
         if (this.scratch.length !== 0) setup.push("let " + this.scratch.join(", ") + ";");
         const lead = setup.length === 0 ? "" : "\n    " + setup.join("\n    ");
         const tail = this.proc.constructorBody ? "    return " + this.receiver + ";\n" : "";
