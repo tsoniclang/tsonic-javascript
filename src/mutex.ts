@@ -48,7 +48,7 @@ export class Mutexes {
             const count = type.alternativeCount();
             const width = count <= 256 ? 1 : count <= 65536 ? 2 : 4;
             const tag = "Uint" + decimal(width * 8);
-            const tagged = plan.unions.tagged(plan, ref);
+            const tagged = plan.unions.tagged(plan.program, ref);
             const address = "view, offset + " + decimal(width);
             const cases: string[] = [];
             path.push(ref);
@@ -58,7 +58,7 @@ export class Mutexes {
                 const child = absent ? null : this.layout(plan, proc, site, arm, path);
                 if (!absent && child === null) return null;
                 const index = decimal(i);
-                const test = plan.unions.check(plan, arm, tagged, "value");
+                const test = plan.unions.check(plan.program, arm, tagged, "value");
                 stores.push("if (" + test + ") {", "    view.set" + tag + "(offset, " + index + ", true);");
                 let result = "null";
                 if (child !== null) {

@@ -94,12 +94,12 @@ export class Releases {
                 }
             }
         } else if (kind === "Union") {
-            const tagged = plan.unions.tagged(plan, ref);
+            const tagged = plan.unions.tagged(plan.program, ref);
             for (let i = 0; i < type.alternativeCount(); i += 1) {
                 const arm = type.alternative(i);
                 const release = this.component(plan, proc, site, arm, row, depth);
                 if (release === null) continue;
-                const test = plan.unions.check(plan, arm, tagged, "value");
+                const test = plan.unions.check(plan.program, arm, tagged, "value");
                 actions.push("if (" + test + ") " + release + "(" + (tagged ? "value.value" : "value") + ");");
             }
         } else if (kind === "Callable") {

@@ -61,7 +61,7 @@ export function taggedPayload(plan: Plan, use: CheckedUse): boolean {
     const role = use.kind();
     return (role === "LocalRead" || role === "LocalPlace" || role === "FieldRead" || role === "FieldPlace"
         || role === "IndexRead" || role === "IndexPlace" || role === "ParameterRead" || role === "ParameterPlace")
-        && plan.unions.tagged(plan, use.storageType()) && plan.type(use.type()).kind() !== "Union";
+        && plan.unions.tagged(plan.program, use.storageType()) && plan.type(use.type()).kind() !== "Union";
 }
 
 function connect(plan: Plan, proc: Procedure, scope: Captures | null, source: NodeRef, target: Home, links: Connection[], payload = true): void {

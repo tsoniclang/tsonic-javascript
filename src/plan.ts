@@ -24,7 +24,7 @@ export class OutputModule {
     readonly published = new Set<string>();
     readonly procedures = new Map<number, Procedure[]>();
     readonly helpers: Helpers;
-    readonly copies = new Copies();
+    readonly copies: Copies;
     readonly releases = new Releases();
     readonly mutexes = new Mutexes();
     private readonly names = new Set<string>();
@@ -32,6 +32,7 @@ export class OutputModule {
 
     constructor(ref: ModuleRef, source: SourceUnit, position: number, prefix: string) {
         this.helpers = new Helpers(prefix);
+        this.copies = new Copies(prefix);
         this.ref = ref;
         this.source = source;
         this.path = "module" + decimal(position) + ".mjs";

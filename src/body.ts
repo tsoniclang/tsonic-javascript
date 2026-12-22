@@ -1,3 +1,4 @@
+import { Temporaries } from "./unions.js";
 import { item } from "./platform/rows.js";
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { deferred, taskSource } from "./deferred.js";
@@ -54,7 +55,7 @@ export class Body {
     private readonly plan: Plan;
     private readonly proc: Procedure;
     private readonly receiver: string;
-    private readonly scratch: string[] = [];
+    private scratch: Temporaries;
     private readonly pending: string[] = [];
     private readonly aliases: Alias[] = [];
     private depth = 0;
@@ -71,6 +72,7 @@ export class Body {
     constructor(plan: Plan, proc: Procedure) {
         this.plan = plan;
         this.proc = proc;
+        this.scratch = new Temporaries(plan.prefix);
         this.receiver = plan.prefix + "self";
         this.returnType = proc.entry.resultType();
         this.returnHome = proc.result;
@@ -85,9 +87,7 @@ export class Body {
     }
 
     private temp(): string {
-        const name = this.plan.prefix + "t" + decimal(this.scratch.length);
-        this.scratch.push(name);
-        return name;
+        return this.scratch.next();
     }
 
     private local(site: NodeRef): string {
@@ -204,7 +204,7 @@ export class Body {
 
     private constant(site: NodeRef, value: CheckedConstant, storage: TypeRef): string {
         const expression = this.materialize(site, value);
-        return this.plan.unions.adapt(this.plan, value.type(), storage, expression, () => this.temp());
+        return this.plan.unions.adapt(this.plan.program, value.type(), storage, expression, this.scratch);
     }
 
     private materialize(site: NodeRef, value: CheckedConstant): string {
@@ -432,7 +432,7 @@ export class Body {
         if (role === "LocalRead" || role === "LocalCopy" || role === "ParameterRead" || role === "ParameterCopy"
             || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy"
             || role === "PayloadRead" || role === "PayloadCopy") {
-            raw = this.plan.unions.adapt(this.plan, use.storageType(), use.type(), raw, () => this.temp());
+            raw = this.plan.unions.adapt(this.plan.program, use.storageType(), use.type(), raw, this.scratch);
         }
         const result = this.deliver(use, use.type(), raw, copy, observed, expected);
         this.depth -= 1;
@@ -441,7 +441,12 @@ export class Body {
 
     private deliver(use: CheckedUse, type: TypeRef, raw: string, copy: boolean, observed: boolean, expected: TypeRef | null): string {
         const site = use.node();
-        let value = copy && this.plan.diagnostic === null ? this.proc.module.copies.emit(this.plan, this.proc, site, type, raw) : raw;
+        let value = raw;
+        if (copy && this.plan.diagnostic === null) {
+            value = this.proc.module.copies.emit(this.plan.program, this.plan.unions, this.proc.module.helpers, type, raw);
+            const error = this.proc.module.copies.error;
+            if (error !== null) return this.fail(site, error);
+        }
         const supply = use.interfaceDelivery();
         if (supply !== null && this.plan.diagnostic === null) {
             const fields = ["value: " + value];
@@ -462,7 +467,7 @@ export class Body {
             }
         }
         if (expected !== null && this.plan.type(expected).kind() === "Union" && this.plan.diagnostic === null) {
-            value = this.plan.unions.adapt(this.plan, supply?.interfaceType() ?? type, expected, value, () => this.temp());
+            value = this.plan.unions.adapt(this.plan.program, supply?.interfaceType() ?? type, expected, value, this.scratch);
         }
         return value;
     }
@@ -538,7 +543,7 @@ export class Body {
         if (role === "Not") return "(!" + this.expression(children.at(0)) + ")";
         if (role === "TypeTest") {
             const arg = use.argumentAt(0);
-            return this.plan.unions.partition(this.plan, this.use(arg).type(), use.matchedType(), use.remainingType(),
+            return this.plan.unions.partition(this.plan.program, this.use(arg).type(), use.matchedType(), use.remainingType(),
                 this.expression(arg, null, true), this.temp());
         }
         if (role === "Conditional") return "(" + this.expression(children.at(0)) + " ? " + this.expression(children.at(1), use.type(), observed)
@@ -548,11 +553,11 @@ export class Body {
             const left = this.expression(first, null, observed);
             const right = this.expression(children.at(1), use.type(), observed);
             const from = this.use(first).type();
-            if (this.plan.unions.tagged(this.plan, from) === this.plan.unions.tagged(this.plan, use.type())) {
+            if (this.plan.unions.tagged(this.plan.program, from) === this.plan.unions.tagged(this.plan.program, use.type())) {
                 return "(" + left + " ?? " + right + ")";
             }
             const temp = this.temp();
-            const present = this.plan.unions.adapt(this.plan, use.presentType(), use.type(), temp, () => this.temp());
+            const present = this.plan.unions.adapt(this.plan.program, use.presentType(), use.type(), temp, this.scratch);
             return "(" + temp + " = " + left + ", " + temp + " === null ? " + right + " : " + present + ")";
         }
         if (role === "AndThen" || role === "OrElse" || role === "Equal" || role === "NotEqual") {
@@ -935,7 +940,8 @@ export class Body {
 
     private preamble(setup: string[]): string {
         if (this.keyBuffer) setup.push("const " + this.plan.prefix + "keys = [];");
-        if (this.scratch.length !== 0) setup.push("let " + this.scratch.join(", ") + ";");
+        const declaration = this.scratch.declaration();
+        if (declaration !== "") setup.push(declaration);
         return setup.length === 0 ? "" : "\n    " + setup.join("\n    ");
     }
 

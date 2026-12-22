@@ -1,120 +1,144 @@
-import { item } from "./platform/rows.js";
-import type { NodeRef, TypeRef } from "@tsonic/host";
-import { numeric } from "./numbers.js";
-import type { Plan, Procedure } from "./plan.js";
-import { decimal, quote } from "./text.js";
+import type { CheckedProgram, TypeRef } from "@tsonic/host";
+import { numeric, type Helpers } from "./numbers.js";
+import type { Unions } from "./unions.js";
+import { type mut, type uint32 } from "./platform/core.js";
+import { createList, appendRow, item, type List, rowCount } from "./platform/rows.js";
+import { concat, decimal, join, join3, join4, join5, quote } from "./text.js";
 
-function scalar(plan: Plan, ref: TypeRef): boolean {
-    const kind = plan.type(ref).kind();
+function intern(rows: mut<List<TypeRef>>, ref: TypeRef): uint32 {
+    const next = rowCount(rows);
+    for (let i: uint32 = 0; i < next; i += 1) {
+        if (item(rows, i).same(ref)) return i;
+    }
+    appendRow(rows, ref);
+    return next;
+}
+
+function scalar(program: CheckedProgram, ref: TypeRef): boolean {
+    const kind = program.type(ref).value().kind();
     return numeric(kind) !== null || kind === "String" || kind === "Boolean" || kind === "Fin" || kind === "Absence";
 }
 
 // Only invoked at a checked copy site. Helpers capture no caller state and
 // operate exclusively on the selected storage shape.
 export class Copies {
-    private readonly types: TypeRef[] = [];
-    private readonly immutable: { ref: TypeRef, share: boolean }[] = [];
+    private types: List<TypeRef>;
+    private examined: List<TypeRef>;
+    private immutable: List<boolean>;
+    private readonly prefix: string;
+    error: string | null;
 
-    private share(plan: Plan, ref: TypeRef): boolean {
-        if (scalar(plan, ref)) return true;
-        const prior = this.immutable.find(row => row.ref.same(ref));
-        if (prior !== undefined) return prior.share;
-        const share = this.inspect(plan, ref);
-        this.immutable.push({ ref, share });
+    constructor(prefix: string) {
+        this.prefix = prefix;
+        this.types = createList<TypeRef>();
+        this.examined = createList<TypeRef>();
+        this.immutable = createList<boolean>();
+        this.error = null;
+    }
+
+    private share(this: mut<Copies>, program: CheckedProgram, unions: Unions, ref: TypeRef): boolean {
+        if (scalar(program, ref)) return true;
+        const index = intern(this.examined, ref);
+        if (index < rowCount(this.immutable)) return item(this.immutable, index);
+        const share = this.inspect(program, unions, ref);
+        appendRow(this.immutable, share);
         return share;
     }
 
-    private inspect(plan: Plan, ref: TypeRef): boolean {
-        const pending = [ref];
-        for (let position = 0; position < pending.length; position++) {
+    private inspect(program: CheckedProgram, unions: Unions, ref: TypeRef): boolean {
+        let pending = createList<TypeRef>();
+        appendRow(pending, ref);
+        for (let position: uint32 = 0; position < rowCount(pending); position += 1) {
             const current = item(pending, position);
-            if (scalar(plan, current)) continue;
-            const type = plan.type(current);
+            if (scalar(program, current)) continue;
+            const read = program.type(current);
+            const type = read.value();
             if (type.kind() === "Union") {
-                if (position === 0 && plan.unions.tagged(plan, current)) return false;
-                for (let i = 0; i < type.alternativeCount(); i++) {
+                if (position === 0 && unions.tagged(program, current)) return false;
+                for (let i: uint32 = 0; i < type.alternativeCount(); i += 1) {
                     const arm = type.alternative(i);
-                    if (!pending.some(value => value.same(arm))) pending.push(arm);
+                    intern(pending, arm);
                 }
                 continue;
             }
             if (type.kind() !== "Nominal" || type.nominalCapability() !== "ImplicitlyCopyable"
                 || type.dropHook() !== null || type.requiresFinish()) return false;
-            for (let i = 0; i < type.fieldCount(); i++) {
-                const field = plan.declaration(type.fieldAt(i));
+            for (let i: uint32 = 0; i < type.fieldCount(); i += 1) {
+                const declaration = program.declaration(type.fieldAt(i));
+                const field = declaration.value();
                 if (!field.isReadonlyField()) return false;
                 if (field.fieldAccess() === "Read") continue;
                 const child = type.fieldType(i);
                 if (field.fieldAccess() !== "Value" || child === null) return false;
-                if (!pending.some(value => value.same(child))) pending.push(child);
+                intern(pending, child);
             }
         }
         return true;
     }
 
-    private require(plan: Plan, ref: TypeRef): string {
-        let index = this.types.findIndex(known => known.same(ref));
-        if (index < 0) {
-            index = this.types.length;
-            this.types.push(ref);
-        }
-        return plan.prefix + "copy" + decimal(index);
+    private require(this: mut<Copies>, ref: TypeRef): string {
+        const index = intern(this.types, ref);
+        return join3(this.prefix, "copy", decimal(index));
     }
 
-    private component(plan: Plan, ref: TypeRef, source: string): string {
-        if (this.share(plan, ref)) return source;
-        const type = plan.type(ref);
-        if (type.kind() === "FixedArray" && this.share(plan, type.typeArgument(0))) return source + ".slice()";
-        return this.require(plan, ref) + "(" + source + ")";
+    private component(this: mut<Copies>, program: CheckedProgram, unions: Unions, ref: TypeRef, source: string): string {
+        if (this.share(program, unions, ref)) return source;
+        const read = program.type(ref);
+        const type = read.value();
+        if (type.kind() === "FixedArray" && this.share(program, unions, type.typeArgument(0))) return concat(source, ".slice()");
+        return join4(this.require(ref), "(", source, ")");
     }
 
-    emit(plan: Plan, proc: Procedure, site: NodeRef, ref: TypeRef, source: string): string {
-        const start = this.types.length;
-        const expression = this.component(plan, ref, source);
-        for (let i = start; i < this.types.length && plan.diagnostic === null; i += 1) {
-            const type = plan.type(item(this.types, i));
+    emit(this: mut<Copies>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, ref: TypeRef, source: string): string {
+        const start = rowCount(this.types);
+        const expression = this.component(program, unions, ref, source);
+        for (let i: uint32 = start; i < rowCount(this.types); i += 1) {
+            const current = item(this.types, i);
+            const read = program.type(current);
+            const type = read.value();
             const kind = type.kind();
-            let copied: string;
+            let copied = "";
             if (kind === "Weak") {
                 copied = "value";
             } else if (kind === "Shared") {
-                proc.module.helpers.define("copy" + decimal(i), "value", "    value.owners += 1n;\n    return value;");
+                helpers.define(concat("copy", decimal(i)), "value", "    value.owners += 1n;\n    return value;");
                 continue;
             } else if (kind === "FixedArray") {
                 const element = type.typeArgument(0);
-                const empty = plan.type(type.typeArgument(1)).staticLow() === 0;
-                copied = empty ? "[]" : "value.map(" + this.require(plan, element) + ")";
+                const empty = program.type(type.typeArgument(1)).value().staticLow() === 0;
+                copied = empty ? "[]" : join3("value.map(", this.require(element), ")");
             } else if (kind === "Nominal") {
-                const fields: string[] = [];
-                for (let slot = 0; slot < type.fieldCount(); slot += 1) {
-                    const field = plan.declaration(type.fieldAt(slot));
-                    const key = "[" + quote(field.name()) + "]";
-                    const child = "value" + key;
+                let fields = createList<string>();
+                for (let slot: uint32 = 0; slot < type.fieldCount(); slot += 1) {
+                    const declaration = program.declaration(type.fieldAt(slot));
+                    const field = declaration.value();
+                    const key = join3("[", quote(field.name()), "]");
+                    const child = concat("value", key);
                     const storage = type.fieldType(slot);
-                    if (field.fieldAccess() === "Read") fields.push(key + ": " + child);
+                    if (field.fieldAccess() === "Read") appendRow(fields, join3(key, ": ", child));
                     else if (field.fieldAccess() !== "Value" || storage === null) {
-                        plan.refuse("JS_OPERATION", "No copy layout for " + field.name(), proc, site);
+                        this.error = concat("No copy layout for ", field.name());
                         return "";
-                    } else fields.push(key + ": " + this.component(plan, storage, child));
+                    } else appendRow(fields, join3(key, ": ", this.component(program, unions, storage, child)));
                 }
-                copied = "{ " + fields.join(", ") + " }";
+                copied = join3("{ ", join(fields, ", "), " }");
             } else if (kind === "Union") {
-                const tagged = plan.unions.tagged(plan, item(this.types, i));
+                const tagged = unions.tagged(program, item(this.types, i));
                 const source = tagged ? "value.value" : "value";
                 copied = "value";
-                for (let slot = 0; slot < type.alternativeCount(); slot += 1) {
+                for (let slot: uint32 = 0; slot < type.alternativeCount(); slot += 1) {
                     const arm = type.alternative(slot);
-                    if (plan.type(arm).kind() === "Absence" || (!tagged && scalar(plan, arm))) continue;
-                    const test = plan.unions.check(plan, arm, tagged, "value");
-                    const child = this.component(plan, arm, source);
-                    const result = tagged ? "{ tag: " + plan.unions.tag(arm) + ", value: " + child + " }" : child;
-                    copied = test + " ? " + result + " : " + copied;
+                    if (program.type(arm).value().kind() === "Absence" || (!tagged && scalar(program, arm))) continue;
+                    const test = unions.check(program, arm, tagged, "value");
+                    const child = this.component(program, unions, arm, source);
+                    const result = tagged ? join5("{ tag: ", unions.tag(arm), ", value: ", child, " }") : child;
+                    copied = join5(test, " ? ", result, " : ", copied);
                 }
             } else {
-                plan.refuse("JS_OPERATION", "No component copy for " + kind, proc, site);
+                this.error = concat("No component copy for ", kind);
                 return "";
             }
-            proc.module.helpers.define("copy" + decimal(i), "value", "    return " + copied + ";");
+            helpers.define(concat("copy", decimal(i)), "value", join3("    return ", copied, ";"));
         }
         return expression;
     }
