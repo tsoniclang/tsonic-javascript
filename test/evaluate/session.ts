@@ -1,59 +1,40 @@
 import { Id } from "@base/id";
 import type { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
 import { AbsentConstant, AggregateConstant, CallableConstant, type ChangedElement, type Constant, type ConstantId, FilledConstant,
     ScalarConstant, TextConstant } from "@core/constant";
 import type { Delivery } from "@core/delivery";
 import type { Closure, Instance } from "@core/function";
-import type { ClosureId, DeliveryId, InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import type { ClosureId, DeliveryId, InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
 import type { ClassLayout, Cleanup, CleanupPart, Field } from "@core/layout";
 import type { Run } from "@core/run";
 import type { Verified } from "@core/verified";
 import { Account } from "@evaluate/account";
 import { Machine } from "@evaluate/machine";
-import { Escaped, NeededConstant, NeededInstance, type Outcome, Produced, Prohibited, Refused } from "@evaluate/outcome";
+import { Escaped, type Outcome, Produced, Prohibited, Refused } from "@evaluate/outcome";
 import { constantOf } from "@evaluate/result";
 import { run } from "@evaluate/run";
 import type { ConstantRows, Source } from "@evaluate/source";
-import type { TrailId } from "@evaluate/value";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Types } from "@types/formation";
 import type { TypeId } from "@types/type-rows";
 import type { Builder } from "../program/client.js";
 
-// The rows of the test program. What is not marked as ready has to be asked for.
+// The rows of the test program. Everything is ready.
 class Rows implements Source, ConstantRows {
     private builder: Builder;
     private body: InstanceId;
-    private lazy: boolean;
-    private instances: Uint32Vector;
-    private constants: Uint32Vector;
 
-    constructor(builder: owned<Builder>, body: uint32, lazy: boolean) {
+    constructor(builder: owned<Builder>, body: uint32) {
         this.builder = move(builder);
         this.body = new Id<InstanceKey>(body);
-        this.lazy = lazy;
-        this.instances = new Uint32Vector(0xffff_ffff);
-        this.constants = new Uint32Vector(0xffff_ffff);
-    }
-
-    provideInstance(this: mut<Rows>, id: uint32): void { this.instances.append(id); }
-    provideConstant(this: mut<Rows>, id: uint32): void { this.constants.append(id); }
-
-    private given(list: Uint32Vector, id: uint32): boolean {
-        if (!this.lazy) return true;
-        for (let position: uint32 = 0; position < list.count(); position += 1) if (list.at(position) === id) return true;
-        return false;
     }
 
     request(): borrow<Verified, this> { return this.builder.rows.instances.at(this.body).code; }
-    ready(instance: InstanceId): boolean { return this.given(this.instances, instance.position); }
+    ready(instance: InstanceId): boolean { return instance.position < this.builder.rows.instances.count(); }
     instance(id: InstanceId): borrow<Instance, this> { return this.builder.rows.instances.at(id); }
     closure(id: ClosureId): borrow<Closure, this> { return this.builder.rows.closures.at(id); }
-    constant(id: ModuleConstantId): ConstantId | null {
-        return this.given(this.constants, id.position) ? this.builder.rows.moduleConstants.at(id).value : null;
-    }
+    constant(id: ModuleConstantId): ConstantId | null { return this.builder.rows.moduleConstants.at(id).value; }
     value(id: ConstantId): Constant { return this.builder.rows.constants.at(id); }
     layout(type: TypeId): ClassLayout | null { return this.builder.rows.classLayout(type); }
     cleanup(type: TypeId): Cleanup | null { return this.builder.rows.cleanup(type); }
@@ -92,18 +73,17 @@ export class Session {
     }
 }
 
-// Evaluates a function of the program. With `lazy` every function and constant has to be asked for.
-export function begin(builder: owned<Builder>, body: uint32, lazy: boolean, account: owned<Account>): Session {
-    return new Session(new Rows(move(builder), body, lazy), move(account));
+// Evaluates a function of the program.
+export function begin(builder: owned<Builder>, body: uint32, account: owned<Account>): Session {
+    return new Session(new Rows(move(builder), body), move(account));
 }
 export function createAccount(steps: uint32, frames: uint32, bytes: uint32): Account { return new Account(steps, frames, bytes); }
 
 function label(outcome: Outcome): string {
     if (is<Produced>(outcome)) return "produced";
-    if (is<NeededInstance>(outcome)) return "instance";
-    if (is<NeededConstant>(outcome)) return "constant";
     if (is<Prohibited>(outcome)) return "prohibited";
-    return is<Escaped>(outcome) ? "escaped" : "refused";
+    if (is<Escaped>(outcome)) return "escaped";
+    return is<Refused>(outcome) ? "refused" : "needed";
 }
 
 // Runs to the next outcome and gives its name.
@@ -113,45 +93,12 @@ export function go(session: mut<Session>): string {
     return label(outcome);
 }
 
-// What was asked for. It is ready from now on.
-export function provide(session: mut<Session>): uint32 {
-    const outcome = session.outcome;
-    if (is<NeededInstance>(outcome)) {
-        session.rows.provideInstance(outcome.instance.position);
-        return outcome.instance.position;
-    }
-    if (!is<NeededConstant>(outcome)) throw new Error("Nothing is needed");
-    session.rows.provideConstant(outcome.constant.position);
-    return outcome.constant.position;
-}
-
 export function usedSteps(session: Session): uint32 { return session.account.usedSteps(); }
-export function usedFrames(session: Session): uint32 { return session.account.usedFrames(); }
-export function usedBytes(session: Session): uint32 { return session.account.usedBytes(); }
-
-function trailOf(outcome: Outcome | null): TrailId | null {
-    if (is<Prohibited>(outcome)) return outcome.trail;
-    if (is<Escaped>(outcome)) return outcome.trail;
-    return is<Refused>(outcome) ? outcome.trail : null;
-}
-export function trailCount(session: Session): uint32 {
-    const trail = trailOf(session.outcome);
-    return trail === null ? 0 : session.machine.trail(trail).count();
-}
-export function trailAt(session: Session, position: uint32): uint32 {
-    const trail = trailOf(session.outcome);
-    if (trail === null) throw new Error("There is no trail");
-    return session.machine.trail(trail).at(position).node.position;
-}
 export function fault(session: Session): string {
     const outcome = session.outcome;
     if (is<Escaped>(outcome)) return outcome.fault.label;
     if (is<Refused>(outcome)) return outcome.shortage.resource.label;
     return "";
-}
-export function requested(session: Session): uint32 {
-    const outcome = session.outcome;
-    return is<Refused>(outcome) ? outcome.shortage.requested : 0;
 }
 
 // Makes the constant of a produced value, and gives the name of the outcome.
@@ -169,10 +116,6 @@ export function store(session: mut<Session>): string {
     }
     session.constant = result;
     return "stored";
-}
-export function isValue(session: Session): boolean {
-    const produced = session.outcome;
-    return is<Produced>(produced) && produced.type !== null;
 }
 export function stored(session: Session): uint32 {
     const constant = session.constant;
@@ -205,10 +148,6 @@ export function high(session: Session, id: uint32): uint32 {
 export function low(session: Session, id: uint32): uint32 {
     const row = at(session, id);
     return is<ScalarConstant>(row) ? row.value.bits.low : 0;
-}
-export function textOf(session: Session, id: uint32): string {
-    const row = at(session, id);
-    return is<TextConstant>(row) ? row.value : "";
 }
 export function partCount(session: Session, id: uint32): uint32 {
     const row = at(session, id);

@@ -5,7 +5,7 @@ const names = ["int32", "uint64", "float64"], plenty = 4_000_000_000;
 
 // Evaluates a function without inputs in the compiler. The program can still be printed.
 export function evaluate(program, body) {
-    const session = client.begin(program.builder, body, false, client.createAccount(plenty, plenty, plenty));
+    const session = client.begin(program.builder, body, client.createAccount(plenty, plenty, plenty));
     const outcome = client.go(session), fault = client.fault(session), steps = client.usedSteps(session);
     if (outcome !== "produced") return { outcome: outcome + ": " + fault, value: null, steps };
     if (client.store(session) !== "stored") throw new Error("The result is not a constant");
