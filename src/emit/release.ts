@@ -17,7 +17,7 @@ import { Marks } from "../layout/graph.js";
 import type { Layout } from "../layout/layout.js";
 import { typeAfter } from "../layout/place.js";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
-import { runtimeLeave, runtimeUnlock } from "../runtime/catalog.js";
+import { runtimeUnlock } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { keywordEmpty, keywordNull, TruthLiteral } from "../tree/literal.js";
@@ -31,6 +31,7 @@ import type { Frame } from "./frame.js";
 import type { Link } from "./link.js";
 import { placeValue } from "./place.js";
 import { active as does, activeSteps, stepThrows } from "./exits.js";
+import { leave } from "./shared.js";
 import type { Source } from "./source.js";
 import { active } from "./union.js";
 import { viewed } from "./view.js";
@@ -250,16 +251,16 @@ function releaseGuard(link: mut<Link>, shape: ResourceShape, value: ExpressionId
     return one(link.tree, new Evaluate(call));
 }
 
-function releaseResource(link: mut<Link>, program: Program, layout: Layout, shape: ResourceShape, value: ExpressionId): IdList<Statement> {
+function releaseResource(link: mut<Link>, program: Program, layout: Layout, type: TypeId, value: ExpressionId): IdList<Statement> {
+    const shape = layout.shapes.at(type);
+    if (!is<ResourceShape>(shape)) throw new Error("Expected a resource");
     if (shape.library.same(libraryGuard)) return releaseGuard(link, shape, value);
     if (shape.library.same(libraryTask) || shape.library.same(librarySequence)) {
         const call = method(link.tree, value, shape.library.same(libraryTask) ? "close" : "return");
         return one(link.tree, new Evaluate(call));
     }
     if (!shape.library.same(libraryShared)) throw new Error("A resource without a release");
-    const leave = link.runtime(runtimeLeave);
-    const callee = reference(link.tree, leave);
-    const last = invoke1(link.tree, callee, value);
+    const last = leave(link, layout, type, value);
     const payload = shape.payload;
     if (payload === null || !layout.releasing.has(payload)) return one(link.tree, new Evaluate(last));
     const inside = member(link.tree, value, "value");
@@ -290,7 +291,7 @@ export function writeRelease(link: mut<Link>, program: Program, layout: Layout, 
     if (is<ClassShape>(shape)) statements = releaseClass(link, program, layout, type, value);
     else if (is<UnionShape>(shape)) statements = releaseUnion(link, program, layout, type, value);
     else if (is<ArrayShape>(shape)) statements = releaseArray(link, program, layout, shape, value);
-    else if (is<ResourceShape>(shape)) statements = releaseResource(link, program, layout, shape, value);
+    else if (is<ResourceShape>(shape)) statements = releaseResource(link, program, layout, type, value);
     else if (is<ViewShape>(shape) || is<FunctionShape>(shape)) statements = releaseHidden(link, layout, type, value, is<ViewShape>(shape));
     else throw new Error("A type without a release");
     const body = link.tree.block(statements);

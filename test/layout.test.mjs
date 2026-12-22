@@ -324,3 +324,33 @@ test("a loan in a field carries its address to the reader of the field", () => {
     const outer = code.done("caller");
     assert.equal(program.layout().boxed(outer, count), true);
 });
+
+// The way in which each type is counted.
+function countings(worker) {
+    const { program, pixel, int32 } = start(), { text, truth } = program;
+    const cell = program.atomic(int32), file = program.record("File", { cell }), action = program.callable([]), job = program.task(int32);
+    const hook = program.code();
+    hook.input(file, "change");
+    program.cleanup(file, [], hook.done("close"));
+    const holder = program.record("Holder", { job }), looks = program.record("Looks", { at: [pixel, "read"] });
+    const node = program.reference("Node", { number: int32 });
+    const across = {
+        int32, text, truth, pixel, cell, file, lock: program.mutex(int32), array: program.array(file, 2), nested: program.shared(file),
+        watcher: program.weak(pixel), maybe: program.union(pixel, program.absence), deep: program.record("Deep", { file, inner: program.shared(pixel) }),
+    };
+    const local = {
+        action, job, holder, looks, node, view: program.view(), failure: program.failure(), steps: program.sequence(int32), guard: program.guard(int32),
+        array: program.array(action, 2), nested: program.shared(holder), maybe: program.union(looks, program.absence),
+        deep: program.record("Deeper", { node }),
+    };
+    const layout = program.layout(worker);
+    return [across, local].map(types => Object.fromEntries(Object.entries(types).map(([name, type]) => [name, layout.counting(type)])));
+}
+
+test("a shared value is counted across threads if a copy of it in another thread is the same", () => {
+    const all = (types, counting) => Object.fromEntries(Object.keys(types).map(name => [name, counting]));
+    const [across, local] = countings(true);
+    assert.deepEqual(across, all(across, "across"));
+    assert.deepEqual(local, all(local, "local"));
+    for (const types of countings(false)) assert.deepEqual(types, all(types, "simple"));
+});

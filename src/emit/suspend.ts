@@ -12,6 +12,7 @@ import type { Block } from "../tree/block.js";
 import { Anonymous, type Expression, YieldValue } from "../tree/expression.js";
 import { generatorRoutine, plainRoutine, Routine, type RoutineForm } from "../tree/routine.js";
 import { Constant, Evaluate, Return, type Statement } from "../tree/statement.js";
+import type { Closing } from "./closing.js";
 import type { Exits } from "./exits.js";
 import { type ExpressionId, invoke, member, nothing, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
@@ -54,21 +55,24 @@ function starts(source: Source, exits: Exits, id: OperationId): boolean {
 export function waits(operation: Control): boolean { return is<Start>(operation) || is<Await>(operation) || is<Yield>(operation); }
 
 // `Start`, `Await` or `Yield`. The function that contains it is a generator.
-export function suspend(frame: mut<Frame>, source: Source, homes: Homes, exits: Exits, id: OperationId): void {
+export function suspend(frame: mut<Frame>, source: Source, homes: Homes, exits: Exits, closing: Closing, id: OperationId): void {
     const operation = source.code.body.rows.operations.at(id).operation;
     if (is<Start>(operation)) {
         if (starts(source, exits, id)) wait(frame, null);
     } else if (is<Yield>(operation)) {
         const value = incoming(frame, source, operation.value, null).value;
-        wait(frame, value);
+        if (closing.marks(id)) closing.give(frame, value);
+        else wait(frame, value);
     } else if (is<Await>(operation)) {
         const task = incoming(frame, source, operation.task, null).value;
         const result = operation.result;
-        if (result === null || !homes.read(result)) {
+        const used = result !== null && homes.read(result);
+        if (!used && !closing.marks(id)) {
             wait(frame, task);
             return;
         }
-        const value = frame.link.tree.expressions.add(new YieldValue(task));
+        const value = closing.marks(id) ? closing.receive(frame, task) : frame.link.tree.expressions.add(new YieldValue(task));
+        if (result === null || !used) return;
         give(frame, source, homes, result, new Stored(value, null));
     } else throw new Error("Expected an operation that waits");
 }

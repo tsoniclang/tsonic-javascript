@@ -60,7 +60,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         place.ts              steps and types of a place
         release.ts            types that have something to release
         shape.ts              the form of each closed type
-        thread.ts             objects between threads (not written yet)
+        thread.ts             how the owners of a `Shared` are counted
         union.ts              the tag of each arm
         view.ts               the names in the tables of an interface
       emit/                   from operations to the tree
@@ -69,6 +69,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         build.ts              objects, and which file builds the other values
         call.ts               calls
         closure.ts            what a closure uses, and its release
+        closing.ts            handlers that an error passes while the body is closed
         compute.ts            arithmetic, comparison, tests and their operands
         constant.ts           constants
         control.ts            branches, loops, written `try`, ways out
@@ -92,6 +93,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         release.ts            a list of releases as statements, and its flags
         result.ts             the way from an operation to the slot of its result
         scope.ts              releases on each way out
+        shared.ts             the operations of `Shared` and `Weak`
         source.ts             the body that is translated and the answers about it
         storage.ts            where the slots of a body are
         suspend.ts            tasks and sequences
@@ -369,3 +371,7 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 
 1. Source maps: not part of this work. A statement could carry the position it came from.
 2. `Repeat` prints as `while` if it has no step, otherwise as `for`. If a step needs several statements, `emit` puts the body in a labelled `Group`.
+
+Differences from 0.2.0 that are intended. The comparison of both compilers names them, and any other difference is a defect.
+
+1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.

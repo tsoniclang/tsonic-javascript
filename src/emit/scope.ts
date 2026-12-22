@@ -182,53 +182,42 @@ export class Scopes {
         this.known.pop();
         this.places.set(open.scope.position, 0);
         const inside = frame.link.tree.block(body);
-        const whole = open.region.form.same(finallyForm);
-        let final: IdList<Statement> | null = null;
-        if (whole) final = this.select(frame, cases, open.state, false);
-        if (whole && !cases.differ()) {
-            if (final === null) return;
-            const end = frame.link.tree.block(final);
+        let releases = this.select(frame, cases, open.state);
+        if (open.region.form.same(finallyForm)) {
+            const end = frame.link.tree.block(releases);
             frame.statement(new Protect(inside, new Finalized(end)));
             return;
         }
         const error = frame.link.tree.bindings.add(new Binding("error"));
-        let handler = this.select(frame, cases, open.state, true);
-        if (whole && open.state !== null && open.nothing !== null) {
-            const target = reference(frame.link.tree, open.state);
-            const value = integer(frame.link.tree, open.nothing);
-            const row = frame.link.tree.expressions.add(new Assign(target, value));
-            handler.append(frame.link.tree.addStatement(new Evaluate(row)));
-        }
         const thrown = reference(frame.link.tree, error);
-        handler.append(frame.link.tree.addStatement(new Raise(thrown)));
-        const caught = frame.link.tree.block(handler);
-        const end = final === null ? null : frame.link.tree.block(final);
-        frame.statement(new Protect(inside, new Caught(error, caught, end)));
+        releases.append(frame.link.tree.addStatement(new Raise(thrown)));
+        const handler = frame.link.tree.block(releases);
+        frame.statement(new Protect(inside, new Caught(error, handler, null)));
     }
 
     // The releases of the case that the number names.
-    private select(frame: mut<Frame>, cases: Cases, state: Id<Binding> | null, caught: boolean): IdList<Statement> {
+    private select(frame: mut<Frame>, cases: Cases, state: Id<Binding> | null): IdList<Statement> {
         frame.enter();
         const last = cases.count() - 1;
         if (state === null) {
-            const all = releaseSteps(frame, this.source, this.flags, listOf(cases, last, caught));
+            const all = releaseSteps(frame, this.source, this.flags, cases.at(last));
             for (let position: uint32 = 0; position < all.count(); position += 1) frame.include(all.at(position));
-        } else if (chained(cases, caught)) this.tests(frame, cases, state, caught);
-        else this.branches(frame, cases, state, caught);
+        } else if (chained(cases)) this.tests(frame, cases, state);
+        else this.branches(frame, cases, state);
         return frame.leave();
     }
 
     // Every list is the end of the next one: each release has a smallest number.
-    private tests(frame: mut<Frame>, cases: Cases, state: Id<Binding>, caught: boolean): void {
-        const longest: borrow<IdList<ReleaseStep>> = listOf(cases, cases.count() - 1, caught);
+    private tests(frame: mut<Frame>, cases: Cases, state: Id<Binding>): void {
+        const longest: borrow<IdList<ReleaseStep>> = cases.at(cases.count() - 1);
         const count = longest.count();
         let chain = new Chain();
         let position: uint32 = 0;
         while (position < count) {
-            const least = smallest(cases, caught, count - position);
+            const least = smallest(cases, count - position);
             let group = new IdList<ReleaseStep>();
             let throws = false;
-            while (position < count && smallest(cases, caught, count - position) === least) {
+            while (position < count && smallest(cases, count - position) === least) {
                 const step = longest.at(position);
                 group.append(step);
                 if (stepThrows(this.source.code, this.source.layout.releasing, this.source.code.facts.releases.at(step))) throws = true;
@@ -251,21 +240,15 @@ export class Scopes {
     }
 
     // One branch for each list.
-    private branches(frame: mut<Frame>, cases: Cases, state: Id<Binding>, caught: boolean): void {
-        let done = new Marks(cases.count());
+    private branches(frame: mut<Frame>, cases: Cases, state: Id<Binding>): void {
         for (let position: uint32 = 0; position < cases.count(); position += 1) {
-            if (done.at(position) !== 0) continue;
-            const list: borrow<IdList<ReleaseStep>> = listOf(cases, position, caught);
-            let test = equals(frame, state, position);
-            for (let other = position + 1; other < cases.count(); other += 1) {
-                if (!ends(listOf(cases, other, caught), list) || listOf(cases, other, caught).count() !== list.count()) continue;
-                done.set(other, 1);
-                const next = equals(frame, state, other);
-                test = binary(frame.link.tree, operatorOr, test, next);
-            }
+            const list: borrow<IdList<ReleaseStep>> = cases.at(position);
             if (list.count() === 0) continue;
             const inside = releaseSteps(frame, this.source, this.flags, list);
             const block = frame.link.tree.block(inside);
+            const number = reference(frame.link.tree, state);
+            const wanted = integer(frame.link.tree, position);
+            const test = binary(frame.link.tree, operatorEqual, number, wanted);
             frame.statement(new If(test, block, null));
         }
     }
@@ -339,16 +322,6 @@ export class Scopes {
     }
 }
 
-function listOf(cases: Cases, position: uint32, caught: boolean): borrow<IdList<ReleaseStep>, cases> {
-    return caught ? cases.caught(position) : cases.final(position);
-}
-
-function equals(frame: mut<Frame>, state: Id<Binding>, value: uint32): ExpressionId {
-    const left = reference(frame.link.tree, state);
-    const right = integer(frame.link.tree, value);
-    return binary(frame.link.tree, operatorEqual, left, right);
-}
-
 // Whether the second list is the end of the first.
 function ends(longer: IdList<ReleaseStep>, shorter: IdList<ReleaseStep>): boolean {
     if (shorter.count() > longer.count()) return false;
@@ -359,16 +332,16 @@ function ends(longer: IdList<ReleaseStep>, shorter: IdList<ReleaseStep>): boolea
     return true;
 }
 
-function chained(cases: Cases, caught: boolean): boolean {
+function chained(cases: Cases): boolean {
     for (let position: uint32 = 1; position < cases.count(); position += 1) {
-        if (!ends(listOf(cases, position, caught), listOf(cases, position - 1, caught))) return false;
+        if (!ends(cases.at(position), cases.at(position - 1))) return false;
     }
     return true;
 }
 
 // The first case whose list has so many releases.
-function smallest(cases: Cases, caught: boolean, count: uint32): uint32 {
+function smallest(cases: Cases, count: uint32): uint32 {
     let position: uint32 = 0;
-    while (listOf(cases, position, caught).count() < count) position += 1;
+    while (cases.at(position).count() < count) position += 1;
     return position;
 }
