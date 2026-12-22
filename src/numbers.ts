@@ -83,15 +83,16 @@ export class Helpers {
 
     print(): string { return Array.from(this.sources.values()).join("\n\n"); }
 
-    private range(kind: NumericKind, value: string, conversion: boolean): string {
+    private range(kind: NumericKind, value: string, operation: "Overflow" | "ConversionRange" | "Narrow"): string {
         const magnitude = 2 ** (bits(kind) - (signed(kind) ? 1 : 0));
-        const suffix = big(kind) ? "n" : "";
+        const suffix = big(kind) || operation === "Narrow" ? "n" : "";
         const bound = big(kind) ? signed(kind) ? "9223372036854775808" : "18446744073709551616" : decimal(magnitude);
         const lower = signed(kind) ? "-" + bound : "0";
-        const failure = conversion ? "ConversionRange" : "Overflow";
-        const helper = this.define(failure + kind, "value",
+        const failure = operation === "Narrow" ? "Overflow" : operation;
+        const result = operation === "Narrow" ? "Number(value)" : big(kind) ? "value" : "value === 0 ? 0 : value";
+        const helper = this.define(operation + kind, "value",
             "    if (!(value >= " + lower + suffix + " && value < " + bound + suffix + ")) throw new RangeError(\"" + failure + "\");\n"
-            + "    return " + (big(kind) ? "value" : "value === 0 ? 0 : value") + ";");
+            + "    return " + result + ";");
         return helper + "(" + value + ")";
     }
 
@@ -128,7 +129,7 @@ export class Helpers {
             if (op === "ShiftLeft" && checked && !big(kind)) value = "(" + left + " * (2 ** " + count + "))";
             else value = "(" + left + " " + sign + " " + count + ")";
         } else value = "(" + left + " " + sign + " " + right + ")";
-        return checked ? this.range(kind, value, false) : wrap(kind, value);
+        return checked ? this.range(kind, value, "Overflow") : wrap(kind, value);
     }
 
     convert(from: NumericKind, to: NumericKind, rule: ConversionRule, policy: ArithmeticPolicy, value: string): string {
@@ -149,18 +150,18 @@ export class Helpers {
         if (to === "Float64") return big(from) ? "Number(" + value + ")" : value;
         if (rule === "TruncateOrFault") {
             const truncated = "Math.trunc(" + value + ")";
-            if (!big(to)) return this.range(to, truncated, true);
+            if (!big(to)) return this.range(to, truncated, "ConversionRange");
             const lower = signed(to) ? "-9223372036854775808" : "0";
             const upper = signed(to) ? "9223372036854775808" : "18446744073709551616";
             return this.define("truncate" + to, "v", "    if (!(v >= " + lower + " && v < " + upper
                 + ")) throw new RangeError(\"ConversionRange\");\n    return BigInt(v);") + "(" + truncated + ")";
         }
         if (big(from) && !big(to)) {
-            if (policy === "Checked") return this.range(to, "Number(" + value + ")", false);
+            if (policy === "Checked") return this.range(to, value, "Narrow");
             const narrow = "BigInt." + (signed(to) ? "asIntN" : "asUintN") + "(" + decimal(bits(to)) + ", " + value + ")";
             return "Number(" + narrow + ")";
         }
         const input = !big(from) && big(to) ? "BigInt(" + value + ")" : value;
-        return policy === "Checked" ? this.range(to, input, false) : wrap(to, input);
+        return policy === "Checked" ? this.range(to, input, "Overflow") : wrap(to, input);
     }
 }
