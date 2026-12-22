@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
 import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryFin, libraryFixedArray, NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
-import type { ClassLayout } from "@program/layout";
+import type { ClassLayout } from "@core/layout";
 import type { Program } from "@program/program";
 import { type Kind, kindAbsence, kindBoolean, kindString } from "@types/domains";
 import type { Types } from "@types/formation";

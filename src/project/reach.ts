@@ -5,7 +5,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild, InterfaceBuild } from "@core/build";
 import { builtLock, builtMutex, BuiltInTarget, Call, EvaluationTarget, RequirementTarget } from "@core/call";
-import { AggregateConstant, CallableConstant, type Constant, type ConstantId } from "@core/constant";
+import { AggregateConstant, CallableConstant, FilledConstant, type Constant, type ConstantId } from "@core/constant";
 import type { ClosureKey, DeliveryId, ExternalId, ExternalKey, InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import type { Origin } from "@core/origin";
@@ -13,7 +13,7 @@ import { Release, type ReleaseStep } from "@core/release";
 import type { Slot } from "@core/slot";
 import type { Verified } from "@core/verified";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type BodyForm, taskForm } from "@program/function";
+import { type BodyForm, taskForm } from "@core/function";
 import type { Program } from "@program/program";
 import type { ModuleId, ModuleKey } from "@source/project";
 import type { TypeId, TypeRow } from "@types/type-rows";
@@ -125,6 +125,11 @@ export class Reach {
             } else if (is<AggregateConstant>(row)) {
                 const components = row.components;
                 for (let position = components.count; position > 0; position -= 1) open.append(program.rows.pool.at(components, position - 1));
+            } else if (is<FilledConstant>(row)) {
+                const changes = row.changes;
+                for (let position = changes.count; position > 0; position -= 1) {
+                    open.append(program.rows.changes.at(program.rows.pool.at(changes, position - 1)).value);
+                }
             }
         }
     }

@@ -18,9 +18,9 @@ import { Copy, Write } from "@core/transfer";
 import { Facts, Verified } from "@core/verified";
 import { createList, type List } from "@platform/list";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { Closure, Instance, ordinaryForm, taskForm } from "@program/function";
+import { Closure, Instance, ordinaryForm, taskForm } from "@core/function";
 import { Program, ProgramRows } from "@program/program";
-import { CallSignature, Definition, Input } from "@program/signature";
+import { CallSignature, Definition, Input } from "@core/signature";
 import { ExternalRules } from "@source/external";
 import type { ParameterRule } from "@source/parameter";
 import type { ModuleKey } from "@source/project";
@@ -35,8 +35,9 @@ import { move, type mut, type owned, type uint32 } from "tsonic/core";
 import { emitJavaScript, type ExternalSite, externals } from "../../src/index.js";
 import type { JavaScriptEmission } from "../../src/project/emission.js";
 import type { JavaScriptOptions } from "../../src/project/options.js";
-import { absence, array, Builder, callable, cleanup, declared, delivery, field, fieldPart, float64, int32, layoutOf, member, mutex, nothing,
-    plainFacts, record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
+import { absence, array, Builder, callable, changed, cleanup, declared, delivery, field, fieldPart, filled, float64, int32, layoutOf, member, mutex, nothing,
+    plainFacts,
+    record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
 
 // A program with several modules, written from plain numbers. Every operation and declaration has a node of its own.
 class Project {
@@ -131,6 +132,16 @@ export function aggregate(project: mut<Project>, type: uint32): uint32 {
     const parts = project.builder.rows.pool.run(project.constants);
     project.constants.clear();
     return project.builder.rows.constants.add(new AggregateConstant(typeAt(type), parts)).position;
+}
+export function filledWith(project: mut<Project>, type: uint32, position: uint32, value: uint32): uint32 {
+    changed(project.builder, position, value);
+    return filled(project.builder, type);
+}
+export function optional(project: mut<Project>, type: uint32): uint32 {
+    const nothing = absence(project.builder);
+    typeItem(project.builder, nothing);
+    typeItem(project.builder, type);
+    return union(project.builder);
 }
 export function moduleConstant(project: mut<Project>, module: uint32, name: string, type: uint32, value: uint32, node: uint32): uint32 {
     const position = project.builder.rows.moduleConstants.count();

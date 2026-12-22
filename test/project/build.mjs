@@ -76,10 +76,13 @@ export class Project {
         client.part(this.rows, part);
         return client.aggregate(this.rows, type);
     }
+    filled(type, position, value) { return client.filledWith(this.rows, type, position, value); }
+    optional(type) { return client.optional(this.rows, type); }
+    row(element, length) { return client.row(this.rows, element, length); }
     get words() { return client.words(this.rows); }
     mutex(type) { return client.mutexOf(this.rows, type); }
     shared(type) { return client.counted(this.rows, type); }
-    numbers(length) { return client.row(this.rows, client.large(this.rows), length); }
+    numbers(length) { return this.row(client.large(this.rows), length); }
     holder(type, change = false) { return client.holder(this.rows, type, change); }
     endless() { return client.endless(this.rows); }
     // A class that releases with a hook.

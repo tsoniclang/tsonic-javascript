@@ -3,7 +3,7 @@ import { IdList } from "@base/id-list";
 import { Await, type Control, Start, Yield } from "@core/control";
 import { wayClosed } from "@core/edge";
 import type { OperationId, OperationRow } from "@core/operation";
-import { type BodyForm, sequenceForm, taskForm } from "@program/function";
+import { type BodyForm, sequenceForm, taskForm } from "@core/function";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { runtimeStartTask } from "../runtime/catalog.js";

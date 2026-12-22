@@ -12,7 +12,7 @@ import { type Slot, type SlotId, SlotUse } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import type { List } from "@platform/list";
-import type { BodyForm } from "@program/function";
+import type { BodyForm } from "@core/function";
 import { Inputs } from "@program/inputs";
 import { type borrow, is, move, type mut, type origins, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
