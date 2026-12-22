@@ -155,7 +155,7 @@ for (const [name, owner, inside, parts] of failures) test("an object while a rel
         code.complete(made);
     };
     code.scope(write);
-    code.facts({ exits: [exits] });
+    code.facts({ exits: [[], exits] });
     assert.equal(program.literals(code.done("make")), parts);
 });
 

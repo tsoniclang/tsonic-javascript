@@ -29,6 +29,7 @@ class Writer {
     constructor(program, types, code, seed, form = "ordinary") {
         this.form = form; code.suspends(form); this.waits = new Map();
         this.program = program; this.types = types; this.code = code;
+        this.rooted = seed % 2 === 0;
         const source = random(seed);
         this.pick = count => source.next().value % count;
         this.exits = []; this.flags = []; this.previous = new Map(); this.open = new Set();
@@ -328,15 +329,17 @@ class Writer {
         this.inputs = inputs.map(input => input.slot);
         this.loops = []; this.limit = 0; this.branch = 0; this.finalizers = 0;
         code.compute(this.sink, "Subtract", 0, 0);
-        code.scope(mark => {
+        // The inputs belong to the root scope, or to one around the statements.
+        const write = mark => {
             this.exits[mark] = [];
             this.scopes.push({ mark, owners: inputs, barrier: false });
             if (this.form === "sequence") { this.closed(code.start()); this.step(run => run.wait(0, 0)); }
             this.report();
             if (this.block(3)) this.leave();
             this.scopes.pop();
-        });
-        this.root = 0;
+        };
+        if (this.rooted) write(0);
+        this.root = this.rooted ? 0 : code.scope(write);
         code.facts(this);
         return this;
     }

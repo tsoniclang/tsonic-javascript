@@ -259,6 +259,7 @@ export class Draft {
         this.operands = createList<Operand>();
         this.form = 0;
         this.code = new BodyRows();
+        this.code.scopes.add(new ScopeMark());
         this.steps = new IdList<Step>();
         this.taken = new IdList<Taken>();
         this.captured = new IdList<Capture>();
@@ -580,6 +581,7 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
         facts.operations.append(new OperationFacts(true, draft.completes.at(position) !== 0, previous, live, continuations));
     }
     plainFacts(facts, body.rows.operations.count());
+    while (facts.scopes.count() < body.rows.scopes.count()) facts.scopes.append(facts.pool.run(new IdList<ScopeExit>()));
     return new Verified(move(body), move(facts));
 }
 

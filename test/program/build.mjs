@@ -112,10 +112,10 @@ class Code {
         if (!this.lists.has(key)) { for (const step of all) client.step(this.draft, step); this.lists.set(key, client.steps(this.draft)); }
         return this.lists.get(key);
     }
-    // `exits` has a list of [operation, way, steps] for each scope.
+    // `exits` has a list of [operation, way, steps] for each scope. The first one is the root scope.
     facts({ exits = [], flags = [], previous = new Map(), open = new Set() }) {
         for (const [mark, list] of exits.entries()) {
-            for (const [operation, way, steps] of list) client.exit(this.draft, mark, operation, way, this.list(steps));
+            for (const [operation, way, steps] of list ?? []) client.exit(this.draft, mark, operation, way, this.list(steps));
             client.exits(this.draft);
         }
         for (const { set, clear } of flags) {

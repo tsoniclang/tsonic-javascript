@@ -47,7 +47,7 @@ function nested(wrap, depth) {
     code.compare(truth, "less", [n], wrap === wraps.alternatives ? 0 : 1000);
     const inside = left => left === 0 ? code.write([n], code.compute(code.temporary(int32), "Add", [n], 1)) : wrap(code, () => inside(left - 1), { truth });
     inside(depth - 1);
-    if (wrap === wraps.scopes) code.facts({ exits: Array.from({ length: depth - 1 }, () => []) });
+    if (wrap === wraps.scopes) code.facts({ exits: Array.from({ length: depth }, () => []) });
     finish(code, "count", code.copy(code.temporary(int32), [n]));
     return program;
 }
@@ -111,7 +111,7 @@ test("a class with 256 classes inside is copied and released, and one more is re
     const releases = depth => {
         const { program, type } = start(depth), code = program.code(), it = code.input(type);
         code.scope(() => code.end());
-        code.facts({ exits: [[[code.last() - 1, "left", [{ place: [it], type }]]]] });
+        code.facts({ exits: [[], [[code.last() - 1, "left", [{ place: [it], type }]]]] });
         code.done("drop");
         return program;
     };

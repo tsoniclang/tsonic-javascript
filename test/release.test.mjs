@@ -25,7 +25,7 @@ function report(code, it, type, log) {
 function drop(program, type, name = "drop", when = {}) {
     const code = program.code(), it = code.input(type);
     code.scope(() => code.end());
-    code.facts({ exits: [[[code.last() - 1, "left", [{ place: [it], type, ...when }]]]] });
+    code.facts({ exits: [[], [[code.last() - 1, "left", [{ place: [it], type, ...when }]]]] });
     return code.done(name);
 }
 
@@ -92,7 +92,7 @@ test("a union releases the active arm, with and without a tag", async () => {
     // Only one of the arms is left, the other one was moved away.
     const code = program.code(), it = code.input(either);
     code.scope(() => code.end());
-    code.facts({ exits: [[[code.last() - 1, "left", [{ place: [it, arm(file)], type: file, arm: [[it], file] }]]]] });
+    code.facts({ exits: [[], [[code.last() - 1, "left", [{ place: [it, arm(file)], type: file, arm: [[it], file] }]]]] });
     code.done("rest");
     const { api } = await run(program), { seen, log: text, file: one, task: job } = host(), two = { log: text, number: 8, more: 0 };
     assert.deepEqual(seen(() => { api.maybe(one(7)); api.maybe(null); }), [7]);
@@ -156,7 +156,7 @@ test("a guard writes its value back and lets the next one in", async () => {
         code.builtIn("lock", mutex, [it], lock);
         code.end();
     });
-    code.facts({ exits: [[[code.last() - 1, "left", [{ place: [lock], type: guard }]]]] });
+    code.facts({ exits: [[], [[code.last() - 1, "left", [{ place: [lock], type: guard }]]]] });
     code.done("touch");
     const make = program.code(), from = make.input(int32), out = make.output(mutex);
     make.leave(out, make.builtIn("mutex", mutex, [from], make.temporary(mutex)));
@@ -181,7 +181,7 @@ test("two ways that acquire in a different order release in their own order", as
     });
     code.facts({
         flags: [{ set: [[choose, "yes"]], clear: [[choose, "no"]] }],
-        exits: [[[code.last() - 1, "left", [{ flag: 0, first: [two, one], second: [one, two] }]]]],
+        exits: [[], [[code.last() - 1, "left", [{ flag: 0, first: [two, one], second: [one, two] }]]]],
     });
     code.done("run");
     const { api } = await run(program), { seen, file: make } = host();
@@ -240,7 +240,7 @@ test("a value that waits to be returned is released if the finalizer leaves by i
         code.facts({
             flags: [{ set: [[first, "left"]], clear: [] }],
             previous: throws ? new Map() : new Map([[end, [{ place: [out], type: file }]]]),
-            exits: [[[first, "left", other], [last, "left", throws ? waiting : []]]],
+            exits: [[], [[first, "left", other], [last, "left", throws ? waiting : []]]],
         });
         code.done("run", out);
         const { api } = await run(program), { seen, file: make } = host();
@@ -276,7 +276,7 @@ for (const way of ["break", "continue"]) test(`a finalizer that leaves with ${wa
         code.compute(code.local(int32), "Add", [most], 1);
     }, () => code.write([text, target(log), field(0, int32)], code.compute(code.temporary(int32), "Add", 4, 5)));
     code.leave(out, code.compute(code.temporary(int32), "Add", 1, 1));
-    code.facts({ exits: [[[wait, "closed", owns(child)], [wait, "failed", owns(child)], [wait, "completed", owns(child)]], [[left, "left", owns(other)]]] });
+    code.facts({ exits: [[], [[wait, "closed", owns(child)], [wait, "failed", owns(child)], [wait, "completed", owns(child)]], [[left, "left", owns(other)]]] });
     code.done("run", out);
     const { api, text: printed } = await run(program), { seen, log: sink, task: make } = host();
     const close = (a, b) => seen(() => api.run(sink, { ...make(1), take() {} }, make(2, a), make(3, b), 0x7fffffff).close());
@@ -299,7 +299,7 @@ test("leaving a loop inside a finalizer does not end the closing", async () => {
         });
     }), () => code.write([text, target(log), field(0, int32)], code.compute(code.temporary(int32), "Add", 4, 5)));
     code.leave(out, code.compute(code.temporary(int32), "Add", 1, 1));
-    code.facts({ exits: [[[last, "completed", [{ place: [other], type: task }]]]] });
+    code.facts({ exits: [[], [[last, "completed", [{ place: [other], type: task }]]]] });
     code.done("run", out);
     const { api } = await run(program), { seen, log: sink, task: make } = host();
     const close = broken => seen(() => api.run(sink, { ...make(1), take() {} }, make(2, broken)).close());
