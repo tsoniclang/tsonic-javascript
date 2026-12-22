@@ -1,16 +1,10 @@
 import type { CheckedProgram, TypeRef } from "@tsonic/host";
 import { numeric } from "./numbers.js";
 import { type mut, type uint32 } from "./platform/core.js";
-import { createList, appendRow, item, type List, rowCount } from "./platform/rows.js";
+import { createList, appendRow, item, rowCount } from "./platform/rows.js";
 import type { OutputModule } from "./procedure.js";
 import { join3, join4, join6 } from "./text.js";
-
-function visit(pending: mut<List<TypeRef>>, type: TypeRef): void {
-    for (let i: uint32 = 0; i < rowCount(pending); i += 1) {
-        if (item(pending, i).same(type)) return;
-    }
-    appendRow(pending, type);
-}
+import { internType } from "./units.js";
 
 // A structured clone may replicate immutable data. Every observable
 // mutable component must keep its shared backing on the receiving agent.
@@ -26,16 +20,16 @@ export function concurrent(program: CheckedProgram, worker: boolean, payload: Ty
         if (numeric(kind) !== null || kind === "Boolean" || kind === "String" || kind === "Fin" || kind === "Absence"
             || kind === "Atomic" || kind === "Mutex") continue;
         if (kind === "FixedArray" || kind === "Shared" || kind === "Weak") {
-            visit(pending, type.typeArgument(0));
+            internType(pending, type.typeArgument(0));
         } else if (kind === "Union") {
-            for (let slot: uint32 = 0; slot < type.alternativeCount(); slot += 1) visit(pending, type.alternative(slot));
+            for (let slot: uint32 = 0; slot < type.alternativeCount(); slot += 1) internType(pending, type.alternative(slot));
         } else if (kind === "Nominal") {
             if (program.declaration(type.nominalDeclaration()).value().decorator() !== null) return false;
             for (let slot: uint32 = 0; slot < type.fieldCount(); slot += 1) {
                 if (program.declaration(type.fieldAt(slot)).value().fieldAccess() !== "Value") return false;
                 const child = type.fieldType(slot);
                 if (child === null) return false;
-                visit(pending, child);
+                internType(pending, child);
             }
         } else return false;
     }

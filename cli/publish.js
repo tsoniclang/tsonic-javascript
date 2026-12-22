@@ -1,13 +1,9 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import type { SourceSite } from "./compiler.js";
-import type { JavaScriptBinding, JavaScriptProject } from "./project.js";
+export async function publish(destination, project, worker, site, runtime = new Map()) {
+    const paths = new Set();
 
-export async function publish(destination: string, project: JavaScriptProject, worker: boolean,
-    site: (binding: JavaScriptBinding) => SourceSite,
-    runtime: ReadonlyMap<string, Uint8Array> = new Map()): Promise<void> {
-    const paths = new Set<string>();
     for (const file of project.files) {
         if (!/^(?:module[0-9]+|start|worker)\.mjs$/.test(file.path) || paths.has(file.path)) {
             throw new Error("Invalid or duplicate ESM output path: " + file.path);

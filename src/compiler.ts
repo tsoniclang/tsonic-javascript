@@ -1,12 +1,8 @@
 // Typed public operations used by the Node compiler build in every generation.
-import type { CheckedProgram, EntryRef, Outcome } from "@tsonic/host";
-import { Error, move, type borrow, type owned, type uint32 } from "./platform/core.js";
+import type { CheckedProgram, EntryRef } from "@tsonic/host";
+import { Error, move, type owned, type uint32 } from "./platform/core.js";
 import type { InputList } from "./platform/input.js";
 import { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM, locationArguments, type JavaScriptDiagnostic } from "./project.js";
-
-export function checkedProgram(result: Outcome): borrow<CheckedProgram> {
-    return result.program();
-}
 
 export function compilerSelection(program: CheckedProgram, root: uint32, name: string): JavaScriptSelection {
     return new JavaScriptSelection(program.root().libraryModule(root), name, null);

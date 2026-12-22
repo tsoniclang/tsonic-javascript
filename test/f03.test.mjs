@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { calls, check } from "./support/checked.mjs";
+import { calls, check, reader } from "./support/checked.mjs";
 import { compile, execute, exercise, inert, run } from "./support/project.mjs";
 import { application, fixture, observationContract, sources } from "./support/recorder.mjs";
 
@@ -17,14 +17,13 @@ function events(output) {
 
 test("F03 has two distinct calls sharing exactly one width-4 entry", () => {
     const files = sources();
-    const program = check(files, [observationContract(files["events.ts"])]);
+    const {program} = check(files, [observationContract(files["events.ts"])]);
     const uses = calls(program, "readSamples");
     assert.equal(uses.length, 2);
-    assert.ok(!uses[0].node.same(uses[1].node));
-    assert.ok(uses[0].entry.same(uses[1].entry));
-    const selected = program.entry(uses[0].entry).value();
-    assert.equal(selected.typeArgumentCount(), 1);
-    assert.equal(program.type(selected.typeArgument(0)).value().staticLow(), 4);
+    assert.ok(!reader.sameNode(uses[0].node, uses[1].node));
+    assert.ok(reader.sameEntry(uses[0].entry, uses[1].entry));
+    assert.equal(reader.argumentCount(program, uses[0].entry), 1);
+    assert.equal(reader.staticLow(program, uses[0].entry), 4);
 });
 
 // Count actual function entries, independently of what the recorder prints.

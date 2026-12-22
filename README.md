@@ -1,16 +1,18 @@
 # Tsonic JavaScript target
 
-This package turns an accepted Tsonic program into standalone Node ESM source.
-It consumes the installed public API of `@tsonic/host`. Emitted modules have
-no compiler dependency.
+This package checks Tsonic and emits standalone Node ESM applications
+and libraries. A single linked compiler owns both operations. Its build
+uses `@tsonic/host/build` from the matched frontend. A deployed compiler
+or generated application needs no installed host package.
 
 [First library](#call-your-first-library) · [Examples](#generated-projects) · [Calling convention](#calling-exports) · [Embedding](#embedding) · [Rebuild](#rebuild-the-javascript-compiler) · [Costs](test/cost/README.md) · [Limits](#limits-of-this-result)
 
 ## Call your first library
 
-Build the [sibling frontend](https://github.com/tsoniclang/tsonic) with
-`npm ci` and `npm run build` in its root. From this repository, run
-`npm ci` and `npm run build`, then compile [tick.ts](examples/tick.ts).
+Follow [the build instructions](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#starting-compiler)
+in the sibling frontend. Run
+`npm ci --ignore-scripts` and `npm run build` in this repository. Then compile
+[tick.ts](examples/tick.ts).
 
 ```sh
 node dist/driver.js --out out/pixel --library examples/tick.ts --export tick
@@ -50,9 +52,12 @@ Its internal helper returns the quieter channel as a base plus a selector.
 
 ## Build and emit
 
-Use Node 22.18 or newer. Build the sibling `../tsonic` package first.
-The local development dependency installs a copy of its package contents.
-Repeat `npm ci` after rebuilding the host.
+Build on Linux x64 with Node 26.13.1. The build downloads the
+[starting compiler](https://github.com/tsoniclang/tsonic-javascript/releases/download/bootstrap-js-1/bootstrap-js-1.json.gz) and checks its SHA-256
+digest before use. Set `TSONIC_BOOTSTRAP` to an absolute path to that
+file for offline builds. A failed download or bad file stops the build.
+Refresh the local development dependency after changing
+`../tsonic`. All input projects use the linked compiler at runtime.
 
 ```sh
 npm ci
@@ -83,7 +88,7 @@ by all other project sources under the current working directory. Repeat
 `--export NAME` for additional library functions. The installed command is
 `tsonic-js`.
 
-The CLI pairs each frontend code with a [short explanation](src/messages.ts).
+The CLI pairs each frontend code with a [short explanation](cli/messages.js).
 For instance, `DROP03` can indicate a damaged receiver or an error escaping
 cleanup. Inspect the highlighted expression and related sites.
 Source diagnostics use one-based lines and columns. The driver includes
@@ -230,7 +235,7 @@ actual waiter and check the next acquisition after a failure.
 
 ## Worker mutexes
 
-Select `--worker` or the third argument of `new NodeESM(entries, bindings, true)`
+Select `--worker` or the third argument of `projectOptions(bindings, selections, true, entries)`
 for a dedicated worker. In this profile an application launcher starts its
 own worker. For libraries, call functions that acquire locks from a worker.
 Pass the same mutex to the workers by structured clone. Its owner word and
@@ -247,25 +252,42 @@ other layouts receive a target diagnostic.
 
 ## Embedding
 
-Call `emitJavaScript(program, new NodeESM(entries, bindings))` with the
-accepted checked program. For applications pass an empty entry list. For a
-library select concrete public entry references from its root modules.
-For a named export or re-export, use
-`new NodeESM([], bindings, false, [new JavaScriptSelection(root, name)])`.
-The root is a checked library module. A name with multiple concrete entries
-requires its chosen entry as the third argument to `JavaScriptSelection`.
-Type-only exports cannot provide a callable entry.
+Import all handles and operations from this package. A checked program
+belongs to the compiler that created it.
 
-Supply foreign bindings by declaration with the checked contract revision,
-the ESM import, and evidence covering inert loading of its dependency tree.
-Pass `NodeWorker` to the final argument of `LoadingEvidence` for a worker
-binding. The default is `Node`. Mutable foreign operations
-require explicit `"Locations"` as the last argument of `JavaScriptBinding`.
-The provider receives each mutable argument as a base and selector and
-returns mutable results using the trailing output convention above.
-A foreign binding must respect the source ownership and failure contracts
-even if it throws. Loading evidence is supplied by the provider and is never
-inferred by executing its module during compilation.
+```js
+import * as js from "@tsonic/javascript";
+
+const key = js.moduleKey("demo", "example.ts");
+const text = "export function answer(): int32 { return 42; }";
+const file = js.source(key, "example.ts", new TextEncoder().encode(text), null);
+const caps = js.projectLimits(8,65536,10000,20,256,1000000,256,10000,64,1000000);
+const result = js.checkSource(js.library([key], [file], [], caps, true));
+if (js.outcomeKind(result) !== "Accepted") throw Error(js.outcomeKind(result));
+const program = js.checkedProgram(result);
+const select = js.compilerSelection(program, 0, "answer");
+const output = js.emitJavaScript(program, js.projectOptions([], [select], false, []));
+if (output.diagnostic) throw Error(output.diagnostic.message);
+console.log(output.project.exports[0].name);
+```
+
+This prints `answer`. For an application use `application(key, ...)` and
+empty selection and entry lists. For a library the second argument of
+`compilerSelection` is the library root index. Select an exported name or
+re-export. When several concrete entries share a name, obtain a concrete
+reference with `publicEntry(program, index, rootIndex)` and use the final
+entry list in `projectOptions(bindings, selections, worker, entries)`.
+Type-only exports have no callable entry.
+
+Use `externalSite(program, index)` to match a declaration to its module
+and UTF-16 offset. Supply the revision, specifier, symbol, loading evidence,
+inert flag, worker profile and location convention through `projectProvider`.
+See [the type contract](compiler/target.d.ts) and [manifest reader](cli/manifests.js).
+The provider receives mutable arguments as base and selector. Mutable
+results use the trailing output convention above. Ownership and failure
+contracts remain in force on exceptions. The compiler uses supplied
+evidence for the dependency closure. It never executes user providers
+during emission.
 
 A successful emission supplies the files, selected exports, required
 bindings and optional launcher through `result.project`. A target refusal
@@ -328,42 +350,31 @@ repository, choose fresh output directories and run the following commands.
 mkdir -p .temp
 node ../tsonic/scripts/frontend-project.mjs .temp/input
 node scripts/verify-platform.mjs .temp/input .temp/runtime
-node scripts/build-frontend.mjs .temp/input .temp/runtime .temp/seed --target
-node scripts/check-frontend.mjs .temp/input .temp/seed --target .temp/first
-diff -qr .temp/seed .temp/first
+node scripts/build-frontend.mjs .temp/input .temp/runtime .temp/initial --target
+node scripts/check-frontend.mjs .temp/input .temp/initial --target .temp/first
+diff -qr .temp/initial .temp/first
 node scripts/check-frontend.mjs .temp/input .temp/first --target .temp/second
 diff -qr .temp/first .temp/second
 ```
 
-The frontend export contains portable source, library roots, external
-declarations and Node primitives. The target adds its portable bodies,
-four formatting functions and the typed compiler entry points. Both
-generations use the same ordinary project and public `checkSource` and
-`emitJavaScript` functions. The seed packages produce the first compiler
-in `.temp/seed`. Each subsequent command runs the preceding emitted compiler
-and writes a fresh ESM project. A matching comparison prints nothing.
+The frontend supplies portable source, library roots, external
+declarations and the typed input bridge. The target adds the emission
+operations. Each generation verifies its own providers in a fresh Node
+process and checks their digests, exported symbols and physical arities.
+Silence on import alone cannot prove inertness. Each successor is built
+with the preceding emitted compiler.
 
-The provider check pins declaration and implementation digests in
-`runtime/node.json` and imports the runtime alone in a fresh Node process.
-The reviewed graph loads definitions, private identity storage and character
-patterns. It does no application IO, starts no threads and installs no
-application callbacks. Review the graph and its effects before updating
-digests. Silence on import alone cannot establish these properties.
-The compiler matches export names and physical argument counts before
-emission. Each rebuild checks its own bundled providers again.
-
-Omit `--target` from the seed build for a frontend-only compiler.
-Run `node scripts/check-frontend.mjs .temp/input .temp/seed` to check that
-frontend. Adding `--target` without a destination checks the combined
-source without emitting files.
+Use `node scripts/check-frontend.mjs .temp/input dist/compiler` to check
+the frontend and its input bridge. Adding `--target` without a destination
+checks the combined compiler without emitting files.
 
 ### Clean rebuild
 
 Take the following files from the installed JavaScript package into a
-fresh directory alongside the exported `input/src`, `input/project.json`
+fresh directory alongside the exported `input/src`, `input/project.json`, `input/input.ts`
 and the complete `.temp/first` output renamed to `emitted`.
 
-- All portable `src/*.ts` files in the package and `compiler/input.ts`
+- All portable `src/*.ts` files in the package
 - `scripts/check-frontend.mjs`, `scripts/load-compiler.mjs`,
   `scripts/compiler-project.mjs`, `scripts/generate.mjs`,
   `scripts/target-sources.mjs` and `scripts/platform-files.mjs`
@@ -381,7 +392,34 @@ node scripts/check-frontend.mjs input rebuilt --target repeated
 diff -qr rebuilt repeated
 ```
 
-### Verified scope on 2026-12-22
+### Current self-hosted build
+
+The current pair checks 236 modules with 7,377 declarations and 4,065
+entries. It emits 211 ESM modules with 102 required bindings. The
+manifest and provider library bring the total to 227 files. All 227
+match in `.temp/initial`, `.temp/first` and each later rebuild. The
+manifest SHA-256 is
+`12f3e26d0c82025f9ce25893beaa6224c9a1d2dc3245baba5eb2968042622b83`.
+
+The starting compiler is older. It builds the current emitter into
+`dist/compiler`. When that emitter builds `.temp/initial`, it can share
+constant records passed to a proven field comparison. The [eligibility
+check](src/constants.ts) excludes writable and borrowed fields, arrays,
+cleanup, indirect calls and escaping arguments. In this compiler, 2,127
+private constants replace 3,420 inline arguments. Restoring the original
+expressions reproduces the previous output byte for byte. The normal
+regeneration check begins at `.temp/initial`.
+
+The integrated run passed 911 frontend checks and 116 JS checks, with
+751 overlapping checks against a separately installed host. A separate
+download test checks refusal paths. The
+[replay](test/replay/README.md) covers 99 emissions, 31 refusals and
+126 executions. It includes one additional program that mutates a
+returned object and repeats the comparison. The frozen projects below
+still match exactly. See the [compiler source walkthrough](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/compiler-source.md)
+for compile-time bounds and private reader results.
+
+### Earlier verification on 2026-12-22
 
 The same production rebuild ran on Linux x64 with Node v26.13.1 before
 and after separating the compiler modules. Each run used fresh local packages.
@@ -398,7 +436,7 @@ The clean runs used an empty command search path with global module search
 and TypeScript stripping disabled. Use the same Node version, OS and
 architecture to reproduce the provider witness in the manifest.
 
-### Checking ordinary projects with the rebuilt compiler
+### Frozen comparison for ordinary projects
 
 On 22 December 2026 [frontend `6d8543d72`](https://github.com/tsoniclang/tsonic/tree/6d8543d7278b5901400040101dc6cdf2eec25a52) and
 [target `ef5b8df`](https://github.com/tsoniclang/tsonic-javascript/tree/ef5b8df65345deaf6440e1c672035b8addc502e4) passed both strict builds, 908 frontend checks
@@ -432,7 +470,7 @@ allocated 4.10 GB against 1.36 GB.
 
 - The runs used Linux x64 and Node 26.13.1. The declared Node minimum of 22.18 was untested in this verification.
 - [Worker ownership](#worker-ownership) requires the same build on both agents and a transferable payload throughout. Worker mutexes require a [supported fixed layout](#worker-mutexes). A receiver that dies before releasing a transferred owner leaks that owner.
-- For F01, G01 and G03, complete typed traversal and direct storage tests ran on the seed. Rebuilt evidence comes from project summaries, identical emission, platform observations and the clean rebuild. Malformed JavaScript object tests belong to the host package.
+- The cutover adds independent Tsonic readers. Standalone and linked traversal match the historical F01 observation. Internal storage tests run against separate test roots, and malformed JavaScript inputs exercise the installed package.
 - A generic `Pair` forwarding ambiguous input lifetimes needs explicit origins for each field. A returned callable or interface may retain its input. Use an owned flag such as `owned<boolean>` when a factory must be independent.
 - Advance and close a sequence from the JavaScript host. Source can catch and propagate an opaque `Error`. Read failure details in the host. Fixed arrays support construction, move and indexed access. Explicit and implicit array copying are refused.
-- The seed remains available for recovery and comparison. Retiring it requires a separate decision. Dynamic `dyn` dispatch and native targets are outside this result.
+- The historical compiler remains the independent comparison and recovery source. Dynamic `dyn` dispatch and native targets are outside this result.

@@ -15,7 +15,7 @@ if (rebuild) {
     const { identity, platformFiles, verifyImport } = await import("./platform-files.mjs");
     const spec = JSON.parse(await readFile(join(process.argv[2], "project.json"), "utf8"));
     const reviewed = identity(spec.modules);
-    await platformFiles(directory, false);
+    await platformFiles(directory);
     runtime = { directory, evidence: await verifyImport(directory, reviewed) };
 }
 const api = await loadCompiler(directory);

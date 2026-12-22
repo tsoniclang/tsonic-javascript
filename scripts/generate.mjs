@@ -3,7 +3,7 @@ import { publish } from "../dist/publish.js";
 
 export async function generate(api, result, spec, declarations, entries, bridges, target, { directory, evidence }, destination) {
     const reviewed = identity(spec.modules);
-    const files = await platformFiles(directory, false);
+    const files = await platformFiles(directory);
     if (evidence.inert !== true || evidence.profile !== "Node" || evidence.node !== process.version ||
         evidence.platform !== process.platform || evidence.arch !== process.arch ||
         evidence.artifact !== reviewed.artifact || evidence.dependencyClosure !== reviewed.dependencyClosure ||

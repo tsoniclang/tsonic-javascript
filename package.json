@@ -6,8 +6,16 @@
   "engines": {
     "node": ">=22.18"
   },
-  "files": ["dist", "examples", "scripts", "compiler", "runtime", "src/*.ts", "!src/driver.ts", "!src/manifests.ts", "!src/messages.ts", "!src/publish.ts"],
-  "bin": { "tsonic-js": "dist/driver.js" },
+  "files": [
+    "dist",
+    "examples",
+    "runtime",
+    "scripts",
+    "src/*.ts"
+  ],
+  "bin": {
+    "tsonic-js": "dist/driver.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -15,15 +23,11 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p compiler",
-    "test": "npm run build && node --test --test-concurrency=2 \"test/*.test.mjs\""
-  },
-  "peerDependencies": {
-    "@tsonic/host": "0.0.0"
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/check-dist.mjs",
+    "test": "npm run build && node test/support/build.mjs && node --test --test-concurrency=2 \"test/*.test.mjs\""
   },
   "devDependencies": {
-    "@types/node": "25.9.1",
-    "@tsonic/host": "file:../tsonic",
-    "typescript": "6.0.3"
+    "@tsonic/host": "file:../tsonic"
   }
 }

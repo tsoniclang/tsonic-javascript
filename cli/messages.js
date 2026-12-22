@@ -1,8 +1,6 @@
-import type { InputCode, SourceCode } from "@tsonic/host";
-
 // This table belongs to the command line. The frontend owns the code,
 // affected source, details and related sites for every diagnostic.
-const messages: Record<InputCode | SourceCode, string> = {
+const messages = {
     IN01: "The project has an invalid root, input list or limit configuration.",
     IN02: "A project budget must be an unsigned 32-bit integer.",
     IN03: "A source input has a missing or invalid field.",
@@ -131,6 +129,6 @@ const messages: Record<InputCode | SourceCode, string> = {
     SEND01: "The value or its cleanup cannot cross this transfer boundary.",
 };
 
-export function explanation(code: SourceCode | InputCode): string {
+export function explanation(code) {
     return messages[code];
 }

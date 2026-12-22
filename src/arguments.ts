@@ -1,7 +1,8 @@
+import { shareConstant } from "./constants.js";
 import { fault, faultParameters } from "./numbers.js";
 import type { ImplicitlyCopyable, mut, uint32 } from "./platform/core.js";
 import { symbol } from "./release.js";
-import { item, appendRow, createList, replaceRow, rowCount, type List } from "./platform/rows.js";
+import { item, editRow, appendRow, createList, replaceRow, rowCount, type List } from "./platform/rows.js";
 import type { CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { parameter, resultHome, taggedPayload } from "./locations.js";
 import { input, ungroup } from "./plan.js";
@@ -221,8 +222,16 @@ export function emitInvocation(emitter: mut<Body>, ctx: Frame, use: CheckedUse, 
             const signatureRow = callee === null ? ctx.program.type(use.callableType())
                 : ctx.program.type(ctx.program.entry(use.entry()).value().callableType());
             const signature = signatureRow.value();
-            appendRow(args, emitArgument(emitter, ctx, actual, signature.parameterType(index), use.argumentAccess(index) === "OwnedArgument",
-                index + 1 !== use.argumentCount(), transfers));
+            const expected = signature.parameterType(index);
+            let value = emitArgument(emitter, ctx, actual, expected, use.argumentAccess(index) === "OwnedArgument",
+                index + 1 !== use.argumentCount(), transfers);
+            if (callee !== null && role === "MethodCall" && use.argumentCount() === 1 && use.argumentAccess(index) === "ReadArgument"
+                && emitter.captures === null && emitter.plan.diagnostic === null
+                && shareConstant(ctx.program, item(emitter.plan.entries, callee), ctx.use(actual).value(), expected)) {
+                const moduleId = item(emitter.plan.entries, ctx.id).module;
+                value = editRow(emitter.plan.modules, moduleId).constant(emitter.plan.prefix, value);
+            }
+            appendRow(args, value);
             continue;
         }
         const home = callee === null ? null : item(item(emitter.plan.entries, callee).homes, index);

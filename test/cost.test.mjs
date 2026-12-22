@@ -79,3 +79,32 @@ test("literal names stay ordinary data, including a field named __proto__", () =
         assert.equal(api.fresh().code, 42);
     `);
 });
+
+test("private constants stay inside field comparisons even when other uses escape", () => {
+    const source = `
+        class Tag implements ImplicitlyCopyable {
+            readonly code: uint32;
+            constructor(code: uint32) { this.code = code; }
+            matches(other: Tag): boolean { return this.code === other.code; }
+            forward(other: Tag): Tag { return other; }
+        }
+        const value = new Tag(42);
+        export function compare(x: Tag, y: Tag): boolean { return x.matches(value) && y.matches(value); }
+        export function fresh(): Tag { return value; }
+        export function through(x: Tag): Tag { return x.forward(value); }
+    `;
+    const output = compile({"main.ts": source}, {names:["compare", "fresh", "through"]});
+    const text = readFileSync(output.cwd + "/out/" + output.modules[0], "utf8");
+    assert.equal(text.match(/const \$constant\d+ = /g)?.length, 1);
+    exercise(output, `
+        const x = api.fresh();
+        const y = api.through(x);
+        assert.notEqual(x, y);
+        assert.equal(api.compare(x, y), true);
+        x.code = y.code = 0;
+        assert.equal(api.compare(x, y), false);
+        assert.equal(api.compare(api.fresh(), api.through(x)), true);
+        assert.equal(api.fresh().code, 42);
+        assert.equal(api.through(x).code, 42);
+    `);
+});

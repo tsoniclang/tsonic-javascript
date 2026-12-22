@@ -1,9 +1,18 @@
-import type { CheckedProgram, DeclarationRef, ModuleKey, ModuleRef, NodeRef, SourceUnit } from "@tsonic/host";
+import type { CheckedProgram, DeclarationRef, ModuleKey, ModuleRef, NodeRef, SourceUnit, TypeRef } from "@tsonic/host";
 import { Error, move, type borrow, type mut, type ImplicitlyCopyable, type uint32 } from "./platform/core.js";
 import { appendRow, createList, editRow, item, rowCount, type List } from "./platform/rows.js";
 import { createNames, findName, internName, type Names } from "./platform/names.js";
 import { findUnits, startsAt } from "./platform/characters.js";
 import { concat, decimal, join3, quote, slice } from "./text.js";
+
+export function internType(rows: mut<List<TypeRef>>, ref: TypeRef): uint32 {
+    const next = rowCount(rows);
+    for (let i: uint32 = 0; i < next; i += 1) {
+        if (item(rows, i).same(ref)) return i;
+    }
+    appendRow(rows, ref);
+    return next;
+}
 
 export function register(names: mut<Names>, key: string): uint32 {
     const position = internName(names, key);
