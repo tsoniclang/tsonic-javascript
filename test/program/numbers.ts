@@ -1,5 +1,8 @@
+import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { NumericOperation } from "@core/compute";
+import { Convert, NumericOperation } from "@core/compute";
+import type { Place } from "@core/place";
+import type { Slot } from "@core/slot";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
     domainUInt8, type NumericDomain } from "@names/standard";
 import { Module } from "@program/boundary";
@@ -64,7 +67,7 @@ export function add(link: mut<Link>, name: string, operation: string, from: stri
     inputs.append(left);
     inputs.append(right);
     const parameters = link.tree.bindings.run(inputs);
-    let frame = new Frame(link);
+    let frame = new Frame(link, 0);
     frame.settle(left);
     frame.settle(right);
     const first = reference(frame.link.tree, left);
@@ -72,7 +75,8 @@ export function add(link: mut<Link>, name: string, operation: string, from: stri
     const site = new FaultSite(operation === "" ? "Convert" : operation, 3, 7);
     const policy = checked ? modeChecked : modeWrapping;
     if (operation === "") {
-        const value = convert(frame, domain(from), domain(to), policy, first, site);
+        const row = new Convert(new Id<Slot>(0), domain(from), domain(to), policy, new Id<Place>(0));
+        const value = convert(frame, row, first, site);
         frame.statement(new Return(value));
     } else {
         const row = new NumericOperation(operator(operation), domain(from), policy);

@@ -12,6 +12,7 @@ import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral } 
 import { Constant, Evaluate, If, type Statement } from "../tree/statement.js";
 import { type ExpressionId, integer, invoke, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
+import { Storage } from "./storage.js";
 
 // The operation and the part of the source that a failure names.
 export class FaultSite implements ImplicitlyCopyable {
@@ -29,16 +30,23 @@ export class FaultSite implements ImplicitlyCopyable {
 // The statements of one body while it is written, and the expressions that no statement has used yet.
 export class Frame {
     link: mut<Link>;
+    storage: Storage;
     private statements: IdList<Statement>;
     // Where the statements of each open block begin.
     private starts: Uint32Vector;
     // Results of nested temporaries, in the order of their operations.
     private open: IdList<Expression>;
+    // What the current operation took from the open expressions, and how much of it was read.
+    private taken: IdList<Expression>;
+    private read: uint32;
     // Bindings that are never assigned again.
     private constants: Marks;
 
-    constructor(link: mut<Link>) {
+    constructor(link: mut<Link>, slots: uint32) {
         this.link = link;
+        this.storage = new Storage(slots);
+        this.taken = new IdList<Expression>();
+        this.read = 0;
         this.statements = new IdList<Statement>();
         this.starts = new Uint32Vector(0xffff_ffff);
         this.open = new IdList<Expression>();
@@ -48,8 +56,23 @@ export class Frame {
     // Adds an expression that a later operation takes with `take`.
     push(this: mut<Frame>, value: ExpressionId): void { this.open.append(value); }
 
-    // The last open expression.
-    take(this: mut<Frame>): ExpressionId { return this.open.pop(); }
+    // An operation takes the last open expressions, and then reads them from left to right with `next`.
+    take(this: mut<Frame>, count: uint32): void {
+        const start = this.open.count() - count;
+        this.taken.clear();
+        this.read = 0;
+        for (let position = start; position < this.open.count(); position += 1) {
+            const value = this.open.at(position);
+            this.taken.append(value);
+        }
+        this.open.truncate(start);
+    }
+
+    next(this: mut<Frame>): ExpressionId {
+        const value = this.taken.at(this.read);
+        this.read += 1;
+        return value;
+    }
 
     // Whether the value can be used twice, and later, without a difference.
     stable(value: ExpressionId): boolean {
@@ -69,7 +92,7 @@ export class Frame {
     }
 
     // Every open expression is computed before what comes next.
-    private flush(this: mut<Frame>): void {
+    flush(this: mut<Frame>): void {
         const count = this.open.count();
         if (count === 0) return;
         let named = new IdList<Expression>();

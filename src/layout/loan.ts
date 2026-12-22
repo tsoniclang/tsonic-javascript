@@ -1,4 +1,6 @@
+import type { Id } from "@base/id";
 import type { SlotId } from "@core/slot";
+import type { Field } from "@program/layout";
 import type { Program } from "@program/program";
 import { move, type uint32 } from "tsonic/core";
 import type { Bodies } from "./bodies.js";
@@ -24,6 +26,8 @@ export class Loans {
     }
 
     slot(body: uint32, slot: SlotId): uint32 { return this.scan.nodes.slots.at(body, slot); }
+
+    field(field: Id<Field>): uint32 { return this.scan.nodes.field(field); }
 
     // Whether the loan is a base and a key. Otherwise it is the object itself.
     addressed(node: uint32): boolean { return this.scan.graph.needs.at(node) !== 0; }

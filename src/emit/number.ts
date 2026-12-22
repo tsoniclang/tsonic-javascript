@@ -1,11 +1,11 @@
-import { type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual,
+import { type Convert, type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual,
     type NumericOperation } from "@core/compute";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8,
     type NumericDomain } from "@names/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive,
     opRemainder, opShiftLeft, opShiftRight, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
-import { type ArithmeticPolicy, modeChecked } from "@types/operators";
+import { modeChecked } from "@types/operators";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { wide } from "../layout/shape.js";
@@ -260,12 +260,13 @@ function narrow(frame: mut<Frame>, to: NumericDomain, checked: boolean, value: E
     return intrinsic1(frame.link.tree, intrinsicNumber, source);
 }
 
-export function convert(frame: mut<Frame>, from: NumericDomain, to: NumericDomain, policy: ArithmeticPolicy, value: ExpressionId,
-    site: FaultSite): ExpressionId {
+export function convert(frame: mut<Frame>, conversion: Convert, value: ExpressionId, site: FaultSite): ExpressionId {
+    const from = conversion.from;
+    const to = conversion.to;
     if (from.same(to)) return value;
     if (floating(to)) return toFloat(frame, from, to, value);
     if (floating(from)) return truncate(frame, to, value, site);
-    const checked = policy.same(modeChecked);
+    const checked = conversion.policy.same(modeChecked);
     if (wide(from) && !wide(to)) return narrow(frame, to, checked, value, site);
     const input = !wide(from) && wide(to) ? intrinsic1(frame.link.tree, intrinsicBigInt, value) : value;
     if (included(from, to)) return input;

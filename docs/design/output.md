@@ -7,6 +7,92 @@ Covers `src/tree`, `src/printer`, `src/runtime` and `src/project`. `src/layout` 
 
 Another backend repeats the folders. It has its own tree and printer, because those describe its target language.
 
+## Directory structure
+
+This is the complete list of the files in `src`. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
+
+    src/
+      tree/                   JavaScript as data
+        binding.ts            bindings and labels
+        block.ts              the statements of a block
+        expression.ts         expressions
+        intrinsic.ts          JavaScript globals that generated code uses
+        literal.ts            literals and keywords
+        module.ts             items of a module
+        operator.ts           operators
+        precedence.ts         binding strength
+        routine.ts            parameters and body of a function
+        rows.ts               rows of one type with lists of them
+        run.ts                a list in the pool of one row type
+        statement.ts          statements
+        tree.ts               one output module
+      printer/                the only place that produces text
+        code.ts               expressions, statements and functions
+        module.ts             imports, items, exports
+        names.ts              the final name of each binding
+        numbers.ts            numeric literals
+        strength.ts           where parentheses are needed
+        words.ts              reserved words, identifiers, quoting
+        writer.ts             the growing text
+      runtime/                files that a program gets if it uses them
+        atomic.mjs
+        catalog.ts            the list of all runtime functions
+        fault.mjs
+        mutex.mjs
+        round.mjs
+        shared-worker.mjs
+        shared.mjs
+        task.mjs
+        worker.mjs
+      layout/                 how values and loans are represented
+        bodies.ts             one number for each body and each slot of the program
+        fixed.ts              types whose objects never change
+        graph.ts              a directed graph and marks that spread in it
+        key.ts                what is known about the key of an address
+        layout.ts             the answers of all files
+        loan-graph.ts         where loans go, and what follows from it
+        loan-nodes.ts         one number for each storage that can hold a loan
+        loan-scan.ts          the operations that make, pass on or use a loan
+        loan.ts               the answers about loans
+        order.ts              the operations of a body as they are written
+        place.ts              steps and types of a place
+        release.ts            types that have something to release
+        shape.ts              the form of each closed type
+        thread.ts             objects between threads (not written yet)
+        union.ts              the tag of each arm
+      emit/                   from operations to the tree
+        body.ts               one body, operation by operation (not written yet)
+        build.ts              objects, arrays, closures, interface values, unions (not written yet)
+        call.ts               calls (not written yet)
+        constant.ts           constants
+        control.ts            branches, loops, written `try`, ways out (not written yet)
+        expression.ts         short functions that add an expression
+        frame.ts              statements and open expressions of one body
+        helper.ts             functions for one type (not written yet)
+        homes.ts              where each slot is declared (not written yet)
+        link.ts               bindings for what a module refers to
+        module.ts             one output module (not written yet)
+        number.ts             arithmetic, comparison, conversion
+        place.ts              places and addresses
+        scope.ts              releases on each way out (not written yet)
+        source.ts             the body that is translated and the answers about it
+        storage.ts            where the slots of a body are
+        suspend.ts            tasks and sequences (not written yet)
+        transfer.ts           moves, copies, loans, stores (not written yet)
+      project/                from modules to files
+        bindings.ts           external functions and what implements them (not written yet)
+        emission.ts           the result (not written yet)
+        files.ts              output files and runtime files
+        launcher.ts           `start.mjs` and `worker.mjs`
+        links.ts              names between modules (not written yet)
+        manifest.ts           `manifest.json` (not written yet)
+        modules.ts            which module becomes which file (not written yet)
+        options.ts            what the caller selects (not written yet)
+
+Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file. The files directly in `src`, except `index.ts`, belong to the previous backend. They are removed when `emit` and `project` replace them.
+
+The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
+
 ## 1. Imports
 
 | Folder | May import |
