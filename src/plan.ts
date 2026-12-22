@@ -1,5 +1,7 @@
+import type { MutexOperation } from "./platform/vocabulary.js";
+import { Imports } from "./imports.js";
 import { item } from "./platform/rows.js";
-import type { Captures } from "./capture.js";
+import { Captures, type Capture } from "./capture.js";
 import type { CheckedDeclaration, CheckedEntry, CheckedNode, CheckedProgram, CheckedType, CheckedUse,
     DeclarationRef, EntryRef, ModuleRef, NodeRef, Read, SourceUnit, TypeRef } from "@tsonic/host";
 import { JavaScriptDiagnostic, type JavaScriptBinding, type JavaScriptSelection, type NodeESM, type TargetCode } from "./project.js";
@@ -8,18 +10,24 @@ import { Releases } from "./release.js";
 import { Unions } from "./unions.js";
 import { Copies } from "./copy.js";
 import { Helpers } from "./numbers.js";
-import { bindingName, decimal, identifier, quote } from "./text.js";
+import { bindingName, decimal, identifier } from "./text.js";
 
 export function read<Value>(result: Read<Value>): Value {
     if (!result.ok()) throw new Error("Inconsistent checked reference " + result.issue().code());
     return result.value();
 }
 
+export function ungroup(plan: Plan, proc: Procedure, start: NodeRef): CheckedUse {
+    let use = plan.use(proc, start);
+    while (use.kind() === "Group") use = plan.use(proc, proc.node(use.node()).children().at(0));
+    return use;
+}
+
 export class OutputModule {
     readonly ref: ModuleRef;
     readonly source: SourceUnit;
     readonly path: string;
-    readonly imports: string[] = [];
+    readonly imports: Imports;
     readonly definitions: string[] = [];
     readonly published = new Set<string>();
     readonly procedures = new Map<number, Procedure[]>();
@@ -28,9 +36,9 @@ export class OutputModule {
     readonly releases = new Releases();
     readonly mutexes = new Mutexes();
     private readonly names = new Set<string>();
-    private readonly links = new Map<string, string>();
 
     constructor(ref: ModuleRef, source: SourceUnit, position: number, prefix: string) {
+        this.imports = new Imports(prefix);
         this.helpers = new Helpers(prefix);
         this.copies = new Copies(prefix);
         this.ref = ref;
@@ -46,18 +54,8 @@ export class OutputModule {
 
     shadows(name: string): boolean { return this.names.has(name); }
 
-    link(specifier: string, name: string, prefix: string): string {
-        const key = quote(specifier) + quote(name);
-        const existing = this.links.get(key);
-        if (existing !== undefined) return existing;
-        const local = prefix + "import" + decimal(this.links.size);
-        this.links.set(key, local);
-        this.imports.push("import { " + (identifier(name) ? name : quote(name)) + " as " + local + " } from " + quote(specifier) + ";");
-        return local;
-    }
-
     render(): string {
-        const head = this.imports.length === 0 ? "" : this.imports.join("\n") + "\n\n";
+        const head = this.imports.render();
         const helpers = this.helpers.print();
         return head + (helpers === "" ? "" : helpers + "\n\n") + this.definitions.join("\n\n") + "\n";
     }
@@ -88,7 +86,7 @@ export class Procedure {
     readonly homes: Home[] = [];
     readonly result = new Home();
     readonly receiverHome = new Home();
-    readonly environments = new Map<number, Captures>();
+    readonly environments = new Captures();
     private readonly loans = new Map<number, Home>();
     readonly constructorBody: boolean;
     readonly receiver: boolean;
@@ -133,8 +131,12 @@ export class Procedure {
 
     node(site: NodeRef): CheckedNode { return read(this.module.source.node(site)); }
 
-    environment(arrow: NodeRef): Captures | null {
-        return this.environments.get(this.node(arrow).span().start()) ?? null;
+    environment(arrow: NodeRef): number | null { return this.environments.environment(arrow); }
+
+    captured(plan: Plan, scope: number | null, site: NodeRef): Capture | null {
+        if (scope === null) return null;
+        const slot = this.environments.find(plan.program, this.module.source, this.entry.context(), scope, site);
+        return slot === null ? null : this.environments.at(slot);
     }
 
     loan(site: NodeRef): Home {
@@ -431,7 +433,15 @@ export class Plan {
         const callee = this.require(ref);
         if (callee.module === caller.module) return callee.name;
         callee.linked = true;
-        return caller.module.link("./" + callee.module.path, callee.linkName(), this.prefix);
+        return caller.module.imports.link("./" + callee.module.path, callee.linkName());
+    }
+
+    mutex(proc: Procedure, site: NodeRef, payload: TypeRef, role: MutexOperation, value: string): string {
+        const module = proc.module;
+        const output = module.mutexes.operation(this.program, this.unions, module.helpers, module.imports,
+            this.options.worker, payload, role, value);
+        if (module.mutexes.error !== null) this.refuse(module.mutexes.code, module.mutexes.error, proc, site);
+        return output;
     }
 
     provider(proc: Procedure, use: CheckedUse): string | null {
@@ -473,7 +483,7 @@ export class Plan {
             return null;
         }
         if (!this.bindings.includes(selected)) this.bindings.push(selected);
-        return proc.module.link(selected.specifier, selected.symbol, this.prefix);
+        return proc.module.imports.link(selected.specifier, selected.symbol);
     }
 }
 

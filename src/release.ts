@@ -118,8 +118,8 @@ export class Releases {
             actions.push("value.close();");
         } else if (kind === "Mutex" || kind === "Guard") {
             const payload = type.typeArgument(0);
-            const action = kind === "Guard" ? proc.module.mutexes.operation(plan, proc, site, payload, "unlock", "value")
-                : proc.module.mutexes.dispose(plan, proc, site, payload, this.component(plan, proc, site, payload, row, depth));
+            const action = kind === "Guard" ? plan.mutex(proc, site, payload, "unlock", "value")
+                : plan.mutex(proc, site, payload, "dispose", this.component(plan, proc, site, payload, row, depth) ?? "");
             if (action) actions.push(action + ";");
         }
         if (actions.length === 0) row.symbol = null;

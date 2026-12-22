@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-const sources = ["body", "capture", "construction", "copy", "deferred", "index", "locations",
+const sources = ["body", "capture", "construction", "copy", "deferred", "imports", "index", "locations",
     "mutex", "numbers", "plan", "project", "release", "text", "unions"];
 
 const read = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never",
@@ -36,7 +36,7 @@ export async function targetSources(add, map) {
         + 'export { type TextPieces, createText, appendText, finishText, unicodeStart, unicodeContinue } from "@platform/unicode";\n'));
     add("src/platform/names.ts", encode.encode('export { type Names, createNames, nameCount, findName, internName } from "@platform/names";\n'));
     add("src/platform/rows.ts", encode.encode('export { type List, createList, rowCount, appendRow, editRow, popRow, rowAt as item } from "@platform/list";\n'));
-    add("src/platform/vocabulary.ts", encode.encode('export type Profile = string;\nexport type Convention = string;\n'
+    add("src/platform/vocabulary.ts", encode.encode('export type MutexOperation = string;\nexport type Profile = string;\nexport type Convention = string;\n'
         + 'export type JavaScriptArgument = string;\nexport type JavaScriptResult = string;\nexport type TargetCode = string;\n'));
     add("src/platform/defaults.ts", encode.encode('export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "../project.js";\n'));
     add("src/platform/input.ts", encode.encode('export { type InputList, inputCount, inputAt } from "@platform/input";\n'));

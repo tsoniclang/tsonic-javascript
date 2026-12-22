@@ -3,10 +3,9 @@ import { item } from "./platform/rows.js";
 import type { CheckedConstant, CheckedUse, NodeRef, TypeRef } from "@tsonic/host";
 import { deferred, taskSource } from "./deferred.js";
 import { Construction } from "./construction.js";
-import { type Captures, ungroup } from "./capture.js";
 import { parameter, resultHome, taggedPayload } from "./locations.js";
 import { arrayClass, literal, numeric } from "./numbers.js";
-import { input, type Home, type Plan, type Procedure } from "./plan.js";
+import { input, ungroup, type Home, type Plan, type Procedure } from "./plan.js";
 import { bindingName, decimal, indent, quote } from "./text.js";
 
 // A compile-time description only. No runtime accessor object or delayed writeback.
@@ -60,7 +59,7 @@ export class Body {
     private readonly aliases: Alias[] = [];
     private depth = 0;
     private keyBuffer = false;
-    private captures: Captures | null = null;
+    private captures: number | null = null;
     private nested = false;
     private continueLabel: string | null = null;
     private construction: Construction | null = null;
@@ -128,8 +127,8 @@ export class Body {
             const temp = this.temp();
             return new Place(temp, quote("value"), container.setup + temp + " = " + container.read() + ", ");
         }
-        const captured = this.captures?.find(this.plan, this.proc, site);
-        if (captured !== undefined && captured !== null) return new Place(captured.name, captured.boxed ? "0" : null, "");
+        const captured = this.proc.captured(this.plan, this.captures, site);
+        if (captured !== null) return new Place(captured.name, captured.boxed ? "0" : null, "");
         const role = use.kind();
         const children = this.proc.node(use.node()).children();
         if (role === "SourceCall" || role === "MethodCall" || role === "ValueCall" || role === "ExternalCall") {
@@ -358,7 +357,7 @@ export class Body {
             for (let i = 0; i < use.captureCount(); i += 1) {
                 const release = this.proc.module.releases.symbol(this.plan, this.proc, use.node(), use.captureStorage(i));
                 const place = this.address(use.captureSite(i), release !== null);
-                const slot = captured.slot(i);
+                const slot = this.proc.environments.slot(captured, i);
                 const value = release === null ? place.withSetup(place.read()) : this.take(place);
                 inputs.push(slot.name);
                 values.push(slot.boxed ? "[" + value + "]" : value);
@@ -428,7 +427,7 @@ export class Body {
         const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
             || role === "PayloadCopy" || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
                 || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
-        let raw = this.captures?.find(this.plan, this.proc, site)?.read() ?? this.lower(use, observed);
+        let raw = this.proc.captured(this.plan, this.captures, site)?.read() ?? this.lower(use, observed);
         if (role === "LocalRead" || role === "LocalCopy" || role === "ParameterRead" || role === "ParameterCopy"
             || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy"
             || role === "PayloadRead" || role === "PayloadCopy") {
@@ -460,7 +459,7 @@ export class Body {
         }
         if (observed && use.releaseKind() !== null && use.releaseRole() === "Temporary" && this.plan.diagnostic === null) {
             const direct = use.kind() === "Closure" && (use.captureCount() === 0 || use.captureGrant(0) !== "Owned"
-                || this.proc.environment(site)?.needsRelease !== true);
+                || !this.proc.environments.needsRelease(site));
             if (!direct) {
                 const drop = this.proc.module.releases.symbol(this.plan, this.proc, site, supply?.interfaceType() ?? use.releaseStorage());
                 if (drop !== null) value = this.acquire(value, drop, null);
@@ -662,7 +661,7 @@ export class Body {
             const storage = type.typeArgument(0);
             const value = this.expression(use.argumentAt(0), storage);
             if (type.kind() === "Mutex") {
-                return this.proc.module.mutexes.operation(this.plan, this.proc, site, storage, "create", value);
+                return this.plan.mutex(this.proc, site, storage, "create", value);
             }
             if (type.kind() === "Shared") return "({ value: " + value + ", owners: 1n })";
             if (type.kind() === "Atomic") {
@@ -692,7 +691,7 @@ export class Body {
                 return this.plan.type(use.type()).kind() === "Boolean" ? "(" + read + " !== 0)" : read;
             }
             if (operation === "Store") return "(void Atomics.store(" + handle + ", 0, " + this.expression(use.argumentAt(0)) + "))";
-            return this.proc.module.mutexes.operation(this.plan, this.proc, site,
+            return this.plan.mutex(this.proc, site,
                 this.plan.type(use.type()).typeArgument(0), "acquire", handle);
         }
         return this.fail(site, "Unsupported expression " + role);

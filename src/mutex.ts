@@ -1,19 +1,25 @@
-import type { NodeRef, TypeRef } from "@tsonic/host";
-import { arrayClass, numeric } from "./numbers.js";
-import type { Plan, Procedure } from "./plan.js";
-import { decimal, quote } from "./text.js";
+import type { MutexOperation } from "./platform/vocabulary.js";
+import type { CheckedProgram, TypeRef } from "@tsonic/host";
+import { arrayClass, type Helpers, numeric } from "./numbers.js";
+import type { Imports } from "./imports.js";
+import type { Unions } from "./unions.js";
+import type { TargetCode } from "./project.js";
+import { type ImplicitlyCopyable, type mut, type uint32 } from "./platform/core.js";
+import { type List, createList, appendRow, popRow, rowCount, item } from "./platform/rows.js";
+import { concat, decimal, join, join3, join4, join5, join6, quote, slice } from "./text.js";
+import { unitLength } from "./platform/characters.js";
 
 // The payload is resident in shared memory while unlocked. A successful
 // acquire transfers it to the exclusive guard. Every exit transfers it back
 // before publishing the unlocked word. No other execution can see a grant.
-class Storage {
-    readonly ref: TypeRef;
-    readonly size: number;
+class Storage implements ImplicitlyCopyable {
+    readonly suffix: string;
+    readonly size: uint32;
     readonly load: string;
     readonly store: string;
 
-    constructor(ref: TypeRef, size: number, load: string, store: string) {
-        this.ref = ref;
+    constructor(suffix: string, size: uint32, load: string, store: string) {
+        this.suffix = suffix;
         this.size = size;
         this.load = load;
         this.store = store;
@@ -21,165 +27,189 @@ class Storage {
 }
 
 export class Mutexes {
-    private readonly layouts: Storage[] = [];
+    private layouts: List<Storage>;
+    private refs: List<TypeRef>;
+    code: TargetCode;
+    error: string | null;
 
-    private layout(plan: Plan, proc: Procedure, site: NodeRef, ref: TypeRef, path: TypeRef[]): Storage | null {
-        const prior = this.layouts.find(row => row.ref.same(ref));
-        if (prior !== undefined) return prior;
-        if (path.length >= 128 || path.some(parent => ref.same(parent))) {
-            plan.refuse("JS_PROVIDER", "Worker mutex needs finite inline storage", proc, site);
+    constructor() {
+        this.layouts = createList<Storage>();
+        this.refs = createList<TypeRef>();
+        this.code = "JS_PROVIDER";
+        this.error = null;
+    }
+
+    private tooLarge(this: mut<Mutexes>): null {
+        this.code = "JS_LIMIT";
+        this.error = "Worker mutex payload exceeds the supported buffer size";
+        return null;
+    }
+
+    private layout(this: mut<Mutexes>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>,
+        ref: TypeRef, path: mut<List<TypeRef>>): Storage | null {
+        for (let i: uint32 = 0; i < rowCount(this.refs); i += 1) {
+            if (item(this.refs, i).same(ref)) return item(this.layouts, i);
+        }
+        let finite = rowCount(path) < 128;
+        for (let i: uint32 = 0; i < rowCount(path); i += 1) {
+            if (item(path, i).same(ref)) finite = false;
+        }
+        if (!finite) {
+            this.error = "Worker mutex needs finite inline storage";
             return null;
         }
-        const type = plan.type(ref);
+        const result = program.type(ref);
+        const type = result.value();
         const kind = type.kind();
         const domain = numeric(kind);
-        let size = 0;
+        let size: uint32 = 0;
         let load = "";
         let intro = "return ";
-        const stores: string[] = [];
+        let stores = createList<string>();
         if (domain !== null || kind === "Boolean" || kind === "Fin") {
-            const name = domain === null ? (kind === "Fin" ? "Uint32" : "Uint8") : arrayClass(domain).slice(0, -5);
-            size = name.endsWith("64") ? 8 : name.endsWith("32") ? 4 : name.endsWith("16") ? 2 : 1;
-            load = "view.get" + name + "(offset, true)" + (kind === "Boolean" ? " !== 0" : "");
-            stores.push("view.set" + name + "(offset, value, true);");
+            let name = "Uint8";
+            size = 1;
+            if (domain !== null) {
+                const array = arrayClass(domain);
+                name = slice(array, 0, unitLength(array) - 5);
+                if (domain === "UInt64" || domain === "Int64" || domain === "Float64") size = 8;
+                else if (domain === "Int32" || domain === "UInt32" || domain === "Float32") size = 4;
+                else if (domain === "Int16" || domain === "UInt16") size = 2;
+            } else if (kind === "Fin") {
+                name = "Uint32";
+                size = 4;
+            }
+            load = join4("view.get", name, "(offset, true)", (kind === "Boolean" ? " !== 0" : ""));
+            appendRow(stores, join3("view.set", name, "(offset, value, true);"));
         } else if (kind === "Absence") {
             load = "null";
         } else if (kind === "Union") {
             const count = type.alternativeCount();
-            const width = count <= 256 ? 1 : count <= 65536 ? 2 : 4;
-            const tag = "Uint" + decimal(width * 8);
-            const tagged = plan.unions.tagged(plan.program, ref);
-            const address = "view, offset + " + decimal(width);
-            const cases: string[] = [];
-            path.push(ref);
-            for (let i = 0; i < count; i += 1) {
+            let width: uint32 = 1;
+            if (count > 65536) width = 4;
+            else if (count > 256) width = 2;
+            const tag = concat("Uint", decimal(width * 8));
+            const tagged = unions.tagged(program, ref);
+            const address = concat("view, offset + ", decimal(width));
+            let cases = createList<string>();
+            appendRow(path, ref);
+            for (let i: uint32 = 0; i < count; i += 1) {
                 const arm = type.alternative(i);
-                const absent = plan.type(arm).kind() === "Absence";
-                const child = absent ? null : this.layout(plan, proc, site, arm, path);
+                const absent = program.type(arm).value().kind() === "Absence";
+                const child = absent ? null : this.layout(program, unions, helpers, arm, path);
                 if (!absent && child === null) return null;
                 const index = decimal(i);
-                const test = plan.unions.check(plan.program, arm, tagged, "value");
-                stores.push("if (" + test + ") {", "    view.set" + tag + "(offset, " + index + ", true);");
+                const test = unions.check(program, arm, tagged, "value");
+                appendRow(stores, join3("if (", test, ") {"));
+                appendRow(stores, join5("    view.set", tag, "(offset, ", index, ", true);"));
                 let result = "null";
                 if (child !== null) {
-                    size = Math.max(size, child.size);
-                    result = child.load + "(" + address + ")";
-                    if (tagged) result = "{ tag: " + plan.unions.tag(arm) + ", value: " + result + " }";
-                    stores.push("    " + child.store + "(" + address + ", " + (tagged ? "value.value" : "value") + ");");
+                    if (child.size > size) size = child.size;
+                    result = join4(child.load, "(", address, ")");
+                    if (tagged) result = join5("{ tag: ", unions.tag(arm), ", value: ", result, " }");
+                    appendRow(stores, concat(join3("    ", child.store, "("), join4(address, ", ", (tagged ? "value.value" : "value"), ");")));
                 }
-                stores.push("    return;", "}");
-                cases.push("    case " + index + ": return " + result + ";");
+                appendRow(stores, "    return;");
+                appendRow(stores, "}");
+                appendRow(cases, join5("    case ", index, ": return ", result, ";"));
             }
-            path.pop();
+            popRow(path);
+            if (size > 0xffff_fff8 - width) return this.tooLarge();
             size += width;
-            stores.push('throw new Error("InvalidMutexValue");');
-            intro = "switch (view.get" + tag + "(offset, true)) {\n    ";
-            load = cases.join("\n    ") + '\n    }\n    throw new Error("InvalidMutexTag")';
+            appendRow(stores, 'throw new Error("InvalidMutexValue");');
+            intro = join3("switch (view.get", tag, "(offset, true)) {\n    ");
+            load = concat(join(cases, "\n    "), "\n    }\n    throw new Error(\"InvalidMutexTag\")");
         } else if (kind === "Nominal") {
-            path.push(ref);
-            const fields: string[] = [];
-            for (let i = 0; i < type.fieldCount(); i += 1) {
-                const field = plan.declaration(type.fieldAt(i));
+            appendRow(path, ref);
+            let fields = createList<string>();
+            for (let i: uint32 = 0; i < type.fieldCount(); i += 1) {
+                const declaration = program.declaration(type.fieldAt(i));
+                const field = declaration.value();
                 const storage = type.fieldType(i);
                 if (field.fieldAccess() !== "Value" || storage === null) {
-                    plan.refuse("JS_PROVIDER", "Worker mutex cannot transfer a loan or an unresolved field", proc, site);
+                    this.error = "Worker mutex cannot transfer a loan or an unresolved field";
                     return null;
                 }
-                const child = this.layout(plan, proc, site, storage, path);
+                const child = this.layout(program, unions, helpers, storage, path);
                 if (child === null) return null;
-                const key = "[" + quote(field.name()) + "]";
-                const args = "view, offset + " + decimal(size);
-                fields.push(key + ": " + child.load + "(" + args + ")");
-                stores.push(child.store + "(" + args + ", value" + key + ");");
+                const key = join3("[", quote(field.name()), "]");
+                const args = concat("view, offset + ", decimal(size));
+                appendRow(fields, join6(key, ": ", child.load, "(", args, ")"));
+                appendRow(stores, join6(child.store, "(", args, ", value", key, ");"));
+                if (size > 0xffff_fff8 - child.size) return this.tooLarge();
                 size += child.size;
             }
-            path.pop();
-            load = "{ " + fields.join(", ") + " }";
+            popRow(path);
+            load = join3("{ ", join(fields, ", "), " }");
         } else if (kind === "FixedArray") {
             const element = type.typeArgument(0);
-            const count = plan.type(type.typeArgument(1)).staticLow();
-            const scalar = numeric(plan.type(element).kind());
-            if (count === 0) load = scalar === null ? "[]" : "new " + arrayClass(scalar) + "(0)";
+            const count = program.type(type.typeArgument(1)).value().staticLow();
+            const scalar = numeric(program.type(element).value().kind());
+            if (count === 0) load = scalar === null ? "[]" : join3("new ", arrayClass(scalar), "(0)");
             else {
-                path.push(ref);
-                const child = this.layout(plan, proc, site, element, path);
+                appendRow(path, ref);
+                const child = this.layout(program, unions, helpers, element, path);
                 if (child === null) return null;
-                path.pop();
+                popRow(path);
                 const length = decimal(count);
-                const args = "view, offset + i * " + decimal(child.size);
+                const args = concat("view, offset + i * ", decimal(child.size));
                 const initial = scalar === null ? "Array" : arrayClass(scalar);
                 intro = "const values = ";
-                load = "new " + initial + "(" + length + ");\n    for (let i = 0; i < " + length
-                    + "; i += 1) values[i] = " + child.load + "(" + args + ");\n    return values";
-                stores.push("for (let i = 0; i < " + length + "; i += 1) " + child.store + "(" + args + ", value[i]);");
+                load = concat(join5("new ", initial, "(", length, ");\n    for (let i: uint32 = 0; i < "),
+                join6(length, "; i += 1) values[i] = ", child.load, "(", args, ");\n    return values"));
+                appendRow(stores, concat(join3("for (let i = 0; i < ", length, "; i += 1) "),
+                join4(child.store, "(", args, ", value[i]);")));
+                if (child.size > 0xffff_fff8 / count) return this.tooLarge();
                 size = count * child.size;
             }
         } else {
-            plan.refuse("JS_PROVIDER", "Worker mutex has no transferable layout for " + kind, proc, site);
+            this.error = concat("Worker mutex has no transferable layout for ", kind);
             return null;
         }
-        if (!Number.isSafeInteger(size) || size > 0xfffffff8) {
-            plan.refuse("JS_LIMIT", "Worker mutex payload exceeds the supported buffer size", proc, site);
-            return null;
-        }
-        const suffix = decimal(this.layouts.length);
-        const helpers = proc.module.helpers;
-        const read = helpers.define("unpack" + suffix, "view, offset", "    " + intro + load + ";");
-        const write = helpers.define("pack" + suffix, "view, offset, value", "    " + stores.join("\n    "));
-        const layout = new Storage(ref, size, read, write);
-        this.layouts.push(layout);
+        const suffix = decimal(rowCount(this.layouts));
+        const read = helpers.define(concat("unpack", suffix), "view, offset", join4("    ", intro, load, ";"));
+        const write = helpers.define(concat("pack", suffix), "view, offset, value", concat("    ", join(stores, "\n    ")));
+        const layout = new Storage(suffix, size, read, write);
+        appendRow(this.refs, ref);
+        appendRow(this.layouts, layout);
         return layout;
     }
 
-    private storage(plan: Plan, proc: Procedure, site: NodeRef, payload: TypeRef): Storage | null {
-        if (!plan.options.worker) {
-            plan.refuse("JS_PROVIDER", "Synchronous mutex operations require the Node worker profile", proc, site);
-            return null;
+    operation(this: mut<Mutexes>, program: CheckedProgram, unions: mut<Unions>, helpers: mut<Helpers>, imports: mut<Imports>,
+        worker: boolean, payload: TypeRef, role: MutexOperation, value: string): string {
+        if (!worker) {
+            this.error = "Synchronous mutex operations require the Node worker profile";
+            return "";
         }
-        return this.layout(plan, proc, site, payload, []);
-    }
-
-    dispose(plan: Plan, proc: Procedure, site: NodeRef, payload: TypeRef, release: string | null): string {
-        const layout = this.storage(plan, proc, site, payload);
-        return layout === null || release === null ? "" : release + "(" + layout.load + "(value.data, 0))";
-    }
-
-    operation(plan: Plan, proc: Procedure, site: NodeRef, payload: TypeRef,
-        role: "create" | "acquire" | "unlock", value: string): string {
-        const layout = this.storage(plan, proc, site, payload);
+        let path = createList<TypeRef>();
+        const layout = this.layout(program, unions, helpers, payload, path);
         if (layout === null) return "";
-        const helpers = proc.module.helpers;
-        const suffix = decimal(this.layouts.indexOf(layout));
+        if (role === "dispose") return value === "" ? "" : join4(value, "(", layout.load, "(value.data, 0))");
+        const suffix = layout.suffix;
         if (role === "create") {
-            const make = helpers.define("mutex" + suffix, "initial",
-                "    const memory = new SharedArrayBuffer(" + decimal(layout.size + 4) + ");\n"
-                + "    const data = new DataView(memory, 4);\n"
-                + "    " + layout.store + "(data, 0, initial);\n"
-                + "    return { owner: new Int32Array(memory, 0, 1), data };");
-            return make + "(" + value + ")";
+            const make = helpers.define(concat("mutex", suffix), "initial",
+                join5("    const memory = new SharedArrayBuffer(", decimal(layout.size + 4),
+                ");\n    const data = new DataView(memory, 4);\n    ", layout.store,
+                "(data, 0, initial);\n    return { owner: new Int32Array(memory, 0, 1), data };"));
+            return join4(make, "(", value, ")");
         }
         if (role === "unlock") {
-            return layout.store + "(" + value + ".mutex.data, 0, " + value + ".value);\n"
-                + "    Atomics.store(" + value + ".mutex.owner, 0, 0);\n"
-                + "    Atomics.notify(" + value + ".mutex.owner, 0, 1)";
+            return concat(join5(layout.store, "(", value, ".mutex.data, 0, ", value),
+                join5(".value);\n    Atomics.store(", value, ".mutex.owner, 0, 0);\n    Atomics.notify(", value,
+                ".mutex.owner, 0, 1)"));
         }
-        const id = proc.module.link("node:worker_threads", "threadId", plan.prefix);
-        const acquire = helpers.define("acquire" + suffix, "mutex",
-            "    const owner = " + id + ";\n"
-            + "    if (owner <= 0 || owner > 2147483647) throw new Error(\"WorkerRequired\");\n"
-            + "    while (true) {\n"
-            + "        const prior = Atomics.compareExchange(mutex.owner, 0, 0, owner);\n"
-            + "        if (prior === 0) break;\n"
-            + "        if (prior === owner) throw new Error(\"LockReentry\");\n"
-            + "        Atomics.wait(mutex.owner, 0, prior);\n"
-            + "    }\n"
-            + "    try {\n"
-            + "        return { mutex, value: " + layout.load + "(mutex.data, 0) };\n"
-            + "    } catch (error) {\n"
-            + "        Atomics.store(mutex.owner, 0, 0);\n"
-            + "        Atomics.notify(mutex.owner, 0, 1);\n"
-            + "        throw error;\n"
-            + "    }");
-        return acquire + "(" + value + ")";
+        const id = imports.link("node:worker_threads", "threadId");
+        const acquire = helpers.define(concat("acquire", suffix), "mutex",
+            concat(join6("    const owner = ", id,
+                ";\n    if (owner <= 0 || owner > 2147483647) throw new Error(\"WorkerRequired\");\n",
+                "    while (true) {\n",
+                "        const prior = Atomics.compareExchange(mutex.owner, 0, 0, owner);\n",
+                "        if (prior === 0) break;\n"),
+                join6("        if (prior === owner) throw new Error(\"LockReentry\");\n",
+                "        Atomics.wait(mutex.owner, 0, prior);\n    }\n    try {\n",
+                "        return { mutex, value: ", layout.load,
+                "(mutex.data, 0) };\n    } catch (error) {\n        Atomics.store(mutex.owner, 0, 0);\n",
+                "        Atomics.notify(mutex.owner, 0, 1);\n        throw error;\n    }")));
+        return join4(acquire, "(", value, ")");
     }
 }

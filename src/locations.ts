@@ -1,7 +1,6 @@
 import { item } from "./platform/rows.js";
-import { Captures, type Capture, ungroup } from "./capture.js";
 import type { CheckedUse, NodeRef } from "@tsonic/host";
-import { Home, type Plan, type Procedure } from "./plan.js";
+import { Home, ungroup, type Plan, type Procedure } from "./plan.js";
 import { quote } from "./text.js";
 
 export function parameter(use: CheckedUse): number {
@@ -46,13 +45,13 @@ class Connection {
     readonly actual: CheckedUse;
     readonly formal: Home;
     readonly incoming: Home | null;
-    readonly capture: Capture | null;
+    readonly capture: number | null;
 
-    constructor(plan: Plan, proc: Procedure, actual: CheckedUse, formal: Home, scope: Captures | null) {
+    constructor(plan: Plan, proc: Procedure, actual: CheckedUse, formal: Home, scope: number | null) {
         this.proc = proc;
         this.actual = actual;
         this.formal = formal;
-        this.capture = scope?.find(plan, proc, actual.node()) ?? null;
+        this.capture = scope === null ? null : proc.environments.find(plan.program, proc.module.source, proc.entry.context(), scope, actual.node());
         this.incoming = this.capture === null ? incomingHome(plan, proc, actual) : null;
     }
 }
@@ -64,7 +63,7 @@ export function taggedPayload(plan: Plan, use: CheckedUse): boolean {
         && plan.unions.tagged(plan.program, use.storageType()) && plan.type(use.type()).kind() !== "Union";
 }
 
-function connect(plan: Plan, proc: Procedure, scope: Captures | null, source: NodeRef, target: Home, links: Connection[], payload = true): void {
+function connect(plan: Plan, proc: Procedure, scope: number | null, source: NodeRef, target: Home, links: Connection[], payload = true): void {
     const pending = [source];
     while (pending.length !== 0) {
         const use = ungroup(plan, proc, item(pending, pending.length - 1));
@@ -133,9 +132,13 @@ function discover(plan: Plan, proc: Procedure, links: Connection[]): void {
             if (role === "Closure") {
                 arrows.push(site);
                 if (use.captureCount() !== 0 && use.captureGrant(0) === "Owned") {
-                    scope = new Captures(plan, proc, use, scope);
+                    let cleanup = false;
+                    for (let i = 0; i < use.captureCount(); i += 1) {
+                        if (proc.module.releases.prepare(plan, proc, site, use.captureStorage(i))) cleanup = true;
+                    }
+                    scope = proc.environments.create(plan.prefix, node.span().start(), use, scope, cleanup);
                 }
-                if (scope !== null) proc.environments.set(node.span().start(), scope);
+                if (scope !== null) proc.environments.associate(site, scope);
                 const signature = plan.type(use.type());
                 const children = node.children();
                 for (let i = 0; i < signature.parameterCount(); i += 1) {
@@ -272,7 +275,7 @@ export function planLocations(plan: Plan): void {
     for (const edge of links) {
         if (!edge.formal.indirect) continue;
         if (edge.capture !== null) {
-            edge.capture.boxed = true;
+            edge.proc.environments.box(edge.capture);
             edge.formal.include("0");
         } else if (edge.incoming === null) edge.formal.include(retain(plan, edge.proc, edge.actual));
         else {

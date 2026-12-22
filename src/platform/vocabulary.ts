@@ -1,3 +1,4 @@
+export type MutexOperation = "create" | "acquire" | "unlock" | "dispose";
 export type Profile = "Node" | "NodeWorker";
 export type Convention = "Values" | "Locations";
 export type JavaScriptArgument = "Direct" | "Cell" | "Location";
