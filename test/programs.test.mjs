@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { compileClient } from "@tsonic/host/build";
 import { formats } from "../scripts/target-sources.mjs";
 import { store } from "./project/build.mjs";
-import { apply, conditional, counter, fibonacci, finish, loop, main, math, nested, release, returned, sum } from "./programs/sources.mjs";
+import { apply, choosePlace, conditional, counter, fibonacci, finish, loop, main, math, nested, release,
+    returned, sum } from "./programs/sources.mjs";
 
 let api;
 
@@ -100,4 +101,10 @@ test("writing through a returned mutable place changes the original field", asyn
     const { run } = await library(returned);
     assert.equal(run(40), 42);
     assert.equal(run(1), 3);
+});
+
+test("a conditional returned place preserves the selected storage on both paths", async () => {
+    const { run } = await library(choosePlace);
+    assert.equal(run(true), 508);
+    assert.equal(run(false), 310);
 });
