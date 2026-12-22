@@ -12,6 +12,44 @@ function scalar(plan: Plan, ref: TypeRef): boolean {
 // operate exclusively on the selected storage shape.
 export class Copies {
     private readonly types: TypeRef[] = [];
+    private readonly immutable: { ref: TypeRef, share: boolean }[] = [];
+
+    private share(plan: Plan, ref: TypeRef): boolean {
+        if (scalar(plan, ref)) return true;
+        const prior = this.immutable.find(row => row.ref.same(ref));
+        if (prior !== undefined) return prior.share;
+        const share = this.inspect(plan, ref);
+        this.immutable.push({ ref, share });
+        return share;
+    }
+
+    private inspect(plan: Plan, ref: TypeRef): boolean {
+        const pending = [ref];
+        for (let position = 0; position < pending.length; position++) {
+            const current = item(pending, position);
+            if (scalar(plan, current)) continue;
+            const type = plan.type(current);
+            if (type.kind() === "Union") {
+                if (position === 0 && plan.unions.tagged(plan, current)) return false;
+                for (let i = 0; i < type.alternativeCount(); i++) {
+                    const arm = type.alternative(i);
+                    if (!pending.some(value => value.same(arm))) pending.push(arm);
+                }
+                continue;
+            }
+            if (type.kind() !== "Nominal" || type.nominalCapability() !== "ImplicitlyCopyable"
+                || type.dropHook() !== null || type.requiresFinish()) return false;
+            for (let i = 0; i < type.fieldCount(); i++) {
+                const field = plan.declaration(type.fieldAt(i));
+                if (!field.isReadonlyField()) return false;
+                if (field.fieldAccess() === "Read") continue;
+                const child = type.fieldType(i);
+                if (field.fieldAccess() !== "Value" || child === null) return false;
+                if (!pending.some(value => value.same(child))) pending.push(child);
+            }
+        }
+        return true;
+    }
 
     private require(plan: Plan, ref: TypeRef): string {
         let index = this.types.findIndex(known => known.same(ref));
@@ -23,9 +61,9 @@ export class Copies {
     }
 
     private component(plan: Plan, ref: TypeRef, source: string): string {
-        if (scalar(plan, ref)) return source;
+        if (this.share(plan, ref)) return source;
         const type = plan.type(ref);
-        if (type.kind() === "FixedArray" && scalar(plan, type.typeArgument(0))) return source + ".slice()";
+        if (type.kind() === "FixedArray" && this.share(plan, type.typeArgument(0))) return source + ".slice()";
         return this.require(plan, ref) + "(" + source + ")";
     }
 

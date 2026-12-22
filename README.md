@@ -192,11 +192,41 @@ affirm `inert` as true. These are provider guarantees backed by a separate
 conformance run. The compiler checks the supplied metadata and includes
 the required bindings in the output manifest.
 
+## Build the frontend compiler
+
+Build the two sibling packages first. Run these commands from the JS
+target repository with fresh output directories.
+
+```sh
+mkdir -p .temp
+node ../tsonic/scripts/frontend-project.mjs .temp/frontend-input
+node scripts/verify-platform.mjs .temp/frontend-input .temp/node-runtime
+node scripts/build-frontend.mjs .temp/frontend-input .temp/node-runtime .temp/frontend
+node scripts/check-frontend.mjs .temp/frontend-input .temp/frontend
+```
+
+The first command after directory creation exports the frontend's ordinary
+library roots, source bytes, external declarations and Node primitives.
+The verification command checks the pinned declaration and file digests
+in `runtime/node.json` before importing the runtime alone in a fresh Node
+process. The approved graph loads definitions, private identity storage
+and character patterns. It performs no application IO, starts no threads
+and installs no application callbacks. Review changes to the entire graph
+and its effects before updating these digests. A silent import by itself
+is insufficient.
+
+The build checks the public program, matches every provider symbol and
+physical parameter count, then emits `checkSource` and the compiler's
+public input and result functions. It includes the verified platform
+files with the output. The last command constructs the same project using
+those emitted functions, with no import of either seed package. Compare
+the reported module, declaration and entry counts with the first build.
+
 ## Verification and limits
 
-The production build and source-to-ESM path cover the examples above.
-Runtime behavior, provider conformance and full-language acceptance remain
-unverified. The compiler does not yet support every worker storage shape
-or all combinations of owned closure captures. Complex temporary cleanup
-still requires review. No worker handoff or
-self-hosted compiler rebuild is claimed.
+The emitted frontend has accepted its own source and the portable input
+adapter. The JS emitter still requires the seed to build, so this covers
+the frontend part of self-hosting. Example runtime behavior and full
+language acceptance remain unverified. The compiler does not yet support
+every worker storage shape or all combinations of owned closure captures.
+Complex temporary cleanup still requires review.

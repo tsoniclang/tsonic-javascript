@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { publish } from "./publish.js";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { Accepted, checkSource, EvaluationLimits, Invalid, Limited, ModuleKey, ProjectLimits,
-    ProjectRoot, SourceInput, SourceProject, type ChargeSite, type CheckedProgram, type Diagnostic, type Location, type Outcome } from "@tsonic/host";
-import { contracts, providers, requiredBinding } from "./manifests.js";
-import { emitJavaScript, JavaScriptSelection, NodeESM, type JavaScriptProject } from "./index.js";
+    ProjectRoot, SourceInput, SourceProject, type ChargeSite, type Diagnostic, type Location, type Outcome } from "@tsonic/host";
+import { contracts, providers } from "./manifests.js";
+import { emitJavaScript, JavaScriptSelection, NodeESM } from "./index.js";
 
 const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
 
@@ -59,32 +59,6 @@ function report(outcome: Outcome): void {
             for (let n = 0; n < related.count(); n += 1) console.error("  related", position(related.at(n)));
         }
     }
-}
-
-async function publish(destination: string, program: CheckedProgram, project: JavaScriptProject, worker: boolean): Promise<void> {
-    const paths = new Set<string>();
-    for (const file of project.files) {
-        if (!/^(?:module[0-9]+|start)\.mjs$/.test(file.path) || paths.has(file.path)) {
-            throw new Error("Invalid or duplicate ESM output path: " + file.path);
-        }
-        paths.add(file.path);
-    }
-    const directory = resolve(destination);
-    if (existsSync(directory)) throw new Error("Output path already exists: " + directory);
-    await mkdir(dirname(directory), { recursive: true });
-    const staging = await mkdtemp(directory + ".tmp-");
-    try {
-        for (const file of project.files) await writeFile(join(staging, file.path), file.text, { flag: "wx" });
-        const entries = project.exports.map(({ module, name, parameters, result }) => ({ module, name, parameters, result }));
-        const bindings = project.bindings.map(binding => requiredBinding(program, binding));
-        const manifest = { profile: worker ? "NodeWorker" : "Node", launcher: project.launcher, entries, bindings };
-        await writeFile(join(staging, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
-        await rename(staging, directory);
-    } catch (error) {
-        await rm(staging, { recursive: true, force: true });
-        throw error;
-    }
-    for (const file of project.files) console.log(join(directory, file.path));
 }
 
 async function compile(args: string[]): Promise<void> {

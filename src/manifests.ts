@@ -79,8 +79,12 @@ function operation(value: unknown): ExternalOperation {
 }
 
 export async function contracts(path: string, key: Key, limit: number): Promise<Map<string, ExternalModule>> {
+    return contractModules(await manifest(path, "modules", limit), key);
+}
+
+export function contractModules(modules: readonly unknown[], key: Key): Map<string, ExternalModule> {
     const result = new Map<string, ExternalModule>();
-    for (const row of await manifest(path, "modules", limit)) {
+    for (const row of modules) {
         const source = key(text(row, "source"));
         if (result.has(source.module())) throw new Error("Duplicate contract module " + source.module());
         result.set(source.module(), new ExternalModule(source, text(row, "revision"), text(row, "text"),
