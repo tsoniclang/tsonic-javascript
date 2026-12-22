@@ -437,6 +437,29 @@ test("constants of every kind", async () => {
     assert.match(text, /const table = \{/);
 });
 
+test("an array that is mostly zero is written with its changes only", async () => {
+    const { program, int32 } = start();
+    const { text: words, absence, truth } = program, optional = program.union(words, absence);
+    const big = program.array(int32, 100000), flags = program.array(truth, 40), names = program.array(optional, 40);
+    const constants = {
+        zeros: [big, program.filled(big, {})], numbers: [big, program.filled(big, { 5: program.number(1), 99999: program.number(-2) })],
+        flags: [flags, program.filled(flags, { 39: program.truthValue(true) })],
+        names: [names, program.filled(names, { 3: program.aggregate(optional, [program.textValue("three")]) })],
+    };
+    for (const [name, [type, value]] of Object.entries(constants)) {
+        const table = program.constant(name, type, value), code = program.code();
+        finish(code, name + "Of", type, code.constant(code.temporary(type, "read"), table), "read");
+    }
+    const { text, api } = await run(program);
+    const expected = (length, zero, changes) => Object.assign(Array(length).fill(zero), changes);
+    assert.deepEqual(api.zerosOf(), new Int32Array(100000));
+    assert.deepEqual(Array.from(api.numbersOf()), expected(100000, 0, { 5: 1, 99999: -2 }));
+    assert.deepEqual(api.flagsOf(), expected(40, false, { 39: true }));
+    assert.deepEqual(api.namesOf(), expected(40, null, { 3: "three" }));
+    assert.match(text, /change\(new Int32Array\(100000\), \[5, 99999\], \[1, -2\]\)/);
+    assert.ok(text.length < 2000);
+});
+
 test("a module imports functions and constants of another one", async () => {
     const { program, int32 } = start();
     const base = program.constant("base", int32, program.number(5)), code = program.code();

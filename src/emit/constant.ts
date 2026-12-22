@@ -1,6 +1,7 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, ScalarConstant, TextConstant } from "@core/constant";
+import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, ScalarConstant,
+    TextConstant } from "@core/constant";
 import type { InstanceKey } from "@core/key";
 import type { Program } from "@program/program";
 import { domainFloat32, NumericDomain } from "@names/standard";
@@ -10,13 +11,14 @@ import type { Scalar } from "@types/value";
 import { is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Layout } from "../layout/layout.js";
+import { runtimeChange } from "../runtime/catalog.js";
 import { ArrayShape, ClassShape, formString, UnionShape, wide, width } from "../layout/shape.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import type { Tree } from "../tree/tree.js";
 import { ConstantItem } from "../tree/module.js";
-import { arrayOf } from "./array.js";
-import { type ExpressionId, integer, nothing, object, reference, text } from "./expression.js";
+import { arrayOf, zeroArray } from "./array.js";
+import { type ExpressionId, integer, invoke, list, nothing, object, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";
 import { inUnion } from "./union.js";
@@ -43,8 +45,15 @@ export function scalar(tree: mut<Tree>, value: Scalar): ExpressionId {
     return integer(tree, value.bits.low);
 }
 
+// The type of a constant that can have an object of its own.
+function typeOf(constant: Constant): TypeId | null {
+    if (is<AggregateConstant>(constant)) return constant.type;
+    return is<FilledConstant>(constant) ? constant.type : null;
+}
+
 // Whether the constant is an object of its own.
 function built(program: Program, layout: Layout, constant: Constant): boolean {
+    if (is<FilledConstant>(constant)) return true;
     if (!is<AggregateConstant>(constant)) return false;
     if (!is<UnionShape>(layout.shapes.at(constant.type)) || layout.shapes.tagged(constant.type)) return true;
     return built(program, layout, program.rows.constants.at(program.rows.pool.at(constant.components, 0)));
@@ -53,7 +62,8 @@ function built(program: Program, layout: Layout, constant: Constant): boolean {
 // A constant where it is used. An object that never changes belongs to the module, any other one is built here.
 export function constantValue(link: mut<Link>, program: Program, layout: Layout, id: ConstantId): ExpressionId {
     const constant = program.rows.constants.at(id);
-    if (is<AggregateConstant>(constant) && layout.fixed.fixed(constant.type) && built(program, layout, constant)) {
+    const type = typeOf(constant);
+    if (type !== null && layout.fixed.fixed(type) && built(program, layout, constant)) {
         const shared = link.value(id);
         return reference(link.tree, shared);
     }
@@ -76,9 +86,33 @@ function part(link: mut<Link>, program: Program, layout: Layout, id: ConstantId,
         const callee = is<Id<InstanceKey>>(target) ? link.instance(program, target) : link.external(program, target);
         return reference(link.tree, callee);
     }
-    if (depth < deepest) return aggregate(link, program, layout, constant, depth + 1);
+    if (depth < deepest) {
+        if (is<FilledConstant>(constant)) return filled(link, program, layout, constant, depth + 1);
+        return aggregate(link, program, layout, constant, depth + 1);
+    }
     link.refuse("Constant is nested too deep");
     return nothing(link.tree);
+}
+
+function filled(link: mut<Link>, program: Program, layout: Layout, constant: FilledConstant, depth: uint32): ExpressionId {
+    const shape = layout.shapes.at(constant.type);
+    if (!is<ArrayShape>(shape)) throw new Error("Expected an array");
+    let positions = new IdList<Expression>();
+    let values = new IdList<Expression>();
+    for (let index: uint32 = 0; index < constant.changes.count; index += 1) {
+        const change = program.rows.changes.at(program.rows.pool.at(constant.changes, index));
+        positions.append(integer(link.tree, change.position));
+        values.append(part(link, program, layout, change.value, depth));
+    }
+    const zeros = zeroArray(link.tree, shape, layout.shapes.at(shape.element));
+    if (positions.count() === 0) return zeros;
+    const binding = link.runtime(runtimeChange);
+    const change = reference(link.tree, binding);
+    let inputs = new IdList<Expression>();
+    inputs.append(zeros);
+    inputs.append(list(link.tree, positions));
+    inputs.append(list(link.tree, values));
+    return invoke(link.tree, change, inputs);
 }
 
 function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: AggregateConstant, depth: uint32): ExpressionId {
@@ -107,6 +141,7 @@ function armOf(program: Program, layout: Layout, union: AggregateConstant): Type
     if (is<ScalarConstant>(value)) return value.type;
     if (is<AbsentConstant>(value)) return value.type;
     if (is<AggregateConstant>(value)) return value.type;
+    if (is<FilledConstant>(value)) return value.type;
     if (is<CallableConstant>(value)) return value.type;
     for (let position: uint32 = 0; position < program.types.alternativeCount(union.type); position += 1) {
         const arm = program.types.alternative(union.type, position);

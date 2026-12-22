@@ -237,6 +237,92 @@ test("a loan that a variable holds goes into a closure", async () => {
     assert.deepEqual(given, { red: 4, blue: 102 });
 });
 
+test("a closure keeps the object of a variable that gets another one", async () => {
+    const { program, int32, pixel, takes } = start(), red = field(0, int32);
+    const body = program.code(), it = body.captured(pixel, "change"), n = body.input(int32), place = [it, target(pixel), red];
+    body.write(place, add(body, place, [n]));
+    const adds = body.doneClosure();
+    const code = program.code(), one = code.input(pixel, "change"), two = code.input(pixel, "change"), kept = code.local(pixel, "change"), named = code.local(takes);
+    code.lend(kept, [one, target(pixel)]);
+    code.close(named, adds, [[code.move(code.temporary(pixel, "change"), [kept]), [kept]]]);
+    code.lend(kept, [two, target(pixel)]);
+    code.callValue(named, [{ constant: program.number(3) }]);
+    code.write([kept, target(pixel), red], add(code, [kept, target(pixel), red], 100));
+    code.done("change");
+    const { api } = await run(program), first = { red: 1, blue: 0 }, second = { red: 1, blue: 0 };
+    api.change(first, second);
+    assert.deepEqual([first.red, second.red], [4, 101]);
+});
+
+test("a closure in a closure keeps its place if the outer one goes on", async () => {
+    const { program, int32, takes } = start(), row = program.array(int32, 2), count = counter(program), rows = program.record("Rows", { first: row, second: row });
+    // it is a row. The inner closure takes it[index], then the index and the row change.
+    const body = program.code(), it = body.captured(row, "change"), other = body.input(rows, "change"), index = body.local(int32), inner = body.local(takes);
+    body.writeConstant([index], program.number(1));
+    const place = [it, target(row), element(index, int32)];
+    body.close(inner, count, [[body.loan(place, int32), place]]);
+    body.writeConstant([index], program.number(0));
+    body.callValue(inner, [{ constant: program.number(5) }]);
+    body.write([it], body.loan([other, target(rows), field(1, row)], row));
+    body.callValue(inner, [{ constant: program.number(5) }]);
+    body.write([it, target(row), element(index, int32)], value(body, [index]));
+    const whole = body.doneClosure(), action = program.callable([[rows, "change"]]);
+    const code = program.code(), all = code.input(rows, "change"), more = code.input(rows, "change"), named = code.local(action), from = [all, target(rows), field(0, row)];
+    code.close(named, whole, [[code.loan(from, row), from]]);
+    code.callValue(named, [code.loan([more, target(rows)], rows)]);
+    code.done("change");
+    const { api } = await run(program), given = { first: [1, 1], second: [1, 1] }, next = { first: [1, 1], second: [1, 1] };
+    api.change(given, next);
+    assert.deepEqual([given, next], [{ first: [1, 11], second: [1, 1] }, { first: [1, 1], second: [0, 1] }]);
+});
+
+test("a closure in a closure keeps an object if the index or the variable changes", async () => {
+    const { program, int32, pixel, takes } = start(), row = program.array(pixel, 2), red = field(0, int32), action = program.callable([[pixel, "change"]]);
+    const adds = program.code(), own = adds.captured(pixel, "change"), n = adds.input(int32), sum = [own, target(pixel), red];
+    adds.write(sum, add(adds, sum, [n]));
+    const add5 = adds.doneClosure();
+    const inner = (body, place) => body.close(body.local(takes), add5, [[body.loan(place, pixel), place]]);
+    const call = (body, named) => body.callValue(named, [{ constant: program.number(5) }]);
+    // The place is it[index], and the index changes.
+    const turns = program.code(), it = turns.captured(row, "change"), index = turns.local(int32);
+    turns.input(pixel, "change");
+    turns.writeConstant([index], program.number(1));
+    const first = inner(turns, [it, target(row), element(index, pixel)]);
+    turns.writeConstant([index], program.number(0));
+    call(turns, first);
+    turns.write([it, target(row), element(index, pixel), red], value(turns, [index]));
+    // The place is what the variable refers to, and the variable gets another loan.
+    const moves = program.code(), held = moves.captured(pixel, "change"), other = moves.input(pixel, "change"), second = inner(moves, [held, target(pixel)]);
+    moves.write([held], moves.loan([other, target(pixel)], pixel));
+    call(moves, second);
+    moves.write([held, target(pixel), red], add(moves, [held, target(pixel), red], 100));
+    const all = [[turns.doneClosure(), row, "turn"], [moves.doneClosure(), pixel, "move"]];
+    for (const [body, type, name] of all) {
+        const code = program.code(), from = code.input(type, "change"), more = code.input(pixel, "change"), named = code.local(action);
+        code.close(named, body, [[code.loan([from, target(type)], type), [from, target(type)]]]);
+        code.callValue(named, [code.loan([more, target(pixel)], pixel)]);
+        code.done(name);
+    }
+    const { api } = await run(program), one = () => ({ red: 1, blue: 0 }), pixels = [one(), one()], [from, more] = [one(), one()];
+    api.turn(pixels, one());
+    assert.deepEqual(pixels.map(pixel => pixel.red), [0, 6]);
+    api.move(from, more);
+    assert.deepEqual([from.red, more.red], [6, 101]);
+});
+
+test("a closure uses an object that is only in a temporary", async () => {
+    const { program, int32, pixel, takes } = start(), body = program.code(), it = body.captured(pixel, "change"), n = body.input(int32), place = [it, target(pixel), field(0, int32)];
+    body.write(place, add(body, place, [n]));
+    const adds = body.doneClosure(), makes = program.callable([], pixel);
+    const code = program.code(), make = code.input(makes), made = code.callValue(make, [], code.temporary(pixel)), named = code.local(takes);
+    code.close(named, adds, [[code.loan([made], pixel), [made]]]);
+    for (let count = 0; count < 2; count += 1) code.callValue(named, [{ constant: program.number(5) }]);
+    code.done("change");
+    const { api } = await run(program), all = [];
+    api.change(() => { all.push({ red: 1, blue: 0 }); return all.at(-1); });
+    assert.deepEqual(all, [{ red: 11, blue: 0 }]);
+});
+
 test("a closure can put another loan into its variable", async () => {
     const { program, int32, pixel } = start(), both = program.callable([[pixel, "change"]]);
     const body = program.code(), it = body.captured(int32, "change"), other = body.input(pixel, "change");
@@ -339,12 +425,16 @@ test("a closure releases what it owns, the last capture first", async () => {
 });
 
 test("a closure without anything to release has no release", async () => {
-    const { program, int32, file, action } = owners();
+    const { program, int32, file, action } = owners(), body = program.code();
+    body.captured(file, "change");
+    const nothing = body.doneClosure(), code = program.code(), it = code.input(file, "change");
+    finish(code, "lent", code.close(code.temporary(action), nothing, [[code.loan([it, target(file)], file), [it, target(file)]]]));
     holds(program, action, [int32], "plain");
     holds(program, action, [file], "owner");
     drop(program, action);
     const { api } = await run(program), { file: one, seen } = host(), plain = api.plain(1);
     assert.equal("release" in plain, false);
+    assert.equal("release" in api.lent(one(5)), false);
     assert.deepEqual(seen(() => { api.drop(plain); api.drop(api.owner(one(4))); }), [4]);
 });
 

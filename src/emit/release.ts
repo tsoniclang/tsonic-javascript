@@ -8,7 +8,7 @@ import { ByArm, ByFlag, Either, type Flag, type FlagId, Release, type ReleaseSte
 import type { Run } from "@core/run";
 import { libraryGuard, librarySequence, libraryShared, libraryTask } from "@names/standard";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type Cleanup, FieldPart } from "@program/layout";
+import { type Cleanup, FieldPart } from "@core/layout";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";

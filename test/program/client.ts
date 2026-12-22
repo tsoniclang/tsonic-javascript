@@ -7,7 +7,7 @@ import { ArrayBuild, ArrayFill, Begin, Capture, ClosureBuild, Complete, Interfac
 import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, BuiltInTarget, builtUpgrade, builtWeaken,
     Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { Arithmetic, Compare, compareIdentity, Not, NumericOperation, relationEqual, relationLess, Test } from "@core/compute";
-import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, ScalarConstant, TextConstant } from "@core/constant";
+import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/constant";
 import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, returnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayNo, wayReleased, wayYes } from "@core/edge";
 import { Block } from "@core/block";
@@ -27,11 +27,12 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { type NumericOperator, opAdd, opMultiply, opSubtract } from "@syntax/operators";
 import { modeChecked } from "@types/operators";
-import { Delivery, Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@program/function";
-import { ArmPart, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@program/layout";
+import { Delivery } from "@core/delivery";
+import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
+import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/function";
+import { ArmPart, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@core/layout";
 import { Program, ProgramRows } from "@program/program";
-import { CallSignature, Definition, Input } from "@program/signature";
+import { CallSignature, Definition, Input } from "@core/signature";
 import { ExternalRules } from "@source/external";
 import type { ParameterRule } from "@source/parameter";
 import type { ModuleKey } from "@source/project";
@@ -65,6 +66,7 @@ export class Builder {
     fields: IdList<Field>;
     parts: IdList<CleanupPart>;
     components: IdList<Constant>;
+    changes: IdList<ChangedElement>;
     functions: IdList<InstanceKey>;
     declarations: uint32;
     // The module of what is added now.
@@ -82,6 +84,7 @@ export class Builder {
         this.fields = new IdList<Field>();
         this.parts = new IdList<CleanupPart>();
         this.components = new IdList<Constant>();
+        this.changes = new IdList<ChangedElement>();
         this.functions = new IdList<InstanceKey>();
         this.declarations = 0;
         this.module = 0;
@@ -653,6 +656,15 @@ export function aggregate(builder: mut<Builder>, type: uint32): uint32 {
     const parts = builder.rows.pool.run(builder.components);
     builder.components.clear();
     return builder.rows.constants.add(new AggregateConstant(typeAt(type), parts)).position;
+}
+// An array of zeros, except for the elements that were changed before it.
+export function changed(builder: mut<Builder>, position: uint32, constant: uint32): void {
+    builder.changes.append(builder.rows.changes.add(new ChangedElement(position, new Id<Constant>(constant))));
+}
+export function filled(builder: mut<Builder>, type: uint32): uint32 {
+    const run = builder.rows.pool.run(builder.changes);
+    builder.changes.clear();
+    return builder.rows.constants.add(new FilledConstant(typeAt(type), run)).position;
 }
 export function moduleConstant(builder: mut<Builder>, name: string, type: uint32, value: uint32): uint32 {
     const position = builder.rows.moduleConstants.count();

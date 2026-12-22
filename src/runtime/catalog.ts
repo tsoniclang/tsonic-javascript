@@ -27,6 +27,7 @@ export type { RuntimeFile, RuntimeFunction };
 
 const faultFile = new RuntimeFile("fault.mjs", null);
 const roundFile = new RuntimeFile("round.mjs", null);
+const arrayFile = new RuntimeFile("array.mjs", null);
 const taskFile = new RuntimeFile("task.mjs", null);
 const atomicFile = new RuntimeFile("atomic.mjs", null);
 const mutexFile = new RuntimeFile("mutex.mjs", "fault.mjs");
@@ -40,6 +41,7 @@ export const runtimeShift = new RuntimeFunction(faultFile, "shift");
 export const runtimeConversion = new RuntimeFunction(faultFile, "conversion");
 export const runtimeBounds = new RuntimeFunction(faultFile, "bounds");
 export const runtimeRound32 = new RuntimeFunction(roundFile, "round32");
+export const runtimeChange = new RuntimeFunction(arrayFile, "change");
 export const runtimeStartTask = new RuntimeFunction(taskFile, "startTask");
 export const runtimeCreateAtomic = new RuntimeFunction(atomicFile, "createAtomic");
 export const runtimeCreateMutex = new RuntimeFunction(mutexFile, "createMutex");
