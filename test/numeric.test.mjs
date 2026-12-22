@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { check } from "./support/checked.mjs";
+import { check, reader } from "./support/checked.mjs";
 import { compile, exercise } from "./support/project.mjs";
 
 // Use the same ordinary functions in module constants and calls from JS.
@@ -8,14 +8,13 @@ import { compile, exercise } from "./support/project.mjs";
 function required(definitions, vectors) {
     const constants = vectors.map(([type, expression], i) => `const result${i}: ${type} = ${expression};`);
     const text = constants.join("\n") + "\n" + definitions + "\nexport function main(): void {}";
-    const program = check({ "main.ts": text });
-    const source = program.source(program.root().module()).value();
-    const declarations = source.node(source.root()).value().children();
+    const {program} = check({ "main.ts": text });
+    const root = reader.rootNode(program);
     for (const [i, [, expression, kind, bits]] of vectors.entries()) {
-        const node = declarations.at(i);
-        const value = program.use(node, program.contexts(node).value().at(0)).value().constant();
-        assert.equal(value.kind(), kind, expression);
-        const actual = (BigInt(value.high()) << 32n) + BigInt(value.low());
+        const node = reader.child(program, root, i);
+        assert.equal(reader.constantKind(program, node), kind, expression);
+        const actual = (BigInt(reader.constantHigh(program,node)) << 32n) + BigInt(reader.constantLow(program,node));
+
         assert.equal(actual, bits, expression);
     }
 }

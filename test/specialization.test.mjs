@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calls, check } from "./support/checked.mjs";
+import { calls, check, reader } from "./support/checked.mjs";
 import { compile, exercise } from "./support/project.mjs";
 import { fixture } from "./support/recorder.mjs";
 
@@ -89,15 +89,15 @@ test("C05 each sample demand shares code by width and reads again every time", (
             export function main(): void {}
         `,
     };
-    const program = check(files);
+    const {program} = check(files);
     const selected = calls(program, "readSamples").map(call => call.entry);
-    const sizes = selected.map(ref => program.type(program.entry(ref).value().typeArgument(0)).value().staticLow());
+    const sizes = selected.map(ref => reader.staticLow(program, ref));
     assert.deepEqual(sizes, [4, 4, 8, 1024, 1024]);
-    assert.ok(selected[0].same(selected[1]) && selected[3].same(selected[4]));
-    assert.ok(!selected[0].same(selected[2]) && !selected[3].same(selected[2]));
+    assert.ok(reader.sameEntry(selected[0], selected[1]) && reader.sameEntry(selected[3], selected[4]));
+    assert.ok(!reader.sameEntry(selected[0], selected[2]) && !reader.sameEntry(selected[3], selected[2]));
     const dynamic = calls(program, "ordinary");
     assert.equal(dynamic.length, 2);
-    assert.ok(dynamic[0].entry.same(dynamic[1].entry));
+    assert.ok(reader.sameEntry(dynamic[0].entry, dynamic[1].entry));
     const output = compile(files, { names: ["blocks", "large", "runtime"] });
     exercise(output, `
         const a = {count:0}, b = {count:0};

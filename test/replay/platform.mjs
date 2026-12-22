@@ -62,7 +62,7 @@ export function growth():boolean {
 }
 `;
 const [compiler,input,runtime,output]=process.argv.slice(2);
-const api=compiler==="--seed" ? (await import("./seed.mjs")).loadSeed() : await loadCompiler(resolve(compiler));
+const api = compiler === "--package" ? await import("@tsonic/javascript") : await loadCompiler(resolve(compiler));
 const spec=JSON.parse(await readFile(join(input,"project.json"),"utf8"));
 const sources=["probe.ts","model/range.ts","model/source.ts","platform/text.ts","platform/uint32-vector.ts",
     "platform/core.ts","platform/choice.ts","platform/words.ts","platform/strings.ts","platform/list.ts"];
@@ -74,7 +74,7 @@ const files=await Promise.all(sources.map(async path=>{
 const result=check(api,{application:false,roots:sources.map(key),inputs:files,limits,prelude:false,mappings:[]});
 if (api.outcomeKind(result)!=="Accepted") throw Error(JSON.stringify(observe(api,result)));
 const program=api.checkedProgram(result);
-const fileset=await platformFiles(resolve(runtime),false);
+const fileset=await platformFiles(resolve(runtime));
 const evidence=await verifyImport(resolve(runtime),identity(spec.modules));
 const proof=api.nodeEvidence(evidence.artifact,evidence.dependencyClosure,evidence.importOnlyRun);
 const providers=[];

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { identity, platformFiles, verifyImport } from "./platform-files.mjs";
@@ -7,7 +8,7 @@ const source = resolve(process.argv[2]);
 const directory = resolve(process.argv[3]);
 const manifest = JSON.parse(await readFile(join(source, "project.json"), "utf8"));
 const reviewed = identity(manifest.modules);
-const files = await platformFiles(source, true);
+const files = await platformFiles(fileURLToPath(new URL("../dist/compiler", import.meta.url)));
 await mkdir(directory);
 await mkdir(join(directory, "platform"));
 for (const [name, contents] of files) await writeFile(join(directory, name), contents, { flag: "wx" });

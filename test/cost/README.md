@@ -15,7 +15,7 @@ target checkout, in the same shell, run the following commands.
 
 ```sh
 node test/cost/run.mjs "$work/targets" "$work/next-target"
-node test/cost/compiler.mjs --seed .temp/input
+node test/cost/compiler.mjs --package .temp/input
 node test/cost/compiler.mjs .temp/first .temp/input
 ```
 

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { targetSources } from "./target-sources.mjs";
 
-// Build the same source project through the seed and emitted public interfaces.
+// Build the same source project through successive compiler generations.
 export async function compile(api, input, combined, runtime, destination) {
     const spec = JSON.parse(await readFile(join(input, "project.json"), "utf8"));
     if (spec.sources.length > 4096 || spec.sources.length !== spec.roots.length ||
@@ -40,9 +40,9 @@ export async function compile(api, input, combined, runtime, destination) {
         if (path === "src/index.ts") target = roots.length;
         add(api.moduleKey(instance, path), path, bytes, declaration);
     }
-    addTarget("compiler/input.ts", await readFile(new URL("../compiler/input.ts", import.meta.url)));
+    addTarget("compiler/input.ts", await readFile(join(input, "input.ts")));
     addTarget("compiler/core.ts", new TextEncoder().encode(
-        'export type { owned, uint32, uint64 } from "tsonic/core";\nexport { move } from "tsonic/core";\n'));
+        'export type { borrow, owned, uint32, uint64 } from "tsonic/core";\nexport { move } from "tsonic/core";\n'));
     if (combined) await targetSources(addTarget, (name, path) => mappings.push(api.mapModule(instance, name, key(path))));
     const limits = api.projectLimits(4096, 67108864, 4000000, 10000, 512, 500000000, 100000, 10000000, 256, 33554432);
     const project = api.library(roots, inputs, mappings, limits, spec.prelude);

@@ -11,12 +11,10 @@ export function digest(value) {
     return createHash("sha256").update(value).digest("hex");
 }
 
-export async function platformFiles(directory, assemble) {
+export async function platformFiles(directory) {
     const files = new Map();
     for (const [name, id] of Object.entries(approved.files)) {
-        let path = join(directory, name);
-        if (assemble && name === "platform.mjs") path = new URL("../runtime/platform.mjs", import.meta.url);
-        if (assemble && name === "platform/format.js") path = new URL("../dist/platform/format.js", import.meta.url);
+        const path = join(directory, name);
         const contents = await readFile(path);
         if (digest(contents) !== id) throw new Error("Unreviewed Node runtime file " + name);
         files.set(name, contents);

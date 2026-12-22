@@ -9,7 +9,7 @@ import { check, limits, observe } from "../replay/projects.mjs";
 const [compiler, input] = process.argv.slice(2);
 if (!input) throw Error("Usage: node test/cost/compiler.mjs COMPILER INPUT");
 const start = performance.now();
-const api = compiler === "--seed" ? (await import("../replay/seed.mjs")).loadSeed() : await loadCompiler(resolve(compiler));
+const api = compiler === "--package" ? await import("@tsonic/javascript") : await loadCompiler(resolve(compiler));
 const loaded = performance.now();
 const allocated = () => getHeapStatistics().total_allocated_bytes;
 const before = allocated();

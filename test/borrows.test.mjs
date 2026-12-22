@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { compile, exercise } from "./support/project.mjs";
 import { traced } from "./support/trace.mjs";
-import { check } from "./support/checked.mjs";
+import { check, reader } from "./support/checked.mjs";
 
 test("short circuit, coalescing and assignment execute only the reached operands in order", () => {
     traced(`
@@ -156,16 +156,16 @@ test("readers borrow caller storage and moved closures keep their own snapshot",
         export function main(): void {}
     `;
     const files = { "main.ts": source };
-    const program = check(files);
-    const entries = program.entries();
-    const runs = Array.from({ length: entries.count() }, (_, i) => program.entry(entries.at(i)).value())
-        .filter(e => e.name() === "run");
+    const {program, result} = check(files);
+    const runs = Array.from({ length: reader.entryCount(result) }, (_,i) => i)
+        .filter(i => reader.entryName(result,i) === "run");
     assert.equal(runs.length, 1);
-    const unit = program.source(program.root().module()).value();
-    const child = node => unit.node(node).value().children().at(0);
-    const invocation = program.use(child(child(runs[0].body())), runs[0].context()).value();
-    assert.equal(invocation.endpoint(), "CallableValueEndpoint");
-    assert.equal(program.use(invocation.callee(), runs[0].context()).value().kind(), "ParameterRead");
+    const entry = reader.entryAt(program,runs[0]);
+    const child = node => reader.child(program,node,0);
+    const invocation = child(child(reader.bodyOf(program,entry)));
+    assert.equal(reader.endpoint(program, entry, invocation), "CallableValueEndpoint");
+    assert.equal(reader.calleeKind(program, entry, invocation), "ParameterRead");
+
     exercise(compile(files, { names: ["choose", "read"] }), `
         assert.equal(api.choose(true), 1);
         assert.equal(api.choose(false), 2);
