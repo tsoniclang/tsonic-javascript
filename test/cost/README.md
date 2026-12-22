@@ -1,5 +1,75 @@
 # What the JavaScript output costs
 
+## Self-hosted compiler on 22 December 2026
+
+The current compiler was measured on Linux x64 with Node 26.13.1. Each
+row reports five fresh processes, alternating the order between rounds.
+The frozen source includes 2,277,021 bytes across 235 modules. The
+current source includes 2,270,587 bytes across 236 modules. Acquisition
+and allocation profiling run separately. Check time includes input
+construction. Total time starts after loading and includes emission,
+manifest generation and file writes.
+
+| Input and compiler | Load ms | Check ms | Emit ms | Total ms (range) | Check allocation GB | Peak RSS KiB | Output bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Frozen, historical TypeScript build | 124 | 2,642 | 1,638 | 4,305 (4,227–4,505) | 1.383 | 337,004 | 2,622,677 |
+| Frozen, pinned compiler | 128 | 2,922 | 1,715 | 4,724 (4,624–5,370) | 4.010 | 400,144 | 2,622,677 |
+| Frozen, current self-build | 122 | 2,755 | 1,686 | 4,511 (4,295–5,241) | 2.261 | 393,136 | 2,694,176 |
+| Current, pinned compiler | 121 | 3,636 | 1,768 | 5,482 (4,772–6,203) | 4.130 | 406,720 | 2,612,172 |
+| Current, current self-build | 122 | 2,834 | 1,749 | 4,803 (4,475–5,677) | 2.305 | 396,056 | 2,675,516 |
+
+Each metric is a separate median. V8 cumulative allocation includes
+short-lived objects. Peak RSS measures resident memory. On the frozen
+project, the self-build used 43.6% fewer check bytes than the pin.
+It still allocated 63.5% more than the historical TypeScript build.
+On the changed source, the self-build checked 4,065 entries and used
+44.2% fewer check bytes than the pin on those inputs.
+
+The [starting compiler](../../README.md#current-self-hosted-build)
+builds the installed package. Its own emitter predates private comparison
+constants. The installed package emits the optimization for applications
+and for its next self-build. This distinction matters when profiling
+`--package` versus the regenerated compiler.
+
+### Isolated change
+
+Allocation samples pointed to repeated constant arguments to scalar
+field tests. The [eligibility rule](../../src/constants.ts) requires
+readonly data and a predicate that cannot return the argument or pass it
+to a provider. With the same intermediate source on both sides of that
+single representation change, five alternating pairs reduced median
+check allocations from 4.047 to 2.272 GB. Median total times were 5.905
+and 6.018 seconds, with overlapping ranges. The allocation result is
+clearer than the timing result. The current compiler emits 63,344 more
+bytes for its own sources than the pin.
+
+### Direct public reads
+
+The reader ran independently of the test view adapter. The old path
+called the public JS methods. The new path called the emitted Tsonic
+reader functions directly. Both reproduced the same ordered observations.
+Each fresh process warmed the graph before timing seven batches. The
+table gives the median across five paired process medians.
+
+| Work | Historical ms | Current ms | Historical bytes | Current bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Full scan, alternating traversal order | 0.3198 | 0.3062 | 700,868 | 748,113 |
+| 4,097 bodies and 16,388 use lookups | 7.641 | 7.706 | 24,517,156 | 25,809,814 |
+
+Validation now returns the successful numeric position directly. Reader
+allocation overhead fell from 22.4% and 23.6% to 6.7% and 5.3%.
+Temporary records for private reads, ranges and program-specific
+credentials remain. Both allocation results exceed the 5% target.
+Both time comparisons stayed within 5%.
+
+### Generated code
+
+The final run of the 14 operations ranged from 1.00× to 2.43× the
+handwritten controls. The slowest was a mutable field location.
+The earlier measurements below use the historical sources.
+
+## Historical baseline
+
 On 22 December 2026, fourteen loops took **0.68× to 2.39×** the time of
 their handwritten controls. The emitted compiler rebuilt itself in **4.39 s**
 at the median of three fresh processes. Checking the compiler alone consumed

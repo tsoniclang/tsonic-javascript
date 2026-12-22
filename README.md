@@ -9,8 +9,8 @@ or generated application needs no installed host package.
 
 ## Call your first library
 
-Follow [the offline build](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#starting-compiler)
-in the sibling frontend. Keep `TSONIC_BOOTSTRAP` set and run
+Follow [the build instructions](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#starting-compiler)
+in the sibling frontend. Run
 `npm ci --ignore-scripts` and `npm run build` in this repository. Then compile
 [tick.ts](examples/tick.ts).
 
@@ -52,10 +52,11 @@ Its internal helper returns the quieter channel as a base plus a selector.
 
 ## Build and emit
 
-Build on Linux x64 with Node 26.13.1 and a local
-`bootstrap-js-1.json.gz`. A fresh clone cannot build without this file.
-There is currently no public download. The build verifies the same starting compiler
-as the frontend. Refresh the local development dependency after changing
+Build on Linux x64 with Node 26.13.1. The build downloads the
+[starting compiler](https://github.com/tsoniclang/tsonic-javascript/releases/download/bootstrap-js-1/bootstrap-js-1.json.gz) and checks its SHA-256
+digest before use. Set `TSONIC_BOOTSTRAP` to an absolute path to that
+file for offline builds. A failed download or bad file stops the build.
+Refresh the local development dependency after changing
 `../tsonic`. All input projects use the linked compiler at runtime.
 
 ```sh
@@ -391,7 +392,34 @@ node scripts/check-frontend.mjs input rebuilt --target repeated
 diff -qr rebuilt repeated
 ```
 
-### Verified scope on 2026-12-22
+### Current self-hosted build
+
+The current pair checks 236 modules with 7,377 declarations and 4,065
+entries. It emits 211 ESM modules with 102 required bindings. The
+manifest and provider library bring the total to 227 files. All 227
+match in `.temp/initial`, `.temp/first` and each later rebuild. The
+manifest SHA-256 is
+`12f3e26d0c82025f9ce25893beaa6224c9a1d2dc3245baba5eb2968042622b83`.
+
+The starting compiler is older. It builds the current emitter into
+`dist/compiler`. When that emitter builds `.temp/initial`, it can share
+constant records passed to a proven field comparison. The [eligibility
+check](src/constants.ts) excludes writable and borrowed fields, arrays,
+cleanup, indirect calls and escaping arguments. In this compiler, 2,127
+private constants replace 3,420 inline arguments. Restoring the original
+expressions reproduces the previous output byte for byte. The normal
+regeneration check begins at `.temp/initial`.
+
+The integrated run passed 911 frontend checks and 116 JS checks, with
+751 overlapping checks against a separately installed host. A separate
+download test checks refusal paths. The
+[replay](test/replay/README.md) covers 99 emissions, 31 refusals and
+126 executions. It includes one additional program that mutates a
+returned object and repeats the comparison. The frozen projects below
+still match exactly. See the [compiler source walkthrough](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/compiler-source.md)
+for compile-time bounds and private reader results.
+
+### Earlier verification on 2026-12-22
 
 The same production rebuild ran on Linux x64 with Node v26.13.1 before
 and after separating the compiler modules. Each run used fresh local packages.
@@ -408,7 +436,7 @@ The clean runs used an empty command search path with global module search
 and TypeScript stripping disabled. Use the same Node version, OS and
 architecture to reproduce the provider witness in the manifest.
 
-### Checking ordinary projects with the rebuilt compiler
+### Frozen comparison for ordinary projects
 
 On 22 December 2026 [frontend `6d8543d72`](https://github.com/tsoniclang/tsonic/tree/6d8543d7278b5901400040101dc6cdf2eec25a52) and
 [target `ef5b8df`](https://github.com/tsoniclang/tsonic-javascript/tree/ef5b8df65345deaf6440e1c672035b8addc502e4) passed both strict builds, 908 frontend checks
