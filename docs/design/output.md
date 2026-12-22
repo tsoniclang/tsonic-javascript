@@ -1,0 +1,172 @@
+# Low-level design: JavaScript output
+
+Covers `src/tree`, `src/printer`, `src/runtime` and `src/project`. `src/layout` and `src/emit` are designed with the language parts that need them. The high-level design is `spec/current/HLD.md` in tsonic, section 9.
+
+    Program -> layout, emit -> tree -> printer -> text
+                                 \-> project -> files, manifest
+
+Another backend repeats the folders. It has its own tree and printer, because those describe its target language.
+
+## 1. Imports
+
+| Folder | May import |
+| --- | --- |
+| tree | `base` and `platform` of the frontend |
+| printer | tree |
+| runtime | nothing. `runtime/catalog.ts` is the only ets file in it and imports tree. |
+| layout | tree, `Program` |
+| emit | tree, layout, runtime/catalog, `Program` |
+| project | all of the above |
+
+`tree` and `printer` do not know the language Tsonic. They could print any JavaScript that the tree can express.
+
+## 2. Tree
+
+One `Tree` per output module. It owns all rows of that module and is dropped after printing. Rows refer to each other by `Id`. All rows are implicitly copyable: lists of children are stored in a pool and a row holds a `Run`.
+
+    class Run<Row> { first: uint32; count: uint32; }
+
+| File | Types |
+| --- | --- |
+| runs.ts | `Run`, `Runs`: the pool |
+| binding.ts | `Binding { wanted: string \| null }`, `Label` |
+| operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and precedence |
+| intrinsic.ts | `Intrinsic`: the closed list of JavaScript globals that generated code uses, such as `Math.imul`, `Atomics.load`, `Float64Array` |
+| literal.ts | `TextLiteral`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null` and `void 0` |
+| expression.ts | the union `Expression` |
+| statement.ts | the union `Statement` |
+| routine.ts | `Routine { parameters, body, form }`, `Arrow` body |
+| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem`, `ConstantItem` |
+| tree.ts | `Tree`: the arenas, `add`, `run` and the readers |
+
+**Expressions**
+
+| Class | Fields |
+| --- | --- |
+| `Reference` | binding |
+| `Intrinsic` | - |
+| literals | see above |
+| `Member` | object, name |
+| `Element` | object, index |
+| `Invoke` | callee, inputs |
+| `Create` | callee, inputs |
+| `Unary` | operator, operand |
+| `Binary` | operator, left, right. `&&`, `\|\|` and `??` are operators. |
+| `Choice` | test, yes, no |
+| `Assign` | target, value |
+| `Sequence` | items |
+| `ArrayBuild` | items |
+| `ObjectBuild` | prototype or null, fields as a run of `FieldValue { name, value }` |
+| `Arrow` | routine |
+| `YieldValue` | value or null |
+
+**Statements**
+
+| Class | Fields |
+| --- | --- |
+| `Evaluate` | value |
+| `Declare` | binding, value or null, constant or variable |
+| `Return` | value or null |
+| `Raise` | value |
+| `If` | test, yes, no or null |
+| `Repeat` | label or null, test or null, step or null, body |
+| `Break`, `Continue` | label or null |
+| `Protect` | body, handler or null, finalizer or null |
+| `Group` | label or null, body |
+
+A block is a `Run<Statement>`. A `Protect` without handler and finalizer is refused by `add`, because the types cannot exclude it.
+
+**Bindings, not names.** `emit` creates a binding with the name that the programmer wrote, or `null` for a temporary. It refers to the binding by its id. It never builds a name, checks for a conflict or looks for a free prefix.
+
+## 3. Printer
+
+The only code that produces JavaScript text.
+
+    export function printModule(tree: Tree, items: Run<ModuleItem>): string
+
+| File | Owns |
+| --- | --- |
+| writer.ts | the growing text, line breaks and indentation. Text is appended once; no string is built and then indented again. |
+| names.ts | the final name of each binding |
+| words.ts | reserved words, valid identifiers, quoting |
+| numbers.ts | text of numeric literals |
+| expressions.ts | expressions with the parentheses that precedence needs |
+| statements.ts | statements |
+| modules.ts | imports, items, exports |
+
+**Names.** The wanted name is kept if it is a valid identifier, is not the root of an intrinsic and is not visible at that point. Otherwise a number is added: `value_1`. Temporaries are `$1`, `$2`. Names of the module are given first, then names inside each function in the order of declaration. When a block ends, its names are free again, so two loops one after the other can both use `i`. The result depends only on the tree.
+
+**Parentheses.** Printed only where they are needed. Special cases of the JavaScript grammar: a statement that begins with `{` or `function`, an arrow body that begins with `{`, `??` beside `&&` or `||`, a negative left operand of `**`, a number before a dot, `yield` and assignment as operands.
+
+**Members.** `object.name` if the name is a valid identifier name, otherwise `object["name"]`. In an object literal the field `__proto__` is written `["__proto__"]`, because the plain form sets the prototype. `ObjectBuild.prototype` is the only way to set it.
+
+**Depth.** Printing recurses over the tree. The limit on written nesting bounds the depth. A left chain of binary operators, members and calls is printed by a loop.
+
+## 4. Runtime
+
+Real `.mjs` files with their own tests, copied into the output if they are used. A runtime file knows no Tsonic type.
+
+| File | Contents | Needs |
+| --- | --- | --- |
+| fault.mjs | the failures of the language: `divisor`, `bounds`, `overflow`, `shift`, `conversion`, `reentry`. Each throws and never returns. | |
+| round.mjs | exact `bigint` to `float32` | |
+| task.mjs | start, await and close of a task | |
+| mutex.mjs | acquire and release of a shared lock | fault |
+| shared.mjs | upgrade of a weak handle on one thread | |
+| shared-worker.mjs | count, copy and upgrade across threads | |
+| worker.mjs | start of a program in a worker | |
+
+`catalog.ts` lists every function as a constant `RuntimeFunction { file, name }`, and for each file the files it needs. `emit` can only call what is in the list. A test compares the list with the exports of the files.
+
+**Checks are written in place.** Generated code tests, and only the failure is a call:
+
+    if (index >= row.length) bounds("Index", site, 599, 616);
+
+Measured with Node 26.13.1 on a loop with one division, one index and one checked addition:
+
+| Shape | ns per round |
+| --- | ---: |
+| helper functions in the same module, the previous output | 3.18 |
+| helper functions imported from a runtime file | 3.63 |
+| test in place, failure imported | 2.15 |
+
+`site` is a constant of the module with the package and the source path.
+
+**Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex.mjs` gets the load and store functions of the type as inputs.
+
+## 5. Project
+
+| File | Owns |
+| --- | --- |
+| options.ts | what the caller selects: exports, bindings, main thread or worker |
+| bindings.ts | an external declaration and the module function that implements it, with its evidence |
+| modules.ts | which source module becomes which output file |
+| links.ts | the names under which modules export to each other and to the caller; codes JS_NAME and JS_ROOT |
+| files.ts | printed modules, the runtime files that they use and everything those need |
+| launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees |
+| manifest.ts | the data of `manifest.json` |
+| emission.ts | the result: a project or one diagnostic |
+
+**Link names.** The name that a module exports is data of the tree (`Export { binding, name }`), and importers use the same text. The name inside the module can differ. So modules can be printed in any order.
+
+**The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
+
+This part reads modules, entries and external declarations of `Program`. Its types are fixed together with `Program` in part 2 of the frontend. Until then `options`, `bindings`, `modules` and `links` are not written.
+
+## 6. Rules covered
+
+JS_ROOT and JS_NAME in `links`, JS_PROVIDER for bindings in `bindings`, JS_LIMIT for depth in `emit`. JS_OPERATION has no successor: `emit` handles every operation, and the compiler checks that no case is missing.
+
+## 7. Tests
+
+1. **Printer, by structure.** Printed text is parsed by an independent parser and compared with the tree. The trees are generated, with every expression in every operand position.
+2. **Printer, by value.** Generated arithmetic is evaluated by Node and by the test.
+3. **Names.** Reserved words, intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones.
+4. **Runtime.** Each file directly in Node, including two threads for `mutex` and `shared-worker`.
+5. **Catalog.** Equal to the exports of the files.
+6. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
+
+## 8. Open
+
+1. Source maps: not part of this work. A statement could carry the position it came from.
+2. `Repeat` prints as `while` if it has no step, otherwise as `for`. If a step needs several statements, `emit` puts the body in a labelled `Group`.
