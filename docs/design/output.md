@@ -28,16 +28,18 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 
 | File | Types |
 | --- | --- |
-| runs.ts | `Run`, `Runs`: the pool |
+| run.ts, rows.ts | `Run`, and `Rows<Row>`: all rows of one type with the pool for lists of them |
+| block.ts | `Block`: the statements of a block. A function body belongs to an expression, so a block does not name the type of its statements; otherwise the files would import each other. |
 | binding.ts | `Binding { wanted: string \| null }`, `Label` |
-| operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and precedence |
+| operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and strength |
+| precedence.ts | the binding strength of every kind of expression |
 | intrinsic.ts | `Intrinsic`: the closed list of JavaScript globals that generated code uses, such as `Math.imul`, `Atomics.load`, `Float64Array` |
 | literal.ts | `TextLiteral`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null` and `void 0` |
 | expression.ts | the union `Expression` |
 | statement.ts | the union `Statement` |
-| routine.ts | `Routine { parameters, body, form }`, `Arrow` body |
-| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem`, `ConstantItem` |
-| tree.ts | `Tree`: the arenas, `add`, `run` and the readers |
+| routine.ts | `Routine { parameters, body }`, `RoutineForm` with the constants plain and generator |
+| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem` for a launcher |
+| tree.ts | `Tree`: the rows of every type |
 
 **Expressions**
 
@@ -49,7 +51,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Member` | object, name |
 | `Element` | object, index |
 | `Invoke` | callee, inputs |
-| `Create` | callee, inputs |
+| `Create` | an intrinsic, inputs. Generated code constructs only globals. |
 | `Unary` | operator, operand |
 | `Binary` | operator, left, right. `&&`, `\|\|` and `??` are operators. |
 | `Choice` | test, yes, no |
@@ -57,7 +59,8 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Sequence` | items |
 | `ArrayBuild` | items |
 | `ObjectBuild` | prototype or null, fields as a run of `FieldValue { name, value }` |
-| `Arrow` | routine |
+| `Arrow` | routine. It has no form, so a generator arrow cannot be expressed. |
+| `Anonymous` | form, routine: a function expression, used to start a generator in place |
 | `YieldValue` | value or null |
 
 **Statements**
@@ -65,7 +68,8 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | Class | Fields |
 | --- | --- |
 | `Evaluate` | value |
-| `Declare` | binding, value or null, constant or variable |
+| `Constant` | binding, value |
+| `Variable` | binding, value or null |
 | `Return` | value or null |
 | `Raise` | value |
 | `If` | test, yes, no or null |
@@ -74,7 +78,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Protect` | body, exit: `Caught { binding or null, handler, finalizer or null }` or `Finalized { finalizer }` |
 | `Group` | label or null, body |
 
-A block is a `Run<Statement>`.
+The exits of `Protect` are types of their own, so an empty one cannot be expressed.
 
 **Bindings, not names.** `emit` creates a binding with the name that the programmer wrote, or `null` for a temporary. It refers to the binding by its id. It never builds a name, checks for a conflict or looks for a free prefix.
 
@@ -82,7 +86,7 @@ A block is a `Run<Statement>`.
 
 The only code that produces JavaScript text.
 
-    export function printModule(tree: Tree, items: Run<ModuleItem>): string
+    export function printModule(tree: Tree): string
 
 | File | Owns |
 | --- | --- |
@@ -90,9 +94,8 @@ The only code that produces JavaScript text.
 | names.ts | the final name of each binding |
 | words.ts | reserved words, valid identifiers, quoting |
 | numbers.ts | text of numeric literals |
-| expressions.ts | expressions with the parentheses that precedence needs |
-| statements.ts | statements |
-| modules.ts | imports, items, exports |
+| code.ts | expressions, statements and functions. They contain each other, so they are one class; everything that does not recurse is in the files above. |
+| module.ts | imports, items, exports |
 
 **Names.** The wanted name is kept if it is a valid identifier, is not the root of an intrinsic and is not used by another binding that is visible at that point. If it is only taken, a number is added: `value_1`. If it is not a valid identifier, the binding gets a generated name like a temporary: `$1`, `$2`.
 
@@ -108,15 +111,20 @@ All names of a scope are given when the scope is entered: first the module, then
 
 Real `.mjs` files with their own tests, copied into the output if they are used. A runtime file knows no Tsonic type.
 
-| File | Contents | Needs |
+| File | Functions | Needs |
 | --- | --- | --- |
-| fault.mjs | the failures of the language: `divisor`, `bounds`, `overflow`, `shift`, `conversion`, `reentry`. Each throws and never returns. | |
-| round.mjs | exact `bigint` to `float32` | |
-| task.mjs | start, await and close of a task | |
-| mutex.mjs | acquire and release of a shared lock | fault |
-| shared.mjs | upgrade of a weak handle on one thread | |
-| shared-worker.mjs | count, copy and upgrade across threads | |
-| worker.mjs | start of a program in a worker | |
+| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. | |
+| round.mjs | `round32(value)`: exact `bigint` to `float32` | |
+| task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
+| atomic.mjs | `createAtomic(Kind, value)` | |
+| mutex.mjs | `createMutex(size, store, value)`, `lock(mutex, load, operation, site, start, end)`, `unlock(guard, store)` | fault |
+| shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
+| shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
+| worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
+
+`leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
+
+A task waits for any object with `take` and `close`, so a platform can provide its own tasks. If a task is closed, it closes the task it waits for, runs its own cleanup and releases a result that nobody received.
 
 `catalog.ts` lists every function as a constant `RuntimeFunction { file, name }`, and for each file the files it needs. `emit` can only call what is in the list. A test compares the list with the exports of the files.
 
@@ -134,7 +142,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 `site` is a constant of the module with the package and the source path.
 
-**Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex.mjs` gets the load and store functions of the type as inputs.
+**Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex.mjs` gets the load and store functions of the type as inputs. Each is called as `load(view, offset)` and `store(view, offset, value)`.
 
 ## 5. Project
 

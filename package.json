@@ -25,9 +25,10 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "prepack": "node scripts/check-dist.mjs",
-    "test": "npm run build && node test/support/build.mjs && node --test --test-concurrency=2 \"test/*.test.mjs\""
+    "test": "npm run build && node test/support/build.mjs && node test/output/build.mjs && node --test --test-concurrency=2 \"test/*.test.mjs\""
   },
   "devDependencies": {
-    "@tsonic/host": "file:../tsonic"
+    "@tsonic/host": "file:../tsonic",
+    "typescript": "6.0.3"
   }
 }
