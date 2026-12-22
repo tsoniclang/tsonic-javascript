@@ -167,7 +167,7 @@ export function callable(builder: mut<Builder>, result: uint32, mode: uint32): u
     return type.position;
 }
 
-function declared(builder: mut<Builder>, kind: Kind): TypeId {
+export function declared(builder: mut<Builder>, kind: Kind): TypeId {
     const declaration = new Id<Declaration>(builder.declarations);
     builder.declarations += 1;
     const none = new IdList<TypeRow>();
@@ -182,10 +182,15 @@ export function field(builder: mut<Builder>, name: string, type: uint32, mode: u
 
 export function record(builder: mut<Builder>, name: string): uint32 {
     const type = declared(builder, kindNominal);
+    layoutOf(builder, type, name);
+    return type.position;
+}
+
+// Gives the fields to a class that is declared.
+export function layoutOf(builder: mut<Builder>, type: TypeId, name: string): void {
     const fields = builder.rows.pool.run(builder.fields);
     builder.fields.clear();
     builder.rows.addClass(new ClassLayout(origin(), type, name, false, fields));
-    return type.position;
 }
 
 export function fieldPart(builder: mut<Builder>, position: uint32, type: uint32): void {

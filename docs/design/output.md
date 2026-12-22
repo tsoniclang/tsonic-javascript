@@ -319,7 +319,7 @@ Something is **linked** if a module other than its own needs it. A hook is neede
 | JS_PROVIDER | Worker mutex needs finite inline storage | a class that contains itself, or more than 128 types inside each other |
 | JS_PROVIDER | Worker mutex cannot transfer a loan or an unresolved field | a field holds a loan |
 | JS_PROVIDER | Worker mutex has no transferable layout for K | a text, a function, an interface or a resource |
-| JS_LIMIT | Worker mutex payload exceeds the supported buffer size | 2^32 - 8 bytes or more |
+| JS_LIMIT | Worker mutex payload exceeds the supported buffer size | more than 2^32 - 8 bytes |
 
 **Output modules.** A module becomes a file if a selected export belongs to it or if it defines a function or a module constant that is needed. The files are `module0.mjs`, `module1.mjs` and so on in the order of the program.
 
