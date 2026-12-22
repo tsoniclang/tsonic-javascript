@@ -124,4 +124,22 @@ export function genericPrograms(library) {
         assert.equal(run(2), 21);
         assert.throws(() => run(0));
     });
+
+    test("typed siblings guide literals and a fixed array supplies its element and extent", async () => {
+        const { run } = await library(`
+            import { FixedArray } from "tsonic/collections";
+            function narrow<T extends ImplicitlyCopyable>(a: T, b: T): boolean {
+                return is<uint8>(a) && is<uint8>(b);
+            }
+            function last<T extends ImplicitlyCopyable, N extends comptime<uint32>>(a: FixedArray<T, N>): T {
+                return a[N - 1];
+            }
+            export function run(value: uint8): int32 {
+                if (!narrow(255, value) || !narrow(value, 255)) return -1;
+                return last(new FixedArray<int32, 2>(9, 42));
+            }
+        `);
+        assert.equal(run(0), 42);
+        assert.equal(run(255), 42);
+    });
 }
