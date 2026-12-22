@@ -22,6 +22,7 @@ node dist/driver.js --out out/transform --library examples/transform.ts --export
 node dist/driver.js --out out/measurement --library examples/measurement.ts --export percent
 node dist/driver.js --out out/session --library examples/session.ts --export record
 node dist/driver.js --out out/column --library examples/column.ts --export adjust
+node dist/driver.js --out out/meter --library examples/meter.ts --export meter --export observe --export update --export read --export retain --export close
 node dist/driver.js --out out/app --app examples/main.ts examples/tick.ts
 ```
 
@@ -38,7 +39,9 @@ samples and exposes bounded access. Geometry dispatches through a checked
 interface. Transform passes and returns closures. Measurement distinguishes
 integer and floating-point cases and passes a writable payload. Session
 transfers an owner to a call whose later argument can fail. Column stores a
-checked array location in a mutable field. The application imports
+checked array location in a mutable field. Meter uses a single Node agent
+for handle ownership and native atomics for scalar access. Call its `close`
+export once per strong handle created by `meter` or `retain`. The application imports
 its dependencies from
 `module1.mjs`. Only `start.mjs` invokes the application entry.
 

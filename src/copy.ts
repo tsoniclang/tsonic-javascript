@@ -36,7 +36,12 @@ export class Copies {
             const type = plan.type(item(this.types, i));
             const kind = type.kind();
             let copied: string;
-            if (kind === "FixedArray") {
+            if (kind === "Weak") {
+                copied = "value";
+            } else if (kind === "Shared") {
+                proc.module.helpers.define("copy" + decimal(i), "value", "    value.owners += 1n;\n    return value;");
+                continue;
+            } else if (kind === "FixedArray") {
                 const element = type.typeArgument(0);
                 const empty = plan.type(type.typeArgument(1)).staticLow() === 0;
                 copied = empty ? "[]" : "value.map(" + this.require(plan, element) + ")";

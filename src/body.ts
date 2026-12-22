@@ -147,6 +147,12 @@ export class Body {
             const temp = this.temp();
             return new Place(temp, key, temp + " = " + base + ", ");
         }
+        if (role === "PayloadRead" || role === "PayloadCopy" || role === "PayloadPlace") {
+            const base = this.expression(children.at(0));
+            if (!repeat) return new Place(base, quote("value"), "");
+            const temp = this.temp();
+            return new Place(temp, quote("value"), temp + " = " + base + ", ");
+        }
         if (role === "IndexRead" || role === "IndexPlace" || role === "IndexCopy") {
             const base = this.expression(children.at(0));
             const index = this.expression(children.at(1));
@@ -344,11 +350,12 @@ export class Body {
         const use = this.use(site);
         const role = use.kind();
         const copy = role === "LocalCopy" || role === "ParameterCopy" || role === "ReceiverCopy" || role === "IndexCopy"
-            || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
+            || role === "PayloadCopy" || role === "FieldCopy" || role === "ExplicitCopy" || ((role === "MethodCall" || role === "SourceCall"
                 || role === "ValueCall" || role === "ExternalCall" || role === "OperatorCall") && use.copiesResult());
         let raw = this.captures?.find(this.plan, this.proc, site) ?? this.lower(use);
         if (role === "LocalRead" || role === "LocalCopy" || role === "ParameterRead" || role === "ParameterCopy"
-            || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy") {
+            || role === "FieldRead" || role === "FieldCopy" || role === "IndexRead" || role === "IndexCopy"
+            || role === "PayloadRead" || role === "PayloadCopy") {
             raw = this.plan.unions.adapt(this.plan, use.storageType(), use.type(), raw, () => this.temp());
         }
         let value = copy && this.plan.diagnostic === null ? this.proc.module.copies.emit(this.plan, this.proc, site, use.type(), raw) : raw;
@@ -391,7 +398,7 @@ export class Body {
             return this.variable(use).read();
         }
         if (role === "FieldRead" || role === "FieldPlace" || role === "FieldCopy" || role === "IndexRead"
-            || role === "IndexPlace" || role === "IndexCopy") {
+            || role === "IndexPlace" || role === "IndexCopy" || role === "PayloadCopy" || role === "PayloadRead" || role === "PayloadPlace") {
             const place = this.address(site, false);
             return place.withSetup(place.read());
         }
@@ -457,7 +464,7 @@ export class Body {
         }
         if (role === "InitializeField" || role === "ReplaceField" || role === "ConditionalFieldWrite"
             || role === "InitializeLocal" || role === "ReplaceLocal" || role === "ConditionalLocalWrite"
-            || role === "InitializeParameter" || role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "ReplaceIndex") {
+            || role === "ReplacePayload" || role === "InitializeParameter" || role === "ReplaceParameter" || role === "ConditionalParameterWrite" || role === "ReplaceIndex") {
             const destination = ungroup(this.plan, this.proc, children.at(0));
             const storage = destination.storageType();
             if (destination.kind() === "FieldPlace" && destination.fieldInstallation() === "Mut") {
@@ -521,8 +528,40 @@ export class Body {
             for (let i = 0; i < use.argumentCount(); i += 1) elements.push(this.expression(use.argumentAt(i), element));
             return this.array(site, use.type(), elements);
         }
-        if (role === "ResourceBuild" && this.plan.type(use.type()).kind() === "Error") {
-            return "new Error(" + this.expression(use.argumentAt(0)) + ")";
+        if (role === "ResourceBuild") {
+            const type = this.plan.type(use.type());
+            if (type.kind() === "Error") return "new Error(" + this.expression(use.argumentAt(0)) + ")";
+            const storage = type.typeArgument(0);
+            const value = this.expression(use.argumentAt(0), storage);
+            if (type.kind() === "Shared") return "({ value: " + value + ", owners: 1n })";
+            if (type.kind() === "Atomic") {
+                const domain = this.plan.type(storage).kind();
+                const scalar = numeric(domain);
+                if (scalar === null && domain !== "Boolean") return this.fail(site, "Invalid atomic domain");
+                const name = scalar === null ? "Uint8Array" : arrayClass(scalar);
+                const create = helpers.define("atomic" + domain, "initial",
+                    "    const cell = new " + name + "(new SharedArrayBuffer(" + name + ".BYTES_PER_ELEMENT));\n"
+                    + "    Atomics.store(cell, 0, initial);\n    return cell;");
+                return create + "(" + value + ")";
+            }
+            return this.fail(site, "Missing construction provider for " + type.kind());
+        }
+        if (role === "ResourceCall") {
+            const base = this.proc.node(use.callee()).children().at(0);
+            const handle = this.expression(base);
+            const operation = use.resourceOperation();
+            if (operation === "Weaken") return handle;
+            if (operation === "Upgrade") {
+                const upgrade = helpers.define("upgrade", "handle",
+                    "    if (handle.owners === 0n) return null;\n    handle.owners += 1n;\n    return handle;");
+                return upgrade + "(" + handle + ")";
+            }
+            if (operation === "Load") {
+                const read = "Atomics.load(" + handle + ", 0)";
+                return this.plan.type(use.type()).kind() === "Boolean" ? "(" + read + " !== 0)" : read;
+            }
+            if (operation === "Store") return "(void Atomics.store(" + handle + ", 0, " + this.expression(use.argumentAt(0)) + "))";
+            return this.fail(site, "Missing synchronization provider for " + operation);
         }
         return this.fail(site, "Unsupported expression " + role);
     }

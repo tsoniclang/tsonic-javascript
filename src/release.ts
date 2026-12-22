@@ -70,7 +70,13 @@ export class Releases {
             }
         } else if (kind === "Interface") {
             actions.push("if (value.drop !== null) value.drop(value.value);");
-        } else if (kind === "Shared" || kind === "Weak" || kind === "Mutex" || kind === "Guard"
+        } else if (kind === "Shared") {
+            const child = this.symbol(plan, proc, site, type.typeArgument(0), depth + 1);
+            actions.push("value.owners -= 1n;", "if (value.owners !== 0n) return;");
+            if (child !== null) actions.push("const payload = value.value;");
+            actions.push("value.value = void 0;");
+            if (child !== null) actions.push(child + "(payload);");
+        } else if (kind === "Mutex" || kind === "Guard"
             || kind === "Sequence" || kind === "Task") {
             plan.refuse("JS_OPERATION", "Missing " + kind + " release implementation", proc, site);
         }
