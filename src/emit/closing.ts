@@ -1,7 +1,8 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { Await, Protect, Scope, Yield } from "@core/control";
+import { Await, BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/control";
 import { wayClosed } from "@core/edge";
+import type { LoopId } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
 import type { Verified } from "@core/verified";
 import { is, move, type mut, type uint32 } from "tsonic/core";
@@ -24,6 +25,9 @@ export class Closing {
     private handlers: Marks;
     private waits: Marks;
     private needed: boolean;
+    // The loops that a finalizer can leave, and those with which it can go on.
+    private left: Marks;
+    private continued: Marks;
     // A variable that is true while the body waits, and stays true if it is closed.
     private closing: Id<Binding> | null;
 
@@ -32,11 +36,31 @@ export class Closing {
         this.handlers = new Marks(count);
         this.waits = new Marks(count);
         this.needed = false;
+        this.left = new Marks(code.body.rows.loops.count());
+        this.continued = new Marks(code.body.rows.loops.count());
         this.closing = null;
         for (let position: uint32 = 0; position < count; position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = code.body.rows.operations.at(id).operation;
             if (is<Await>(operation) || is<Yield>(operation)) this.outward(code, releasing, outline, exits, id);
+        }
+        if (this.needed) this.transfers(code, outline);
+    }
+
+    // A finalizer that runs because of the closing can leave to a loop outside of it. That ends the closing.
+    private transfers(this: mut<Closing>, code: Verified, outline: Outline): void {
+        const count = code.body.rows.operations.count();
+        let finalizers = new Marks(count);
+        for (let position: uint32 = 0; position < count; position += 1) {
+            if (this.waits.at(position) !== 0) findFinalizers(code, outline, new Id<OperationRow>(position), finalizers);
+        }
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const id = new Id<OperationRow>(position);
+            const operation = code.body.rows.operations.at(id).operation;
+            if (!is<Leave>(operation)) continue;
+            const exit = operation.exit;
+            if (is<BreakExit>(exit) && crosses(code, outline, finalizers, id, exit.loop)) this.left.set(exit.loop.position, 1);
+            if (is<ContinueExit>(exit) && crosses(code, outline, finalizers, id, exit.loop)) this.continued.set(exit.loop.position, 1);
         }
     }
 
@@ -82,6 +106,10 @@ export class Closing {
         return frame.link.tree.addStatement(new Evaluate(row));
     }
 
+    // After the loop, and before its step.
+    afterLoop(frame: mut<Frame>, loop: LoopId): void { if (this.closing !== null && this.left.at(loop.position) !== 0) this.set(frame, false); }
+    beforeStep(frame: mut<Frame>, loop: LoopId): void { if (this.closing !== null && this.continued.at(loop.position) !== 0) this.set(frame, false); }
+
     // Whether the operation has to say that it waits.
     marks(wait: OperationId): boolean { return this.waits.at(wait.position) !== 0; }
 
@@ -125,6 +153,30 @@ export class Closing {
         const block = frame.link.tree.block(inside);
         frame.statement(new If(test, block, null));
     }
+}
+
+// Marks each `Protect` whose finalizer runs when the body is closed at this operation.
+function findFinalizers(code: Verified, outline: Outline, wait: OperationId, finalizers: mut<Marks>): void {
+    let block = outline.spot(wait).block;
+    while (block !== 0) {
+        const owner = new Id<OperationRow>(outline.owner(block) - 1);
+        const operation = code.body.rows.operations.at(owner).operation;
+        if (is<Protect>(operation) && operation.finalizer !== null && !outline.last(block)) finalizers.set(owner.position, 1);
+        block = outline.spot(owner).block;
+    }
+}
+
+// Whether the way from the operation to the loop goes out of such a finalizer.
+function crosses(code: Verified, outline: Outline, finalizers: Marks, id: OperationId, loop: LoopId): boolean {
+    let block = outline.spot(id).block;
+    while (block !== 0) {
+        const owner = new Id<OperationRow>(outline.owner(block) - 1);
+        const operation = code.body.rows.operations.at(owner).operation;
+        if (is<Loop>(operation) && operation.mark.same(loop)) return false;
+        if (finalizers.at(owner.position) !== 0 && outline.last(block)) return true;
+        block = outline.spot(owner).block;
+    }
+    return false;
 }
 
 function one(frame: mut<Frame>, statement: Statement): IdList<Statement> {

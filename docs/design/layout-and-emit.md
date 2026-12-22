@@ -376,6 +376,8 @@ A generator that has not started has no block to run, so closing it would releas
 
 Only a handler needs the test that has a suspension in its `try` and between the two a finalizer or a release that can fail. Only these suspensions set the variable. A handler inside a finalizer has no suspension in its `try`, so it works as always. A `yield` of a sequence cannot fail and needs no `catch`.
 
+A finalizer can leave to a loop outside of it. JavaScript then ends the closing as well, and the body goes on. The variable is set to false where control arrives: after the loop for a `break`, as the first part of the step for a `continue`. Only a finalizer counts that has a suspension in its `try`: a `break` out of another one, inside a finalizer that runs because of the closing, does not end the closing.
+
 ## 8. Modules
 
 A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`. An external function is imported from its provider. A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name.

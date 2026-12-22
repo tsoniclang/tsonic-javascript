@@ -97,7 +97,7 @@ export class Regions {
             const owner = new Id<OperationRow>(outline.owner(spot.block) - 1);
             const operation = code.body.rows.operations.at(owner).operation;
             // The finalizer does not run again when it leaves by itself.
-            if (is<Protect>(operation) && operation.finalizer !== null && !last(outline, spot.block, owner)) return true;
+            if (is<Protect>(operation) && operation.finalizer !== null && !outline.last(spot.block)) return true;
             if (is<Protect>(operation) && operation.handler !== null && spot.block === outline.inside(owner)
                 && exits.endThrows(edge.operation)) return true;
             spot = outline.spot(owner);
@@ -127,9 +127,4 @@ function extend(known: Region | null, block: uint32, position: uint32, form: For
     const first = position < known.first ? position : known.first;
     const last = position > known.last ? position : known.last;
     return new Region(block, first, last, known.form.same(finallyForm) ? finallyForm : form);
-}
-
-// Whether the block is the last one of its operation. In a `Protect` with a finalizer that is the finalizer.
-function last(outline: Outline, block: uint32, owner: Id<OperationRow>): boolean {
-    return block + 1 === outline.count() || outline.owner(block + 1) !== owner.position + 1;
 }
