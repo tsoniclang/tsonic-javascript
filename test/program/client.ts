@@ -27,7 +27,7 @@ import type { Node } from "@syntax/node";
 import { kindAbsence, kindBoolean, kindFixedArray, kindFloat64, kindInt32, kindInt64, kindInterface, kindNominal, kindShared, kindString,
     kindTask, kindUInt8, kindVoid, type Kind } from "@types/domains";
 import { Types } from "@types/formation";
-import { ParameterList, PassingMode } from "@types/type-rows";
+import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing } from "@types/type-rows";
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
@@ -57,6 +57,11 @@ export class Builder {
     }
 }
 
+function passing(mode: uint32): PassingMode {
+    if (mode === 0) return readPassing;
+    return mode === 1 ? mutablePassing : ownedPassing;
+}
+
 function typeAt(position: uint32): TypeId { return new Id<TypeDomain>(position); }
 function slotAt(position: uint32): Id<Slot> { return new Id<Slot>(position); }
 function placeAt(position: uint32): Id<Place> { return new Id<Place>(position); }
@@ -78,7 +83,7 @@ export function nothing(builder: mut<Builder>): uint32 { return plain(builder, k
 
 export function typeItem(builder: mut<Builder>, type: uint32): void { builder.typeList.append(typeAt(type)); }
 export function parameter(builder: mut<Builder>, type: uint32, mode: uint32): void {
-    builder.parameters.append(typeAt(type), new PassingMode(mode));
+    builder.parameters.append(typeAt(type), passing(mode));
 }
 
 export function union(builder: mut<Builder>): uint32 {
@@ -121,7 +126,7 @@ function declared(builder: mut<Builder>, kind: Kind): TypeId {
 export function view(builder: mut<Builder>): uint32 { return declared(builder, kindInterface).position; }
 
 export function field(builder: mut<Builder>, name: string, type: uint32, mode: uint32): void {
-    builder.fields.append(builder.rows.fields.add(new Field(origin(), name, typeAt(type), new PassingMode(mode))));
+    builder.fields.append(builder.rows.fields.add(new Field(origin(), name, typeAt(type), passing(mode))));
 }
 
 export function record(builder: mut<Builder>, name: string): uint32 {
@@ -168,7 +173,7 @@ export function createDraft(): Draft { return new Draft(); }
 
 // Slots and places.
 function addSlot(draft: mut<Draft>, role: SlotRole, type: uint32, mode: uint32): Id<Slot> {
-    return draft.code.slots.add(new Slot(role, typeAt(type), new PassingMode(mode), null, new Id<ScopeMark>(0)));
+    return draft.code.slots.add(new Slot(role, typeAt(type), passing(mode), null, new Id<ScopeMark>(0)));
 }
 
 export function input(draft: mut<Draft>, type: uint32, mode: uint32): uint32 {
@@ -218,7 +223,7 @@ export function copies(draft: mut<Draft>, result: uint32, source: uint32): void 
     add(draft, new Copy(slotAt(result), placeAt(source), false));
 }
 export function lends(draft: mut<Draft>, result: uint32, source: uint32, mode: uint32): void {
-    add(draft, new Borrow(slotAt(result), placeAt(source), new PassingMode(mode)));
+    add(draft, new Borrow(slotAt(result), placeAt(source), passing(mode)));
 }
 export function writes(draft: mut<Draft>, destination: uint32, value: uint32): void {
     add(draft, new Write(placeAt(destination), slotAt(value)));
@@ -253,7 +258,7 @@ export function closes(draft: mut<Draft>, result: uint32, body: uint32): void {
 }
 
 export function shows(draft: mut<Draft>, result: uint32, delivery: uint32, value: uint32, mode: uint32): void {
-    add(draft, new InterfaceBuild(slotAt(result), new Id<DeliveryKey>(delivery), slotAt(value), new PassingMode(mode)));
+    add(draft, new InterfaceBuild(slotAt(result), new Id<DeliveryKey>(delivery), slotAt(value), passing(mode)));
 }
 
 // Functions. `result` is one more than the position of a slot, or zero.
@@ -264,7 +269,7 @@ function signature(builder: mut<Builder>, draft: Draft, type: uint32, mode: uint
         inputs.append(builder.rows.inputs.add(new Input(slot.type, slot.content)));
     }
     const run = builder.rows.pool.run(inputs);
-    return new CallSignature(run, typeAt(type), new PassingMode(mode), builder.types.ownedBinding());
+    return new CallSignature(run, typeAt(type), passing(mode), builder.types.ownedBinding());
 }
 
 function finish(draft: owned<Draft>, result: uint32): Verified {
