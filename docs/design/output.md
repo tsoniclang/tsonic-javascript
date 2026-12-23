@@ -481,7 +481,8 @@ The files of the package that are not compiled:
 | scripts/pattern-reader.mjs, join.mjs | `runtime/reader.mjs`: the reader of patterns of the frontend, compiled by the compiler that was just built, and several modules joined into one file ([values.md](values.md), section 10) |
 | scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
 | scripts/release.mjs | the archives of a release and their check ([release.md](../release.md)) |
-| scripts/check-dist.mjs | that `dist` belongs to the sources, before packing |
+| scripts/inputs.mjs | the files that the build reads, also those of the frontend and of `node-js` |
+| scripts/check-dist.mjs | that `dist` was built from these files, before packing |
 
 The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Its functions without a body are linked in the form `native` to `./platform.mjs`. The exported frontend, `project.json`, names them and says how they behave, in the form of a file with rules ([command.md](command.md), section 7). The name and `arity` of each one are compared with the function that the platform has, and the text with the rules is compared with a digest in `runtime/node.json`.
 

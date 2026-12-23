@@ -1,3 +1,4 @@
+import { inputs } from "./inputs.mjs";
 import { formats, targetSources } from "./target-sources.mjs";
 
 const input = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never", condition: "None", obligation: null };
@@ -19,7 +20,7 @@ const own = formats(), format = placed({ ...own, text: 'import type { uint32 } f
 
 export const target = {
     bootstrap: "sha512-/k8CRiofrOlihJ9TpxLUo8OscfWUnYDb1yuzSTvTWq/aNxQLVeQLLvVfzuDv4QuRqiTg6eDSTboIi6HM6rAT/A==",
-    roots: ["src", "compiler", "command", "libraries", "scripts", "runtime"],
+    roots: inputs,
     instance: "@tsonic/javascript",
     extend: extended(format),
     contracts: [format],
