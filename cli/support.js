@@ -46,8 +46,8 @@ function reduced(row, { members, generics, results, names }, kept, ids) {
             items.push({ ...item, members: item.members.filter(member => takes(member, item.id, parametersOf(item))) });
         } else omitted.push(without(["classes"], item.id, null, item.name, null));
     }
-    // A class that is left out covers what was left out of it.
-    omitted.push(...row.omitted.filter(item => item.owner === null || kept.has(item.owner)));
+    // A class that is left out covers what was left out of it. The compiler shows the last reason of a name.
+    omitted.unshift(...row.omitted.filter(item => item.owner === null || kept.has(item.owner)));
     // What cannot be written in the type of an input is given by its kinds.
     const written = known => known.text === undefined || missing([known.text], []).length === 0 ? known : { kinds: kindsOf(known), native: known.text };
     const left = omitted.map(item => ({ ...item, inputs: item.inputs?.map(list => list.map(written)) ?? null }));

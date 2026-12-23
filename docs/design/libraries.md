@@ -57,7 +57,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | `"a" \| "b"`, `1 \| 2`, `true` | `string`, `float64`, `boolean` with a list of values | without the list |
 | `T \| null`, `T \| undefined`, also for a type parameter | `T \| null` | `T \| null` |
 | input that can be left out | one form without it and one with a value | |
-| `void`, `never` | | `void`, `never` with the fact that the call does not end |
+| `void`, `never` | the result of a function of the program: `never` stays `never`, so a function that returns does not fit | `void`, `never` with the fact that the call does not end |
 | `any`, `unknown` | `Unknown` | `Unknown` |
 | `Uint8Array` and what extends it, such as `Buffer` | `Slice<uint8>`, if a plain `Uint8Array` is accepted | `uint8[]` |
 | `T[]`, `readonly T[]` | `Slice<T>` | `T[]` |
@@ -106,12 +106,13 @@ A signature whose places are not known is left out without its inputs, so it rul
 
 ## 6. Several signatures
 
-TypeScript takes the first signature that accepts the arguments. For each signature in its order, each number of inputs and each choice of parts of the unions there is one candidate:
+TypeScript takes the first signature that accepts the arguments. Its order is not always the written one: signatures with an input whose type is written as one literal (`"end"`, `1`, `true` or `null`, not a union or an alias) come first. `ordered` in signatures.mjs does the same as `reorderCandidates` of TypeScript 6. The link keeps the number of the signature as it is written. For each signature in this order, each number of inputs and each choice of parts of the unions there is one candidate:
 
 1. An earlier signature that accepts the same inputs is the one that TypeScript takes. Then this candidate is never called and is dropped. Values of a fixed list are tested one by one, and only those that are left stay.
 2. Two candidates with the same inputs in Tsonic: the first one stays, with its values. The second one is left out with the reason `another signature has the same inputs in Tsonic` and with those of its values that the first one does not have. So `f(x: "a"): string` and `f(x: "b"): number` give `f` for `"a"`, and the call with `"b"` is refused with that reason. If the result of a candidate has no form, that is its reason, also if its inputs are the same as those of another one. If the second one has no such values, nothing is said about it: an omission would also refuse the calls of the first one, and TypeScript takes the first one for every argument that both accept. After `on(event: "end", …)`, `on(event: string, …)` is such a case. A call with another text is refused, because the texts of the first one are known.
 3. `null` is a value of its own in these tests. If an earlier signature receives it, and all other inputs fit there too, the candidate loses `null` and keeps the rest. So `f(x: null): [number, number]` and `f(x: string | null): string` give `f` for a text, and `f(null)` is refused with the reason of the first one.
-4. If an earlier signature would accept some of the inputs and it cannot be said which, the candidate is left out with this reason. An open type parameter is such a case.
+4. If an earlier signature would accept some of the inputs and it cannot be said which, the candidate is left out with this reason. An open type parameter is such a case. An earlier signature with a field that can be left out is another one, if the type of the candidate has no such field: TypeScript first looks for a signature for whose inputs the arguments are subtypes, and there such a field is required.
+5. If an earlier signature takes some fixed values of a text or a number where the candidate takes any, the candidate stays. The calls with these values belong to the earlier one. If its result does not fit the result of the candidate, the values are left out of the candidate with the reason `an earlier signature takes these values`. So after `f(x: string): string` and `f(x: "end"): [number]` a call `f("end")` is refused, `f("start")` is a text, and a text that is not known is refused. In TypeScript such a text gives the result of the first one, which can be wrong when the program runs.
 
 ## 7. What is known about something left out
 

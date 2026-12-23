@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { nullable } from "./forms.mjs";
 import { mentions } from "./generics.mjs";
 import { fewest, placesOf, unfit } from "./inputs.mjs";
@@ -18,8 +19,30 @@ const takes = (row, count) => (count <= row.length || row.at(-1)?.rest) && row.s
 const absence = (checker, item) => item.absent === undefined ? [] : [item.absent === "undefined" ? checker.getUndefinedType() : checker.getNullType()];
 const typesOf = (checker, item) => [...item.types, ...absence(checker, item)];
 
-// Whether TypeScript would take this signature for the inputs: "yes", "no", or "some" of their values.
+// Whether some type of the program could have a field of the target with another type, because its own type lacks it.
+function lacks(checker, type, target, depth = 0) {
+    const object = item => (item.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) !== 0;
+    if (type === target || depth > 3 || !object(type) || type.getCallSignatures().length > 0) return false;
+    const fit = (target.isUnion() ? target.types : [target]).filter(part => checker.isTypeAssignableTo(type, part));
+    return fit.length > 0 && fit.every(part => object(part) && checker.getPropertiesOfType(part).some(item => {
+        const own = checker.getPropertyOfType(type, item.name);
+        return own === undefined ? (item.flags & ts.SymbolFlags.Optional) !== 0
+            : lacks(checker, checker.getTypeOfSymbol(own), checker.getTypeOfSymbol(item), depth + 1);
+    }));
+}
+
+// The fixed values in the target that belong to a type with any text or any number. Null if they cannot be listed.
+function fixed(checker, item, target) {
+    if (item.values !== null || (item.kind !== "text" && item.kind !== "number")) return [];
+    const inside = (target.isUnion() ? target.types : [target]).filter(part => item.types.some(type => checker.isTypeAssignableTo(part, type)));
+    if (inside.some(part => part.flags & (ts.TypeFlags.TemplateLiteral | ts.TypeFlags.StringMapping))) return null;
+    return inside.filter(part => part.isStringLiteral() || part.isNumberLiteral()).map(part => part.value);
+}
+
+// Whether TypeScript would take this signature for the inputs: "yes", "no", "some" of their values, or a list with the
+// fixed values for each input.
 function accepts(checker, row, choice) {
+    const listed = choice.map(() => []);
     // Without the number of its places it can need more inputs.
     let sure = !row.at(-1)?.open;
     for (const [index, item] of choice.entries()) {
@@ -27,11 +50,36 @@ function accepts(checker, row, choice) {
         // What an open type parameter stands for decides the caller.
         if (open || mentions(checker, target, null)) { sure = false; continue; }
         const types = typesOf(checker, item), fits = types.filter(type => checker.isTypeAssignableTo(type, target));
-        if (fits.length === types.length) continue;
-        if (fits.length === 0 && !types.some(type => mentions(checker, type, null))) return "no";
+        if (fits.length === types.length) {
+            if (fits.some(type => lacks(checker, type, target))) sure = false;
+            continue;
+        }
+        if (fits.length === 0 && !types.some(type => mentions(checker, type, null))) {
+            const values = fixed(checker, item, target);
+            if (values?.length === 0) return "no";
+            if (values !== null) { listed[index] = values; continue; }
+        }
         sure = false;
     }
-    return sure ? "yes" : "some";
+    if (!sure) return "some";
+    return listed.every(values => values.length === 0) ? "yes" : listed;
+}
+
+// The signatures in the order in which TypeScript tries them, each with its written number. This is `reorderCandidates` of
+// TypeScript 6: those with a literal come first, and a later declaration of an interface comes before the earlier ones.
+function ordered(checker, signatures) {
+    const result = [], hasLiteral = 2;
+    let parent, symbol, first = 0, index = 0, special = 0;
+    for (const [order, signature] of signatures.entries()) {
+        const own = signature.declaration?.symbol && checker.getMergedSymbol(signature.declaration.symbol), around = signature.declaration?.parent;
+        if (symbol !== undefined && own !== symbol) index = first = result.length;
+        else index = parent !== undefined && around === parent ? index + 1 : first;
+        [parent, symbol] = [around, own];
+        const literal = (signature.flags & hasLiteral) !== 0;
+        result.splice(literal ? special : index, 0, { signature, order });
+        if (literal) { special += 1; first += 1; }
+    }
+    return result;
 }
 
 // What an input can be, for a signature that is left out.
@@ -53,7 +101,7 @@ function beyond(first, inputs) {
 // calls it with an object of the type `receiver`, or without one if that is null.
 export function calls(forms, signatures, at, receiver) {
     const { checker } = forms, made = new Map(), omitted = new Map();
-    const rows = signatures.flatMap((signature, order) => placesOf(checker, signature).map(places => ({ signature, order, places })));
+    const rows = ordered(checker, signatures).flatMap(row => placesOf(checker, row.signature).map(places => ({ ...row, places })));
     const inner = name => ({ ...at, name: at.name + "_" + name });
     for (const [number, { signature, order, places: row }] of rows.entries()) {
         const leave = (reason, list) => omitted.set(JSON.stringify([reason, list]), { inputs: list, reason });
@@ -79,6 +127,7 @@ export function calls(forms, signatures, at, receiver) {
             for (const choice of choices(given.map(item => item.forms))) add(choice, result, open);
         }
         function add(choice, result, open) {
+            const reserved = [];
             let left = choice, unsure = false;
             for (const other of rows.slice(0, number).filter(other => takes(other.places, choice.length))) {
                 const earlier = other.places;
@@ -86,7 +135,9 @@ export function calls(forms, signatures, at, receiver) {
                 if (left.some(item => typesOf(checker, item).length === 0)) return;
                 const answer = accepts(checker, earlier, left);
                 if (answer === "yes") return;
-                unsure ||= answer === "some" && other.order !== order;
+                if (other.order === order) continue;
+                unsure ||= answer === "some";
+                if (Array.isArray(answer) && !checker.isTypeAssignableTo(other.signature.getReturnType(), signature.getReturnType())) reserved.push(answer);
             }
             const bare = left.findIndex(item => item.types.length === 0);
             if (bare !== -1) { leave("the input " + place(row, bare).name + " can be null", left.map(item => [known(item)])); return; }
@@ -95,6 +146,10 @@ export function calls(forms, signatures, at, receiver) {
             if (result.text === null) { leave("the result is " + result.reason, others); return; }
             if (first !== undefined) { leave("another signature has the same inputs in Tsonic", others); return; }
             if (unsure) { leave("an earlier signature can take the same inputs", others); return; }
+            for (const values of reserved) {
+                const list = left.map((item, index) => [values[index].length === 0 ? known(item) : { ...known(item), values: values[index] }]), wanted = JSON.stringify(list);
+                if (![...omitted.values()].some(item => JSON.stringify(item.inputs) === wanted)) leave("an earlier signature takes these values", list);
+            }
             const single = row.length - (rest ? 1 : 0), names = new Set();
             const named = index => {
                 const wanted = place(row, index).name + (index < single ? "" : index);

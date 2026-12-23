@@ -240,10 +240,11 @@ export class Forms {
             inputs.push({ name, form: made, rest });
         }
         const result = signature.getReturnType(), given = parts(result).filter(part => !has(part, F.Undefined | F.Void | F.Never | F.Any | F.Unknown)), results = [];
+        if (has(result, F.Never)) results.push({ text: "never", convert: same });
         if (at.single && given.length > 0) {
             const made = this.giveSingle(result, inside(at, "result"), false);
             if (made.text !== null) results.push(made);
-        } else if (given.length < parts(result).length) results.push({ text: "void", convert: same });
+        } else if (!has(result, F.Never) && given.length < parts(result).length) results.push({ text: "void", convert: same });
         if (!at.single && given.some(part => !has(part, F.Null))) {
             const { forms, empty } = this.give(result, inside(at, "result"));
             for (const row of forms.filter(row => row.values === null)) {

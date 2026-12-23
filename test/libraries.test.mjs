@@ -173,10 +173,10 @@ test("null is a value of its own for the first signature that takes it", context
         export declare function l(x: null): number;
         export declare function l(x: "a" | null): string;`, ["f", "g", "h", "i", "j", "k", "l"]);
     assert.deepEqual(short(answer), ["function f(x: string): string;", "function h(x: float64 | null): float64;", "function h(x: string): string;",
-        "function i(x: string | null): string;", "function k(): float64;", "function l(x: string): string;"]);
+        "function i(x: string): string;", "function k(): float64;", "function l(x: string): string;"]);
     const none = [{ kinds: ["null"], native: "null" }], can = "the input x can be null";
     assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
-        ["f", [none], can], ["g", [none], can], ["i", [none, [{ text: "float64", kind: "number", values: null }]], can],
+        ["f", [none], can], ["g", [none], can], ["i", [none], can], ["i", [none, [{ text: "float64", kind: "number", values: null }]], can],
         ["j", [[{ text: "string | null", kind: "text", values: ["a"] }], none], "the input y can be null"],
         // The first j receives some pairs of these values. That is no part of one input.
         ["j", [[{ text: "string | null", kind: "text", values: ["a", "b"] }], [{ text: "string | null", kind: "text", values: null }]], "an earlier signature can take the same inputs"],
@@ -199,6 +199,42 @@ test("a signature with the same inputs in Tsonic is left out with its own values
     // A call of g with another text is refused, because the texts of the first signature are known. The second h would refuse the calls of the first.
     assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
         ["f", text("b"), "the result is a tuple"], ["f", text("c"), "another signature has the same inputs in Tsonic"]]);
+});
+
+test("signatures are tried in the order of TypeScript", context => {
+    const answer = sample(context, `
+        export declare function f(x: string): string;
+        export declare function f(x: "end"): [number];
+        export declare function g(x: string): string;
+        export declare function g(x: "end"): number;
+        export declare function h(x: "end" | null): number;
+        export declare function h(x: string): string;
+        export declare function i(x: "end", call: () => void): number;
+        export declare function i(x: string, call: (part: string) => void): number;
+        export declare function j(x: \`on\${string}\`): number;
+        export declare function j(x: string): string;
+        export declare function k(x: { name: string; size?: number }): number;
+        export declare function k(x: { name: string }): string;`, ["f", "g", "h", "i", "j", "k"]);
+    assert.deepEqual(short(answer).filter(text => text.startsWith("function")), ["function f(x: string): string;", "function g(x: string): float64;", "function h(x: string | null): float64;", "function h(x: string): string;",
+        "function i(x: string, call: owned<() => void>): float64;", "function i(x: string, call: owned<(part: string) => void>): float64;", "function k(x: k_x): float64;"]);
+    const text = values => [[{ text: "string", kind: "text", values }]];
+    assert.deepEqual(answer.omitted.filter(row => row.name !== "k").map(row => [row.name, row.inputs, row.reason]), [["f", text(["end"]), "the result is a tuple"],
+        ["h", text(["end"]), "an earlier signature takes these values"], ["j", [[{ kinds: ["text"], native: "`on${string}`" }]], "the input x can be `on${string}`"],
+        ["j", text(null), "an earlier signature can take the same inputs"]]);
+    assert.deepEqual(answer.omitted.filter(row => row.name === "k").map(row => row.reason), ["an earlier signature can take the same inputs"]);
+    assert.deepEqual(answer.links.filter(row => ["f", "g"].includes(row.name)).map(row => row.signature), [0, 1]);
+});
+
+test("a function that never returns stays one", context => {
+    const answer = sample(context, `
+        export declare function f(run: () => never): never;
+        export declare function f(run: () => void): void;
+        export declare function g(run: () => never): string;
+        export declare function h(run: () => string | never): void;`, ["f", "g", "h"]);
+    assert.deepEqual(short(answer), ["function f(run: owned<() => never>): never;", "function f(run: owned<() => void>): void;", "function g(run: owned<() => never>): string;",
+        "function h(run: owned<() => string>): void;"]);
+    const [never, normal] = answer.items, ends = answer.facts.filter(row => row[4] === "ends");
+    assert.deepEqual([ends.map(row => row[1]), ends.some(row => row[1] === normal.id)], [[never.id], false]);
 });
 
 test("what has no form is left out with its reason and its inputs", context => {
@@ -312,8 +348,14 @@ function taken(at, uses, members) {
         if (link.kind !== "function") continue;
         const target = access.how === "named" ? `(await import(${JSON.stringify(access.module)}))[${JSON.stringify(access.name)}]`
             : `(await import(${JSON.stringify(access.module)})).default${access.how === "member" ? `[${JSON.stringify(access.name)}]` : ""}`;
-        lines.push(`void ${target}(${link.types.map(list => `null! as (${list.map(type => type.replace(/import\("(\/[^"]+)"/g, 'import("$1.js"')).join(" | ")})`).join(", ")});`);
-        expected.push([item.text, link.signature]);
+        // One call with everything that each input can be, one for each part of it, and one with a written text.
+        const types = link.types.map(list => list.map(type => type.replace(/import\("(\/[^"]+)"/g, 'import("$1.js"'))), whole = types.map(list => `null! as (${list.join(" | ")})`);
+        const single = type => type === "null" || type === "undefined" ? type : `null! as (${type})`;
+        const written = types.map((list, index) => list.includes("string") ? '"some text"' : whole[index]);
+        for (const values of new Set([whole, written, ...types.flatMap((list, index) => list.map(type => whole.with(index, single(type))))].map(row => row.join(", ")))) {
+            lines.push(`void ${target}(${values});`);
+            expected.push([item.text + " with " + values, link.signature]);
+        }
     }
     const file = join(at, "taken.mts"), node = libraries.find(row => row.library.native.startsWith("node:")), options = { ...settings, types: node === undefined ? [] : [node.library.types] };
     const base = ts.createCompilerHost(options), source = `type T = string;\n` + lines.join("\n") + "\nexport {};\n";
@@ -338,7 +380,7 @@ test("TypeScript takes the same signatures of Node's modules", () => {
 
 test("TypeScript takes the same signatures of packages", context => {
     const uses = [["texts", ["increase", "split", "show", "read", "sum", "waiting", "failing", "compile", "rule", "check", "longest"]], ["tree", ["grow", "walk", "same"]]];
-    assert.equal(taken(installed(context), uses, ["enter", "upper", "as", "limit"]), 21);
+    assert.equal(taken(installed(context), uses, ["enter", "upper", "as", "limit"]), 29);
 });
 
 const packages = [["texts", ["Store", "Token", "Settings", "Token_Object", "count", "version", "increase", "map", "longest", "later", "failing", "split", "show", "read", "sum", "waiting", "compile", "rule", "check", "none"]],

@@ -149,7 +149,7 @@ class Description {
             if (item.kind === "function") facts.push(["stateCalls", id, index, true, true, true, false, true], ["stateFact", id, "input", index, "accepts", "native"]);
         }
         row.links.push({ id, kind, access, owner: owner?.name ?? null, name, signature: call.signature,
-            types: call.inputs.map(item => item.types.map(type => this.#typeText(type))), inputs: call.inputs.map(item => item.convert), result: result.convert });
+            types: call.inputs.map(item => [...item.types.map(type => this.#typeText(type)), ...item.absent === undefined ? [] : [item.absent]]), inputs: call.inputs.map(item => item.convert), result: result.convert });
         return id;
     }
 
