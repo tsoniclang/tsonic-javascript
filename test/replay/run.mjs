@@ -9,9 +9,9 @@ import { translated } from "./translate.mjs";
 
 const words = process.argv.slice(2);
 const exact = words[0] === "--exact";
-const [mode, driver, ...choices] = exact ? words.slice(1) : words;
-if (mode !== "compare" && (mode !== "record" || exact) || !driver) {
-    throw new Error("Usage: node test/replay/run.mjs [--exact] compare DRIVER [CASE ...] | record DRIVER [CASE ...]");
+const [mode, command, ...choices] = exact ? words.slice(1) : words;
+if (mode !== "compare" && (mode !== "record" || exact) || !command) {
+    throw new Error("Usage: node test/replay/run.mjs [--exact] compare COMMAND [CASE ...] | record COMMAND [CASE ...]");
 }
 
 await mkdir(".temp", { recursive: true });
@@ -24,7 +24,7 @@ const reports = new Map();
 async function handle(name) {
     // The released compiler gets a case as it was recorded.
     const known = await readCase(name), content = exact || mode === "record" ? known : translated(known);
-    const found = await outcome(content, resolve(driver), join(work, name));
+    const found = await outcome(content, resolve(command), join(work, name));
     if (mode === "record") await writeCase(name, { ...content, recorded: found });
     else reports.set(name, complaints(content.recorded, found, rows.get(name)));
 }

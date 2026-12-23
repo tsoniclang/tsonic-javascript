@@ -43,7 +43,7 @@ test("the rules refuse a later folder and a stage of the frontend that a program
 });
 
 test("no written file has more than 600 lines", async () => {
-    for (const folder of ["src", "cli", "compiler", "examples", "libraries", "runtime", "scripts", "test"]) {
+    for (const folder of ["src", "command", "compiler", "examples", "libraries", "runtime", "scripts", "test"]) {
         for (const path of await readdir(folder, { recursive: true })) {
             if (!/\.(ts|js|mjs|mts)$/.test(path) || /(^|\/)(node_modules|out)\//.test(path)) continue;
             checkLength(folder + "/" + path, await readFile(folder + "/" + path, "utf8"));

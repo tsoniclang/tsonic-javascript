@@ -19,8 +19,6 @@ await build({
     types: new URL("../compiler/target.d.ts", import.meta.url),
     async assemble(directory) {
         await copy("../src/runtime/", ".mjs", join(directory, "runtime"));
-        await copy("../cli/", ".js", directory);
-        await copy("../cli/", ".js", directory);
         const api = await import(pathToFileURL(join(directory, "index.js")));
         await patternReader(api, directory, await portable());
         await firstCommand(api, join(directory, "command"), resolve("dist/command"));

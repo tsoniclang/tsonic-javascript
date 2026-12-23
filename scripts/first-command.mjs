@@ -3,11 +3,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join } from "node:path";
-import { named, pathTo } from "../command/reader.mjs";
+import { named, pathTo, planned } from "../command/reader.mjs";
 import { linkSteps } from "../command/steps.mjs";
 import { support, supported } from "../command/support.mjs";
 import { contentOf } from "../libraries/homes.mjs";
-import { commandSources, root } from "./command-package.mjs";
+import { commandSources, platform, root } from "./command-package.mjs";
 import { accepted, collect, emitted, write } from "./project.mjs";
 
 const program = "@tsonic/javascript", node = "@tsonic/node-js";
@@ -74,9 +74,10 @@ export async function firstCommand(api, directory, place, main = "command/main.t
     });
     if (open.length > 0) modules = await described(api, project, open);
     const checked = accepted(api, project), options = api.createOptions(false), sites = api.externals(checked);
+    const ownPath = native => native === platform ? planned(place, native) : pathTo(place, native);
     const used = [...new Set(sites.filter(row => row.instance === node).map(row => row.source))], names = named(place, used.map(nativeOf));
     for (const site of sites) {
-        if (site.instance === program) linkNative(api, options, site, pathTo(place, sources.get(site.source).native));
+        if (site.instance === program) linkNative(api, options, site, ownPath(sources.get(site.source).native));
         else if (site.instance === node) linkNative(api, options, site, names[used.indexOf(site.source)]);
     }
     for (const row of linkSteps(sites.map(row => ({ ...row, module: row.source })), modules, { loads: ({ module }) => isBuiltin(module), contentOf })) step(api, options, row);

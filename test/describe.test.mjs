@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { describeModules } from "../cli/describe.js";
-import { linkLibraries } from "../cli/links.js";
-import { answer, loader } from "../cli/npm.js";
-import { support, supported } from "../cli/support.js";
+import { Reader } from "../command/reader.mjs";
+import { answerSteps, linkSteps } from "../command/steps.mjs";
+import { support, supported } from "../command/support.mjs";
 import { describe, find } from "../libraries/describe.mjs";
+import { reaches } from "../libraries/find.mjs";
 import { contentOf } from "../libraries/homes.mjs";
 import { StandIn } from "./support/standin.mjs";
 
-// These tests use a stand-in for the functions that take descriptions. `npm.test.mjs` has the programs.
+// These tests read the steps that the command gets. `npm.test.mjs` has the programs.
 
 mkdirSync(".temp", { recursive: true });
 const everything = { ...support, classes: true, data: true };
@@ -30,15 +30,13 @@ const read = (at, uses, members = []) => describe(at, uses.map(([name, names]) =
 const sample = (types, names, members) => read(installed(types), [["sample", names]], members);
 
 function given(modules, support) {
-    const standin = new StandIn();
-    describeModules(standin.api, null, supported(modules, support));
+    const standin = new StandIn([...answerSteps(supported(modules, support), [])]);
     standin.finish();
     return standin;
 }
-// The omissions as the compiler gets them: name, inputs, reason.
-const left = standin => [...standin.omitted.values()].map(({ name, count, inputs, reason }) => [name,
-    count === null ? null : Array.from({ length: count }, (_, index) => inputs[index] === undefined ? "?" : inputs[index].type === null ? inputs[index].kinds.join("|")
-        : [inputs[index].type, ...inputs[index].values.map(value => JSON.stringify(value))].join(" ")), reason]);
+// The omissions as the command gets them: name, inputs, reason. An input is a list of the types that it can have.
+const typeOf = ({ text, kinds, values }) => text === undefined ? "[" + kinds.join("|") + "]" : [text, ...values.map(value => JSON.stringify(value))].join(" ");
+const left = standin => [...standin.omitted.values()].map(({ name, inputs, reason }) => [name, inputs?.map(types => types.map(typeOf).join(" or ")) ?? null, reason]);
 const texts = standin => [...standin.declared.values()].map(row => row.text);
 
 const uses = [["texts", ["Store", "Token", "Settings", "count", "version", "increase", "map", "longest", "later", "split", "show", "read", "sum", "compile", "rule", "check", "none"]],
@@ -46,25 +44,24 @@ const uses = [["texts", ["Store", "Token", "Settings", "count", "version", "incr
 const members = ["set", "get", "size", "label", "each", "text", "at", "limit", "accept", "render", "parse", "use", "value", "children", "enter", "isFile", "encoding", "recursive"];
 const packages = read(installed(), uses, members);
 
-test("the calls for a module are in the order of its answer", () => {
-    const modules = sample('export declare function f(a: "x" | "y", b?: number): string;', ["f"]), standin = given(modules, support), [{ instance, module, native, content, items }] = modules;
+test("the steps for a module are in the order of its answer", () => {
+    const modules = sample('export declare function f(a: "x" | "y", b?: number): string;', ["f"]), [{ instance, module, native, content, items }] = modules;
     const [one, two] = items.map(item => item.id);
-    const facts = id => [["stateRequires", id, "whole", 0, "nothing", null], ["stateThread", id, "program", 0], ["stateText", id, 0, "x"], ["stateText", id, 0, "y"]];
-    assert.deepEqual(standin.calls, [["describeModule", instance, module, native, content],
-        ["declareItem", one, "f", "f", "export declare function f(a: string): string;"],
-        ["declareItem", two, "f", "f", "export declare function f(a: string, b: float64): string;"], ...facts(one), ...facts(two)]);
+    const facts = id => [["requires", id, "whole", 0, "nothing", null], ["thread", id, "program", 0], ["allow", id, 0, "x"], ["allow", id, 0, "y"]];
+    assert.deepEqual(given(modules, support).steps, [["module", instance, module, native, content],
+        ["item", one, "f", "f", "export declare function f(a: string): string;"],
+        ["item", two, "f", "f", "export declare function f(a: string, b: float64): string;"], ...facts(one), ...facts(two)]);
 });
 
 test("everything in an answer is declared or omitted, with either support", () => {
     for (const taken of [support, everything]) {
-        const standin = given(packages, taken), base = new Set([...standin.omitted.keys()].map(id => id.replace(/\.\d+$/, "")));
-        const there = id => standin.declared.has(id) || base.has(id);
+        const standin = given(packages, taken), there = id => standin.declared.has(id) || standin.omitted.has(id);
         for (const row of packages) {
             for (const item of row.items) {
                 assert.ok(there(item.id), item.text);
-                for (const member of item.members ?? []) assert.ok(there(member.id) || base.has(item.id), member.text);
+                for (const member of item.members ?? []) assert.ok(there(member.id) || standin.omitted.has(item.id), member.text);
             }
-            for (const item of row.omitted) assert.ok(there(item.id) || base.has(item.owner), item.name);
+            for (const item of row.omitted) assert.ok(there(item.id) || standin.omitted.has(item.owner), item.name);
             const { passes } = standin.modules.get(JSON.stringify([row.instance, row.module]));
             for (const { name, id } of row.passes) assert.ok(passes.some(row => row.name === name && row.id === id) || [...standin.omitted.values()].some(row => row.name === name), name);
         }
@@ -72,7 +69,7 @@ test("everything in an answer is declared or omitted, with either support", () =
     const full = given(packages, everything);
     assert.deepEqual(left(full).filter(([, , reason]) => reason.startsWith("not supported yet")), []);
     assert.ok(full.declared.size > 60);
-    assert.ok(full.calls.some(([name]) => name === "declareMember") && full.calls.some(([name]) => name === "stateContains") && full.calls.some(([name]) => name === "referTo"));
+    assert.ok(["member", "contains", "refer"].every(word => full.steps.some(([name]) => name === word)));
 });
 
 test("what the compiler cannot take today is omitted with what is missing", () => {
@@ -95,55 +92,56 @@ test("what the compiler cannot take today is omitted with what is missing", () =
     assert.deepEqual(texts(standin).filter(text => !text.startsWith("export")).sort(), ["constructor();", "constructor(kind: string);", "name: string | null;", "readonly kind: string;", "size(): float64;", "size(value: float64): void;"]);
     assert.deepEqual(left(standin).sort(([a], [b]) => a < b ? -1 : 1), [
         ["Bag", null, "not supported yet: type parameters"], ["Need", null, "not supported yet: plain data that is not copied"],
-        ["need", ["object"], "not supported yet: Need"], ["other", null, "not supported yet: a list of values for a field"]]);
+        ["need", ["[object]"], "not supported yet: Need"], ["other", null, "not supported yet: a list of values for a field"]]);
 });
 
-test("the inputs of an omission are types, kinds, never, or unknown", () => {
-    const of = inputs => {
-        const standin = new StandIn(), row = { instance: "a@1", module: "a", native: "a", content: "1", items: [], refers: [], passes: [], facts: [], links: [] };
-        describeModules(standin.api, null, [{ ...row, omitted: [{ id: "i", owner: null, name: "f", inputs, reason: "why" }] }]);
-        return [[...standin.omitted.keys()], left(standin).map(([, inputs]) => inputs)];
-    };
-    const text = { text: "string", kind: "text", values: null }, some = { ...text, values: ["a", "b"] }, number = { text: "float64 | null", kind: "number", values: null };
-    const call = { kinds: ["function"], native: "F" }, all = { kinds: ["text", "number", "truth", "list", "function", "object"], native: "any" };
-    assert.deepEqual(of(null), [["i"], [null]]);
-    assert.deepEqual(of([]), [["i"], [[]]]);
-    assert.deepEqual(of([[some], [call, { kinds: ["function", "null"], native: "G" }], [{ kinds: [], native: "symbol" }], [all], [text, all]]),
-        [["i"], [['string "a" "b"', "function|null", "never", "?", "?"]]]);
-    assert.deepEqual(of([[text, number], [text, call]]), [["i", "i.1", "i.2", "i.3"],
-        [["string", "string"], ["string", "function"], ["float64 | null", "string"], ["float64 | null", "function"]]]);
-    // A row without a kind adds nothing to one with a type.
-    assert.deepEqual(of([[text, { kinds: [], native: "symbol" }]]), [["i"], [["string"]]]);
-    // More than 16 omissions become one with kinds.
-    assert.deepEqual(of([...Array(5).fill([text, number]), [some]]), [["i"], [[...Array(5).fill("text|number|null"), 'string "a" "b"']]]);
+test("the inputs of an omission are the types that they can have, with their kinds", () => {
+    const row = { instance: "a@1", module: "a", native: "a", content: "1", items: [], refers: [], passes: [], facts: [], links: [] };
+    const of = inputs => new StandIn([...answerSteps([{ ...row, omitted: [{ id: "i", owner: null, name: "f", inputs, reason: "why" }] }], [])]);
+    const text = { text: "string", kind: "text", values: ["a", "b"] }, number = { text: "float64 | null", kind: "number", values: null };
+    assert.deepEqual(left(of(null)), [["f", null, "why"]]);
+    assert.deepEqual(left(of([])), [["f", [], "why"]]);
+    const found = of([[text, number], [{ kinds: ["function", "null"], native: "F" }], [{ kinds: [], native: "symbol" }]]);
+    assert.deepEqual(left(found), [["f", ['string "a" "b" or float64 | null', "[function|null]", "[]"], "why"]]);
+    assert.deepEqual(found.omitted.get("i").inputs[0].map(type => type.kinds), [["text"], ["number", "null"]]);
 });
 
 test("the stand-in refuses what breaks a rule", () => {
-    const { api } = new StandIn();
-    api.describeModule(null, "a@1", "a", "a", "1");
-    api.omitItem(null, "o", null, "f", 1, "why");
-    api.omittedInput(null, "o", 0, "string");
-    assert.throws(() => api.omittedKind(null, "o", 0, "text"), /does not fit/);
-    assert.throws(() => api.omittedInput(null, "o", 1, "string"), /does not have/);
-    assert.throws(() => api.declareItem(null, "o", "f", "f", "export declare function f(): void;"), /used twice/);
-    assert.throws(() => api.stateThread(null, "other", "any", 0), /not declared/);
+    const start = [["module", "a@1", "a", "a", "1"], ["call", "o", null, "f", "why"], ["input"]];
+    const wrong = (steps, message) => assert.throws(() => new StandIn([...start, ...steps]), message);
+    wrong([["kind", "text"]], /without a type/);
+    wrong([["alternative", "string"], ["kind", "other"]], /unknown kind/);
+    wrong([["end"], ["item", "o", "f", "f", "export declare function f(): void;"]], /used twice/);
+    wrong([["end"], ["thread", "other", "any", 0]], /not declared/);
+    wrong([["end"], ["other"]], /unknown step/);
 });
 
-test("the names of a program get described modules", async () => {
-    const at = installed("export declare function f(): string;"), rows = [["sample", ["f"]], ["none", ["g"]]].map(([specifier, names]) => ({ instance: "project", specifier, names, path: null }));
-    const { modules: [{ instance, module }], answers } = await answer(rows, [], at, () => at);
-    assert.deepEqual(answers, [{ instance, module }, { reason: "There is no package none in node_modules." }]);
-    assert.deepEqual(await answer(rows.slice(1), [], at, () => at), { modules: [], answers: answers.slice(1) });
+test("the reader answers each name with its module or a reason", () => {
+    const at = installed("export declare function f(): string;"), reader = new Reader();
+    const steps = [];
+    for (const [name, member] of [["sample", "f"], ["none", "g"]]) {
+        reader.use("project", at, name);
+        reader.name(member);
+    }
+    reader.read(at);
+    while (reader.next()) steps.push(reader.word() === "found" ? [reader.word(), reader.number(0), reader.text(1), reader.text(2)] :
+        reader.word() === "missing" ? [reader.word(), reader.number(0), reader.text(1)] : [reader.word(), reader.text(0), reader.form(1) === "text" ? reader.text(1) : null]);
+    const [, instance, module] = steps.find(([word]) => word === "module");
+    assert.deepEqual(steps.slice(-2), [["found", 0, instance, module], ["missing", 1, "There is no package none in node_modules."]]);
 });
 
-// What the backend gets for a sample, by the names of its functions.
+// The steps for the backend, one row for each link with the names of the functions, and what is refused.
 function linked(modules, change = () => {}, loads = () => true) {
-    const calls = [], api = { linkFunction: (_, ...row) => calls.push(row), linkValue: (_, ...row) => calls.at(-1).push(row.join(" ")),
-        linkStatic: (_, name) => calls.at(-1).push("static " + name), ...Object.fromEntries(["linkObject", "linkField", "linkText", "linkNumber", "linkTruth", "linkNothing"].map(name => [name, (_, ...row) => { calls.push([row[0], name, ...row.slice(1)]); }])) };
-    const sites = modules.flatMap(row => row.items.flatMap(item => [...item.members === undefined ? [item] : [], ...(item.members ?? []).filter(member => member.inputs !== undefined)]).map(({ id, name }) => ({ id, instance: row.instance, source: row.module, name })));
+    const sites = modules.flatMap(row => row.items.flatMap(item => [...item.members === undefined ? [item] : [], ...(item.members ?? []).filter(member => member.inputs !== undefined)])
+        .map(({ id, name }) => ({ id, instance: row.instance, module: row.module, name })));
     change(sites);
-    const findings = linkLibraries(api, null, sites, modules, { loads, contentOf }), names = new Map(sites.map(row => [row.id, row.name]));
-    return { calls: calls.map(([id, ...row]) => [names.get(id) ?? id, ...row]), findings: findings.map(text => text.replace(/of \S+/, "of it")) };
+    const rows = [], findings = [], names = new Map(sites.map(row => [row.id, row.name]));
+    for (const [word, ...values] of linkSteps(sites, modules, { loads, contentOf })) {
+        if (word === "refuse") findings.push(values[0].replace(/of \S+/, "of it"));
+        else if (word === "value" || word === "static") rows.at(-1).push(word === "value" ? values.join(" ") : "static " + values[0]);
+        else rows.push(word === "function" ? [names.get(values[0]) ?? values[0], ...values.slice(1)] : [word, ...values]);
+    }
+    return { calls: rows, findings };
 }
 
 test("the backend gets each link with its conversions", () => {
@@ -171,8 +169,8 @@ test("the backend gets members, plain data and its fixed fields", () => {
     assert.deepEqual(rows("wait"), [["function", "", "object", "wait", "task 1", "bytes 0"]]);
     assert.deepEqual(rows("use")[0], ["function", "sample", "named", "use", "data 0", "same 0", "same 0"]);
     assert.deepEqual(rows("run"), [["function", "sample", "named", "run", "rest 2", "list 1", "text 0", "same 0", "same 0"]]);
-    const at = calls.findIndex(row => row[1] === "linkObject");
-    assert.deepEqual(calls.slice(at + 1), [["name", "linkField", false, "same 0"], ["more", "linkField", true, "same 0"], ["one", "linkNumber", 1], ["yes", "linkTruth", true], ["text", "linkText", "t"], ["none", "linkNothing"]]);
+    const at = calls.findIndex(([word]) => word === "object");
+    assert.deepEqual(calls.slice(at + 1), [["field", "name", false, "same 0"], ["field", "more", true, "same 0"], ["fixed", "one", 1], ["fixed", "yes", true], ["fixed", "text", "t"], ["fixed", "none", null]]);
 });
 
 test("functions of files get no link, and a repeated link is left to the backend", () => {
@@ -182,12 +180,13 @@ test("functions of files get no link, and a repeated link is left to the backend
     assert.equal(linked(modules.map(row => ({ ...row, links: [...row.links, ...row.links] }))).calls.length, 2);
 });
 
-test("a library in another state or in another copy is refused", async () => {
+test("a library in another state or in another copy is refused", () => {
+    const loads = folder => ({ module, types }) => reaches(module, folder, types);
     const at = installed("export declare function f(): string;"), modules = read(at, [["sample", ["f"]]]);
-    assert.deepEqual(linked(modules, undefined, await loader(at)).findings, []);
-    assert.deepEqual(linked(modules, undefined, await loader(installed())), { calls: [], findings: ["JS_PROVIDER f of it is in a copy of sample that the output cannot load"] });
+    assert.deepEqual(linked(modules, undefined, loads(at)).findings, []);
+    assert.deepEqual(linked(modules, undefined, loads(installed())), { calls: [], findings: ["f of it is in a copy of sample that the output cannot load."] });
     writeFileSync(join(at, "node_modules/sample/index.d.ts"), "export declare function f(): number;");
-    assert.deepEqual(linked(modules), { calls: [], findings: ["JS_PROVIDER f of it is described from another state of the library"] });
+    assert.deepEqual(linked(modules), { calls: [], findings: ["f of it is described from another state of the library."] });
 });
 
 test("two packages of a program can ask for the same names", () => {
