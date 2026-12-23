@@ -16,7 +16,7 @@ export async function commandProject(api, input, folder, main = "command/main.ts
     const spec = JSON.parse(await readFile(join(input, "project.json"), "utf8")), host = spec.packageInstance;
     const declared = new Map(spec.modules.map(row => [row.source, row])), files = new Map(), roots = [];
     const add = (instance, module, path, bytes, named) => {
-        const row = { instance, module, path, bytes, restricted: false, named };
+        const row = { instance, module, path, bytes, restricted: false, form: null, named };
         files.set(instance + " " + module, row);
         return row;
     };
@@ -45,6 +45,8 @@ export async function commandProject(api, input, folder, main = "command/main.ts
             const row = name.startsWith("command/") ? files.get(command + " " + name.slice("command/".length)) : files.get(host + " " + name);
             return row === undefined ? { reason: "The compiler has no file " + specifier + "." } : { sources: [row] };
         },
+        // The command names every module that it uses.
+        ambient: instance => [backend, command, host].includes(instance) ? [] : sources.ambient(instance),
         others: (rows, members) => sources.others(rows.map(row => ({ ...row, instance: instanceOf(row.instance) })), members),
     });
     return { ...result, sources, declarations: spec.modules };

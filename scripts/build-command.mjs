@@ -35,7 +35,7 @@ const native = site => site.instance === backend ? join(root, site.source.replac
 const findings = [...await linkNative(api, options, others, native, place),
     ...linkLibraries(api, options, others, described, { loads: await loader(place), contentOf })];
 if (findings.length > 0) fail(findings);
-const { project: files, diagnostic } = api.emitJavaScript(check.program, options);
-if (diagnostic !== null) fail([emissionReport(diagnostic)]);
+const emission = api.emitJavaScript(check.program, options), files = emission.project;
+if (files === null) fail([emissionReport(emission)]);
 await publish(output, files, { source: join(root, "dist/runtime"), extra: await platformFiles(join(root, "dist/compiler")), replace: true });
 console.log("Emitted", files.files.length, "modules", files.bindings.length, "required bindings");

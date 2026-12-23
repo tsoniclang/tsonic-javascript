@@ -44,7 +44,7 @@ function stated(reader: Reader, answer: mut<Answer>, word: string): boolean {
     else if (word === "requires") answer.requires(id, reader.text(1), count(reader, 2), reader.text(3), reader.maybe(4));
     else if (word === "thread") answer.thread(id, reader.text(1), count(reader, 2));
     else if (word === "contains") answer.contains(id, reader.text(1), reader.maybe(2), reader.maybe(3));
-    else if (word === "calls") answer.calls(id, count(reader, 1), timesOf(reader));
+    else if (word === "calls") answer.calls(id, reader.text(1), count(reader, 2), timesOf(reader));
     else if (word === "allow") answer.allows(id, count(reader, 1), constantAt(reader, 2));
     else return false;
     return true;
@@ -60,7 +60,7 @@ function replied(reader: Reader, answer: mut<Answer>, word: string): boolean {
 function timesOf(reader: Reader): string[] {
     const names = ["during", "later", "repeated", "foreign", "overlapping"];
     let times: string[] = [];
-    let position: uint32 = 2;
+    let position: uint32 = 3;
     for (const name of names) {
         if (reader.truth(position)) times.add(name);
         position += 1;

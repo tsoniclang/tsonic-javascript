@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { cwd } from "node:process";
 import { createOptions, emitJavaScript, selectName } from "../src/index";
 import { JavaScriptProject } from "../src/project/emission";
+import type { InternalError } from "../src/selection/diagnostic";
 import { created } from "./create";
 import { describe } from "./describe";
 import { link } from "./links";
@@ -59,8 +60,10 @@ export class JavaScript implements Target {
         const refused = emission.diagnostic;
         if (refused !== null) {
             const site = refused.site;
-            if (site === null) output.refuse(refused.code, refused.message);
-            else output.refuseAt("project", site.source, site.start, refused.code, refused.message);
+            const internal: borrow<InternalError | null> = emission.internal;
+            const message = internal === null ? refused.message : `${refused.message}: ${internal.cause.message}`;
+            if (site === null) output.refuse(refused.code, message);
+            else output.refuseAt("project", site.source, site.start, refused.code, message);
         }
         const project: borrow<JavaScriptProject | null> = emission.project;
         if (project !== null) write(project, output, shown(plan.output));
