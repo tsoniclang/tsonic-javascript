@@ -10,6 +10,7 @@
     "cli",
     "dist",
     "examples",
+    "libraries",
     "runtime",
     "scripts",
     "src"
@@ -28,8 +29,10 @@
     "prepack": "node scripts/check-dist.mjs",
     "test": "npm run build && node --test --test-concurrency=2 \"test/*.test.mjs\""
   },
-  "devDependencies": {
-    "@tsonic/host": "file:../tsonic",
+  "dependencies": {
     "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@tsonic/host": "file:../tsonic"
   }
 }
