@@ -1,4 +1,3 @@
-import { Id } from "@base/id";
 import type { Block } from "@core/block";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";

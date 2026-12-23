@@ -1,7 +1,7 @@
 import type { Convert } from "@core/compute";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, type NumericDomain } from "@names/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive,
-    opRemainder, opShiftLeft, opShiftRight, opSubtract, shift } from "@syntax/operators";
+    opRemainder, opShiftRight, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
 import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual,
     relationLess, relationLessEqual } from "@types/operators";
