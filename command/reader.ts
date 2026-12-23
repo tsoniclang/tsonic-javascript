@@ -10,8 +10,10 @@ export declare function runtime(): string;
 export declare function installed(folder: string, application: string, own: boolean): string[];
 // The names that a JavaScript file exports. `*` says that it can have more of them.
 export declare function exported(path: string): string[];
-// How a module in a folder imports a file.
-export declare function specifier(folder: string, path: string, library: boolean): string;
+// How a module in a folder imports a file by its path.
+export declare function pathTo(folder: string, path: string): string;
+// How it imports native files of libraries: each one by the name of its package if Node finds it so, otherwise by its path.
+export declare function named(folder: string, paths: string[]): string[];
 
 export declare class Reader implements ImplicitlyCopyable {
     constructor();

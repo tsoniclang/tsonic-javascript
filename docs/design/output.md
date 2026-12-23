@@ -441,7 +441,7 @@ The names for the caller come first and are never changed. A linked function tha
 
 The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
 
-**The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
+**The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. The command copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
 
 ### The interface of the package
 
@@ -467,16 +467,12 @@ The files of the package that are not compiled:
 
 | File | Owns |
 | --- | --- |
-| cli/driver.js | the arguments, the order of the steps, the exit code |
-| cli/collect.js, project.js | making a project in rounds of questions and answers; one module, the limits of the command |
-| cli/support.js, describe.js, links.js | the answer of the reader as calls of the frontend and of the backend |
-| cli/sources.js, package.js, files.js, libraries.js, npm.js | the answers for files on the disk: `tsonic.json`, the file of a module, installed Tsonic libraries, the question to the reader for npm |
-| cli/report.js | the lines that say why a check or an emission has no result |
-| cli/rules.js, native.js | native files: their rules, their exports and their links |
-| cli/messages.js | an explanation for each code |
-| cli/publish.js | writing the output: files, runtime, manifest. The folder appears complete or not at all. A build replaces the output of an earlier one. |
+| command, bin | the command `tsonic-js` ([command.md](command.md)) |
+| libraries | the reader for npm ([libraries.md](libraries.md)) |
 | runtime/node.json | the platform files that are approved for the compiler itself |
-| scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, `cli`, and the runtime files in `dist/runtime`. Only `target.mjs` has the form in which that compiler takes the functions on text. |
+| scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, the runtime files in `dist/runtime`, and the command in `dist/command`. Only `target.mjs` has the form in which that compiler takes the functions on text. |
+| scripts/command-package.mjs, first-command.mjs | the sources of the command, and its first build ([command.md](command.md), section 8) |
+| scripts/project.mjs | a project of files that a script knows, its check, and writing an output |
 | scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text with their rules, and the files of the frontend that they import as `@folder/name` |
 | scripts/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted. All files are roots. |
 | scripts/generate.mjs | emitting the compiler with its platform |
@@ -486,7 +482,7 @@ The files of the package that are not compiled:
 | scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
 | scripts/check-dist.mjs | that `dist` belongs to the sources, before packing |
 
-The command and the scripts make a project with `cli/collect.js`, as [command.md](command.md) describes. `cli/collect.js`, `cli/project.js` and `cli/report.js` get the functions of the compiler as an input, so they work with any generation of it. The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Its functions without a body are linked in the form `native` to `./platform.mjs`. The exported frontend, `project.json`, names them and says how they behave, in the form of a file with rules ([command.md](command.md), section 9). The name and `arity` of each one are compared with the function that the platform has, and the text with the rules is compared with a digest in `runtime/node.json`.
+The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Its functions without a body are linked in the form `native` to `./platform.mjs`. The exported frontend, `project.json`, names them and says how they behave, in the form of a file with rules ([command.md](command.md), section 7). The name and `arity` of each one are compared with the function that the platform has, and the text with the rules is compared with a digest in `runtime/node.json`.
 
 ## 6. Rules covered
 
@@ -527,7 +523,7 @@ Differences from 0.2.0 that are intended. The comparison of both compilers names
 2. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
 3. 0.2.0 had a third convention for a `mut` parameter, `Cell`: an array with one element. Such a parameter is `Location` now, or `Direct` if the function changes the object and never puts another one in its place.
 4. An object that is fixed by the rules for a copy ([layout and emit](layout-and-emit.md), **Copy**) can be shared with the caller instead of copied, also if it comes from a module constant. A `readonly` field with a changeable object in it does not make an object fixed. So two results can be the same object. If the caller changes a `readonly` field of it, the program sees that. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md#ownership) says that a caller must not.
-5. 0.2.0 took contracts by the offset of a declaration, with a revision, and providers with evidence that loading them does nothing. Now a function without a body has an id. Its rules are in a file beside the declaration and its code in a native file beside both ([command.md](command.md), section 9), or it belongs to a library. There is no revision, no evidence, no profile of a provider and no choice of a convention, so no program is refused because of them, and a row of `bindings` in the manifest has other fields.
+5. 0.2.0 took contracts by the offset of a declaration, with a revision, and providers with evidence that loading them does nothing. Now a function without a body has an id. Its rules are in a file beside the declaration and its code in a native file beside both ([command.md](command.md), section 7), or it belongs to a library. There is no revision, no evidence, no profile of a provider and no choice of a convention, so no program is refused because of them, and a row of `bindings` in the manifest has other fields.
 6. An array of numbers is an ordinary array for a native file and for a caller, and no longer an `Int32Array` or another typed array. Only an array of `uint8` is a `Uint8Array`. The reasons are in [values.md](values.md), section 1.
 7. The message of a failure of the language is a text, such as `Division by zero`. 0.2.0 had the name of the failure there. The name is still in `category`.
 8. An array whose elements are released is empty afterwards. In 0.2.0 it kept the released elements.

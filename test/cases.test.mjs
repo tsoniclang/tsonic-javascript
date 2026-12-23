@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import * as api from "@tsonic/javascript";
-import { publish } from "../cli/publish.js";
-import { emissionReport } from "../cli/report.js";
+import { write } from "../scripts/project.mjs";
 import { parsed } from "./output/shape.mjs";
 
 // The cases of the frontend belong to its repository. Their calls run there with no backend.
@@ -16,10 +14,10 @@ const [{ build, compiler }, { caseFolder }, { judge }, { projectOf, readCases }]
 async function emit(program, root, names) {
     const options = api.createOptions(false);
     for (const name of names) api.selectName(options, root, name);
-    const emission = api.emitJavaScript(program, options), { project, diagnostic } = emission;
-    if (diagnostic !== null) return { failed: emissionReport(emission) };
+    const { project, diagnostic, internal } = api.emitJavaScript(program, options);
+    if (diagnostic !== null) return { failed: diagnostic.code + " " + diagnostic.message + (internal ? ": " + internal.cause.message : "") };
     const folder = join(await caseFolder(), "out");
-    await publish(folder, project, { source: fileURLToPath(new URL("../dist/runtime/", import.meta.url)) });
+    await write(folder, project, { runtime: "dist/runtime" });
     return { folder, exports: project.exports };
 }
 

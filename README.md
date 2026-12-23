@@ -12,7 +12,7 @@ Node 22.18, 24.24 or 26.13 is needed, or a later release of one of these version
 npm install --save-dev @tsonic/javascript
 ```
 
-Save this as `tick.ts`:
+Save this as `src/tick.ts`:
 
 ```ts
 export class Pixel {
@@ -30,18 +30,24 @@ export function tick(pixel: mut<Pixel>): int32 {
 }
 ```
 
-```sh
-npx tsonic-js --out out/pixel --library tick.ts --export tick
+`tsonic.json` names the functions that JavaScript calls:
+
+```json
+{ "targets": { "js": { "exports": { "src/tick.ts": ["tick"] } } } }
 ```
 
-Only the first file is named. The compiler reads the files that it imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. For a module of Node or a package of npm it reads the types: `import { readFileSync } from "node:fs"` needs the package `@types/node`. Functions that take and give texts, numbers, truth values and functions can be used. Classes, lists, bytes and promises of a library cannot be used yet, and the compiler says so for each call.
+```sh
+npx tsonic-js build
+```
 
-The folder `out/pixel` has the module and `manifest.json`, which names the exported functions. Save this as `call.mjs` and run it with `node call.mjs`:
+The compiler reads the files that the named one imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. For a module of Node or a package of npm it reads the types: `import { readFileSync } from "node:fs"` needs the package `@types/node`. What such a library has and Tsonic cannot use yet, for example a class with type parameters, is refused at the call with the reason.
+
+The folder `out/js` has the module and `manifest.json`, which names the exported functions. Save this as `call.mjs` and run it with `node call.mjs`:
 
 ```js
 import { readFileSync } from "node:fs";
 
-const url = new URL("./out/pixel/manifest.json", import.meta.url);
+const url = new URL("./out/js/manifest.json", import.meta.url);
 const { entries } = JSON.parse(readFileSync(url, "utf8"));
 const { module, name } = entries.find(entry => entry.name === "tick");
 const library = await import(new URL(module, url));
@@ -51,7 +57,7 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 
 | Chapter | Contents |
 | --- | --- |
-| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) | the options of the command, programs, several files |
+| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) | the command, programs, functions for JavaScript |
 | [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md) | how values are passed, tasks, sequences, errors, workers |
 | [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/external.md) | using functions of the platform in Tsonic |
 | [Compiler errors](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/errors.md) | all codes |
@@ -60,18 +66,22 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 
 ## Build a program
 
-A program is a package with a `tsonic.json`:
-
-```json
-{ "main": "src/main.ts", "targets": ["js"] }
-```
-
 ```sh
+npx tsonic-js new
 npx tsonic-js build
 node out/js/start.mjs
 ```
 
-`src/main.ts` exports the function `main`. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library has no `main`. For a library, the command checks all its modules and writes nothing. [The design of the command](docs/design/command.md) has every field and option.
+`new` writes `src/main.ts` with the function `main`, and this `tsonic.json`:
+
+```json
+{
+    "main": "src/main.ts",
+    "targets": ["js"]
+}
+```
+
+`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) has more about each of them, and [the design of the command](docs/design/command.md) the fields for JavaScript.
 
 ## Use it from a program
 
@@ -95,7 +105,7 @@ if (output.diagnostic !== null) throw new Error(output.diagnostic.message);
 for (const { path, text } of output.project.files) console.log(path, text.length);
 ```
 
-Nothing is read from disk or written to it. If a module imports another one, `wantedModules(project)` says which modules are missing. Add them, or say with `answerMissing` and `answerUnknown` that there are none, and ask again until its `state` is not `open`. [The design of the command](docs/design/command.md) shows the steps. The types say what each function takes. The first half describes a project from top to bottom, and [its guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) shows every function with an example. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
+Nothing is read from disk or written to it. If a module imports another one, `wantedModules(project)` says which modules are missing. Add them, or say with `answerMissing` and `answerUnknown` that there are none, and ask again until its `state` is not `open`. [The design of the command](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#6-collecting) shows the steps. The types say what each function takes. The first half describes a project from top to bottom, and [its guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) shows every function with an example. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
 
 - `createOptions(worker)` begins the choice of what to emit. For a library, `selectName(options, root, name)` selects an exported function of a module. The root is the position of the module in `programModules(program)`. For an application nothing is selected.
 - If several functions have the same exported name, `selectEntry(options, entry)` selects one by its position in `programEntries(program)`.
@@ -107,7 +117,7 @@ A checked program belongs to the compiler that made it. Use one copy of this pac
 
 ## Build and test
 
-Put the repository [`tsonic`](https://github.com/tsoniclang/tsonic) beside this one and build it first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
+Put the repositories [`tsonic`](https://github.com/tsoniclang/tsonic) and [`node-js`](https://github.com/tsoniclang/node-js) beside this one and build `tsonic` first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
 
 ```sh
 npm ci

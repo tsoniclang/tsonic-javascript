@@ -8,6 +8,8 @@ import { portable } from "@tsonic/host/build";
 import { targetSources } from "./target-sources.mjs";
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
+// The functions on text and bytes of the package that is built. During its build they are not there yet.
+export const platform = join(root, "dist/compiler/platform.mjs");
 const shared = join(fileURLToPath(import.meta.resolve("@tsonic/host/build")), "../../command"), slashed = path => path.split(sep).join("/");
 
 // The names `@command/run` and `@base/id` as paths from the file at `path`.
@@ -21,7 +23,7 @@ const placed = (path, text) => text.replace(/ from "@([a-z0-9/-]+)";$/gm, (whole
 // `native` is the file with their code. `main` is the file with the function `main`.
 export async function commandSources(main = "command/main.ts") {
     const frontend = await portable(), sources = new Map();
-    const platform = join(root, "dist/compiler/platform.mjs"), named = new Map(frontend.spec.modules.map(row => [row.source, row.rules]));
+    const named = new Map(frontend.spec.modules.map(row => [row.source, row.rules]));
     const add = (path, bytes, rules = null, native = platform) => sources.set(path, { text: placed(path, bytes.toString()), rules, native });
     for (const { path, bytes } of frontend.files) add("frontend/" + path, bytes, named.get(path));
     await targetSources((path, bytes, external) => add("backend/" + path, bytes, external?.rules), () => {});

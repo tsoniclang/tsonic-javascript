@@ -3,14 +3,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join } from "node:path";
-import { specifier } from "../command/reader.mjs";
+import { named, pathTo, planned } from "../command/reader.mjs";
 import { linkSteps } from "../command/steps.mjs";
 import { support, supported } from "../command/support.mjs";
 import { contentOf } from "../libraries/homes.mjs";
-import { commandSources, root } from "./command-package.mjs";
+import { commandSources, platform, root } from "./command-package.mjs";
 import { accepted, collect, emitted, write } from "./project.mjs";
 
-const program = "@tsonic/javascript", node = "@tsonic/node-js", library = join(root, "node_modules", node, "src");
+const program = "@tsonic/javascript", node = "@tsonic/node-js";
 
 // The names of Node, as the reader describes them. What the reader leaves out is not told to the compiler here. The build
 // by the command itself checks this too.
@@ -53,8 +53,10 @@ function linkNative(api, options, { id, name, method }, from) {
     if (member !== undefined && !made) api.linkStatic(options, member);
 }
 
-// Writes the command into the new folder `directory`. `place` is where this folder will be, and `main` is the file with `main`.
-export async function firstCommand(api, directory, place, main = "command/main.ts") {
+// Writes the command into the new folder `directory`. `place` is where this folder will be, `main` is the file with `main`, and
+// `installed` is the folder of `@tsonic/node-js`.
+export async function firstCommand(api, directory, place, main = "command/main.ts", installed = join(root, "node_modules", node)) {
+    const library = join(installed, "src"), nativeOf = module => join(library, module.replace(/ts$/, "mjs"));
     const sources = await commandSources(main), entry = "backend/" + main;
     const source = (instance, module) => {
         if (instance === program) {
@@ -72,9 +74,11 @@ export async function firstCommand(api, directory, place, main = "command/main.t
     });
     if (open.length > 0) modules = await described(api, project, open);
     const checked = accepted(api, project), options = api.createOptions(false), sites = api.externals(checked);
+    const ownPath = native => native === platform ? planned(place, native) : pathTo(place, native);
+    const used = [...new Set(sites.filter(row => row.instance === node).map(row => row.source))], names = named(place, used.map(nativeOf));
     for (const site of sites) {
-        if (site.instance === program) linkNative(api, options, site, specifier(place, sources.get(site.source).native, false));
-        else if (site.instance === node) linkNative(api, options, site, specifier(place, join(library, site.source.replace(/ts$/, "mjs")), true));
+        if (site.instance === program) linkNative(api, options, site, ownPath(sources.get(site.source).native));
+        else if (site.instance === node) linkNative(api, options, site, names[used.indexOf(site.source)]);
     }
     for (const row of linkSteps(sites.map(row => ({ ...row, module: row.source })), modules, { loads: ({ module }) => isBuiltin(module), contentOf })) step(api, options, row);
     await write(directory, emitted(api, checked, options));

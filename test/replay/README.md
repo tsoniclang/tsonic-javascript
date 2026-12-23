@@ -19,8 +19,8 @@ Write a file `corpus/<group>/<name>.json` with `arguments`, `files` and `runs`. 
 mkdir -p .temp/released
 npm pack @tsonic/javascript@0.2.0 --pack-destination .temp/released
 tar -xzf .temp/released/tsonic-javascript-0.2.0.tgz -C .temp/released
-node test/replay/run.mjs record .temp/released/package/dist/command/start.mjs closing/a-new-case
-node test/replay/run.mjs --exact compare .temp/released/package/dist/command/start.mjs
+node test/replay/run.mjs record .temp/released/package/dist/driver.js closing/a-new-case
+node test/replay/run.mjs --exact compare .temp/released/package/dist/driver.js
 ```
 
 The last command compares 0.2.0 with its own record. It must find nothing.

@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { collect } from "../cli/collect.js";
-import { checkReport } from "../cli/report.js";
+import { accepted, collect } from "./project.mjs";
 import { targetSources } from "./target-sources.mjs";
 
 const instance = "@tsonic/javascript";
@@ -22,7 +21,7 @@ export async function compilerProject(api, input, combined) {
     const declared = new Map(spec.modules.map(row => [row.source, row]));
     if (declared.size !== spec.modules.length) throw new Error("Duplicate platform declaration");
     const roots = [], mappings = new Map();
-    const add = (owner, path, bytes, named) => roots.push({ instance: owner, module: path, path, bytes, restricted: false, form: null, named });
+    const add = (owner, path, bytes, named) => roots.push({ instance: owner, module: path, bytes, named });
     for (const path of spec.sources) {
         if (!/^(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path)) throw new Error("Invalid portable root " + path);
         add(host, path, await readFile(join(input, "src", path)), declared.get(path) ?? null);
@@ -34,26 +33,17 @@ export async function compilerProject(api, input, combined) {
             (specifier, path) => mappings.set(specifier, { instance: host, module: path }));
     }
     // Every file is a root, so the only questions are the names `@folder/name` of the frontend.
-    const { project } = await collect(api, { application: false, diagnostics: 10000, roots }, {
-        ambient: () => [],
-        source: () => null,
-        library: (owner, specifier) => owner === instance && mappings.has(specifier) ? { sources: [mappings.get(specifier)] } : null,
-        others: rows => ({ modules: [], answers: rows.map(row => ({ reason: "The compiler has no file " + row.specifier + "." })) }),
-    });
+    const library = (owner, specifier) => owner === instance ? mappings.get(specifier) ?? null : null;
+    const project = await collect(api, false, roots, { library });
     return { project, declarations: spec.modules, interfaces: combined ? [[host, "index.ts"], [instance, "src/index.ts"]] : [[host, "index.ts"]] };
 }
 
 // Checks the compiler with `api`, a compiler of any generation, and emits it if there is a destination.
 export async function compile(api, input, combined, runtime, destination) {
     const { project, declarations, interfaces } = await compilerProject(api, input, combined);
-    const check = api.checkSource(project);
-    if (check.program === null) {
-        for (const line of checkReport(check)) console.error(line);
-        process.exitCode = 1;
-        return;
-    }
-    console.log("Accepted", api.programModules(check.program).length, "modules", api.programEntries(check.program).length, "entries");
+    const program = accepted(api, project);
+    console.log("Accepted", api.programModules(program).length, "modules", api.programEntries(program).length, "entries");
     if (destination === undefined) return;
     const { generate } = await import("./generate.mjs");
-    await generate(api, check.program, { declarations, interfaces }, runtime, destination);
+    await generate(api, program, { declarations, interfaces }, runtime, destination);
 }
