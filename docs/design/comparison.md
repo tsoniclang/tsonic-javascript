@@ -140,6 +140,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | A refused expression gives one finding | The second finding only follows from the first. | the group `generics/wildcards` of the frontend |
 | After `x += f(x)` | The type of a compound assignment is known without its value. | the group `numbers` of the frontend |
 | In the choice between candidates | The answer that is missing can decide whether the body returns. | the group `closures/contextual-calls` of the frontend |
+| Copying a number in an evaluation charges no bytes | The limit for bytes counts what is allocated. | `limits/evaluation-bytes` |
 
 The last entry of the list says that any other difference is a defect.
 

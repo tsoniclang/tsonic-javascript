@@ -35,6 +35,10 @@ export const intended = [
         }, ...output("42") }),
     },
     {
+        name: "limits/evaluation-bytes", reason: frontend("Copying a number in an evaluation charges no bytes"),
+        expected: () => ({ result: "limited", dimension: "evaluationSteps" }),
+    },
+    {
         name: "language/a-releasable-arm-moved-out-of-a-union", reason: frontend("Moving a releasable arm out of a union"),
         expected: recorded => ({ ...recorded, ...output("5 1") }),
     },
