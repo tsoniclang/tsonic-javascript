@@ -1,0 +1,152 @@
+// Makes the archives of a release and checks them as a user gets them. Publishes nothing. docs/release.md is the guide.
+//   node scripts/release.mjs NEW_DIRECTORY
+// The repositories tsonic, node-js, globals-js and tsumo are beside this one.
+import { execFile } from "node:child_process";
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { frontend, nodeLibrary } from "./inputs.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url)), beside = name => join(root, "..", name);
+const library = /^(tsonic\.json|src\/[a-z/-]+\.(ts|mjs|rules\.json))$/;
+const quiet = ["--ignore-scripts", "--no-audit", "--no-fund"];
+// In the order of publishing, with the files that an archive can have besides package.json, LICENSE and README.md.
+const packages = [
+    { name: "@tsonic/node-js", folder: beside("node-js"), files: library },
+    { name: "@tsonic/globals-js", folder: beside("globals-js"), files: library },
+    { name: "@tsonic/javascript", folder: root, files: /^(command\/[a-z]+\.mjs|libraries\/[a-z]+\.mjs|dist\/((index|build)\.\w+|index\.d\.ts|LICENSE-tsonic\.md|runtime\/[a-z0-9-]+\.mjs|compiler\/platform\/([a-z]+\.js|package\.json)|(compiler|command)\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs)))$/ },
+    { name: "tsumo", folder: beside("tsumo"), files: /^(src\/command\/web\.mjs|layouts\/[\w/.-]+\.(html|xml|txt)|out\/js\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs))$/ },
+];
+
+const environment = { ...process.env }, start = promisify(execFile);
+async function run(cwd, program, ...words) {
+    try {
+        return (await start(program, words, { cwd, env: environment, encoding: "utf8", timeout: 300_000, maxBuffer: 2 ** 28 })).stdout;
+    } catch (error) {
+        throw new Error(`${program} ${words.join(" ")} in ${cwd} ended with ${error.code}\n${error.stdout}${error.stderr}`);
+    }
+}
+
+function expect(actual, expected, what) {
+    if (actual !== expected) throw new Error(`${what}\nexpected ${JSON.stringify(expected)}\nfound ${JSON.stringify(actual)}`);
+}
+
+function write(folder, files) {
+    for (const [path, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(folder, path)), { recursive: true });
+        writeFileSync(join(folder, path), text);
+    }
+}
+
+async function commit(folder) {
+    const changed = await run(folder, "git", "status", "--porcelain");
+    if (changed !== "") throw new Error(folder + " has changes without a commit:\n" + changed);
+    return (await run(folder, "git", "rev-parse", "HEAD")).trim();
+}
+
+// Packs a folder, checks what is in the archive, and gives its row.
+async function pack({ name, files }, folder, output) {
+    const [row] = JSON.parse((await run(folder, "npm", "pack", "--json", "--silent", "--pack-destination", output)).replace(/^[^]*?(?=^\[)/m, ""));
+    expect(row.name, name, "The name of the package in " + folder);
+    const paths = row.files.map(file => file.path);
+    for (const path of ["package.json", "LICENSE", "README.md"]) if (!paths.includes(path)) throw new Error(`${name} has no ${path}`);
+    const others = paths.filter(path => !/^(package\.json|LICENSE|README\.md)$/.test(path) && !files.test(path));
+    if (others.length > 0) throw new Error(`${name} has files that nobody needs: ${others.join(", ")}`);
+    // npm goes by the file in the archive.
+    const archive = join(output, row.filename), manifest = JSON.parse(await run(folder, "tar", "xOf", archive, "package/package.json"));
+    expect(`${manifest.name} ${manifest.version}`, `${row.name} ${row.version}`, "The package.json in the archive");
+    for (const field of ["optionalDependencies", "peerDependencies"]) if (field in manifest) throw new Error(`${name} has ${field}, which no package needs`);
+    if (manifest.private) throw new Error(name + " is private");
+    for (const [other, version] of Object.entries(manifest.dependencies ?? {})) {
+        if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`${name} needs ${other} ${version}, which is no version`);
+    }
+    return { ...row, manifest, archive };
+}
+
+// A registry for npm, as after publishing: it has the archives that are made so far, with what their package.json says. So a
+// package gets the others by the versions that stand in it. A request for any other package goes on to the registry `further`.
+async function registry(rows, further) {
+    const server = createServer((request, response) => {
+        const path = decodeURIComponent(request.url), host = "http://" + request.headers.host;
+        const file = rows.find(row => path === "/archives/" + row.filename);
+        if (file !== undefined) return response.end(readFileSync(file.archive));
+        const row = rows.find(row => path === "/" + row.name);
+        if (row === undefined) return response.writeHead(302, { location: new URL(request.url.slice(1), further).href }).end();
+        const { name, version, manifest, filename, integrity, shasum } = row;
+        const dist = { tarball: host + "/archives/" + filename, integrity, shasum };
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ name, "dist-tags": { latest: version }, versions: { [version]: { ...manifest, dist } } }));
+    });
+    await new Promise(ready => server.listen(0, "127.0.0.1", ready));
+    return server;
+}
+
+async function program(at) {
+    write(at, { "package.json": '{ "name": "user", "version": "1.0.0", "type": "module" }\n' });
+    await run(at, "npm", "install", ...quiet, ...packages.map(row => row.name));
+    const { version } = JSON.parse(readFileSync(join(at, "node_modules/@tsonic/javascript/package.json"), "utf8"));
+    expect(await run(at, "npx", "tsonic-js", "--version"), `tsonic-js ${version}\n`, "The version of the command");
+    await run(at, "npx", "tsonic-js", "new");
+    await run(at, "npx", "tsonic-js", "check");
+    write(at, { "src/main.ts": `import { readFileSync, writeFileSync } from "node:fs";
+import { Math, console } from "js:globals";
+
+export function main(): void {
+    writeFileSync("note.txt", "two lines\\nin a file\\n");
+    console.log(readFileSync("note.txt", "utf8"));
+    console.log(\`\${Math.sqrt(16.0)}\`);
+}
+` });
+    await run(at, "npx", "tsonic-js", "build");
+    expect(await run(at, "node", "out/js/start.mjs"), "two lines\nin a file\n\n4\n", "The output of the program");
+    write(at, { "load.mjs": 'import * as api from "@tsonic/javascript";\nconsole.log(typeof api.checkSource, typeof api.emitJavaScript);\n' });
+    expect(await run(at, "node", "load.mjs"), "function function\n", "The programming interface");
+}
+
+async function site(at) {
+    await run(at, "npx", "tsumo", "new", "site", "site");
+    const folder = join(at, "site");
+    write(folder, { "content/posts/first.md": '---\ntitle: "The first page"\n---\n\nA *small* site.\n' });
+    await run(folder, "npx", "tsumo", "build");
+    const page = readFileSync(join(folder, "public/posts/first/index.html"), "utf8");
+    if (!page.includes("The first page") || !page.includes("<em>small</em>")) throw new Error("The page is wrong:\n" + page);
+    if (!existsSync(join(folder, "public/index.html"))) throw new Error("The site has no first page");
+}
+
+if (process.argv.length !== 3) throw new Error("Usage: node scripts/release.mjs NEW_DIRECTORY");
+const output = resolve(process.argv[2]), work = mkdtempSync(join(tmpdir(), "tsonic-release-")), rows = [];
+mkdirSync(output);
+const server = await registry(rows, (await run(work, "npm", "config", "get", "registry")).trim());
+try {
+    // The receipt of `dist` has the content of these two folders. Here they have to be those whose commits are printed.
+    expect(realpathSync(frontend), realpathSync(beside("tsonic")), "The folder of @tsonic/host");
+    expect(nodeLibrary, realpathSync(beside("node-js")), "The folder of @tsonic/node-js");
+    for (const folder of [beside("tsonic"), ...packages.map(row => row.folder)]) console.log(await commit(folder), folder.replace(/\/$/, ""));
+    // A cache of its own, so that no archive of an earlier run is taken.
+    environment.npm_config_registry = `http://127.0.0.1:${server.address().port}/`;
+    environment.npm_config_cache = join(work, "cache");
+    const [node, globals, compiler, generator] = packages;
+    for (const row of [node, globals, compiler]) rows.push(await pack(row, row.folder, output));
+    // tsumo is built by the packages of this release, from its commit.
+    const tsumo = join(work, "tsumo");
+    mkdirSync(tsumo);
+    await run(generator.folder, "git", "archive", "--output", join(work, "tsumo.tar"), "HEAD");
+    await run(tsumo, "tar", "xf", join(work, "tsumo.tar"));
+    await run(tsumo, "npm", "install", "--no-package-lock", ...quiet);
+    rows.push(await pack(generator, tsumo, output));
+    const user = join(work, "user");
+    await program(user);
+    await site(user);
+    expect(readdirSync(output).length, rows.length, "The number of archives");
+    console.log("");
+    for (const row of rows) console.log(`${row.name} ${row.version}: ${row.entryCount} files, ${Math.round(row.size / 1000)} kB, ${Math.round(row.unpackedSize / 1000)} kB unpacked`);
+    console.log("\nPublish in this order:");
+    for (const row of rows) console.log("npm publish " + row.archive);
+} finally {
+    server.close();
+    server.closeAllConnections();
+    rmSync(work, { recursive: true });
+}

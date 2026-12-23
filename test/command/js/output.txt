@@ -1,6 +1,6 @@
 == the name of the program
 $ --version
-> tsonic-js 0.0.0
+> tsonic-js VERSION
 = 0
 
 == native files stay in their place

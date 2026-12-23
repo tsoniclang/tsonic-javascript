@@ -11,9 +11,11 @@ import { command as program } from "./support/project.mjs";
 const contract = "test/command/js";
 await mkdir(".temp", { recursive: true });
 const folder = await mkdtemp(resolve(".temp/command-js-"));
+// The word VERSION in a case is the version of this package.
+const { version } = JSON.parse(await readFile("package.json", "utf8"));
 
 for (const file of (await readdir(contract)).sort()) {
-    const cases = casesOf(await readFile(join(contract, file), "utf8"));
+    const cases = casesOf((await readFile(join(contract, file), "utf8")).replaceAll("VERSION", version));
     test("the cases of " + file, { concurrency: 4 }, async context => {
         await Promise.all(cases.map((row, number) => context.test(row.title, () =>
             exercise(program, row, join(folder, file + "-" + number), (actual, expected, what) => assert.deepEqual(actual, expected, what)))));

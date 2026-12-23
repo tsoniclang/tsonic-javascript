@@ -4,7 +4,6 @@ The command line is written in Tsonic in the folder `command` of the repository 
 
 ## 1. Files
 
-    bin/tsonic-js.mjs       starts dist/command/start.mjs
     command/
         main.ts             main: makes the target, runs the command, ends with its code
         target.ts           the class JavaScript, which implements Target
@@ -134,6 +133,8 @@ The program consists of the frontend, `src`, `command` of `tsonic` and `command`
 The native files are used in place. So `dist/command` refers to `../../command/reader.mjs` and to `../compiler/platform.mjs`, and `@tsonic/node-js` is a dependency of this package.
 
 `scripts/project.mjs` is what the scripts need to compile sources that they know: a project from files in memory, the rounds of questions, the rules of functions, and writing the output. A finding ends the script. It gets the functions of the compiler as an input, so it works with any generation of it. It imports nothing from npm, because the compiler has to be built where there are no packages ([rebuild.md](../rebuild.md)).
+
+`bin` in `package.json` is `dist/command/start.mjs`. The archive for npm has `dist`, `libraries` and the three native files of `command`. The sources and `scripts` are not in it.
 
 ## 9. Tests
 

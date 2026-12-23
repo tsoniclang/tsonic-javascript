@@ -1,3 +1,4 @@
 import { verify } from "@tsonic/host/build";
+import { inputs } from "./inputs.mjs";
 
-await verify(["src", "compiler", "command", "libraries", "scripts", "runtime"]);
+await verify(inputs);
