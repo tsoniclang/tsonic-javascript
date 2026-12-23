@@ -1,11 +1,11 @@
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body } from "@core/body";
 import type { ClosureId, ClosureKey, InstanceId, InstanceKey } from "@core/key";
 import { isResult, type Slot, type SlotId } from "@core/slot";
 import type { Verified } from "@core/verified";
 import type { Program } from "@program/program";
 import type { borrow, mut, uint32 } from "tsonic/core";
-import { Marks } from "./graph.js";
 
 // All bodies of a program under one number: first the instances, then the closures.
 export class Bodies {
@@ -28,20 +28,20 @@ export class Bodies {
 
 // One number for each slot of each body. All result slots of a body have one number, that of its result.
 export class SlotSpace {
-    private bases: Marks;
+    private bases: Uint32Vector;
     // For each number of a result slot one more than that of the result, or zero.
-    private shared: Marks;
+    private shared: Uint32Vector;
     readonly count: uint32;
 
     constructor(program: Program, bodies: Bodies) {
-        this.bases = new Marks(bodies.count);
+        this.bases = zeros(bodies.count);
         let next: uint32 = 0;
         for (let body: uint32 = 0; body < bodies.count; body += 1) {
-            this.bases.set(body, next);
+            this.bases.replace(body, next);
             next += bodies.code(program, body).body.rows.slots.count() + 1;
         }
         this.count = next;
-        this.shared = new Marks(next);
+        this.shared = zeros(next);
         for (let body: uint32 = 0; body < bodies.count; body += 1) {
             const base = this.bases.at(body);
             this.share(bodies.code(program, body).body, base);
@@ -51,7 +51,7 @@ export class SlotSpace {
     private share(this: mut<SlotSpace>, body: Body, base: uint32): void {
         const count = body.rows.slots.count();
         for (let position: uint32 = 0; position < count; position += 1) {
-            if (isResult(body.rows.slots.at(new Id<Slot>(position)))) this.shared.set(base + position, base + count + 1);
+            if (isResult(body.rows.slots.at(new Id<Slot>(position)))) this.shared.replace(base + position, base + count + 1);
         }
     }
 

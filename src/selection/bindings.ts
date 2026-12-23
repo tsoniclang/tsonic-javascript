@@ -1,4 +1,5 @@
 import type { IdList } from "@base/id-list";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ExternalId, ExternalKey } from "@core/key";
 import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
@@ -7,7 +8,6 @@ import type { External } from "@program/boundary";
 import type { Program } from "@program/program";
 import { type ImplicitlyCopyable, move, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Marks } from "../layout/graph.js";
 import { concat } from "../platform/format.js";
 import { codeProvider, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
 
@@ -125,12 +125,12 @@ function problem(program: Program, external: External, binding: ExternalBinding,
 export class Bindings {
     readonly rows: List<ExternalBinding>;
     // By external function: the position of its row plus one.
-    private readonly positions: Marks;
+    private readonly positions: Uint32Vector;
 
     constructor(rows: owned<List<ExternalBinding>>, externals: uint32) {
-        let positions = new Marks(externals);
+        let positions = zeros(externals);
         for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
-            positions.set(rowAt(rows, position).external.position, position + 1);
+            positions.replace(rowAt(rows, position).external.position, position + 1);
         }
         this.positions = move(positions);
         this.rows = move(rows);
@@ -146,18 +146,18 @@ export class Bindings {
 // The bindings of the caller by external function.
 class Supply {
     // The position of the first one plus one.
-    first: Marks;
-    repeated: Marks;
+    first: Uint32Vector;
+    repeated: Uint32Vector;
 
     constructor(supplied: List<ExternalBinding>, externals: uint32) {
-        this.first = new Marks(externals);
-        this.repeated = new Marks(externals);
+        this.first = zeros(externals);
+        this.repeated = zeros(externals);
         for (let position: uint32 = 0; position < rowCount(supplied); position += 1) {
             const external = rowAt(supplied, position).external.position;
             // A function that this program does not have needs no binding.
             if (external >= externals) continue;
-            if (this.first.at(external) === 0) this.first.set(external, position + 1);
-            else this.repeated.set(external, 1);
+            if (this.first.at(external) === 0) this.first.replace(external, position + 1);
+            else this.repeated.replace(external, 1);
         }
     }
 }

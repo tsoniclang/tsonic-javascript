@@ -1,4 +1,5 @@
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body, BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
 import { Protect } from "@core/control";
@@ -10,7 +11,6 @@ import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { Inputs, resultOf } from "@core/inputs";
 import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
 import type { Levels } from "./levels.js";
@@ -48,12 +48,12 @@ function assigned(source: Source, id: PlaceId): SlotId | null {
 
 // The slots with a write that is not followed by the return of this slot, or with a finalizer in between. A literal ends at
 // the return.
-function delayed(code: Verified, outline: Outline, literals: Literals): Marks {
+function delayed(code: Verified, outline: Outline, literals: Literals): Uint32Vector {
     const rows: borrow<BodyRows> = code.body.rows;
-    let result = new Marks(rows.slots.count());
+    let result = zeros(rows.slots.count());
     for (let position: uint32 = 0; position < code.facts.continuations.count(); position += 1) {
         const value = code.facts.continuations.at(new Id<Continuation>(position)).value;
-        if (value !== null) result.set(value.position, 1);
+        if (value !== null) result.replace(value.position, 1);
     }
     for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
         const id = new Id<OperationRow>(position);
@@ -63,14 +63,14 @@ function delayed(code: Verified, outline: Outline, literals: Literals): Marks {
             if (built === null || isResult(rows.slots.at(built))) continue;
         }
         const other = resultOf(operation);
-        if (other !== null) result.set(other.position, 1);
+        if (other !== null) result.replace(other.position, 1);
         if (!is<Write>(operation)) continue;
         const place = rows.places.at(operation.place);
         const root = place.root;
         if (!is<Id<Slot>>(root)) continue;
         const next = outline.following(rows, id);
         const given = next === null ? null : finished(rows.operations.at(next).operation);
-        if (place.steps.count !== 0 || given === null || !given.same(root)) result.set(root.position, 1);
+        if (place.steps.count !== 0 || given === null || !given.same(root)) result.replace(root.position, 1);
     }
     return move(result);
 }
@@ -78,43 +78,43 @@ function delayed(code: Verified, outline: Outline, literals: Literals): Marks {
 // Finds the home of every slot. An input, the error of a handler and a nested temporary have none.
 export class Homes {
     // One more than the block of the first mention, or zero, and the position there.
-    private blocks: Marks;
-    private positions: Marks;
+    private blocks: Uint32Vector;
+    private positions: Uint32Vector;
     // The number of writes, and one more than the first operation of this body that writes, or zero.
-    private writes: Marks;
-    private writers: Marks;
+    private writes: Uint32Vector;
+    private writers: Uint32Vector;
     // Whether that operation is where the slot is declared.
-    private starts: Marks;
-    private reads: Marks;
+    private starts: Uint32Vector;
+    private reads: Uint32Vector;
     private readonly literals: Literals;
     // One for a result slot of which every write is followed by the return.
-    private direct: Marks;
+    private direct: Uint32Vector;
     // One for the error of a handler. The `catch` declares it.
-    private errors: Marks;
+    private errors: Uint32Vector;
 
     constructor(source: Source, outline: Outline, exits: Exits, levels: Levels) {
         const code: borrow<Verified> = source.code;
         const slots = code.body.rows.slots.count();
-        this.blocks = new Marks(slots);
-        this.positions = new Marks(slots);
-        this.writes = new Marks(slots);
-        this.writers = new Marks(slots);
-        this.reads = new Marks(slots);
-        this.starts = new Marks(slots);
+        this.blocks = zeros(slots);
+        this.positions = zeros(slots);
+        this.writes = zeros(slots);
+        this.writers = zeros(slots);
+        this.reads = zeros(slots);
+        this.starts = zeros(slots);
         this.literals = new Literals(source, outline, exits, levels);
-        this.direct = new Marks(slots);
-        this.errors = new Marks(slots);
+        this.direct = zeros(slots);
+        this.errors = zeros(slots);
         let uses = new Uses(source.releases.lists());
         this.operations(source, levels, uses);
         leaving(source, exits, levels, uses);
         this.releases(source, levels, uses);
-        for (let position: uint32 = 0; position < slots; position += 1) if (this.first(code, levels, position)) this.starts.set(position, 1);
+        for (let position: uint32 = 0; position < slots; position += 1) if (this.first(code, levels, position)) this.starts.replace(position, 1);
         const late = delayed(code, outline, this.literals);
         for (let position: uint32 = 0; position < slots; position += 1) {
             if (!isResult(code.body.rows.slots.at(new Id<Slot>(position)))) continue;
-            if (this.reads.at(position) === 0 && late.at(position) === 0) this.direct.set(position, 1);
+            if (this.reads.at(position) === 0 && late.at(position) === 0) this.direct.replace(position, 1);
             // The return reads it.
-            this.reads.set(position, 1);
+            this.reads.replace(position, 1);
         }
     }
 
@@ -155,13 +155,13 @@ export class Homes {
     private mention(this: mut<Homes>, slot: SlotId, levels: Levels, spot: Spot): void {
         const block = this.blocks.at(slot.position);
         const joined = block === 0 ? spot : levels.join(new Spot(block - 1, this.positions.at(slot.position)), spot);
-        this.blocks.set(slot.position, joined.block + 1);
-        this.positions.set(slot.position, joined.position);
+        this.blocks.replace(slot.position, joined.block + 1);
+        this.positions.replace(slot.position, joined.position);
     }
 
     // A loan that only names a place reads that place.
     private use(this: mut<Homes>, source: Source, slot: SlotId, levels: Levels, spot: Spot): void {
-        this.reads.set(slot.position, 1);
+        this.reads.replace(slot.position, 1);
         this.mention(slot, levels, spot);
         const named = source.named(slot);
         if (named !== null) this.place(source, levels, named, spot);
@@ -169,11 +169,11 @@ export class Homes {
 
     private write(this: mut<Homes>, slot: SlotId, levels: Levels, id: OperationId): void {
         const count = this.writes.at(slot.position) + 1;
-        this.writes.set(slot.position, count);
+        this.writes.replace(slot.position, count);
         const spot = levels.operation(id);
         const first = this.writers.at(slot.position);
         if (first === 0 || spot.position < levels.operation(new Id<OperationRow>(first - 1)).position) {
-            this.writers.set(slot.position, id.position + 1);
+            this.writers.replace(slot.position, id.position + 1);
         }
         this.mention(slot, levels, spot);
     }
@@ -195,7 +195,7 @@ export class Homes {
             if (object !== null && !is<Write>(operation)) this.write(object, levels, id);
             if (is<ClosureBuild>(operation)) this.captures(source, levels, operation, spot);
             const handler = is<Protect>(operation) ? operation.handler : null;
-            if (handler !== null) this.errors.set(handler.error.position, 1);
+            if (handler !== null) this.errors.replace(handler.error.position, 1);
             const result = resultOf(operation);
             if (result !== null && !this.literals.has(id)) this.write(result, levels, id);
             if (is<Write>(operation)) {
@@ -219,7 +219,7 @@ export class Homes {
             const node = source.layout.loans.capture(source.program, source.layout.bodies, build.body, position);
             if (!source.layout.loans.replaced(node)) continue;
             const count = this.writes.at(root.position) + 1;
-            this.writes.set(root.position, count);
+            this.writes.replace(root.position, count);
         }
     }
 
@@ -258,12 +258,12 @@ export class Homes {
 // For each list the first position from which it is used.
 class Uses {
     // One more than the block, or zero, and the position there.
-    private blocks: Marks;
-    private positions: Marks;
+    private blocks: Uint32Vector;
+    private positions: Uint32Vector;
 
     constructor(count: uint32) {
-        this.blocks = new Marks(count);
-        this.positions = new Marks(count);
+        this.blocks = zeros(count);
+        this.positions = zeros(count);
     }
 
     at(list: uint32): Spot | null {
@@ -274,8 +274,8 @@ class Uses {
     add(this: mut<Uses>, levels: Levels, list: uint32, spot: Spot): void {
         const known = this.at(list);
         const joined = known === null ? spot : levels.join(known, spot);
-        this.blocks.set(list, joined.block + 1);
-        this.positions.set(list, joined.position);
+        this.blocks.replace(list, joined.block + 1);
+        this.positions.replace(list, joined.position);
     }
 }
 

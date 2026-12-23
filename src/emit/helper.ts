@@ -18,8 +18,8 @@ import type { Link } from "./link.js";
 import { writeLoad, writeStore } from "./memory.js";
 import { writeRelease } from "./release.js";
 import { retainer } from "./shared.js";
-import { active } from "./union.js";
 import { writeTable } from "./table.js";
+import { active } from "./union.js";
 
 // Whether a copy can be the value itself.
 function same(layout: Layout, type: TypeId): boolean {

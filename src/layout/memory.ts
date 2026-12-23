@@ -1,10 +1,10 @@
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import { type Library, libraryMutex } from "@names/standard";
 import type { Program } from "@program/program";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "./graph.js";
 import { ArrayShape, ClassShape, formNull, formNumber, formString, FunctionShape, NumberShape, PlainShape, ResourceShape,
     type Shape, type Shapes, UnionShape, width } from "./shape.js";
 
@@ -17,9 +17,10 @@ export class Endless implements ImplicitlyCopyable {}
 export class HoldsLoan implements ImplicitlyCopyable {}
 export class TooLarge implements ImplicitlyCopyable {}
 export class Unstored implements ImplicitlyCopyable {
-    readonly kind: string;
+    // What cannot be stored, as a word for the message.
+    readonly name: string;
 
-    constructor(kind: string) { this.kind = kind; }
+    constructor(name: string) { this.name = name; }
 }
 
 export type MemoryProblem = Endless | HoldsLoan | TooLarge | Unstored;
@@ -30,7 +31,7 @@ export function armBytes(arms: uint32): uint32 {
     return arms <= 65536 ? 2 : 4;
 }
 
-function kindOf(shape: Shape): string {
+function nameOf(shape: Shape): string {
     if (is<FunctionShape>(shape)) return "Callable";
     if (is<ResourceShape>(shape)) return shape.library.name;
     return is<PlainShape>(shape) && shape.form.same(formString) ? "String" : "Interface";
@@ -43,12 +44,12 @@ function joined(left: uint32, right: uint32): uint32 | MemoryProblem {
 // The types that a `Mutex` contains, as bytes without gaps.
 export class SharedMemory {
     // One more than the size, or zero.
-    private sizes: Marks;
+    private sizes: Uint32Vector;
     // By type of `Mutex`.
     private problems: List<MemoryProblem | null>;
 
     constructor(program: Program, shapes: Shapes) {
-        this.sizes = new Marks(program.types.count());
+        this.sizes = zeros(program.types.count());
         this.problems = createList<MemoryProblem | null>();
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
             const type = new Id<TypeRow>(position);
@@ -79,7 +80,7 @@ export class SharedMemory {
         else if (is<ArrayShape>(shape)) size = this.elements(program, shapes, shape, depth);
         else if (is<UnionShape>(shape)) size = this.arms(program, shapes, type, depth);
         else size = plain(shape);
-        if (is<uint32>(size)) this.sizes.set(type.position, size + 1);
+        if (is<uint32>(size)) this.sizes.replace(type.position, size + 1);
         return size;
     }
 
@@ -122,7 +123,7 @@ function locked(shape: Shape, library: Library): TypeId | null {
 }
 
 function plain(shape: Shape): uint32 | MemoryProblem {
-    if (!is<PlainShape>(shape) || shape.form.same(formString)) return new Unstored(kindOf(shape));
+    if (!is<PlainShape>(shape) || shape.form.same(formString)) return new Unstored(nameOf(shape));
     if (shape.form.same(formNull)) return 0;
     return shape.form.same(formNumber) ? 4 : 1;
 }

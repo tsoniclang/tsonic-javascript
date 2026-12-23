@@ -1,4 +1,5 @@
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import { PairIndex } from "@base/pair-index";
 import type { DeliveryKey, InstanceId } from "@core/key";
@@ -7,7 +8,6 @@ import type { Program } from "@program/program";
 import { kindCallable } from "@types/domains";
 import type { mut, uint32 } from "tsonic/core";
 import { type Bodies, SlotSpace } from "./bodies.js";
-import { Marks } from "./graph.js";
 
 // Numbers every storage that can hold a loan for change.
 export class LoanNodes {
@@ -15,9 +15,9 @@ export class LoanNodes {
     // Everything that code outside the program defines.
     readonly outside: uint32;
     private readonly fields: uint32;
-    private functions: Marks;
+    private functions: Uint32Vector;
     private members: PairIndex;
-    private views: Marks;
+    private views: Uint32Vector;
     count: uint32;
 
     constructor(program: Program, bodies: Bodies) {
@@ -25,8 +25,8 @@ export class LoanNodes {
         this.outside = this.slots.count;
         this.fields = this.outside + 1;
         this.count = this.fields + program.rows.fields.count();
-        this.functions = new Marks(program.types.count());
-        this.views = new Marks(program.types.count());
+        this.functions = zeros(program.types.count());
+        this.views = zeros(program.types.count());
         this.members = new PairIndex();
     }
 
@@ -44,7 +44,7 @@ export class LoanNodes {
             const type = new Id<TypeRow>(position);
             if (!program.types.kind(type).same(kindCallable)) continue;
             const first = this.reserve(program.types.parameterCount(type) + 1);
-            this.functions.set(position, first);
+            this.functions.replace(position, first);
         }
     }
 
@@ -60,7 +60,7 @@ export class LoanNodes {
             const seen = delivery.seen.position;
             if (this.views.at(seen) === 0) {
                 const view = this.reserve(1);
-                this.views.set(seen, view);
+                this.views.replace(seen, view);
             }
             for (let member: uint32 = 0; member < delivery.functions.count; member += 1) {
                 if (this.members.lookup(seen, member) !== null) continue;

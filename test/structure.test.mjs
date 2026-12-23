@@ -2,6 +2,46 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
 
+// The rules are those of the frontend. It has them beside the installed `@tsonic/host`.
+const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
+const [{ checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
+
+// What the rows of a `Program` refer to.
+const program = ["@program/", "@core/", "@types/", "@names/standard", "@source/project", "@source/external", "@syntax/operators"];
+const general = ["@base/", "@platform/", "tsonic/", "platform/format.ts"];
+const backend = {
+    folders: ["tree", "runtime", "printer", "layout", "selection", "emit", "project"],
+    outside(source, target) {
+        const printing = /^(tree|runtime|printer)\//.test(source);
+        return (printing ? general : general.concat(program)).some(start => target.startsWith(start));
+    },
+    levels: [],
+    choices: new Map([
+        ["BinaryOperator", "tree/operator.ts"], ["UnaryOperator", "tree/operator.ts"], ["Intrinsic", "tree/intrinsic.ts"],
+        ["Keyword", "tree/literal.ts"], ["RuntimeFile", "runtime/catalog.ts"], ["Form", "layout/shape.ts"], ["Counting", "layout/thread.ts"],
+        ["Profile", "selection/bindings.ts"], ["Convention", "selection/bindings.ts"], ["TargetCode", "selection/diagnostic.ts"],
+        ["TryForm", "emit/regions.ts"], ["Work", "emit/releases.ts"],
+    ]),
+};
+
+test("a folder imports only from earlier ones, and nothing is declared without a use", async () => {
+    const files = new Map();
+    for (const path of await readdir("src", { recursive: true })) {
+        if (path.endsWith(".ts")) files.set(path.replaceAll("\\", "/"), await readFile("src/" + path, "utf8"));
+    }
+    checkStructure(backend, files);
+    assert.deepEqual(unused(files), []);
+});
+
+test("the rules refuse a later folder and a stage of the frontend that a program does not refer to", () => {
+    const from = path => `import type { A } from "${path}";`;
+    inspect(backend, "emit/a.ts", from("../selection/links.js") + from("@core/body"));
+    for (const [file, path] of [["selection/a.ts", "../emit/body.js"], ["printer/a.ts", "../layout/layout.js"],
+        ["tree/a.ts", "@core/body"], ["emit/a.ts", "@typing/check"], ["emit/a.ts", "@names/scopes"]]) {
+        assert.throws(() => inspect(backend, file, from(path)), /imports/);
+    }
+});
+
 test("the files of src are the ones in the design", async () => {
     const design = await readFile("docs/design/output.md", "utf8");
     const listing = design.slice(design.indexOf("    src/\n") + 9).split("\n\n")[0].split("\n");

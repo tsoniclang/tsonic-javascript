@@ -4,6 +4,7 @@ import type { OperationId } from "@core/operation";
 import type { Slot, SlotId } from "@core/slot";
 import { Borrow, Copy, Move, Pin, type Transfer, Unpin, Write } from "@core/transfer";
 import { is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { Finalized, Protect, type Statement } from "../tree/statement.js";
 import { keepPlace, lasting } from "./closure.js";
 import type { Frame } from "./frame.js";
 import { copied } from "./helper.js";
@@ -11,7 +12,6 @@ import type { Homes } from "./homes.js";
 import { held, incoming, keyedField, passedKey, placeAddress, placeValue, storageNode, Stored, stored } from "./place.js";
 import { assign, give } from "./result.js";
 import type { Source } from "./source.js";
-import { Finalized, Protect, type Statement } from "../tree/statement.js";
 
 // Whether an object that the operation takes is used twice.
 export function reusesObject(source: Source, operation: Transfer): boolean {
@@ -21,12 +21,14 @@ export function reusesObject(source: Source, operation: Transfer): boolean {
     return is<Borrow>(operation) ? keyedField(source, operation.place) : keyedField(source, operation.place);
 }
 
-// The release of the previous value.
-export class Replaced {
+// The new value, and the release of the previous one.
+export class Replacement {
+    readonly value: Stored;
     readonly statements: IdList<Statement>;
     readonly throws: boolean;
 
-    constructor(statements: owned<IdList<Statement>>, throws: boolean) {
+    constructor(value: Stored, statements: owned<IdList<Statement>>, throws: boolean) {
+        this.value = value;
         this.statements = move(statements);
         this.throws = throws;
     }
@@ -51,15 +53,15 @@ export function writtenValue(frame: mut<Frame>, source: Source, operation: Write
 }
 
 // Releases the old value and stores the new one, which is stored also if the release fails.
-export function replace(frame: mut<Frame>, source: Source, homes: Homes, operation: Write, value: Stored, released: Replaced): void {
-    if (!released.throws) {
-        for (let position: uint32 = 0; position < released.statements.count(); position += 1) frame.include(released.statements.at(position));
-        store(frame, source, homes, operation, value);
+export function replace(frame: mut<Frame>, source: Source, homes: Homes, operation: Write, change: Replacement): void {
+    if (!change.throws) {
+        for (let position: uint32 = 0; position < change.statements.count(); position += 1) frame.include(change.statements.at(position));
+        store(frame, source, homes, operation, change.value);
         return;
     }
-    const body = frame.link.tree.block(released.statements);
+    const body = frame.link.tree.block(change.statements);
     frame.enter();
-    store(frame, source, homes, operation, value);
+    store(frame, source, homes, operation, change.value);
     const after = frame.leave();
     const end = frame.link.tree.block(after);
     frame.statement(new Protect(body, new Finalized(end)));

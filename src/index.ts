@@ -5,11 +5,10 @@ import type { Entry, External } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
 import { type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
-import { emitModule } from "./emit/module.js";
-import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
-    ProviderFunction } from "./project/bindings.js";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
-import { ExportName, JavaScriptOptions } from "./project/options.js";
+import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
+    ProviderFunction } from "./selection/bindings.js";
+import { ExportName, JavaScriptOptions } from "./selection/options.js";
 
 // For a caller in JavaScript: positions and texts, and objects that another function of this file returned.
 
@@ -63,5 +62,5 @@ export function bindExternal(options: mut<JavaScriptOptions>, external: uint32, 
 }
 
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission {
-    return emitProject(program, options, emitModule);
+    return emitProject(program, options);
 }

@@ -1,5 +1,6 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import { Await, BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/control";
 import { wayClosed } from "@core/edge";
 import type { LoopId } from "@core/marks";
@@ -7,7 +8,6 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { Verified } from "@core/verified";
 import { type borrow, is, move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Marks } from "../layout/graph.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, YieldValue } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
@@ -23,23 +23,23 @@ import type { Source } from "./source.js";
 // a body that is closed cannot go on. The handlers that such an error can reach pass it on.
 export class Closing {
     // The handlers, by their `Protect`, and the operations that wait inside them.
-    private handlers: Marks;
-    private waits: Marks;
+    private handlers: Uint32Vector;
+    private waits: Uint32Vector;
     private needed: boolean;
     // The loops that a finalizer can leave, and those with which it can go on.
-    private left: Marks;
-    private continued: Marks;
+    private left: Uint32Vector;
+    private continued: Uint32Vector;
     // A variable that is true while the body waits, and stays true if it is closed.
     private closing: Id<Binding> | null;
 
     constructor(source: Source, outline: Outline, exits: Exits) {
         const code: borrow<Verified> = source.code;
         const count = code.body.rows.operations.count();
-        this.handlers = new Marks(count);
-        this.waits = new Marks(count);
+        this.handlers = zeros(count);
+        this.waits = zeros(count);
         this.needed = false;
-        this.left = new Marks(code.body.rows.loops.count());
-        this.continued = new Marks(code.body.rows.loops.count());
+        this.left = zeros(code.body.rows.loops.count());
+        this.continued = zeros(code.body.rows.loops.count());
         this.closing = null;
         for (let position: uint32 = 0; position < count; position += 1) {
             const id = new Id<OperationRow>(position);
@@ -52,7 +52,7 @@ export class Closing {
     // A finalizer that runs because of the closing can leave to a loop outside of it. That ends the closing.
     private transfers(this: mut<Closing>, code: Verified, outline: Outline): void {
         const count = code.body.rows.operations.count();
-        let finalizers = new Marks(count);
+        let finalizers = zeros(count);
         for (let position: uint32 = 0; position < count; position += 1) {
             if (this.waits.at(position) !== 0) findFinalizers(code, outline, new Id<OperationRow>(position), finalizers);
         }
@@ -61,8 +61,8 @@ export class Closing {
             const operation = code.body.rows.operations.at(id).operation;
             if (!is<Leave>(operation)) continue;
             const exit = operation.exit;
-            if (is<BreakExit>(exit) && crosses(code, outline, finalizers, id, exit.loop)) this.left.set(exit.loop.position, 1);
-            if (is<ContinueExit>(exit) && crosses(code, outline, finalizers, id, exit.loop)) this.continued.set(exit.loop.position, 1);
+            if (is<BreakExit>(exit) && crosses(code, outline, finalizers, id, exit.loop)) this.left.replace(exit.loop.position, 1);
+            if (is<ContinueExit>(exit) && crosses(code, outline, finalizers, id, exit.loop)) this.continued.replace(exit.loop.position, 1);
         }
     }
 
@@ -76,8 +76,8 @@ export class Closing {
             if (is<Scope>(operation) && closeThrows(code, releases, exits, wait, operation)) fails = true;
             if (is<Protect>(operation)) {
                 if (fails && operation.handler !== null && block === outline.inside(owner)) {
-                    this.handlers.set(owner.position, 1);
-                    this.waits.set(wait.position, 1);
+                    this.handlers.replace(owner.position, 1);
+                    this.waits.replace(wait.position, 1);
                     this.needed = true;
                 }
                 if (operation.finalizer !== null) fails = true;
@@ -158,18 +158,18 @@ export class Closing {
 }
 
 // Marks each `Protect` whose finalizer runs when the body is closed at this operation.
-function findFinalizers(code: Verified, outline: Outline, wait: OperationId, finalizers: mut<Marks>): void {
+function findFinalizers(code: Verified, outline: Outline, wait: OperationId, finalizers: mut<Uint32Vector>): void {
     let block = outline.spot(wait).block;
     while (block !== 0) {
         const owner = new Id<OperationRow>(outline.owner(block) - 1);
         const operation = code.body.rows.operations.at(owner).operation;
-        if (is<Protect>(operation) && operation.finalizer !== null && !outline.last(block)) finalizers.set(owner.position, 1);
+        if (is<Protect>(operation) && operation.finalizer !== null && !outline.last(block)) finalizers.replace(owner.position, 1);
         block = outline.spot(owner).block;
     }
 }
 
 // Whether the way from the operation to the loop goes out of such a finalizer.
-function crosses(code: Verified, outline: Outline, finalizers: Marks, id: OperationId, loop: LoopId): boolean {
+function crosses(code: Verified, outline: Outline, finalizers: Uint32Vector, id: OperationId, loop: LoopId): boolean {
     let block = outline.spot(id).block;
     while (block !== 0) {
         const owner = new Id<OperationRow>(outline.owner(block) - 1);

@@ -53,9 +53,10 @@ import { emitModule } from "../../src/emit/module.js";
 import { Layout } from "../../src/layout/layout.js";
 import { concat, decimal } from "../../src/platform/format.js";
 import { printModule } from "../../src/printer/module.js";
-import { conventionLocations, ExternalBinding, LoadingEvidence, profileWorker, ProviderFunction } from "../../src/project/bindings.js";
-import { JavaScriptDiagnostic } from "../../src/project/diagnostic.js";
-import { JavaScriptFile, RuntimeFiles } from "../../src/project/files.js";
+import { conventionLocations, ExternalBinding, LoadingEvidence, profileWorker, ProviderFunction } from "../../src/selection/bindings.js";
+import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
+import { JavaScriptFile } from "../../src/project/files.js";
+import { RuntimeFiles } from "../../src/runtime/files.js";
 import { connect } from "./links.js";
 import { literalParts } from "./output.js";
 

@@ -1,6 +1,6 @@
+import { Graph } from "@base/graph";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import type { mut, uint32 } from "tsonic/core";
-import { Uint32Vector } from "@base/uint32-vector";
-import { Graph, Marks } from "./graph.js";
 import { joinKeys, keyUnknown } from "./key.js";
 
 // Where loans for change go, and what each node needs because of it.
@@ -8,30 +8,30 @@ export class LoanGraph {
     private forward: Graph;
     private backward: Graph;
     // Captures and temporaries. A closure writes a captured variable itself, without an address.
-    private captures: Marks;
-    private temporaries: Marks;
+    private captures: Uint32Vector;
+    private temporaries: Uint32Vector;
     // Loans that only name a place. A write through them goes to the place.
-    private places: Marks;
+    private places: Uint32Vector;
     // Captures, temporaries and names of a place whose place is assigned as a whole.
-    assigned: Marks;
-    needs: Marks;
-    keys: Marks;
+    assigned: Uint32Vector;
+    needs: Uint32Vector;
+    keys: Uint32Vector;
 
     constructor(count: uint32) {
         this.forward = new Graph(count);
         this.backward = new Graph(count);
-        this.captures = new Marks(count);
-        this.temporaries = new Marks(count);
-        this.places = new Marks(count);
-        this.assigned = new Marks(count);
-        this.needs = new Marks(count);
-        this.keys = new Marks(count);
+        this.captures = zeros(count);
+        this.temporaries = zeros(count);
+        this.places = zeros(count);
+        this.assigned = zeros(count);
+        this.needs = zeros(count);
+        this.keys = zeros(count);
     }
 
-    capture(this: mut<LoanGraph>, node: uint32): void { this.captures.set(node, 1); }
-    temporary(this: mut<LoanGraph>, node: uint32): void { this.temporaries.set(node, 1); }
-    place(this: mut<LoanGraph>, node: uint32): void { this.places.set(node, 1); }
-    need(this: mut<LoanGraph>, node: uint32): void { this.needs.set(node, 1); }
+    capture(this: mut<LoanGraph>, node: uint32): void { this.captures.replace(node, 1); }
+    temporary(this: mut<LoanGraph>, node: uint32): void { this.temporaries.replace(node, 1); }
+    place(this: mut<LoanGraph>, node: uint32): void { this.places.replace(node, 1); }
+    need(this: mut<LoanGraph>, node: uint32): void { this.needs.replace(node, 1); }
 
     // The loan in `from` is passed on to `to`.
     flow(this: mut<LoanGraph>, from: uint32, to: uint32): void {
@@ -47,13 +47,13 @@ export class LoanGraph {
 
     // The whole referent of the loan in this node is replaced.
     replace(this: mut<LoanGraph>, node: uint32): void {
-        if (this.captures.at(node) !== 0 || this.places.at(node) !== 0) this.assigned.set(node, 1);
-        else this.needs.set(node, 1);
+        if (this.captures.at(node) !== 0 || this.places.at(node) !== 0) this.assigned.replace(node, 1);
+        else this.needs.replace(node, 1);
     }
 
     key(this: mut<LoanGraph>, node: uint32, key: uint32): void {
         const joined = joinKeys(this.keys.at(node), key);
-        this.keys.set(node, joined);
+        this.keys.replace(node, joined);
     }
 
     solve(this: mut<LoanGraph>): void {
@@ -72,9 +72,9 @@ export class LoanGraph {
             for (let edge = this.backward.first(node); edge !== 0; edge = this.backward.next(edge)) {
                 const source = this.backward.target(edge);
                 const direct = this.captures.at(source) !== 0 || (captured && this.temporaries.at(source) !== 0);
-                if (!direct) this.needs.set(source, 1);
+                if (!direct) this.needs.replace(source, 1);
                 else if (this.assigned.at(source) === 0) {
-                    this.assigned.set(source, 1);
+                    this.assigned.replace(source, 1);
                     pending.append(source);
                 }
             }
@@ -93,7 +93,7 @@ export class LoanGraph {
                 const prior = this.keys.at(reached);
                 const joined = joinKeys(prior, key);
                 if (joined === prior) continue;
-                this.keys.set(reached, joined);
+                this.keys.replace(reached, joined);
                 pending.append(reached);
             }
         }

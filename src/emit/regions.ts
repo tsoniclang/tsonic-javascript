@@ -11,28 +11,28 @@ import { type ImplicitlyCopyable, is, type uint32 } from "tsonic/core";
 import { type Exits, failure } from "./exits.js";
 import type { Outline, Spot } from "./outline.js";
 
-class Form implements ImplicitlyCopyable {
+class TryForm implements ImplicitlyCopyable {
     readonly label: string;
 
     constructor(label: string) { this.label = label; }
-    same(other: Form): boolean { return this.label === other.label; }
+    same(other: TryForm): boolean { return this.label === other.label; }
 }
 
-export type { Form };
+export type { TryForm };
 
 // Only a failure needs the releases.
-export const catchForm = new Form("catch");
+export const catchForm = new TryForm("catch");
 // Closing, or a way out through a written finalizer, needs them as well.
-export const finallyForm = new Form("finally");
+export const finallyForm = new TryForm("finally");
 
 // The operations of a scope that its `try` contains: positions in the body of the scope, both included.
 export class Region implements ImplicitlyCopyable {
     readonly block: uint32;
     readonly first: uint32;
     readonly last: uint32;
-    readonly form: Form;
+    readonly form: TryForm;
 
-    constructor(block: uint32, first: uint32, last: uint32, form: Form) {
+    constructor(block: uint32, first: uint32, last: uint32, form: TryForm) {
         this.block = block;
         this.first = first;
         this.last = last;
@@ -81,7 +81,7 @@ export class Regions {
     }
 
     // The form that the edge needs, or null if its releases can be written in place.
-    private formOf(code: Verified, outline: Outline, exits: Exits, block: uint32, edge: Edge): Form | null {
+    private formOf(code: Verified, outline: Outline, exits: Exits, block: uint32, edge: Edge): TryForm | null {
         if (failure(code, edge)) return catchForm;
         if (edge.way.same(wayClosed)) return finallyForm;
         return edge.way.same(wayLeft) && this.crosses(code, outline, exits, block, edge) ? finallyForm : null;
@@ -125,7 +125,7 @@ function sameList(code: Verified, outline: Outline, exits: Exits, run: Run<Scope
     return normal;
 }
 
-function extend(known: Region | null, block: uint32, position: uint32, form: Form): Region {
+function extend(known: Region | null, block: uint32, position: uint32, form: TryForm): Region {
     if (known === null) return new Region(block, position, position, form);
     const first = position < known.first ? position : known.first;
     const last = position > known.last ? position : known.last;

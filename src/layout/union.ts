@@ -1,17 +1,17 @@
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Program } from "@program/program";
 import type { mut, uint32 } from "tsonic/core";
-import { Marks } from "./graph.js";
 import { formNull, type Shapes } from "./shape.js";
 
 // The number that an arm type has in every tagged union of the program. Absence needs none.
 export class Tags {
-    private numbers: Marks;
+    private numbers: Uint32Vector;
     private last: uint32;
 
     constructor(program: Program, shapes: Shapes) {
-        this.numbers = new Marks(program.types.count());
+        this.numbers = zeros(program.types.count());
         this.last = 0;
         for (let position: uint32 = 0; position < program.types.count(); position += 1) {
             const type = new Id<TypeRow>(position);
@@ -25,7 +25,7 @@ export class Tags {
             if (shapes.form(arm).same(formNull) || this.numbers.at(arm.position) !== 0) continue;
             this.last += 1;
             const tag = this.last;
-            this.numbers.set(arm.position, tag);
+            this.numbers.replace(arm.position, tag);
         }
     }
 

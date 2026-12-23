@@ -2,7 +2,6 @@ import type { Id } from "@base/id";
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, exchangeRow, type List, rowAt } from "@platform/list";
 import type { ImplicitlyCopyable, mut, uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import { concat } from "../platform/format.js";
 import type { Statement } from "../tree/statement.js";
 
@@ -25,13 +24,13 @@ export class Kept implements ImplicitlyCopyable {
 // The texts of the statements that several blocks share. A text depends on the depth only.
 export class Repeats {
     // For each `Tail` one more than its position in the lists below, or zero.
-    private places: Marks;
+    private places: Uint32Vector;
     // The depth at which it was printed last, and its text if that happened twice.
     private depths: Uint32Vector;
     private texts: List<Kept | null>;
 
     constructor() {
-        this.places = new Marks(0);
+        this.places = new Uint32Vector(0xffff_ffff);
         this.depths = new Uint32Vector(0xffff_ffff);
         this.texts = createList<Kept | null>();
     }
@@ -58,8 +57,8 @@ export class Repeats {
         if (place === 0) {
             appendRow<Kept | null>(this.texts, null);
             this.depths.append(depth);
-            this.places.grow(id.position + 1);
-            this.places.set(id.position, this.depths.count());
+            this.places.extend(id.position + 1);
+            this.places.replace(id.position, this.depths.count());
             return false;
         }
         if (this.depths.at(place - 1) === depth) return true;

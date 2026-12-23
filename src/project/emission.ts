@@ -1,23 +1,21 @@
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/program";
 import { type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { emitModule } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
-import type { Tree } from "../tree/tree.js";
-import { type Profile, profileWorker, selectBindings } from "./bindings.js";
-import { JavaScriptDiagnostic } from "./diagnostic.js";
-import { selectExports } from "./exports.js";
-import { JavaScriptFile, RuntimeFiles } from "./files.js";
+import { RuntimeFiles } from "../runtime/files.js";
+import { type Profile, profileWorker, selectBindings } from "../selection/bindings.js";
+import { JavaScriptDiagnostic } from "../selection/diagnostic.js";
+import { selectExports } from "../selection/exports.js";
+import { Links } from "../selection/links.js";
+import { checkLocks } from "../selection/locks.js";
+import { OutputModules } from "../selection/modules.js";
+import type { JavaScriptOptions } from "../selection/options.js";
+import { Reach } from "../selection/reach.js";
+import { JavaScriptFile } from "./files.js";
 import { addLauncher, launcherPath } from "./launcher.js";
-import { Links } from "./links.js";
-import { checkLocks } from "./locks.js";
 import { bindingRows, exportRows, type JavaScriptBinding, type JavaScriptExport } from "./manifest.js";
-import { OutputModules } from "./modules.js";
-import type { JavaScriptOptions } from "./options.js";
-import { Reach } from "./reach.js";
-
-// Translates the output module at this position of `links.modules`.
-export type EmitModule = (program: Program, layout: Layout, links: Links, file: uint32, runtime: mut<RuntimeFiles>) => Tree | JavaScriptDiagnostic;
 
 // The thread that the output is for, and the file that starts an application.
 export class Startup implements ImplicitlyCopyable {
@@ -70,18 +68,17 @@ function runtimeNames(runtime: RuntimeFiles): List<string> {
 }
 
 // The output files, or the first problem.
-function translate(program: Program, layout: Layout, links: Links, runtime: mut<RuntimeFiles>,
-    emit: EmitModule): List<JavaScriptFile> | JavaScriptDiagnostic {
+function translate(program: Program, layout: Layout, links: Links, runtime: mut<RuntimeFiles>): List<JavaScriptFile> | JavaScriptDiagnostic {
     let files = createList<JavaScriptFile>();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
-        const tree = emit(program, layout, links, file, runtime);
+        const tree = emitModule(program, layout, links, file, runtime);
         if (is<JavaScriptDiagnostic>(tree)) return tree;
         appendRow(files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
     }
     return move(files);
 }
 
-export function emitProject(program: Program, options: JavaScriptOptions, emit: EmitModule): JavaScriptEmission {
+export function emitProject(program: Program, options: JavaScriptOptions): JavaScriptEmission {
     const publications = selectExports(program, options);
     if (is<JavaScriptDiagnostic>(publications)) return refused(publications);
     const reach = new Reach(program, publications.rows);
@@ -93,7 +90,7 @@ export function emitProject(program: Program, options: JavaScriptOptions, emit: 
     const lock = checkLocks(program, layout, reach, options.profile);
     if (lock !== null) return refused(lock);
     let runtime = new RuntimeFiles();
-    let files = translate(program, layout, links, runtime, emit);
+    let files = translate(program, layout, links, runtime);
     if (is<JavaScriptDiagnostic>(files)) return refused(files);
     const application = program.main !== null;
     if (application) {

@@ -1,8 +1,8 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { LoopId, LoopMark } from "@core/marks";
 import { is, move, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import { Label } from "../tree/binding.js";
 import { Binary, Choice, type Expression, Sequence, Unary } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
@@ -51,14 +51,14 @@ export function branch(frame: mut<Frame>, test: ExpressionId, yes: IdList<Statem
 export class Loops {
     private open: IdList<LoopMark>;
     // One more than the label, or zero.
-    private outer: Marks;
+    private outer: Uint32Vector;
     // The label around the body of a loop whose step is a statement.
-    private inner: Marks;
+    private inner: Uint32Vector;
 
     constructor(count: uint32) {
         this.open = new IdList<LoopMark>();
-        this.outer = new Marks(count);
-        this.inner = new Marks(count);
+        this.outer = zeros(count);
+        this.inner = zeros(count);
     }
 
     enter(this: mut<Loops>, loop: LoopId): void { this.open.append(loop); }
@@ -67,7 +67,7 @@ export class Loops {
     // The body gets a label, and to go on with the loop is to leave the body.
     separate(this: mut<Loops>, tree: mut<Tree>, loop: LoopId): Id<Label> {
         const label = tree.labels.add(new Label());
-        this.inner.set(loop.position, label.position + 1);
+        this.inner.replace(loop.position, label.position + 1);
         return label;
     }
 
@@ -82,7 +82,7 @@ export class Loops {
         const known = this.label(loop);
         if (known !== null) return known;
         const label = tree.labels.add(new Label());
-        this.outer.set(loop.position, label.position + 1);
+        this.outer.replace(loop.position, label.position + 1);
         return label;
     }
 

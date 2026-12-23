@@ -1,4 +1,6 @@
+import { Graph } from "@base/graph";
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeId } from "@types/type-rows";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
@@ -10,21 +12,20 @@ import { ArmPart, type Cleanup, type CleanupPart, ElementsPart, FieldPart } from
 import type { Program } from "@program/program";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import type { Bodies } from "./bodies.js";
-import { Graph, Marks } from "./graph.js";
 import { ResourceShape, type Shapes } from "./shape.js";
 
 // Finds the types that have something to release. The order of the parts is in the cleanup of the program.
 export class Releasing {
     // From a type to the types that release it.
     private owners: Graph;
-    private active: Marks;
-    private throwing: Marks;
+    private active: Uint32Vector;
+    private throwing: Uint32Vector;
 
     constructor(program: Program, shapes: Shapes, bodies: Bodies) {
         const count = program.types.count();
         this.owners = new Graph(count);
-        this.active = new Marks(count);
-        this.throwing = new Marks(count);
+        this.active = zeros(count);
+        this.throwing = zeros(count);
         for (let position: uint32 = 0; position < program.rows.cleanups.count(); position += 1) {
             this.cleanup(program, shapes, program.rows.cleanups.at(new Id<Cleanup>(position)));
         }
@@ -45,11 +46,11 @@ export class Releasing {
 
     private cleanup(this: mut<Releasing>, program: Program, shapes: Shapes, cleanup: Cleanup): void {
         const type = cleanup.type.position;
-        if (cleanup.hook !== null) this.active.set(type, 1);
+        if (cleanup.hook !== null) this.active.replace(type, 1);
         const shape = shapes.at(cleanup.type);
         if (is<ResourceShape>(shape)) {
-            if (counted(shape.library)) this.active.set(type, 1);
-            if (shape.library.same(libraryTask) || shape.library.same(librarySequence)) this.throwing.set(type, 1);
+            if (counted(shape.library)) this.active.replace(type, 1);
+            if (shape.library.same(libraryTask) || shape.library.same(librarySequence)) this.throwing.replace(type, 1);
         }
         for (let position: uint32 = 0; position < cleanup.parts.count; position += 1) {
             const part = program.rows.parts.at(program.rows.pool.at(cleanup.parts, position));

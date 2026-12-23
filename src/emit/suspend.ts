@@ -54,12 +54,14 @@ function starts(source: Source, exits: Exits, id: OperationId): boolean {
 
 export function waits(operation: Control): boolean { return is<Start>(operation) || is<Await>(operation) || is<Yield>(operation); }
 
-// `Start`, `Await` or `Yield`. The function that contains it is a generator.
-export function suspend(frame: mut<Frame>, source: Source, homes: Homes, exits: Exits, closing: Closing, id: OperationId): void {
+// The function that contains `Start`, `Await` or `Yield` is a generator.
+export function start(frame: mut<Frame>, source: Source, exits: Exits, id: OperationId): void {
+    if (starts(source, exits, id)) wait(frame, null);
+}
+
+export function suspend(frame: mut<Frame>, source: Source, homes: Homes, closing: Closing, id: OperationId): void {
     const operation = source.code.body.rows.operations.at(id).operation;
-    if (is<Start>(operation)) {
-        if (starts(source, exits, id)) wait(frame, null);
-    } else if (is<Yield>(operation)) {
+    if (is<Yield>(operation)) {
         const value = incoming(frame, source, operation.value, null).value;
         if (closing.marks(id)) closing.give(frame, value);
         else wait(frame, value);

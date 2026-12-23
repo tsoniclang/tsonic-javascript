@@ -4,12 +4,12 @@ import { appendRow, createList, type List } from "@platform/list";
 import type { Program } from "@program/program";
 import { is, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { type ExternalBinding, profileWorker, selectBindings } from "../../src/project/bindings.js";
-import { JavaScriptDiagnostic } from "../../src/project/diagnostic.js";
-import { ExportedNames, Publication } from "../../src/project/exports.js";
-import { Links } from "../../src/project/links.js";
-import { OutputModules } from "../../src/project/modules.js";
-import { Reach } from "../../src/project/reach.js";
+import { type ExternalBinding, profileWorker, selectBindings } from "../../src/selection/bindings.js";
+import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
+import { ExportedNames, Publication } from "../../src/selection/exports.js";
+import { Links } from "../../src/selection/links.js";
+import { OutputModules } from "../../src/selection/modules.js";
+import { Reach } from "../../src/selection/reach.js";
 
 // The output modules of a test program. Each function is exported under its name, the first one of several with one name.
 export function connect(program: Program, supplied: List<ExternalBinding>): Links {

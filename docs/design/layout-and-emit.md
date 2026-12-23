@@ -469,11 +469,11 @@ A finalizer can leave to a loop outside of it. JavaScript then ends the closing 
 
 ## 8. Modules
 
-A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `project/links`. An external function is imported from its provider. A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name. The frames of a function and of the closures inside it share this knowledge, because a closure uses the bindings of the function.
+A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `selection/links`. An external function is imported from its provider. A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name. The frames of a function and of the closures inside it share this knowledge, because a closure uses the bindings of the function.
 
 For each type function, table and shared constant it returns a binding at the first request and remembers that it has to be written. `emit/helper` writes them after the bodies, until nothing is left.
 
-`emitModule` in `emit/module` writes one output module. `project/emission` gets it as an input, and tests call it directly.
+`emitModule` in `emit/module` writes one output module. `project/emission` calls it for each file, and tests call it directly.
 
 1. The depth of each function is checked (section 9).
 2. The functions in the order of the program, then the constants.

@@ -36,7 +36,7 @@ import { mutablePassing, ownedPassing, type TypeId, type TypeRow } from "@types/
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
 import { emitJavaScript, type ExternalSite, externals } from "../../src/index.js";
 import type { JavaScriptEmission } from "../../src/project/emission.js";
-import type { JavaScriptOptions } from "../../src/project/options.js";
+import type { JavaScriptOptions } from "../../src/selection/options.js";
 import { absence, array, Builder, callable, changed, cleanup, declared, delivery, field, fieldPart, filled, layoutOf, member, mutex, nothing, numeric,
     plainFacts, record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
 

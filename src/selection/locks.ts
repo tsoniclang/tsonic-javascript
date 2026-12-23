@@ -17,7 +17,7 @@ function check(layout: Layout, mutex: TypeId, site: SourceSite): JavaScriptDiagn
     if (is<HoldsLoan>(problem)) {
         return new JavaScriptDiagnostic(codeProvider, "Worker mutex cannot transfer a loan or an unresolved field", site);
     }
-    return new JavaScriptDiagnostic(codeProvider, concat("Worker mutex has no transferable layout for ", problem.kind), site);
+    return new JavaScriptDiagnostic(codeProvider, concat("Worker mutex has no transferable layout for ", problem.name), site);
 }
 
 // Why the output cannot use a `Mutex` of the program, or null. Its value lies in shared memory, and only a worker can wait for it.

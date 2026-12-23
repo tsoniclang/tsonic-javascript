@@ -2,10 +2,10 @@ import { appendRow, createList, type List, rowAt, rowCount } from "@platform/lis
 import type { Program } from "@program/program";
 import { move, type owned, type uint32 } from "tsonic/core";
 import type { Layout } from "../layout/layout.js";
-import type { ExternalBinding, LoadingEvidence } from "./bindings.js";
-import { SourceSite } from "./diagnostic.js";
-import type { Publication } from "./exports.js";
-import type { Links } from "./links.js";
+import type { ExternalBinding, LoadingEvidence } from "../selection/bindings.js";
+import { SourceSite } from "../selection/diagnostic.js";
+import type { Publication } from "../selection/exports.js";
+import type { Links } from "../selection/links.js";
 
 // The rows of `manifest.json`. The names and the order of the fields are those of the file.
 

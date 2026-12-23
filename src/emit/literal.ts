@@ -1,6 +1,6 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { Begin, Complete } from "@core/build";
 import { Leave, ReturnExit } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
@@ -11,7 +11,6 @@ import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { Inputs } from "@core/inputs";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import type { Layout } from "../layout/layout.js";
 import { written } from "../layout/order.js";
 import { ClassShape } from "../layout/shape.js";
@@ -38,14 +37,14 @@ export function finished(operation: Operation): SlotId | null {
 // Finds the objects that are written as one literal: `Begin`, a write of each field in order, and the end.
 export class Literals {
     // By operation: is it one of the operations that build a literal.
-    private parts: Marks;
+    private parts: Uint32Vector;
     // By slot while its object is built: one more than the last operation of it, or zero.
-    private last: Marks;
+    private last: Uint32Vector;
     // By slot: how many fields are written, and how many the class has.
-    private done: Marks;
-    private fields: Marks;
+    private done: Uint32Vector;
+    private fields: Uint32Vector;
     // By operation: one more than the operation of the same object before it.
-    private prior: Marks;
+    private prior: Uint32Vector;
     // The objects that are built now, the innermost one last. Their parts cannot be mixed.
     private open: IdList<Slot>;
 
@@ -53,11 +52,11 @@ export class Literals {
         const code: borrow<Verified> = source.code;
         const slots = code.body.rows.slots.count();
         const operations = code.body.rows.operations.count();
-        this.parts = new Marks(operations);
-        this.prior = new Marks(operations);
-        this.last = new Marks(slots);
-        this.done = new Marks(slots);
-        this.fields = new Marks(slots);
+        this.parts = zeros(operations);
+        this.prior = zeros(operations);
+        this.last = zeros(slots);
+        this.done = zeros(slots);
+        this.fields = zeros(slots);
         this.open = new IdList<Slot>();
         const needs = new Needs(source, exits);
         const order = written(code.body.rows, code.body.root);
@@ -74,7 +73,7 @@ export class Literals {
             inputs.read(code.body.rows, operation);
             for (let input: uint32 = 0; input < inputs.count(); input += 1) {
                 const slot = inputs.at(input).slot;
-                if (kept === null || !slot.same(kept)) this.last.set(slot.position, 0);
+                if (kept === null || !slot.same(kept)) this.last.replace(slot.position, 0);
             }
             this.stop(needs, id);
         }
@@ -87,7 +86,7 @@ export class Literals {
     private stop(this: mut<Literals>, needs: Needs, id: OperationId): void {
         for (let position = this.open.count(); position > 0; position -= 1) {
             const slot = this.open.at(position - 1);
-            if (this.last.at(slot.position) !== 0 && needs.at(id, slot)) this.last.set(slot.position, 0);
+            if (this.last.at(slot.position) !== 0 && needs.at(id, slot)) this.last.replace(slot.position, 0);
         }
         while (this.open.count() !== 0 && this.last.at(this.open.at(this.open.count() - 1).position) === 0) this.open.pop();
     }
@@ -95,9 +94,9 @@ export class Literals {
     private begin(this: mut<Literals>, id: OperationId, operation: Begin, fields: uint32): void {
         const slot = operation.result.position;
         this.open.append(operation.result);
-        this.last.set(slot, fields === 0 ? 0 : id.position + 1);
-        this.done.set(slot, 0);
-        this.fields.set(slot, fields);
+        this.last.replace(slot, fields === 0 ? 0 : id.position + 1);
+        this.done.replace(slot, 0);
+        this.fields.replace(slot, fields);
     }
 
     // The object that this operation goes on building, or null.
@@ -109,10 +108,10 @@ export class Literals {
         if (last === 0) return null;
         while (!this.open.at(this.open.count() - 1).same(object)) {
             const inner = this.open.pop();
-            this.last.set(inner.position, 0);
+            this.last.replace(inner.position, 0);
         }
-        this.prior.set(id.position, last);
-        this.last.set(object.position, id.position + 1);
+        this.prior.replace(id.position, last);
+        this.last.replace(object.position, id.position + 1);
         return object;
     }
 
@@ -124,13 +123,13 @@ export class Literals {
         const step = code.body.rows.steps.at(code.body.rows.pool.at(place.steps, 0));
         const next = this.done.at(root.position);
         if (!is<FieldStep>(step) || step.position !== next || this.last.at(root.position) === 0) return null;
-        this.done.set(root.position, next + 1);
+        this.done.replace(root.position, next + 1);
         return root;
     }
 
     // A name that a write inside a `try` gives to a value is not visible outside of it.
     private complete(this: mut<Literals>, code: Verified, levels: Levels, outline: Outline, id: OperationId, object: SlotId): void {
-        this.last.set(object.position, 0);
+        this.last.replace(object.position, 0);
         if (this.done.at(object.position) !== this.fields.at(object.position) || outline.finalized(code.body.rows, id)) return;
         const block = levels.operation(id).block;
         for (let part = this.prior.at(id.position); part !== 0; part = this.prior.at(part - 1)) {
@@ -139,7 +138,7 @@ export class Literals {
             const begins = this.prior.at(part - 1) === 0;
             if (!levels.opens(inside, block) && !(begins && levels.opens(block, inside))) return;
         }
-        for (let part = id.position + 1; part !== 0; part = this.prior.at(part - 1)) this.parts.set(part - 1, 1);
+        for (let part = id.position + 1; part !== 0; part = this.prior.at(part - 1)) this.parts.replace(part - 1, 1);
     }
 }
 
@@ -148,14 +147,14 @@ class Needs {
     private readonly source: borrow<Source, source>;
     private readonly exits: borrow<Exits, exits>;
     // By slot one more than its first row, or zero. A row is a list whose first step needs the slot, and the next row.
-    private heads: Marks;
+    private heads: Uint32Vector;
     private lists: Uint32Vector;
     private rest: Uint32Vector;
 
     constructor(source: Source, exits: Exits) {
         this.source = source;
         this.exits = exits;
-        this.heads = new Marks(source.code.body.rows.slots.count());
+        this.heads = zeros(source.code.body.rows.slots.count());
         this.lists = new Uint32Vector(0xffff_ffff);
         this.rest = new Uint32Vector(0xffff_ffff);
         for (let list: uint32 = 1; list < source.releases.lists(); list += 1) this.step(source, list, source.releases.first(list));
@@ -179,7 +178,7 @@ class Needs {
         const next = this.heads.at(root.position);
         this.lists.append(list);
         this.rest.append(next);
-        this.heads.set(root.position, this.lists.count());
+        this.heads.replace(root.position, this.lists.count());
     }
 
     // Whether an exit of the operation releases something of the slot.
