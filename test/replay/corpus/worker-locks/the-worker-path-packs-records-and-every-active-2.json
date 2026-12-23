@@ -1,0 +1,79 @@
+{
+  "arguments": [
+    "--worker",
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "sensor",
+    "--export",
+    "recordRaw",
+    "--export",
+    "calibrate",
+    "--export",
+    "temperature"
+  ],
+  "files": {
+    "launch1.mjs": "import { Worker } from \"node:worker_threads\";\nnew Worker(new URL(\"./run1.mjs\", import.meta.url));\n",
+    "main.ts": "import { Mutex } from \"tsonic/resources\";\n\ntype Reading = int32 | float64 | null;\n\nexport function sensor(): Mutex<Reading> {\n    return new Mutex<Reading>(null);\n}\n\nexport function recordRaw(sensor: Mutex<Reading>, count: int32): void {\n    using guard = sensor.lock();\n    guard.value = count;\n}\n\nexport function calibrate(sensor: Mutex<Reading>, degrees: float64): void {\n    using guard = sensor.lock();\n    guard.value = degrees;\n}\n\nexport function temperature(sensor: Mutex<Reading>): float64 | null {\n    using guard = sensor.lock();\n    const reading = guard.value;\n    if (reading === null) return null;\n    if (is<int32>(reading)) return float64(reading) / 100.0;\n    return reading;\n}\n",
+    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/@entry\";\n\n        const meter = api.sensor();\n        assert.equal(api.temperature(meter), null);\n        api.recordRaw(meter, 4200);\n        assert.equal(api.temperature(meter), 42);\n        api.calibrate(meter, 7.5);\n        assert.equal(api.temperature(meter), 7.5);\n    "
+  },
+  "runs": [
+    {
+      "arguments": [
+        "launch1.mjs"
+      ],
+      "environment": {}
+    }
+  ],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "NodeWorker",
+      "launcher": null,
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "sensor",
+          "parameters": [],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "recordRaw",
+          "parameters": [
+            "Direct",
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "calibrate",
+          "parameters": [
+            "Direct",
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "temperature",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        }
+      ],
+      "bindings": []
+    },
+    "runs": [
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      }
+    ]
+  }
+}

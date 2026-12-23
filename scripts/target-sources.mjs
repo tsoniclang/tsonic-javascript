@@ -1,11 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { sep } from "node:path";
 
-const sources = ["arguments", "body", "capture", "compiler", "constants", "construction", "copy", "deferred", "frame", "homes", "imports", "index", "locations",
-    "mutex", "numbers", "plan", "procedure", "project", "release", "shared", "statements", "text", "unions", "units"];
-
+const root = new URL("../src/", import.meta.url);
 const read = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never",
     condition: "None", obligation: null };
 
+// The external functions on text.
 export function formats() {
     const source = "src/platform/format.ts";
     let text = 'import type { uint32 } from "tsonic/core";\n';
@@ -21,27 +21,17 @@ export function formats() {
     return { source, text, operations, revision: "javascript-format-1" };
 }
 
+// Every file of `src` as a module of this repository. `add` gets the path, the bytes and the contract or null, and `map`
+// gets each specifier `@folder/name` with the file of the frontend.
 export async function targetSources(add, map) {
-    map("@platform/strings", "platform/strings.ts");
-    map("@platform/unicode", "platform/unicode.ts");
-    map("@platform/names", "platform/names.ts");
-    map("@platform/input", "platform/input.ts");
-    map("@platform/list", "platform/list.ts");
-    const encode = new TextEncoder();
-    const format = formats();
-    add(format.source, encode.encode(format.text), format);
-    add("src/platform/core.ts", encode.encode('export type { uint32, int32, mut, borrow, owned, origins, ImplicitlyCopyable } from "tsonic/core";\n'
-        + 'export { move } from "tsonic/core";\nexport { Error } from "tsonic/resources";\n'));
-    add("src/platform/characters.ts", encode.encode('export { scalarAt, findUnits, startsAt, sliceUnits, unitLength } from "@platform/strings";\n'
-        + 'export { type TextPieces, createText, appendText, finishText, unicodeStart, unicodeContinue } from "@platform/unicode";\n'));
-    add("src/platform/names.ts", encode.encode('export { type Names, createNames, nameCount, findName, internName } from "@platform/names";\n'));
-    add("src/platform/rows.ts", encode.encode('export { type List, createList, rowCount, appendRow, replaceRow, editRow, popRow, rowAt as item } from "@platform/list";\n'));
-    add("src/platform/vocabulary.ts", encode.encode('export type MutexOperation = string;\nexport type Profile = string;\nexport type Convention = string;\n'
-        + 'export type JavaScriptArgument = string;\nexport type JavaScriptResult = string;\nexport type TargetCode = string;\n'));
-    add("src/platform/defaults.ts", encode.encode('export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "../project.js";\n'));
-    add("src/platform/input.ts", encode.encode('export { type InputList, inputCount, inputAt } from "@platform/input";\n'));
-    for (const name of sources) {
-        const path = "src/" + name + ".ts";
-        add(path, await readFile(new URL("../" + path, import.meta.url)));
+    const external = formats();
+    const files = (await readdir(root, { recursive: true })).filter(path => path.endsWith(".ts")).map(path => "src/" + path.split(sep).join("/"));
+    const imported = new Set();
+    for (const path of [...files, external.source].sort()) {
+        const own = path === external.source;
+        const bytes = own ? Buffer.from(external.text) : await readFile(new URL("../" + path, import.meta.url));
+        add(path, bytes, own ? external : null);
+        for (const [, name] of bytes.toString().matchAll(/ from "@([a-z0-9/-]+)";$/gm)) imported.add(name);
     }
+    for (const name of [...imported].sort()) map("@" + name, name + ".ts");
 }

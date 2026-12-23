@@ -1,0 +1,27 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "run",
+    "--export",
+    "other",
+    "other.ts"
+  ],
+  "files": {
+    "main.ts": "export function run(): int32 { return 1; }",
+    "other.ts": "export function other(): int32 { return 2; }"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "JS_ROOT",
+        "place": null
+      }
+    ]
+  }
+}

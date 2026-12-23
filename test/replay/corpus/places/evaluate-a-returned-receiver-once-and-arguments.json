@@ -1,0 +1,48 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "run"
+  ],
+  "files": {
+    "main.ts": "export class Pixel {\n    red: int32;\n\n    constructor(red: int32) {\n        this.red = red;\n    }\n}\n\nfunction advance(target: mut<int32>): void {\n    target += 1;\n}\n\nexport function tick(pixel: mut<Pixel>): int32 {\n    advance(pixel.red);\n    return pixel.red;\n}\n\n        function select(count: mut<Pixel>, target: mut<Pixel>): mut<Pixel, target> {\n            count.red += 1;\n            return target;\n        }\n        function next(count: mut<Pixel>): int32 {\n            count.red += 1;\n            return count.red;\n        }\n        function pair(left: int32, right: int32): int32 { return left * 10 + right; }\n        export function run(counter: mut<Pixel>, pixel: mut<Pixel>): int32 {\n            advance(select(counter, pixel).red);\n            return pair(next(counter), next(counter));\n        }\n    ",
+    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/@entry\";\n\n        const pixel = {red: 41}, counter = {red: 0};\n        assert.equal(api.run(counter, pixel), 23);\n        assert.equal(counter.red, 3);\n        assert.equal(pixel.red, 42);\n    "
+  },
+  "runs": [
+    {
+      "arguments": [
+        "run1.mjs"
+      ],
+      "environment": {}
+    }
+  ],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "Node",
+      "launcher": null,
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "run",
+          "parameters": [
+            "Direct",
+            "Direct"
+          ],
+          "result": "Direct"
+        }
+      ],
+      "bindings": []
+    },
+    "runs": [
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      }
+    ]
+  }
+}

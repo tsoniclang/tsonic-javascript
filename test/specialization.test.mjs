@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calls, check, reader } from "./support/checked.mjs";
+import { counted } from "./support/calls.mjs";
 import { compile, exercise } from "./support/project.mjs";
 import { fixture } from "./support/recorder.mjs";
 
@@ -86,20 +86,10 @@ test("C05 each sample demand shares code by width and reads again every time", (
             }
             function ordinary(n: int32): int32 { return n; }
             export function runtime(n: int32): int32 { return ordinary(4) + ordinary(n); }
-            export function main(): void {}
         `,
     };
-    const {program} = check(files);
-    const selected = calls(program, "readSamples").map(call => call.entry);
-    const sizes = selected.map(ref => reader.staticLow(program, ref));
-    assert.deepEqual(sizes, [4, 4, 8, 1024, 1024]);
-    assert.ok(reader.sameEntry(selected[0], selected[1]) && reader.sameEntry(selected[3], selected[4]));
-    assert.ok(!reader.sameEntry(selected[0], selected[2]) && !reader.sameEntry(selected[3], selected[2]));
-    const dynamic = calls(program, "ordinary");
-    assert.equal(dynamic.length, 2);
-    assert.ok(reader.sameEntry(dynamic[0].entry, dynamic[1].entry));
     const output = compile(files, { names: ["blocks", "large", "runtime"] });
-    exercise(output, `
+    const count = counted(output.cwd, env => exercise(output, `
         const a = {count:0}, b = {count:0};
         assert.deepEqual(api.blocks(a), {first:1, second:5, third:9});
         assert.equal(a.count, 16);
@@ -107,7 +97,10 @@ test("C05 each sample demand shares code by width and reads again every time", (
         assert.equal(b.count, 2048);
         assert.equal(api.runtime(7), 11);
         assert.equal(api.runtime(-6), -2);
-    `);
+    `, { env }));
+    // The widths 4, 8 and 1024 are three functions. A number that is only an argument makes no second one.
+    assert.deepEqual(count("readSamples"), [1, 2, 2]);
+    assert.deepEqual(count("ordinary"), [4]);
 });
 
 test("C06–08 required loops and recursion agree with live code at two downstream widths", () => {

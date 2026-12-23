@@ -1,21 +1,24 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compile, exercise } from "./support/project.mjs";
+import { compile, exercise, text } from "./support/project.mjs";
 
 function fixture(root, names, worker) {
     const source = readFileSync(new URL("cost/" + root, import.meta.url), "utf8");
     const output = compile({[root]: source}, {root, names, worker});
-    const js = readFileSync(output.cwd + "/out/" + output.modules[0], "utf8");
-    assert.doesNotMatch(js, /\b(?:Proxy|Reflect|checkSource|TypeRef|originParameter)\b/);
-    return {output, js};
+    // The output does not look at types while it runs.
+    for (const file of [...output.modules, ...output.runtime.map(name => "runtime/" + name)]) {
+        assert.doesNotMatch(text(output, file), /\b(?:Proxy|Reflect|checkSource|TypeRef|originParameter)\b/);
+    }
+    return output;
 }
 
 test("cost controls cover ordinary and guarded operations before timing", () => {
-    const {output, js} = fixture("loops.ts",
+    const output = fixture("loops.ts",
         ["scalar","guarded","indexed","location","specialized","dispatch","closure","cleanup"], false);
-    assert.match(js, /\$index\(/);
-    assert.match(js, /\$OverflowInt32\(/);
+    // The measured programs contain the checks.
+    assert.match(text(output, output.modules[0]), /\bbounds\(/);
+    assert.match(text(output, output.modules[0]), /\boverflow\(/);
     exercise(output, `
         const row = [1,2,3,4,5,6,7,8];
         assert.equal(api.scalar(9), 36);
@@ -32,9 +35,9 @@ test("cost controls cover ordinary and guarded operations before timing", () => 
 
 for (const worker of [false, true]) {
     test("cost controls cover retain and weak upgrade with worker=" + worker, () => {
-        const {output, js} = fixture("shared.ts", ["retain","upgrade"], worker);
-        assert.equal(js.includes("BigUint64Array"), worker);
-        assert.equal(js.includes("Atomics.compareExchange"), worker);
+        const output = fixture("shared.ts", ["retain","upgrade"], worker);
+        // Only a worker pays for a count in shared memory.
+        assert.deepEqual(output.runtime, ["atomic.mjs", worker ? "shared-worker.mjs" : "shared.mjs"]);
         exercise(output, `
             assert.equal(api.retain(100), 100);
             assert.equal(api.upgrade(100), 100);
@@ -43,9 +46,8 @@ for (const worker of [false, true]) {
 }
 
 test("cost controls use real atomic storage and the worker mutex", () => {
-    const {output, js} = fixture("worker.ts", ["atomic","locked"], true);
-    assert.match(js, /Atomics\.wait/);
-    assert.match(js, /Atomics\.notify/);
+    const output = fixture("worker.ts", ["atomic","locked"], true);
+    assert.deepEqual(output.runtime, ["atomic.mjs", "fault.mjs", "mutex.mjs"]);
     exercise(output, `
         assert.equal(api.atomic(100), 100);
         assert.equal(api.locked(100), 100);
@@ -63,9 +65,9 @@ test("literal names stay ordinary data, including a field named __proto__", () =
         export function fresh():Row { return item; }
         export function twice(row:Row):Row { return row; }
     `}, {names:["fresh","twice"]});
-    const text = readFileSync(output.cwd + "/out/" + output.modules[0], "utf8");
-    assert.match(text, /"code": 42/);
-    assert.doesNotMatch(text, /\["code"\]:/);
+    // A computed name costs time in an object literal. Only this one needs it.
+    assert.match(text(output, output.modules[0]), /\["__proto__"\]:/);
+    assert.doesNotMatch(text(output, output.modules[0]), /\["code"\]:/);
     exercise(output, `
         const row = api.fresh();
         const other = api.twice(row);
@@ -80,10 +82,9 @@ test("literal names stay ordinary data, including a field named __proto__", () =
     `);
 });
 
-test("private constants stay inside field comparisons even when other uses escape", () => {
-    const source = `
+const escaping = field => `
         class Tag implements ImplicitlyCopyable {
-            readonly code: uint32;
+            ${field}: uint32;
             constructor(code: uint32) { this.code = code; }
             matches(other: Tag): boolean { return this.code === other.code; }
             forward(other: Tag): Tag { return other; }
@@ -93,9 +94,28 @@ test("private constants stay inside field comparisons even when other uses escap
         export function fresh(): Tag { return value; }
         export function through(x: Tag): Tag { return x.forward(value); }
     `;
-    const output = compile({"main.ts": source}, {names:["compare", "fresh", "through"]});
-    const text = readFileSync(output.cwd + "/out/" + output.modules[0], "utf8");
-    assert.equal(text.match(/const \$constant\d+ = /g)?.length, 1);
+
+// The object is written once, and a comparison reads it without a copy.
+function escaped(field) {
+    const output = compile({"main.ts": escaping(field)}, {names:["compare", "fresh", "through"]});
+    const written = text(output, output.modules[0]);
+    assert.equal(written.match(/\bcode: 42\b/g)?.length, 1);
+    assert.doesNotMatch(written.match(/^function compare\([^]*?^}/m)[0], /copy|code:/);
+    return output;
+}
+
+test("a private constant that outside code may not change is the same object everywhere", () => {
+    exercise(escaped("readonly code"), `
+        const x = api.fresh();
+        assert.equal(api.through(x), x);
+        assert.equal(api.fresh(), x);
+        assert.equal(api.compare(x, { code: 42 }), true);
+        assert.equal(api.compare(x, { code: 7 }), false);
+    `);
+});
+
+test("private constants stay inside field comparisons even when other uses escape", () => {
+    const output = escaped("code");
     exercise(output, `
         const x = api.fresh();
         const y = api.through(x);

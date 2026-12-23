@@ -1,5 +1,5 @@
-// Same public inputs, wrapping semantics, fault information, ownership and
-// synchronization as the corresponding Tsonic loops.
+// The loops as one would write them by hand: the same inputs, wrapping, information in an error, counts of owners and
+// locks as in the Tsonic programs, and nothing slower than necessary.
 import { threadId } from "node:worker_threads";
 
 export function scalar(n) {
@@ -18,7 +18,7 @@ export function guarded(n) {
     let sum = 0;
     for (let i = 0; i < n; i++) {
         sum += i & 7;
-        if (sum < -2147483648 || sum >= 2147483648) fault("Overflow", "Add", 321, 339);
+        if (sum !== (sum | 0)) fault("Overflow", "Add", 321, 339);
     }
     return sum;
 }
@@ -27,7 +27,7 @@ export function indexed(n, row) {
     let sum = 0;
     for (let i = 0; i < n; i++) {
         const k = i & 7;
-        if (k >= row.length) fault("Bounds", "Index", 506, 516);
+        if (k >= 8) fault("Bounds", "Index", 506, 516);
         sum = (sum + row[k]) | 0;
     }
     return sum;
@@ -109,30 +109,30 @@ export function locked(n) {
 
 function closeCopy(h) {
     try { return Atomics.load(h.value, 0); }
-    finally { h.owners -= 1n; }
+    finally { h.owners -= 1; }
 }
 export function retain(n) {
-    const h = {owners: 1n, value: cell(1)};
+    const h = {owners: 1, value: cell(1)};
     let sum = 0;
     try {
         for (let i = 0; i < n; i++) {
-            h.owners += 1n;
+            h.owners += 1;
             sum = (sum + closeCopy(h)) | 0;
         }
         return sum;
-    } finally { h.owners -= 1n; }
+    } finally { h.owners -= 1; }
 }
 export function upgrade(n) {
-    const h = {owners: 1n, value: cell(1)};
+    const h = {owners: 1, value: cell(1)};
     let sum = 0;
     try {
         for (let i = 0; i < n; i++) {
-            if (h.owners === 0n) continue;
-            h.owners += 1n;
+            if (h.owners === 0) continue;
+            h.owners += 1;
             sum = (sum + closeCopy(h)) | 0;
         }
         return sum;
-    } finally { h.owners -= 1n; }
+    } finally { h.owners -= 1; }
 }
 
 function workerHandle() {

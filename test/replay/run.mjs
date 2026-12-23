@@ -1,12 +1,41 @@
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
-import { loadCompiler } from "../../scripts/load-compiler.mjs";
-import { sources } from "./source.mjs";
-import { targets } from "./targets.mjs";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { availableParallelism } from "node:os";
+import { join, resolve } from "node:path";
+import { caseNames, readCase, selected, writeCase } from "./cases.mjs";
+import { complaints } from "./difference.mjs";
+import { intended } from "./intended.mjs";
+import { outcome } from "./outcome.mjs";
 
-const [compiler,group,input,output]=process.argv.slice(2);
-if (!output || !["source","target"].includes(group)) throw Error("Expected COMPILER source|target INPUT NEW_DIRECTORY");
-const api = compiler === "--package" ? await import("@tsonic/javascript") : await loadCompiler(resolve(compiler));
-mkdirSync(output);
-if (group==="source") sources(api,resolve(input),resolve(output));
-else await targets(api,resolve(input),resolve(output));
+const words = process.argv.slice(2);
+const exact = words[0] === "--exact";
+const [mode, driver, ...choices] = exact ? words.slice(1) : words;
+if (mode !== "compare" && (mode !== "record" || exact) || !driver) {
+    throw new Error("Usage: node test/replay/run.mjs [--exact] compare DRIVER [CASE ...] | record DRIVER [CASE ...]");
+}
+
+await mkdir(".temp", { recursive: true });
+const work = await mkdtemp(resolve(".temp/replay-"));
+const names = await caseNames(), chosen = selected(names, choices);
+const rows = new Map(exact ? [] : intended.map(row => [row.name, row]));
+for (const name of rows.keys()) if (!names.includes(name)) throw new Error("A row for a case that does not exist: " + name);
+
+const reports = new Map();
+async function handle(name) {
+    const content = await readCase(name);
+    const found = await outcome(content, resolve(driver), join(work, name));
+    if (mode === "record") await writeCase(name, { ...content, recorded: found });
+    else reports.set(name, complaints(content.recorded, found, rows.get(name)));
+}
+
+const waiting = [...chosen];
+await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
+    while (waiting.length > 0) await handle(waiting.shift());
+}));
+
+if (mode === "record") console.log(chosen.length + " cases recorded");
+else {
+    const different = chosen.filter(name => reports.get(name).length > 0);
+    for (const name of different) for (const text of reports.get(name)) console.log(name + " " + text);
+    console.log(chosen.length + " cases, " + different.length + " with an unexpected outcome, in " + work);
+    if (different.length > 0) process.exitCode = 1;
+}

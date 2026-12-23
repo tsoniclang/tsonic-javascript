@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const driver = fileURLToPath(new URL("driver.js", import.meta.resolve("@tsonic/javascript")));
 
 export function sandbox(files = {}) {
-    const parent = resolve(process.env.TSONIC_CASE_DIR || process.env.TMPDIR || ".temp");
+    const parent = resolve(process.env.TMPDIR || ".temp");
     mkdirSync(parent, { recursive: true });
     const cwd = mkdtempSync(join(parent, "tsonic-js-"));
     write(cwd, "package.json", '{"type":"module","private":true}');
@@ -26,13 +26,20 @@ export function run(cwd, args, { env = {}, status = 0 } = {}) {
     assert.ifError(result.error);
     assert.equal(result.status, status, args.join(" ") + "\n" + result.stdout + result.stderr);
     if (status === 0) assert.equal(result.stderr, "");
-    if (process.env.TSONIC_CASE_DIR && existsSync(join(cwd,"case.json"))) {
-        const { NODE_V8_COVERAGE, ...overrides } = env;
-        const row = {args, env:overrides, coverage:Boolean(NODE_V8_COVERAGE), status,
-            stdout:result.stdout, stderr:result.stderr.replaceAll(cwd, "<project>")};
-        appendFileSync(join(cwd,"runs.jsonl"),JSON.stringify(row)+"\n");
-    }
     return result;
+}
+
+// The files that some files of the output import, directly or through others.
+function imported(out, files) {
+    const found = new Set(files);
+    for (const file of found) {
+        const text = readFileSync(join(out, file), "utf8");
+        for (const [, path] of text.matchAll(/^(?:import|export) .*?"(\.[^"]+)";$/gm)) {
+            const target = relative(out, resolve(out, dirname(file), path));
+            if (!target.startsWith("..")) found.add(target);
+        }
+    }
+    return found;
 }
 
 let serial = 0;
@@ -64,10 +71,6 @@ export function compile(files, options = {}) {
     for (const name of names ?? []) args.push("--export", name);
     args.push(...Object.keys(files).filter(file => file !== root));
     const { stdout, stderr } = run(cwd, args, { status: reject ? 1 : 0 });
-    if (process.env.TSONIC_CASE_DIR) {
-        write(cwd,"case.json",JSON.stringify({root, files:[root,...Object.keys(files).filter(f=>f!==root)],
-            names, worker:!!worker, contracts, bindings, accepted:!reject, diagnostic:stderr}));
-    }
     const out = join(cwd, "out");
     if (reject) {
         assert.equal(stdout, "");
@@ -81,9 +84,13 @@ export function compile(files, options = {}) {
     const modules = readdirSync(out).filter(file => /^module\d+\.mjs$/.test(file));
     assert.ok(modules.length > 0);
     const launchers = names ? [] : worker ? ["start.mjs", "worker.mjs"] : ["start.mjs"];
-    assert.deepEqual(readdirSync(out).sort(), [...modules, ...launchers, "manifest.json"].sort());
+    const runtime = existsSync(join(out, "runtime")) ? readdirSync(join(out, "runtime")).sort() : [];
+    const top = [...modules, ...launchers, "manifest.json", ...(runtime.length > 0 ? ["runtime"] : [])];
+    assert.deepEqual(readdirSync(out).sort(), top.sort());
+    const used = [...imported(out, [...modules, ...launchers])].filter(file => file.startsWith("runtime"));
+    assert.deepEqual(used.map(file => basename(file)).sort(), runtime);
     assert.deepEqual(stdout.trim().split("\n").sort(), [...modules, ...launchers].map(file => join(out, file)).sort());
-    return { cwd, modules, manifest, worker };
+    return { cwd, modules, manifest, worker, runtime };
 }
 
 export function inert({ cwd, modules, worker }) {
@@ -95,8 +102,11 @@ export function inert({ cwd, modules, worker }) {
     }
 }
 
-export function exercise({ cwd, manifest, worker }, body) {
+// The text of a module of the output, for a test of what it costs.
+export function text({ cwd }, file) { return readFileSync(join(cwd, "out", file), "utf8"); }
+
+export function exercise({ cwd, manifest, worker }, body, options) {
     const path = "./out/" + manifest.entries[0].module;
     const script = 'import assert from "node:assert/strict";\nimport * as api from "' + path + '";\n' + body;
-    assert.equal(execute(cwd, script, worker).stdout, "");
+    assert.equal(execute(cwd, script, worker, options).stdout, "");
 }

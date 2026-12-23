@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { compile, exercise } from "./support/project.mjs";
 import { traced } from "./support/trace.mjs";
-import { check, reader } from "./support/checked.mjs";
+import { counted } from "./support/calls.mjs";
 
 test("short circuit, coalescing and assignment execute only the reached operands in order", () => {
     traced(`
@@ -153,24 +153,15 @@ test("readers borrow caller storage and moved closures keep their own snapshot",
             const g = snapshot(n);
             return run(f) + run(g);
         }
-        export function main(): void {}
     `;
-    const files = { "main.ts": source };
-    const {program, result} = check(files);
-    const runs = Array.from({ length: reader.entryCount(result) }, (_,i) => i)
-        .filter(i => reader.entryName(result,i) === "run");
-    assert.equal(runs.length, 1);
-    const entry = reader.entryAt(program,runs[0]);
-    const child = node => reader.child(program,node,0);
-    const invocation = child(child(reader.bodyOf(program,entry)));
-    assert.equal(reader.endpoint(program, entry, invocation), "CallableValueEndpoint");
-    assert.equal(reader.calleeKind(program, entry, invocation), "ParameterRead");
-
-    exercise(compile(files, { names: ["choose", "read"] }), `
+    const output = compile({ "main.ts": source }, { names: ["choose", "read"] });
+    const count = counted(output.cwd, env => exercise(output, `
         assert.equal(api.choose(true), 1);
         assert.equal(api.choose(false), 2);
         assert.equal(api.read(21), 42);
-    `);
+    `, { env }));
+    // One function `run` for all closures: each of the three calls of the script reaches it, the last one twice.
+    assert.deepEqual(count("run"), [4]);
 });
 
 test("effectful callback selection precedes arguments, and exclusive captures survive a fault", () => {
@@ -215,15 +206,13 @@ test("a named callback and a contextual arrow forward the same live view", () =>
     `);
 });
 
-test("example selector writes through a callable return and uses one addressable channel", () => {
+test("example selector writes through a callable return and takes the channel itself", () => {
     const source = readFileSync(new URL("../examples/selector.ts", import.meta.url), "utf8");
     const output = compile({ "main.ts": source }, { names: ["amplify"] });
-    assert.deepEqual(output.manifest.entries[0].parameters, ["Cell", "Direct"]);
+    assert.deepEqual(output.manifest.entries[0].parameters, ["Direct", "Direct"]);
     exercise(output, `
         const channel = { level: 3 };
-        const slot = [channel];
-        api.amplify(slot, 39);
-        assert.equal(slot[0], channel);
+        api.amplify(channel, 39);
         assert.equal(channel.level, 42);
     `);
 });

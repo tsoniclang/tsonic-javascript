@@ -1,0 +1,83 @@
+{
+  "arguments": [
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "numberOr",
+    "--export",
+    "textOr",
+    "--export",
+    "truthOr",
+    "--export",
+    "fromNull",
+    "--export",
+    "fromUndefined"
+  ],
+  "files": {
+    "main.ts": "\n        export function numberOr(v: int32 | null): int32 { return v ?? 17; }\n        export function textOr(v: string | undefined): string { return v ?? \"fallback\"; }\n        export function truthOr(v: boolean | null | undefined): boolean { return v ?? true; }\n        export function fromNull(): boolean { return truthOr(null); }\n        export function fromUndefined(): boolean { return truthOr(undefined); }\n    ",
+    "run1.mjs": "import assert from \"node:assert/strict\";\nimport * as api from \"./out/@entry\";\n\n        assert.equal(api.numberOr(0), 0);\n        assert.equal(api.numberOr(null), 17);\n        assert.equal(api.textOr(\"\"), \"\");\n        assert.equal(api.textOr(null), \"fallback\");\n        assert.equal(api.truthOr(false), false);\n        assert.equal(api.fromNull(), true);\n        assert.equal(api.fromUndefined(), true);\n    "
+  },
+  "runs": [
+    {
+      "arguments": [
+        "run1.mjs"
+      ],
+      "environment": {}
+    }
+  ],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "Node",
+      "launcher": null,
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "numberOr",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "textOr",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "truthOr",
+          "parameters": [
+            "Direct"
+          ],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "fromNull",
+          "parameters": [],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "fromUndefined",
+          "parameters": [],
+          "result": "Direct"
+        }
+      ],
+      "bindings": []
+    },
+    "runs": [
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      }
+    ]
+  }
+}

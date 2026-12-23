@@ -1,0 +1,115 @@
+{
+  "arguments": [
+    "--contracts",
+    "contracts.json",
+    "--providers",
+    "providers.json",
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "run",
+    "--export",
+    "plain",
+    "foreign.ts"
+  ],
+  "files": {
+    "child.mjs": "export function init() { console.log(\"ready\"); }",
+    "contracts.json": "{\"modules\":[{\"source\":\"foreign.ts\",\"revision\":\"native-1\",\"text\":\"export declare function init():void;\\n\",\"operations\":[{\"start\":0,\"parameters\":[],\"failure\":\"Never\",\"affinity\":\"Independent\",\"reentrant\":false,\"obligation\":null}]}]}",
+    "foreign.ts": "export declare function init():void;\n",
+    "main.ts": "\n        import { init } from \"./foreign.js\";\n        export function run():void { init(); }\n        export function plain():int32 { return 42; }\n    ",
+    "provider.mjs": "export { init } from \"./child.mjs\";",
+    "providers.json": "{\"bindings\":[{\"source\":\"foreign.ts\",\"start\":0,\"revision\":\"native-1\",\"specifier\":\"../provider.mjs\",\"symbol\":\"init\",\"convention\":\"Values\",\"evidence\":{\"artifact\":\"2213b747f8a3218de665027f5ae9426d5f35aac0167c52fe6dc2e7c4e752b417\",\"dependencyClosure\":\"5a7f741781aaeb7ca57e8bf22b8fed1fc5b8bcf80c8fe01133801dcd053f08f0\",\"profile\":\"Node\",\"inert\":true,\"importOnlyRun\":\"static+dynamic/v26.13.1/5a7f741781aaeb7ca57e8bf22b8fed1fc5b8bcf80c8fe01133801dcd053f08f0/8a6de9f6cae939dd3ce8d188aabed955c2612a9bb729977af167fab7413ccf69\"}}]}",
+    "run1.mjs": "import \"./out/module0.mjs\";",
+    "run2.mjs": "await import(\"./out/module0.mjs\");",
+    "run3.mjs": "const api=await import(\"./out/@entry\"); if(api.plain()!==42) throw Error();",
+    "run4.mjs": "const api=await import(\"./out/@entry\"); if(api.plain()!==42) throw Error();api.run();"
+  },
+  "runs": [
+    {
+      "arguments": [
+        "run1.mjs"
+      ],
+      "environment": {}
+    },
+    {
+      "arguments": [
+        "run2.mjs"
+      ],
+      "environment": {}
+    },
+    {
+      "arguments": [
+        "run3.mjs"
+      ],
+      "environment": {}
+    },
+    {
+      "arguments": [
+        "run4.mjs"
+      ],
+      "environment": {}
+    }
+  ],
+  "recorded": {
+    "result": "accepted",
+    "manifest": {
+      "profile": "Node",
+      "launcher": null,
+      "entries": [
+        {
+          "module": "module0.mjs",
+          "name": "run",
+          "parameters": [],
+          "result": "Direct"
+        },
+        {
+          "module": "module0.mjs",
+          "name": "plain",
+          "parameters": [],
+          "result": "Direct"
+        }
+      ],
+      "bindings": [
+        {
+          "source": "foreign.ts",
+          "start": 0,
+          "revision": "native-1",
+          "specifier": "../provider.mjs",
+          "symbol": "init",
+          "convention": "Values",
+          "evidence": {
+            "artifact": "2213b747f8a3218de665027f5ae9426d5f35aac0167c52fe6dc2e7c4e752b417",
+            "dependencyClosure": "5a7f741781aaeb7ca57e8bf22b8fed1fc5b8bcf80c8fe01133801dcd053f08f0",
+            "importOnlyRun": "static+dynamic/v26.13.1/5a7f741781aaeb7ca57e8bf22b8fed1fc5b8bcf80c8fe01133801dcd053f08f0/8a6de9f6cae939dd3ce8d188aabed955c2612a9bb729977af167fab7413ccf69",
+            "inert": true,
+            "profile": "Node"
+          }
+        }
+      ]
+    },
+    "runs": [
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      },
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      },
+      {
+        "status": 0,
+        "output": "",
+        "error": null
+      },
+      {
+        "status": 0,
+        "output": "ready\n",
+        "error": null
+      }
+    ]
+  }
+}

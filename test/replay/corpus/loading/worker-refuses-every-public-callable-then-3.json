@@ -1,0 +1,26 @@
+{
+  "arguments": [
+    "--worker",
+    "--out",
+    "out",
+    "--library",
+    "main.ts",
+    "--export",
+    "then",
+    "leaf.ts"
+  ],
+  "files": {
+    "leaf.ts": "export function other(): int32 { return 17; }",
+    "main.ts": "export { other as then } from \"./leaf.js\";"
+  },
+  "runs": [],
+  "recorded": {
+    "result": "refused",
+    "diagnostics": [
+      {
+        "code": "JS_NAME",
+        "place": "leaf.ts@0"
+      }
+    ]
+  }
+}

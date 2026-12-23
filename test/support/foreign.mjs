@@ -38,7 +38,7 @@ export function qualify(cwd, provider, operations, dependencies = []) {
 }
 
 export function foreign(program, names, operations, options = {}) {
-    const text = operations.map(row=>"export declare function " + row.declaration + ";\n").join("");
+    const text = (options.header ?? "") + operations.map(row=>"export declare function " + row.declaration + ";\n").join("");
     const files = { [source]:text, "main.ts":program };
     const cwd = sandbox(files);
     const contracts = [{source, revision, text, operations:operations.map(row=>({

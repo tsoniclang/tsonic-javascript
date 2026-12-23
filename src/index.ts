@@ -1,94 +1,73 @@
-import { concat, join3, join4, join5, join6 } from "./text.js";
-import { inputAt } from "./platform/input.js";
-import { Error, move, type uint32 } from "./platform/core.js";
-import { appendRow, createList, editRow, item, rowCount } from "./platform/rows.js";
-import type { CheckedProgram } from "@tsonic/host";
-import { Body } from "./body.js";
-import { Frame } from "./frame.js";
-import { planLocations } from "./locations.js";
-import { Plan } from "./plan.js";
-import { JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, type JavaScriptArgument, type NodeESM, type JavaScriptBinding } from "./project.js";
-import { identifier, quote } from "./text.js";
+import { Id } from "@base/id";
+import type { ExternalKey } from "@core/key";
+import { invalidRange, isUint32 } from "@platform/core";
+import { appendRow, createList, type List } from "@platform/list";
+import type { Entry, External } from "@program/boundary";
+import type { Program } from "@program/program";
+import type { ModuleKey } from "@source/project";
+import { type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
+import { emitProject, type JavaScriptEmission } from "./project/emission.js";
+import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
+    ProviderFunction } from "./selection/bindings.js";
+import { ExportName, JavaScriptOptions } from "./selection/options.js";
 
-export { JavaScriptBinding, JavaScriptSelection, LoadingEvidence, NodeESM } from "./platform/defaults.js";
-export type { JavaScriptArgument, JavaScriptResult, JavaScriptDiagnostic, JavaScriptEmission, JavaScriptExport, JavaScriptFile, JavaScriptProject, TargetCode } from "./project.js";
+// For a caller in JavaScript: positions and texts, and objects that another function of this file returned.
 
-export function emitJavaScript(CheckedProgram: CheckedProgram, options: NodeESM): JavaScriptEmission {
-    let plan = new Plan(CheckedProgram, options);
-    plan.roots(CheckedProgram, options);
-    if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
-    planLocations(CheckedProgram, options, plan);
-    if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
-    for (let i: uint32 = 0; i < rowCount(plan.entries); i += 1) {
-        const proc = item(plan.entries, i);
-        const module = proc.module;
-        const entry = CheckedProgram.entry(proc.ref);
-        const declaration = CheckedProgram.declaration(entry.value().declaration());
-        const signature = CheckedProgram.type(entry.value().callableType());
-        const output = CheckedProgram.type(signature.value().resultType());
-        const result = declaration.value().functionKind() === "Ordinary" ? entry.value().resultType() : output.value().typeArgument(0);
-        const ctx = new Frame(CheckedProgram, options, i, proc.ref, result);
-        let body = new Body(plan, i);
-        const text = body.render(ctx);
-        if (plan.diagnostic !== null) return new JavaScriptEmission(null, plan.diagnostic);
-        appendRow(editRow(plan.modules, module).definitions, text);
+// Nothing after this file asks whether a position is an unsigned number of 32 bits.
+function position(value: uint32): uint32 {
+    if (!isUint32(value)) invalidRange("Invalid position");
+    return value;
+}
+
+export function createOptions(worker: boolean): JavaScriptOptions { return new JavaScriptOptions(worker ? profileWorker : profileMain); }
+
+export function selectName(options: mut<JavaScriptOptions>, root: uint32, name: string): void {
+    options.select(new ExportName(new Id<ModuleKey>(position(root)), name));
+}
+
+export function selectEntry(options: mut<JavaScriptOptions>, entry: uint32): void { options.select(new Id<Entry>(position(entry))); }
+
+// The declaration of an external function: its module, the offset there, its name, and how a module function gets its inputs.
+export class ExternalSite implements ImplicitlyCopyable {
+    readonly source: string;
+    readonly start: uint32;
+    readonly name: string;
+    readonly locations: boolean;
+    readonly arity: uint32;
+
+    constructor(source: string, external: External, loans: uint32) {
+        this.source = source;
+        this.start = external.rules.start;
+        this.name = external.name;
+        this.locations = loans !== 0;
+        this.arity = external.signature.inputs.count + loans;
     }
-    let exports = createList<JavaScriptExport>();
-    for (let i: uint32 = 0; i < rowCount(plan.publications); i += 1) {
-        const publication = item(plan.publications, i);
-        const path = item(plan.modules, publication.module).path;
-        const name = publication.name;
-        const proc = item(plan.entries, publication.proc);
-        let parameters = createList<JavaScriptArgument>();
-        for (let k: uint32 = 0; k < rowCount(proc.homes); k += 1) {
-            const home = plan.homes.at(item(proc.homes, k));
-            const mode: JavaScriptArgument = !home.indirect ? "Direct" : home.dynamic || home.selector === null ? "Location" : "Cell";
-            appendRow<JavaScriptArgument>(parameters, mode);
-        }
-        appendRow(exports, new JavaScriptExport(proc.ref, path, name, move(parameters),
-            plan.homes.at(proc.result).indirect ? "Location" : "Direct"));
-        const own = publication.module === proc.module;
-        const local = own ? proc.name : plan.linkName(proc);
-        const alias = name === local ? "" : concat(" as ", (identifier(name) ? name : quote(name)));
-        const from = own ? "" : concat(" from ", quote(concat("./", item(plan.modules, proc.module).path)));
-        appendRow(editRow(plan.modules, publication.module).definitions, join6("export { ", local, alias, " }", from, ";"));
+}
+
+export function externals(program: Program): List<ExternalSite> {
+    let result = createList<ExternalSite>();
+    for (let position: uint32 = 0; position < program.rows.externals.count(); position += 1) {
+        const row = program.rows.externals.at(new Id<ExternalKey>(position));
+        appendRow(result, new ExternalSite(program.rows.modules.at(row.module).name, row, places(program, row)));
     }
-    for (let i: uint32 = 0; i < rowCount(plan.entries); i += 1) {
-        const proc = item(plan.entries, i);
-        if (proc.linked && !proc.publishesOwnName) {
-            const link = plan.linkName(proc);
-            const alias = link === proc.name ? "" : concat(" as ", link);
-            appendRow(editRow(plan.modules, proc.module).definitions, join4("export { ", proc.name, alias, " };"));
-        }
-    }
-    let files = createList<JavaScriptFile>();
-    const sources = CheckedProgram.modules();
-    for (let i: uint32 = 0; i < rowCount(plan.modules); i += 1) {
-        const module = item(plan.modules, i);
-        const key = CheckedProgram.source(sources.at(module.unit)).value().key();
-        appendRow(files, new JavaScriptFile(module.path, module.render(), key));
-    }
-    let launcher: string | null = null;
-    const main = plan.main;
-    if (main !== null) {
-        launcher = "start.mjs";
-        const proc = item(plan.entries, main);
-        const path = item(plan.modules, proc.module).path;
-        const head = join5("import { ", CheckedProgram.entry(proc.ref).value().name(), " as run } from ", quote(concat("./", path)), ";");
-        const entry = concat(head, "\nrun();\n");
-        if (options.worker) {
-            const bootstrap = join3("import { isMainThread, Worker } from \"node:worker_threads\";\n",
-                "if (isMainThread) new Worker(new URL(\"./worker.mjs\", import.meta.url));\n",
-                "else await import(\"./worker.mjs\");\n");
-            appendRow(files, new JavaScriptFile(launcher, bootstrap, null));
-            appendRow(files, new JavaScriptFile("worker.mjs", entry, null));
-        } else appendRow(files, new JavaScriptFile(launcher, entry, null));
-    }
-    let bindings = createList<JavaScriptBinding>();
-    for (let i: uint32 = 0; i < rowCount(plan.bindings); i += 1) {
-        const binding = inputAt(options.bindings, item(plan.bindings, i));
-        if (binding === null) throw new Error("Missing selected provider");
-        appendRow(bindings, binding);
-    }
-    return new JavaScriptEmission(new JavaScriptProject(move(files), move(exports), launcher, move(bindings)), null);
+    return move(result);
+}
+
+export function providerFunction(specifier: string, symbol: string, locations: boolean): ProviderFunction {
+    return new ProviderFunction(specifier, symbol, locations ? conventionLocations : conventionValues);
+}
+
+// Covers the implementation and everything that is loaded with it.
+export function loadingEvidence(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean,
+    worker: boolean): LoadingEvidence {
+    return new LoadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker ? profileWorker : profileMain);
+}
+
+export function bindExternal(options: mut<JavaScriptOptions>, external: uint32, revision: string, target: ProviderFunction,
+    evidence: LoadingEvidence): void {
+    options.bind(new ExternalBinding(new Id<ExternalKey>(position(external)), revision, target, evidence));
+}
+
+export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission {
+    return emitProject(program, options);
 }
