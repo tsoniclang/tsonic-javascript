@@ -18,7 +18,7 @@ import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type T
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Pin, Unpin, Write } from "@core/transfer";
 import { always, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, ReleaseList, type ReleaseListId, type ReleaseStep, ScopeExit } from "@core/release";
-import type { Run } from "@core/run";
+import { Run } from "@core/run";
 import { Facts, OperationFacts, Verified } from "@core/verified";
 import type { Declaration } from "@names/declaration";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
@@ -31,9 +31,10 @@ import { compareIdentity, type CompareSubject, compareText, compareTruth, modeCh
     type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual, relationNotEqual } from "@types/operators";
 import { Delivery } from "@core/delivery";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/function";
-import { ArmPart, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@core/layout";
+import { Application, type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/function";
+import { ArmPart, ClassForm, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@core/layout";
 import { Program, ProgramRows } from "@program/program";
+import type { Lines } from "@source/position";
 import { CallSignature, Definition, Input } from "@core/signature";
 import { ExternalRules, OperationRule, type ParameterRule } from "@source/external";
 import type { ModuleKey } from "@source/project";
@@ -212,7 +213,7 @@ export function record(builder: mut<Builder>, name: string): uint32 {
 export function layoutOf(builder: mut<Builder>, type: TypeId, name: string): void {
     const fields = builder.rows.pool.run(builder.fields);
     builder.fields.clear();
-    builder.rows.addClass(new ClassLayout(origin(), type, name, builder.reference, fields));
+    builder.rows.addClass(new ClassLayout(origin(), type, name, new ClassForm(builder.reference, null, builder.reference, null), fields));
 }
 
 export function fieldPart(builder: mut<Builder>, position: uint32, type: uint32): void {
@@ -656,7 +657,7 @@ export function instance(builder: mut<Builder>, draft: owned<Draft>, name: strin
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.instances.count();
     const named = definition(builder, name);
-    builder.rows.instances.append(new Instance(named, form, header, finish(move(draft), result)));
+    builder.rows.instances.append(new Instance(named, new Application(null, new Run<TypeRow>(0, 0)), form, header, finish(move(draft), result)));
     return position;
 }
 
@@ -691,7 +692,7 @@ export function program(builder: owned<Builder>): Program {
     builder.rows = move(noRows);
     let sites = new Table<Node, Site>();
     sites.append(new Site(new Id<ModuleKey>(0), 3, 7));
-    return new Program(move(types), move(rows), move(sites), null);
+    return new Program(move(types), move(rows), move(sites), createList<Lines>(), null);
 }
 
 // Constants. An aggregate takes the parts that were added before it.
@@ -746,7 +747,7 @@ export function module(builder: mut<Builder>, name: string): void {
 // A function that a module of the platform supplies. The inputs of the draft are its inputs.
 export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, type: uint32, mode: uint32): uint32 {
     const header = signature(builder, draft, type, mode);
-    const rules = new ExternalRules(name, new OperationRule(false, true, true, null, null), createList<ParameterRule>());
+    const rules = new ExternalRules(name, new OperationRule(false, true, true, null, null), null, createList<ParameterRule>());
     const position = builder.rows.externals.count();
     const named = definition(builder, name);
     builder.rows.externals.append(new External(named, header, move(rules)));

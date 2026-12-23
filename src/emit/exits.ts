@@ -7,7 +7,7 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { ReleaseListId, ScopeExit } from "@core/release";
 import type { Facts, Verified } from "@core/verified";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
-import type { Outline } from "./outline.js";
+import type { Outline } from "@program/outline";
 import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 

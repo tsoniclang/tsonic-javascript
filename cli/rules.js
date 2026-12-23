@@ -1,4 +1,4 @@
-// How the functions without a body in a Tsonic source behave: `<name>.rules.json` beside it, and its calls. `api` has the
+// How the functions and classes without a body in a Tsonic source behave: `<name>.rules.json` beside it, and its calls. `api` has the
 // functions of the frontend, of any generation.
 const record = value => typeof value === "object" && value !== null && !Array.isArray(value);
 const truth = value => typeof value === "boolean";
@@ -17,7 +17,12 @@ const inputFields = {
     calls: value => listOf(oneOf(...times))(value) && new Set(value).size === value.length,
     requires, values: listOf(value => Object.hasOwn(stated, typeof value)),
 };
-const wholeFields = { fails: truth, ends: truth, reenters: truth, thread, requires, inputs: Array.isArray };
+const part = value => Array.isArray(value) && value.every(word => typeof word === "string") && (value[0] === "nothing" ? value.length === 1
+    : value[0] === "parameter" ? value.length === 2 : value[0] === "loan" && value.length === 3 && ["read", "mut"].includes(value[2]));
+const wholeFields = {
+    fails: truth, ends: truth, reenters: truth, thread, requires, inputs: Array.isArray, receiver: record,
+    category: oneOf("value", "owner", "handle", "view"), identity: truth, sendable: truth, shareable: truth, contains: listOf(part),
+};
 
 function test(value, fields, where) {
     if (!record(value)) throw new Error("Expected an object for " + where);
@@ -34,12 +39,15 @@ export function rulesOf(text, path) {
     for (const [name, row] of Object.entries(rules)) {
         const where = name + " in " + path;
         test(row, wholeFields, where);
+        if (row.receiver !== undefined) test(row.receiver, inputFields, "receiver of " + where);
         for (const [position, input] of (row.inputs ?? []).entries()) test(input, inputFields, "input " + position + " of " + where);
     }
     return rules;
 }
 
 export const idOf = (instance, module, name) => instance + "/" + module + "#" + name;
+// Whether an id made here belongs to a member of a class.
+export const isMember = id => /#\w+\./.test(id);
 
 function condition(api, project, id, subject, position, value) {
     const text = typeof value === "string" ? null : value.text;
@@ -48,10 +56,11 @@ function condition(api, project, id, subject, position, value) {
 
 const word = value => typeof value === "boolean" ? value ? "yes" : "no" : value;
 
-function input(api, project, id, position, row) {
-    for (const name of ["keeps", "escapes", "accepts"]) if (row[name] !== undefined) api.stateFact(project, id, "input", position, name, word(row[name]));
-    if (row.writes !== undefined) api.stateWrites(project, id, "input", position, ...row.writes);
-    if (row.requires !== undefined) condition(api, project, id, "input", position, row.requires);
+// `subject` is "input", or "receiver" with the position 0.
+function input(api, project, id, subject, position, row) {
+    for (const name of ["keeps", "escapes", "accepts"]) if (row[name] !== undefined) api.stateFact(project, id, subject, position, name, word(row[name]));
+    if (row.writes !== undefined) api.stateWrites(project, id, subject, position, ...row.writes);
+    if (row.requires !== undefined) condition(api, project, id, subject, position, row.requires);
     if (row.calls !== undefined) api.stateCalls(project, id, position, ...times.map(name => row.calls.includes(name)));
     for (const value of row.values ?? []) api[stated[typeof value]](project, id, position, value);
 }
@@ -60,11 +69,13 @@ function input(api, project, id, position, row) {
 export function stateRules(api, project, { instance, module }, text, rules) {
     api.nameItems(project, instance, module, text);
     for (const name of Object.keys(rules)) api.nameItem(project, name, idOf(instance, module, name));
-    for (const [name, { thread, requires, inputs = [], ...facts }] of Object.entries(rules)) {
+    for (const [name, { thread, requires, receiver, inputs = [], contains = [], ...facts }] of Object.entries(rules)) {
         const id = idOf(instance, module, name);
         for (const [fact, value] of Object.entries(facts)) api.stateFact(project, id, "whole", 0, fact, word(value));
         if (requires !== undefined) condition(api, project, id, "whole", 0, requires);
         if (thread !== undefined) api.stateThread(project, id, ...typeof thread === "string" ? [thread, 0] : ["input", thread.input]);
-        for (const [position, row] of inputs.entries()) input(api, project, id, position, row);
+        for (const [part, name = null, access = null] of contains) api.stateContains(project, id, part, name, access);
+        if (receiver !== undefined) input(api, project, id, "receiver", 0, receiver);
+        for (const [position, row] of inputs.entries()) input(api, project, id, "input", position, row);
     }
 }

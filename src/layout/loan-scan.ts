@@ -14,7 +14,7 @@ import { Borrow, Move, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
-import type { Bodies } from "./bodies.js";
+import type { BodyList } from "@program/body-list";
 import { Keys, keyVaries } from "./key.js";
 import { LoanGraph } from "./loan-graph.js";
 import { LoanNodes } from "./loan-nodes.js";
@@ -28,12 +28,12 @@ const nowhere: uint32 = 0xffff_ffff;
 class LoanBody {
     readonly program: borrow<Program, program>;
     readonly shapes: borrow<Shapes, shapes>;
-    readonly bodies: borrow<Bodies, bodies>;
+    readonly bodies: borrow<BodyList, bodies>;
     readonly rows: borrow<BodyRows, program>;
     readonly body: uint32;
     readonly names: borrow<PlaceLoans, names>;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies, names: PlaceLoans, body: uint32) {
+    constructor(program: Program, shapes: Shapes, bodies: BodyList, names: PlaceLoans, body: uint32) {
         this.program = program;
         this.shapes = shapes;
         this.bodies = bodies;
@@ -72,7 +72,7 @@ export class LoanScan {
     lentSlots: Uint32Vector;
     lentTo: Uint32Vector;
 
-    constructor(program: Program, bodies: Bodies) {
+    constructor(program: Program, bodies: BodyList) {
         let nodes = new LoanNodes(program, bodies);
         nodes.addFunctions(program);
         nodes.addViews(program);
@@ -288,7 +288,7 @@ export class LoanScan {
         this.graph.key(view, key);
     }
 
-    read(this: mut<LoanScan>, program: Program, shapes: Shapes, bodies: Bodies, names: List<PlaceLoans>): void {
+    read(this: mut<LoanScan>, program: Program, shapes: Shapes, bodies: BodyList, names: List<PlaceLoans>): void {
         for (let body: uint32 = 0; body < bodies.count; body += 1) {
             const at = new LoanBody(program, shapes, bodies, rowAt(names, body), body);
             this.roles(at);

@@ -1,14 +1,15 @@
 import { Id } from "@base/id";
 import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
 import { appendRow, createList, editRow, type List, replaceRow, rowAt, rowCount } from "@platform/list";
+import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
+import type { Reach } from "@program/reach";
 import type { ModuleId } from "@source/project";
 import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
-import { callable, ExportedNames, type Publication } from "./exports.js";
+import { callable, ExportedNames } from "./exports.js";
 import type { FunctionLinks } from "./library.js";
 import type { OutputModules } from "./modules.js";
-import type { Reach } from "./reach.js";
 
 // What an import statement needs.
 export class ImportLink implements ImplicitlyCopyable {
@@ -56,7 +57,7 @@ export class Links {
     private exported: List<List<ExportLink>>;
     private names: ExportedNames;
 
-    constructor(program: Program, publications: List<Publication>, reach: Reach, modules: owned<OutputModules>,
+    constructor(program: Program, publications: List<Entry>, reach: Reach, modules: owned<OutputModules>,
         functions: owned<FunctionLinks>) {
         this.modules = move(modules);
         this.functions = move(functions);
@@ -78,11 +79,11 @@ export class Links {
     }
 
     // The names for the caller come first. Other modules use them too.
-    private publish(this: mut<Links>, row: Publication): void {
-        this.names.take(row.module, row.name);
-        this.add(row.module, new ExportLink(row.instance, row.name));
+    private publish(this: mut<Links>, row: Entry): void {
+        this.names.take(row.root, row.name);
+        this.add(row.root, new ExportLink(row.instance, row.name));
         const home = rowAt(this.instances, row.instance.position);
-        if (home.name !== null || !home.module.same(row.module)) return;
+        if (home.name !== null || !home.module.same(row.root)) return;
         const module = home.module;
         replaceRow(this.instances, row.instance.position, new Home(module, row.name));
     }

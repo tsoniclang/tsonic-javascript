@@ -57,7 +57,6 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         task.mjs
         worker.mjs
       layout/                 how values and loans are represented
-        bodies.ts             one number for each body and each slot of the program
         fixed.ts              types whose objects never change
         key.ts                what is known about the key of an address
         layout.ts             the answers of all files
@@ -67,7 +66,6 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         loan-scan.ts          the operations that make, pass on or use a loan
         loan.ts               the answers about loans
         memory.ts             the size of a type in shared memory
-        order.ts              the operations of a body as they are written
         place.ts              steps and types of a place
         release.ts            types that have something to release
         shape.ts              the form of each closed type
@@ -81,9 +79,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         links.ts              names between modules
         locks.ts              whether the output can use a `Mutex`
         modules.ts            which module becomes which file
-        operands.ts           the constants that an operation reads
         options.ts            what the caller selects
-        reach.ts              what the exported functions need
       emit/                   from operations to the tree
         array.ts              fixed arrays
         body.ts               one body, operation by operation
@@ -107,7 +103,6 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         memory.ts             load and store in shared memory
         module.ts             one output module
         number.ts             arithmetic, comparison, conversion
-        outline.ts            the blocks of a body as a tree
         place.ts              places and addresses
         plan.ts               what is known about a body before it is written
         regions.ts            which operations of a scope a `try` contains
@@ -304,8 +299,6 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | selection/options.ts | what the caller selects, one choice after the other: exports, links, main thread or worker | whether the selection is valid |
 | selection/diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
 | selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
-| selection/reach.ts | which functions, module constants and external functions those need, and which of them are used in another module | the text of anything |
-| selection/operands.ts | the constants and module constants that one operation reads | what the blocks inside it read |
 | selection/library.ts | a function without a body and the export that implements it, with the form of the call and the conversions; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
 | selection/locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
@@ -335,7 +328,7 @@ Every step before `emit` is finished for the whole program first. If one of them
 
 The last two name the declaration of the function as the place. The others come from the options and have no place.
 
-**What is emitted.** `Program` contains what any root can reach. The output contains what the selected exports reach, so a function that nobody selected needs no link. `Reach` starts at the exports and reads each body once, in the order in which bodies are found. A body needs
+**What is emitted.** `Program` contains what any root can reach. The output contains what the selected exports reach, so a function that nobody selected needs no link. `Reach` of the frontend, which gets the exports, starts there and reads each body once, in the order in which bodies are found. A body needs
 1. the functions that it calls and the external functions that it calls;
 2. functions inside its constants and inside the module constants that it reads;
 3. the bodies of its closures;

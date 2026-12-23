@@ -6,6 +6,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, th
 
 ## 1. Files
 
+The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the operations of a body as they are written (`written`), numbers its blocks (`Outline`) and finds what the exports need (`Reach`). They are in `@program`, because every target asks the same ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md), section 7).
+
 | File | Owns | Excludes |
 | --- | --- | --- |
 | layout/shape | the JavaScript form of a closed type, and whether two forms can be told apart by `typeof` | |
@@ -15,8 +17,6 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, th
 | layout/view | the names in an interface value: its fields, and for each interface the functions of its tables | the functions themselves |
 | layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
 | layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
-| layout/bodies | one number for each body (instances, then closures), for each slot, and for the result of each body. The result slots of a body have the number of its result. | |
-| layout/order | all operations of a body in written order | control flow |
 | layout/place | the storage of a place, the type after each step | expressions |
 | layout/loan-nodes | one number for each storage that can hold a loan for change | |
 | layout/loan-scan | reads all operations and adds an edge for each loan that is passed on | |
@@ -27,11 +27,10 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, th
 | layout/layout | `Layout`, which holds the answers of the files above | |
 | emit/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
 | emit/storage | for each slot the expression of its variable, its key and its array. These expressions can be used more than once. | |
-| emit/outline | the blocks of a body as a tree: the block and position of each operation, the operation that contains each block | |
 | emit/regions | for each scope the operations that its `try` contains, and whether it is a `catch` or a `finally` | the statements |
-| emit/levels | the blocks of `outline` and the `try` blocks of `regions` as one tree | |
+| emit/levels | the blocks of `Outline` and the `try` blocks of `regions` as one tree | |
 | emit/literal | which operations build an object as one literal | writing it |
-| emit/plan | what is known about a body before it is written: the answers of `outline`, `exits`, `regions` and `homes` | |
+| emit/plan | what is known about a body before it is written: the answers of `Outline`, `exits`, `regions` and `homes` | |
 | emit/depth | whether the blocks of a body are nested too deep, with those of its closures | |
 | emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
 | emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
@@ -331,7 +330,7 @@ A release that is plain is skipped: the garbage collector does it. What remains 
 
 **Lists that several exits have.** What a release writes depends on the step and on the variables of the body, and not on the exit. So `emit/tails` writes each list once, as a `Tail` of the tree: the first release and the `Tail` of the rest. An exit out of several scopes has the list of the inner scope and then the one of the next scope. The key is therefore the number of the list and the row that comes after it. For N owners and N exits the tree gets N rows for the releases, and not one row for each release of each exit. The release before a write is not in it, because it treats the flags in another way, and neither are the groups of a handler that tests a number.
 
-**The root scope** has no operation in the core. Its body is the root block, and `emit/outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
+**The root scope** has no operation in the core. Its body is the root block, and `Outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
 
 **Normal ways out.** At the end of the scope and before a `Leave`, the releases are written in place. A returned value that is not constant gets a name first.
 

@@ -6,8 +6,8 @@ import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
-import type { Bodies } from "../layout/bodies.js";
-import { blocksOf } from "../layout/order.js";
+import type { BodyList } from "@program/body-list";
+import { blocksOf } from "@program/order";
 
 const deepest: uint32 = 384;
 
@@ -25,7 +25,7 @@ class Level implements ImplicitlyCopyable {
 }
 
 // An operation with a block that is too deep, or null. The body of a closure is inside the block that builds it.
-export function tooDeep(program: Program, bodies: Bodies, instance: InstanceId): Origin | null {
+export function tooDeep(program: Program, bodies: BodyList, instance: InstanceId): Origin | null {
     let open = createList<Level>();
     const first = bodies.instance(instance);
     appendRow(open, new Level(first, bodies.code(program, first).body.root, 1));

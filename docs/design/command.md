@@ -192,27 +192,7 @@ For the second one the reader gives the folder of each described package and the
 
 A module of a Tsonic package can declare functions without a body. The code for them is in the **native file**: for `render.ts` it is `render.mjs` beside it, or in the place that `native` in `tsonic.json` names. Each function has the export with its name. Overloads share one export.
 
-`render.rules.json` beside the module says how the functions behave. For a module that exists for `js` only, it has the name of the file that is read, such as `render.js.rules.json`. It is an object with one field for each function: its name, or `name(types)` with the types of the inputs if the name has overloads.
-
-    {
-      "abs": { "fails": false, "reenters": false, "thread": "any", "requires": "nothing",
-               "inputs": [{ "requires": "minimum" }] }
-    }
-
-| Field | Values | Function of the frontend |
-| --- | --- | --- |
-| `fails`, `ends`, `reenters` | `true`, `false` | `stateFact` |
-| `thread` | `"any"`, `"program"`, or `{ "input": 0 }` | `stateThread` |
-| `requires`, also of an input | `"nothing"`, `"minimum"`, or `{ "text": "…" }` | `stateRequires` |
-| `inputs` | a list with one object for each input | |
-| `keeps` of an input | `true`, `false` | `stateFact` |
-| `escapes` of an input | `"no"`, `"result"` | `stateFact` |
-| `accepts` of an input | `"no"`, `"native"`, `"passes"` | `stateFact` |
-| `writes` of an input | two of `"none"`, `"contents"`, `"replace"`: after success, after an error | `stateWrites` |
-| `calls` of an input | a list with some of `"during"`, `"later"`, `"repeated"`, `"foreign"`, `"overlapping"` | `stateCalls` |
-| `values` of an input | a list of texts, numbers or truth values | `stateText`, `stateNumber`, `stateTruth` |
-
-The meaning is in [part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md) of the design of the frontend, section 4. `rules.js` tests the form of the file: another field or another value ends the command. Everything else is a rule of the frontend: a name without a declaration is IN10 with the id, a fact that is missing or does not fit the type is EXTERNAL01 or EXTERNAL02 at the declaration, and a declaration without rules is EXTERNAL01.
+`render.rules.json` beside the module says how the functions and classes behave. Its form is the same for every target and is in [part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md) of the design of the frontend, section 4. For a module that exists for `js` only, the file has the name of the file that is read, such as `render.js.rules.json`. `rules.js` tests the form: another field or another value ends the command.
 
 - `nameItems` gets the text of the module as the command read it, so rules and text cannot be of two states. A file with rules has no copy of the text.
 - The id of a function is the instance, the module and its name in the file.
@@ -230,6 +210,7 @@ A native file gets the values of the program as they are ([embedding](https://gi
 | Missing | What happens now |
 | --- | --- |
 | classes of a library, functions with type parameters, lists, bytes, tasks | `support.js` leaves them out with a reason (section 7) |
+| classes of a native file | `rules.js` states their rules, and a member that the program can reach is JS_PROVIDER at its declaration |
 | `addForm` (LINK08) | A module with a file for `js` and one for all targets is an error of the command. If the command took one of the two, nobody would compare them. |
 | `useAmbient` | `ambient` with a name in it is an error of the command, which names it |
 

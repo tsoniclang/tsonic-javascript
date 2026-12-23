@@ -7,7 +7,7 @@ import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import { kindCallable } from "@types/domains";
 import type { mut, uint32 } from "@platform/core";
-import { type Bodies, SlotSpace } from "./bodies.js";
+import { type BodyList, SlotSpace } from "@program/body-list";
 
 // Numbers every storage that can hold a loan for change.
 export class LoanNodes {
@@ -20,7 +20,7 @@ export class LoanNodes {
     private views: Uint32Vector;
     count: uint32;
 
-    constructor(program: Program, bodies: Bodies) {
+    constructor(program: Program, bodies: BodyList) {
         this.slots = new SlotSpace(program, bodies);
         this.outside = this.slots.count;
         this.fields = this.outside + 1;

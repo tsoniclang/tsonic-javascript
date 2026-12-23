@@ -18,8 +18,10 @@ import { Copy, Write } from "@core/transfer";
 import { Facts, Verified } from "@core/verified";
 import { createList, type List } from "@platform/list";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { Closure, Instance, ordinaryForm, taskForm } from "@core/function";
+import { Application, Closure, Instance, ordinaryForm, taskForm } from "@core/function";
 import { Program, ProgramRows } from "@program/program";
+import type { Lines } from "@source/position";
+import { Run } from "@core/run";
 import { CallSignature, Definition, Input } from "@core/signature";
 import { type EntryRow, entryRows, type ModuleRow, moduleRows } from "@public/program";
 import { ExternalRules, OperationRule, type ParameterRule } from "@source/external";
@@ -302,7 +304,7 @@ export function instance(project: mut<Project>, draft: owned<Draft>, definition:
     const header = signature(project, draft, result);
     const position = project.builder.rows.instances.count();
     const slot = result === 0 ? null : slotAt(result - 1);
-    project.builder.rows.instances.append(new Instance(definition, task ? taskForm : ordinaryForm, header, finish(move(draft), slot)));
+    project.builder.rows.instances.append(new Instance(definition, new Application(null, new Run<TypeRow>(0, 0)), task ? taskForm : ordinaryForm, header, finish(move(draft), slot)));
     return position;
 }
 export function define(module: uint32, name: string, node: uint32): Definition {
@@ -321,7 +323,7 @@ export function external(project: mut<Project>, definition: Definition, id: stri
     const type = numeric(project.builder, "int32");
     if (change) input(draft, type, true);
     const header = signature(project, draft, 0);
-    const rules = new ExternalRules(id, new OperationRule(false, true, true, null, null), createList<ParameterRule>());
+    const rules = new ExternalRules(id, new OperationRule(false, true, true, null, null), null, createList<ParameterRule>());
     const position = project.builder.rows.externals.count();
     project.builder.rows.externals.append(new External(definition, header, move(rules)));
     return position;
@@ -349,5 +351,5 @@ function finished(project: owned<Project>): Program {
     const noSites = new Table<Node, Site>();
     const sites = move(project.sites);
     project.sites = move(noSites);
-    return new Program(move(types), move(rows), move(sites), project.main);
+    return new Program(move(types), move(rows), move(sites), createList<Lines>(), project.main);
 }

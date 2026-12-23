@@ -3,12 +3,12 @@ import { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { InstanceKey, ModuleConstantKey } from "@core/key";
 import { appendRow, createList, editRow, type List, rowAt, rowCount } from "@platform/list";
+import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleId, ModuleKey } from "@source/project";
 import { type borrow, Error, move, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
-import type { Publication } from "./exports.js";
-import type { Reach } from "./reach.js";
+import type { Reach } from "@program/reach";
 
 // An output file and what is defined in it, in the order of the program.
 export class OutputModule {
@@ -31,7 +31,7 @@ export class OutputModules {
     // By module: the position of its file plus one.
     private positions: Uint32Vector;
 
-    constructor(program: Program, publications: List<Publication>, reach: Reach) {
+    constructor(program: Program, publications: List<Entry>, reach: Reach) {
         const count = program.rows.modules.count();
         this.rows = createList<OutputModule>();
         this.positions = zeros(count);
@@ -68,10 +68,10 @@ export class OutputModules {
     path(module: ModuleId): string { return this.at(this.position(module)).path; }
 }
 
-function neededModules(program: Program, publications: List<Publication>, reach: Reach): Uint32Vector {
+function neededModules(program: Program, publications: List<Entry>, reach: Reach): Uint32Vector {
     let needed = zeros(program.rows.modules.count());
     for (let position: uint32 = 0; position < rowCount(publications); position += 1) {
-        needed.replace(rowAt(publications, position).module.position, 1);
+        needed.replace(rowAt(publications, position).root.position, 1);
     }
     for (let position: uint32 = 0; position < reach.instances.count(); position += 1) {
         if (reach.instances.at(position) === 0) continue;

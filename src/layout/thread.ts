@@ -71,7 +71,7 @@ export class Threads {
 
     // The identity of a `@reference` class would be lost, and so would a loan in a field.
     private fields(this: mut<Threads>, program: Program, around: mut<Graph>, shape: ClassShape, type: TypeId): void {
-        if (shape.layout.reference) this.bound.replace(type.position, 1);
+        if (shape.layout.form.reference) this.bound.replace(type.position, 1);
         const fields = shape.layout.fields;
         for (let position: uint32 = 0; position < fields.count; position += 1) {
             const field = program.rows.fields.at(program.rows.pool.at(fields, position));

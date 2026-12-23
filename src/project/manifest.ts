@@ -1,10 +1,10 @@
 import type { IdList } from "@base/id-list";
 import type { ExternalKey } from "@core/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { type ImplicitlyCopyable, move, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import type { Publication } from "../selection/exports.js";
 import type { FunctionLink } from "../selection/library.js";
 import type { Links } from "../selection/links.js";
 
@@ -43,7 +43,7 @@ function passing(layout: Layout, node: uint32, loan: boolean): string {
     return loan && layout.loans.addressed(node) ? "Location" : "Direct";
 }
 
-function describe(program: Program, layout: Layout, links: Links, row: Publication): JavaScriptExport {
+function describe(program: Program, layout: Layout, links: Links, row: Entry): JavaScriptExport {
     const instance = program.rows.instances.at(row.instance);
     const body = layout.bodies.instance(row.instance);
     let parameters = createList<string>();
@@ -55,10 +55,10 @@ function describe(program: Program, layout: Layout, links: Links, row: Publicati
     }
     const given = layout.loans.result(program, layout.bodies, body);
     const result = passing(layout, given, instance.signature.content.mutable());
-    return new JavaScriptExport(links.modules.path(row.module), row.name, move(parameters), result);
+    return new JavaScriptExport(links.modules.path(row.root), row.name, move(parameters), result);
 }
 
-export function exportRows(program: Program, layout: Layout, links: Links, publications: List<Publication>): List<JavaScriptExport> {
+export function exportRows(program: Program, layout: Layout, links: Links, publications: List<Entry>): List<JavaScriptExport> {
     let rows = createList<JavaScriptExport>();
     for (let position: uint32 = 0; position < rowCount(publications); position += 1) {
         appendRow(rows, describe(program, layout, links, rowAt(publications, position)));

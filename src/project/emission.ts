@@ -12,7 +12,7 @@ import { Links } from "../selection/links.js";
 import { checkLocks } from "../selection/locks.js";
 import { OutputModules } from "../selection/modules.js";
 import { type JavaScriptOptions, type Profile, profileWorker } from "../selection/options.js";
-import { Reach } from "../selection/reach.js";
+import { Reach } from "@program/reach";
 import { JavaScriptFile } from "./files.js";
 import { addLauncher, launcherPath } from "./launcher.js";
 import { bindingRows, exportRows, type JavaScriptBinding, type JavaScriptExport } from "./manifest.js";
@@ -95,7 +95,7 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     const application = program.main !== null;
     if (application) {
         const main = rowAt(publications.rows, 0);
-        addLauncher(files, runtime, links.modules.path(main.module), main.name, options.profile.same(profileWorker));
+        addLauncher(files, runtime, links.modules.path(main.root), main.name, options.profile.same(profileWorker));
     }
     const startup = new Startup(options.profile, application ? launcherPath : null);
     const exports = exportRows(program, layout, links, publications.rows);

@@ -15,7 +15,7 @@ import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
 import type { Levels } from "./levels.js";
 import { finished, Literals } from "./literal.js";
-import { type Outline, Spot } from "./outline.js";
+import { type Outline, Spot } from "@program/outline";
 import type { Source } from "./source.js";
 
 // Where a slot is declared, and how.

@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { shown } from "./files.js";
 import { isFile } from "./package.js";
+import { isMember } from "./rules.js";
 
 // The names that a file exports: { names, open }. An open file can have more names than its text shows.
 async function exportsOf(path) {
@@ -43,6 +44,10 @@ export async function linkNative(api, options, sites, fileOf, folder) {
         const path = fileOf(site);
         if (path === null) continue;
         const refuse = reason => findings.push(site.source + "@" + site.start + " JS_PROVIDER " + reason);
+        if (isMember(site.id)) {
+            refuse("A class of a native file is not supported yet: " + site.id.slice(site.id.lastIndexOf("#") + 1) + ".");
+            continue;
+        }
         if (!files.has(path)) files.set(path, isFile(path) ? { ...await exportsOf(path), specifier: specifierOf(folder, realpathSync(path)) } : null);
         const file = files.get(path);
         if (file === null) refuse("There is no native file " + shown(path) + " for " + site.name + ".");

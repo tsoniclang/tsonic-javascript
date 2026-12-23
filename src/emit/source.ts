@@ -9,7 +9,7 @@ import type { OperationRow } from "@core/operation";
 import { ElementStep, type Place, type PlaceId } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
 import type { Verified } from "@core/verified";
-import { Nesting } from "@program/nesting";
+import { type Nesting, nesting } from "@program/nesting";
 import type { Program } from "@program/program";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
@@ -37,7 +37,7 @@ export class Source {
         this.code = code;
         this.body = body;
         this.releases = new Releases(code, layout.releasing);
-        this.nesting = new Nesting(code);
+        this.nesting = nesting(code);
         this.captured = zeros(code.body.rows.slots.count());
         this.kept = zeros(code.body.rows.slots.count());
         this.pins = zeros(code.body.rows.slots.count());

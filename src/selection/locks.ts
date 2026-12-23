@@ -7,7 +7,7 @@ import { Endless, HoldsLoan, TooLarge } from "../layout/memory.js";
 import { concat } from "../platform/format.js";
 import { codeLimit, codeProvider, JavaScriptDiagnostic, type SourceSite, siteOf } from "./diagnostic.js";
 import { type Profile, profileWorker } from "./options.js";
-import type { Reach } from "./reach.js";
+import type { Reach } from "@program/reach";
 
 function check(layout: Layout, mutex: TypeId, site: SourceSite): JavaScriptDiagnostic | null {
     const problem = layout.memory.problem(mutex);

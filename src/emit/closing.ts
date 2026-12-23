@@ -14,7 +14,7 @@ import { Caught, Evaluate, If, Protect as Guarded, Raise, type Statement, Variab
 import type { Exits } from "./exits.js";
 import { type ExpressionId, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
-import type { Outline } from "./outline.js";
+import type { Outline } from "@program/outline";
 import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 

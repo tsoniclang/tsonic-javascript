@@ -8,10 +8,10 @@ import type { DeliveryKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import type { Slot } from "@core/slot";
 import { type Library, libraryAtomic, libraryError, libraryMutex, librarySequence, libraryTask, libraryWeak } from "@names/standard";
-import { ArmPart, type Cleanup, type CleanupPart, ElementsPart, FieldPart } from "@core/layout";
+import { type Cleanup, partType } from "@core/layout";
 import type { Program } from "@program/program";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
-import type { Bodies } from "./bodies.js";
+import type { BodyList } from "@program/body-list";
 import { ResourceShape, type Shapes } from "./shape.js";
 
 // Finds the types that have something to release. The order of the parts is in the cleanup of the program.
@@ -21,7 +21,7 @@ export class Releasing {
     private active: Uint32Vector;
     private throwing: Uint32Vector;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies) {
+    constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
         this.owners = new Graph(count);
         this.active = zeros(count);
@@ -59,7 +59,7 @@ export class Releasing {
     }
 
     // A function type releases what any closure of this type owns.
-    private closures(this: mut<Releasing>, program: Program, bodies: Bodies, body: uint32): void {
+    private closures(this: mut<Releasing>, program: Program, bodies: BodyList, body: uint32): void {
         const rows: borrow<BodyRows> = bodies.code(program, body).body.rows;
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
             const build = rows.operations.at(new Id<OperationRow>(position)).operation;
@@ -77,10 +77,4 @@ export class Releasing {
 // The garbage collector does the rest for the others.
 function counted(library: Library): boolean {
     return !library.same(libraryWeak) && !library.same(libraryAtomic) && !library.same(libraryError) && !library.same(libraryMutex);
-}
-
-export function partType(part: CleanupPart): TypeId {
-    if (is<FieldPart>(part)) return part.type;
-    if (is<ArmPart>(part)) return part.type;
-    return is<ElementsPart>(part) ? part.type : part.type;
 }

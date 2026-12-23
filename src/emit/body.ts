@@ -31,7 +31,7 @@ import { type ExpressionId, integer, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import type { Levels } from "./levels.js";
-import type { Outline, Spot } from "./outline.js";
+import type { Outline, Spot } from "@program/outline";
 import { operand, Stored, taken } from "./place.js";
 import { Plan } from "./plan.js";
 import { finallyForm } from "./regions.js";

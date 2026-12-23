@@ -15,7 +15,7 @@ import { type ExitId, type Exits, failure } from "./exits.js";
 import { binary, integer, reference } from "./expression.js";
 import { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
-import type { Outline } from "./outline.js";
+import type { Outline } from "@program/outline";
 import { finallyForm, type Region, type Regions } from "./regions.js";
 import { Chain, releaseList, releaseSteps } from "./release.js";
 import type { Releases } from "./releases.js";

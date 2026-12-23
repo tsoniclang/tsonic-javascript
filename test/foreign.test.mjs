@@ -138,6 +138,19 @@ test("rules that do not fit their file are refused", () => {
     make({ run: { ...run, inputs: [{ ...lent, retained: true }] } }, /^Unknown field retained of input 0 of run in native/);
 });
 
+test("the rules of a class are read, and a program that uses the class is refused", () => {
+    const rules = { fails: false, reenters: false, thread: "any", requires: "nothing" };
+    const make = (type, reject) => compile({ "main.ts": 'import { Box } from "./native"; export function main(): void { const box = new Box(3); box.size(); }',
+        "native.ts": "export declare class Box implements ImplicitlyCopyable {\n    constructor(size: int32);\n    size(): int32;\n}\n",
+        "native.rules.json": JSON.stringify({ Box: type, "Box.constructor": rules, "Box.size": { ...rules, receiver: { escapes: "no" } } }),
+        "native.mjs": "export class Box {} export const size = 1;" }, { reject });
+    const box = { category: "handle", identity: true, contains: [["nothing"]] };
+    make(box, /^native\.ts@\d+ JS_PROVIDER A class of a native file is not supported yet: Box\.constructor\.\n.*Box\.size\.\n$/);
+    make({ ...box, category: "object" }, /^Wrong value of category of Box in native\.rules\.json/);
+    make({ ...box, contains: [["loan", "a", "write"]] }, /^Wrong value of contains of Box/);
+    make({ ...box, contains: [] }, /^native\.ts:1:\d+ EXTERNAL02 /);
+});
+
 test("a native file can have a place of its own, with any characters in its path", () => {
     const files = moduleOf("a b#%", [{ declaration: "seven(): int32" }]), cwd = sandbox({ "tsonic.json": JSON.stringify({ targets: ["js"], main: "main.ts", source: ".", native: "{path}.{target}", output: "made" }),
         ...files, "main.ts": 'import { Error } from "tsonic/resources"; import { seven } from "./a b#%"; export function main(): void { if (seven() !== 7) throw new Error("not seven"); }', "a b#%.js.mjs": "export const seven = () => 7;" });

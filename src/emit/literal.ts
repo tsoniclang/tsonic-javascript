@@ -12,11 +12,11 @@ import type { Verified } from "@core/verified";
 import { Inputs } from "@core/inputs";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { written } from "../layout/order.js";
+import { written } from "@program/order";
 import { ClassShape } from "../layout/shape.js";
 import type { Exits } from "./exits.js";
 import type { Levels } from "./levels.js";
-import type { Outline } from "./outline.js";
+import type { Outline } from "@program/outline";
 import type { Source } from "./source.js";
 
 // The number of fields of a class.

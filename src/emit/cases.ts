@@ -7,7 +7,7 @@ import type { Continuation, ScopeExit } from "@core/release";
 import type { Verified } from "@core/verified";
 import { type borrow, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { type ExitId, type Exits, failure } from "./exits.js";
-import type { Outline } from "./outline.js";
+import type { Outline } from "@program/outline";
 import { finallyForm, type Region } from "./regions.js";
 import type { Releases } from "./releases.js";
 

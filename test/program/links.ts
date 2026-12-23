@@ -1,24 +1,25 @@
 import { Id } from "@base/id";
 import type { InstanceKey } from "@core/key";
 import { appendRow, createList } from "@platform/list";
+import { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { is, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
-import { ExportedNames, Publication } from "../../src/selection/exports.js";
+import { ExportedNames } from "../../src/selection/exports.js";
 import { selectLinks, type SuppliedLinks } from "../../src/selection/library.js";
 import { Links } from "../../src/selection/links.js";
 import { OutputModules } from "../../src/selection/modules.js";
-import { Reach } from "../../src/selection/reach.js";
+import { Reach } from "@program/reach";
 
 // The output modules of a test program. Each function is exported under its name, the first one of several with one name.
 export function connect(program: Program, supplied: SuppliedLinks): Links {
-    let publications = createList<Publication>();
+    let publications = createList<Entry>();
     let names = new ExportedNames();
     for (let position: uint32 = 0; position < program.rows.instances.count(); position += 1) {
         const id = new Id<InstanceKey>(position);
         const instance = program.rows.instances.at(id);
-        if (names.take(instance.module, instance.name)) appendRow(publications, new Publication(instance.module, instance.name, id));
+        if (names.take(instance.module, instance.name)) appendRow(publications, new Entry(instance.module, instance.name, id));
     }
     const reach = new Reach(program, publications);
     const functions = selectLinks(program, reach.externals, reach.origins, supplied);

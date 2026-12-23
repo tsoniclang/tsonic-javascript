@@ -15,8 +15,8 @@ import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
 import { compareIdentity, PlainSubject } from "@types/operators";
 import { is, type mut, type uint32 } from "@platform/core";
-import type { Bodies } from "./bodies.js";
-import { written } from "./order.js";
+import type { BodyList } from "@program/body-list";
+import { written } from "@program/order";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
@@ -30,7 +30,7 @@ export class FixedTypes {
     private outside: Uint32Vector;
     private changed: Uint32Vector;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies) {
+    constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
         this.inside = new Graph(count);
         this.around = new Graph(count);
