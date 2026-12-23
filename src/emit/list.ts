@@ -8,13 +8,14 @@ import { ListShape } from "../layout/shape.js";
 import { runtimeAddByte, runtimeBounds, runtimeClearBytes, runtimePopByte, runtimeRemoveByte, runtimeReserveBytes, runtimeResizeBytes,
     runtimeResizeList } from "../runtime/catalog.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
-import { operatorCoalesce, operatorGreaterEqual } from "../tree/operator.js";
-import { binary, type ExpressionId, integer, invoke, member, nothing } from "./expression.js";
+import { operatorGreaterEqual } from "../tree/operator.js";
+import { binary, type ExpressionId, integer, invoke, member } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { copierOf } from "./helper.js";
 import { released, releaser } from "./release.js";
 import { countOf, sliceOf } from "./slice.js";
 import { faultSite, type Source } from "./source.js";
+import { orNothing } from "./unknown.js";
 
 // Whether the operation uses the list or another input more than once.
 export function reusesList(operation: BuiltIn): boolean { return operation.same(builtRemove) || lends(operation); }
@@ -94,8 +95,7 @@ export function listCall(frame: mut<Frame>, source: Source, id: OperationId, tar
     }
     if (operation.same(builtPop)) {
         const last = method(frame, list, "pop", new IdList<Expression>());
-        const none = nothing(frame.link.tree);
-        return binary(frame.link.tree, operatorCoalesce, last, none);
+        return orNothing(frame, source, shape.element, last);
     }
     if (operation.same(builtClear)) return clear(frame, source, type, list);
     if (operation.same(builtResize)) return resize(frame, source, shape.element, inputs);

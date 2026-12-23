@@ -124,6 +124,7 @@ export const runtimeSliceText = new RuntimeFunction(positionFile, "sliceText");
 export const runtimePlaceAt = new RuntimeFunction(positionFile, "placeAt");
 export const runtimeTextFrom = new RuntimeFunction(libraryFile, "textFrom");
 export const runtimeErrorFrom = new RuntimeFunction(libraryFile, "errorFrom");
+export const runtimeFoundUnknown = new RuntimeFunction(libraryFile, "foundUnknown");
 export const runtimeReadText = new RuntimeFunction(libraryFile, "readText");
 export const runtimeReadTruth = new RuntimeFunction(libraryFile, "readTruth");
 export const runtimeReadWhole = new RuntimeFunction(libraryFile, "readWhole");

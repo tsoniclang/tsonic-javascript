@@ -19,6 +19,8 @@ export function errorFrom(value) {
     return new Error(text, { cause: value });
 }
 
+// An `Unknown` that can be missing, in the form of a union with a tag. It can be empty itself, and that is `null`.
+export function foundUnknown(value, tag) { return value === undefined ? null : { tag, value }; }
 export function readText(value) { return typeof value === "string" && value.isWellFormed() ? value : null; }
 export function readTruth(value) { return typeof value === "boolean" ? value : null; }
 

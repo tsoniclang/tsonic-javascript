@@ -85,7 +85,7 @@ export class Forms {
         if (new Set(kinds.map(kind => kind === "error" ? "object" : kind)).size !== kinds.length) return refuse("a union of types that cannot be told apart");
         const sorted = forms.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
         return { text: sorted.map(grouped).join(" | "), kind: "union", convert: { kind: "union", of: sorted.map(form => ({ test: form.kind, form: form.convert })) },
-            copy: sorted.every(form => form.copy), values: null };
+            calls: sorted.some(form => form.calls === true), copy: sorted.every(form => form.copy), values: null };
     }
 
     #takeOne(type, at) {
@@ -118,7 +118,7 @@ export class Forms {
         if (item.text === null) return item;
         if (["void", "never"].includes(item.kind)) return refuse("a list of nothing");
         const own = grouped(item) + "[]";
-        return { text: input ? "Slice<" + held(item) + ">" : own, held: own, kind: "list", convert: { kind: "list", of: item.convert }, copy: false };
+        return { text: !input ? own : item.calls ? "owned<" + own + ">" : "Slice<" + held(item) + ">", held: own, calls: item.calls, kind: "list", convert: { kind: "list", of: item.convert }, copy: false };
     }
 
     // An object of the library. The program has a name for it, and reads and changes it with functions.
@@ -203,7 +203,7 @@ export class Forms {
             const made = has(settled, F.Void | F.Undefined) ? { text: "void", convert: same } : this.giveSingle(settled, inside(at, "value"), false);
             if (made.text === null) return other(["object"]);
             const text = "Task<" + held(made) + ">";
-            return form({ text: "owned<" + text + ">", held: text, kind: "promise", convert: { kind: "promise", of: made.convert }, copy: false });
+            return form({ text: "owned<" + text + ">", held: text, calls: made.calls, kind: "promise", convert: { kind: "promise", of: made.convert }, copy: false });
         }
         if (type.symbol === this.probes.callable.symbol) return other(["function"]);
         if (type.getCallSignatures().length > 0) {
@@ -259,7 +259,7 @@ export class Forms {
         if (results.length === 0) return null;
         return results.map(row => {
             const text = "(" + inputs.map(item => item.name + ": " + item.form.text).join(", ") + ") => " + returned(inputs, row);
-            return { text: "owned<" + text + ">", held: text, kind: "function", copy: false,
+            return { text: "owned<" + text + ">", held: text, calls: true, kind: "function", copy: false,
                 convert: { kind: "function", inputs: inputs.map(item => item.form.convert), rest: inputs.at(-1)?.rest === true, result: row.convert } };
         });
     }
@@ -298,9 +298,9 @@ export class Forms {
         }
         if (fields === null || fields.some(item => item.reason !== null && !item.optional)) found.push(own);
         else {
-            const used = fields.filter(item => item.form !== null), functions = used.some(item => item.form.text.includes("=>"));
+            const used = fields.filter(item => item.form !== null), functions = used.some(item => item.form.calls === true);
             row.copy = used.every(item => item.form.copy);
-            found.push({ text: functions ? "owned<" + mark(row) + ">" : mark(row), held: mark(row), kind: "object", convert: { kind: "data", id: row.key }, copy: row.copy });
+            found.push({ text: functions ? "owned<" + mark(row) + ">" : mark(row), held: mark(row), calls: functions, kind: "object", convert: { kind: "data", id: row.key }, copy: row.copy });
         }
         if (symbol !== null) {
             const object = this.homes.type(type, symbol, true, at);

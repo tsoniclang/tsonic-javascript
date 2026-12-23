@@ -167,7 +167,7 @@ An export that the library does not have is not an omission. Neither declared no
 
 A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: type parameters`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
 
-**Type parameters of functions** are declared as they are. A program chooses the types, and each choice is checked like a declaration with the types written out. The frontend refuses a type with a loan or with something to release. A function as a `T` is refused too, because the types of a package do not say whether the library calls it.
+**Type parameters of functions** are declared as they are. A program chooses the types, and each choice is checked like a declaration with the types written out. The frontend refuses a type with a loan or with something to release. A function as a `T` is refused too: an input with the type `T` is lent, and a library could keep the function that it gets there. An input that contains a function by its type is `owned` and says how it is called.
 
 **Classes.** A class with type parameters is left out. The compiler copies plain data field by field, so today each field has to be a value that it can copy. From this follows:
 

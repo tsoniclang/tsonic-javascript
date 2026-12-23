@@ -36,7 +36,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | `[a, b]` | `[a, b]` | `makeBytes(new Uint8Array([a, b]))` |
 | `count` | `x.length` | `x.count` |
 | `add(v)` | `x.push(v)` | `addByte(x, v)` |
-| `pop()` | `x.pop() ?? null` | `popByte(x)` |
+| `pop()` | `x.pop() ?? null`, for an `Unknown` `foundUnknown(x.pop(), tag)` | `popByte(x)` |
 | `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
 | `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |
 | `reserve(n)` | nothing, because JavaScript has no such operation. `n` is still computed. | `reserveBytes(x, n)` |
@@ -140,14 +140,14 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | `m.count` | `m.size` |
 | `m.has(k)` | `m.has(k)`. The `Find` gives the truth value, and the question whether it found something is this value. |
 | `m[k]` | `entry(m, k, …)`, which fails if there is none, and then `.value`. The entry is what the slot of the `Find` holds. |
-| `m.get(k)` | `get(m, k)`, then a copy if the type of the result needs one |
+| `m.get(k)` | `get(m, k) ?? null`, then a copy if the type of the result needs one |
 | `m.set(k, v)` | `put(m, k, v, release)`. `release` is `null` if a value needs none. |
-| `m.replace(k, v)`, `m.remove(k)` | `replace(m, k, v)`, `take(m, k)`: the old value, or `null` |
+| `m.replace(k, v)`, `m.remove(k)` | `replace(m, k, v) ?? null`, `take(m, k) ?? null` |
 | `s.add(k)`, `s.remove(k)` | `include(s, k)`, `s.delete(k)` |
 | `m.clear()` | `m.clear()`, or `clearMap(m, release)` if the values have something to release. A map releases itself in the same way. |
 | `m.reserve(n)` | nothing |
 
-- Whether a key is there is asked of the entry, never of the value, which can be empty itself.
+- Whether a key is there is asked of the entry, never of the value, which can be empty itself. `get`, `replace` and `take` give `undefined` if there is no entry, and no value is that. For values of the type `Unknown` the result is `foundUnknown(get(m, k), tag)`, because `Unknown | null` has two empty states.
 - **`put`** stores the new value and then releases the old one. The rule of the language is the other way round. The difference cannot be seen: what runs during the release has no way to the map, because `set` has it for change. In this order the map is complete also if the release fails. Replacing keeps the entry and its place.
 - **`clearMap`** takes the values out, empties the map, and releases from the last to the first. It goes on after an error and throws the last one, as `cutList` does.
 

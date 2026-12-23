@@ -279,7 +279,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | reader.mjs | `readPattern(text)`, `readFlags(text)`: the reader of the frontend. It is made when this repository is built ([values.md](values.md), section 10). | |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
-| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
+| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
 | sequence.mjs | `startSequence(frame, release)`, `Item` | |
 

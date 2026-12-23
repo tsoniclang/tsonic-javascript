@@ -52,7 +52,7 @@ test("the ends of a part are checked together", () => {
 test("a map keeps the order of the first insertion", () => {
     const { entry, get, put, replace, take } = maps, map = new Map(), released = [];
     for (const [key, value] of [["a", 1], ["b", 2], ["a", 3]]) put(map, key, value, old => { released.push(old); });
-    assert.deepEqual([released, replace(map, "c", 5), replace(map, "c", 6), take(map, "none"), get(map, "none"), get(map, "c")], [[1], null, 5, null, null, 6]);
+    assert.deepEqual([released, replace(map, "c", 5), replace(map, "c", 6), take(map, "none"), get(map, "none"), get(map, "c")], [[1], undefined, 5, undefined, undefined, 6]);
     entry(map, "b", ...at).value += 5;
     assert.deepEqual([...map.values()], [{ key: "a", value: 3 }, { key: "b", value: 7 }, { key: "c", value: 6 }]);
     assert.equal(take(map, "a"), 3);

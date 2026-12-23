@@ -318,13 +318,14 @@ test("a whole text belongs to the first signature that takes any text", () => {
     }
 });
 
-// A-447. Functions of a program cannot be given to a library yet, so only the choice of the signature is tested.
+// A-447.
 test("a function that never returns selects its own signature", () => {
     const never = "export declare function invoke(run: () => never): never;", other = "export declare function invoke(run: () => void): void;";
-    const refused = (types, input, reject) => built({ sample: { types, code: "export const invoke = run => run();" } }, 'import { invoke } from "sample"; function named(): void {} export function main(): void { invoke(' + input + "); named(); }", null, { reject });
+    const sample = types => ({ sample: { types, code: "export const invoke = run => run();" } });
+    const source = input => 'import { invoke } from "sample"; function named(): void {} export function main(): void { invoke(' + input + "); named(); }";
     for (const input of ["named", "() => {}"]) {
-        refused(never + other, input, /LINK10 "invoke" .*calls can overlap is not supported yet/);
-        refused(never, input, /BODY01|CALL0\d/);
+        exercise(built(sample(never + other), source(input), ["main"]), "api.main();");
+        built(sample(never), source(input), null, { reject: /BODY01|CALL0\d/ });
     }
 });
 
@@ -436,9 +437,81 @@ test("everything that a library throws is an error of the program", () => {
     `);
 });
 
-// The compiler refuses this until it can prove that calls of a function of the program do not overlap.
-test("a function of the program cannot be given to a library yet, and the message says so", () => {
-    built({ words }, 'import { run } from "words"; export function main(): void { run((text, count) => "a"); }', null, { reject: /LINK10 "run" .*calls can overlap is not supported yet/ });
+test("a library calls the functions of a program", () => {
+    const calls = {
+        types: `export declare function map<T, U>(list: readonly T[], call: (item: T, index: number, list: T[]) => U): U[];
+            export declare function inner(call: (text: string, again: (text: string) => string) => string): string;
+            export declare function nested(call: (depth: number) => string): string;
+            export declare function pass(value: string, call: (value: string, next: (value: string) => void) => void): string;
+            export declare function all(calls: (() => string)[]): string;
+            export declare function keep(call: () => string): void;
+            export declare function kept(): string;
+            export declare function tried(call: () => void): string;
+            export declare function again(depth: number): string;`,
+        code: `export const map = (list, call) => list.map(call);
+            export const inner = call => call("a", text => text + "!");
+            let deep = null;
+            export const nested = call => { deep = call; return call(3); };
+            export const again = depth => deep(depth);
+            export const pass = (value, call) => { let result = "none"; call(value, next => { result = next; }); return result; };
+            export const all = calls => calls.map(call => call()).join();
+            let held; export const keep = call => { held = call; }; export const kept = () => held();
+            export const tried = call => { try { call(); return "none"; } catch (error) { return error.message; } };`,
+    };
+    const output = built({ calls }, `
+        import { again, all, inner, keep, kept, map, nested, pass, tried } from "calls";
+        export function doubled(): float64 { let sum: float64 = 0; for (const n of map<float64, float64>([1, 2, 3], (n, index, list) => n * 2 + index)) sum += n; return sum; }
+        export function named(end: string): string { const tail = end.trim(); return map<string, string>(["a", "b"], move((x, index, list) => \`\${x}\${tail}\`)).join(","); }
+        export function library(): string { return inner((text, call) => call(call(text))); }
+        // The library calls the function again before the first call has returned.
+        export function deep(): string { return nested((depth) => { if (depth === 0) return "."; const before = \`<\${depth}\`; const inside = again(depth - 1); return \`\${before}\${inside}>\`; }); }
+        export function passed(): string { return pass("a", (value, next) => { next(\`\${value}b\`); }); }
+        export function list(): string { return all([() => "a", () => "b"]); }
+        function store(text: string): void { const own = text.trim(); keep(move(() => own)); }
+        export function later(): string { store(" x "); return \`\${kept()}\${kept()}\`; }
+        export function failed(): string { return tried(() => { throw new Error("bad"); }); }
+    `, ["doubled", "named", "library", "deep", "passed", "list", "later", "failed"]);
+    exercise(output, `
+        assert.deepEqual([api.doubled(), api.named(" z "), api.library(), api.deep(), api.passed(), api.list(), api.later(), api.failed()],
+            [15, "az,bz", "a!!", "<3<2<1.>>>", "ab", "a,b", "xx", "bad"]);
+    `);
+    // What the function captures is only read, and a function that the library can keep owns it.
+    const refused = (body, reject) => built({ calls }, 'import { keep, tried } from "calls"; export function go(text: string): void { const own = text.trim(); let count: int32 = 0; ' + body + " }", ["go"], { reject });
+    refused("tried(() => { count += 1; });", /ARROW02/);
+    refused("tried(move(() => { count += 1; }));", /ARROW02/);
+    refused("keep(() => own);", /ORIGIN02/);
+});
+
+test("a library calls an async function of a program again while it waits", () => {
+    const both = {
+        types: `export declare function both(call: (name: string) => Promise<string>): Promise<string>;
+            export declare function wait(turns: number): Promise<void>;`,
+        code: `export const wait = async turns => { for (let turn = 0; turn < turns; turn += 1) await null; };
+            export const both = async call => { const first = call("a"), second = call("b"); return [await second, await first].join(); };`,
+    };
+    const output = built({ both }, `
+        import { both, wait } from "both";
+        export async function main(end: owned<string>): Task<string> {
+            const tail = end.trim();
+            return await both(move(async (name: string) => {
+                const own = tail;
+                const seen = name.trim();
+                await wait(name === "a" ? 6 : 2);
+                return \`\${seen}\${own}\`;
+            }));
+        }
+    `, ["main"]);
+    exercise(output, `
+        const answer = await new Promise((resolve, reject) => api.main("!").take(({ ok, value }) => ok ? resolve(value) : reject(value)));
+        assert.equal(answer, "b!,a!");
+    `);
+    built({ both }, `
+        import { both, wait } from "both";
+        export async function go(end: owned<string>): Task<string> {
+            const tail = end.trim();
+            return await both(move(async (name: string) => { await wait(1); return tail; }));
+        }
+    `, ["go"], { reject: /SUSPEND03/ });
 });
 
 test("a function is a value, and the function that calls the library is written once in a module", () => {

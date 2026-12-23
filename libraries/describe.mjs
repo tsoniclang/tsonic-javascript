@@ -149,7 +149,7 @@ class Description {
         if (result.text === "never") facts.push(["stateFact", id, "whole", 0, "ends", "no"]);
         for (const [index, item] of call.inputs.entries()) {
             facts.push(...values(id, index, item.values), ...item === origin ? [["stateFact", id, "input", index, "escapes", "result"]] : lent(id, index, { text: texts[index] }));
-            if (item.kind === "function") facts.push(["stateCalls", id, index, true, true, true, false, true], ["stateFact", id, "input", index, "accepts", "native"]);
+            if (item.calls === true) facts.push(["stateCalls", id, index, true, true, true, false, true], ["stateFact", id, "input", index, "accepts", "native"]);
         }
         row.links.push({ id, kind, access, owner: owner?.name ?? null, name, signature: call.signature,
             types: call.inputs.map(item => [...item.types.map(type => this.#typeText(type)), ...item.absent === undefined ? [] : [item.absent]]), inputs: call.inputs.map(item => item.convert), result: result.convert });

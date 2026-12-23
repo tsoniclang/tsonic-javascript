@@ -1,19 +1,32 @@
 import { IdList } from "@base/id-list";
 import type { BuiltInTarget } from "@core/call";
 import { domainFloat32, type NumericDomain } from "@names/standard";
-import { floating } from "@types/domains";
+import type { TypeId } from "@types/type-rows";
+import { floating, kindUnknown } from "@types/domains";
 import { builtAsNumber, builtAsText, builtAsTruth, builtIsAbsent, builtUnknown } from "@types/operations";
 import { Error, is, type mut } from "@platform/core";
 import { NumberShape, wide, width } from "../layout/shape.js";
-import { runtimeReadFloat, runtimeReadText, runtimeReadTruth, runtimeReadWhole, runtimeReadWideWhole } from "../runtime/catalog.js";
+import { runtimeFoundUnknown, runtimeReadFloat, runtimeReadText, runtimeReadTruth, runtimeReadWhole, runtimeReadWideWhole } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { IntegerLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
-import { operatorEqual } from "../tree/operator.js";
+import { operatorCoalesce, operatorEqual } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
-import { binary, type ExpressionId, nothing } from "./expression.js";
+import { binary, type ExpressionId, integer, nothing } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { signed } from "./number.js";
 import type { Source } from "./source.js";
+
+// An element that is taken out of a list or a map, or null if `value` is `undefined`, because there was none.
+export function orNothing(frame: mut<Frame>, source: Source, element: TypeId, value: ExpressionId): ExpressionId {
+    if (!source.program.types.kind(element).same(kindUnknown)) {
+        const none = nothing(frame.link.tree);
+        return binary(frame.link.tree, operatorCoalesce, value, none);
+    }
+    let inputs = new IdList<Expression>();
+    inputs.append(value);
+    inputs.append(integer(frame.link.tree, source.layout.tags.at(element)));
+    return frame.link.invoke(runtimeFoundUnknown, inputs);
+}
 
 // The smallest value of an integer type.
 function lowest(tree: mut<Tree>, domain: NumericDomain): ExpressionId {
