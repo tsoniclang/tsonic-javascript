@@ -299,7 +299,6 @@ test("a whole text belongs to the first signature that takes any text", () => {
     }
 });
 
-// A-447.
 test("a function that never returns selects its own signature", () => {
     const never = "export declare function invoke(run: () => never): never;", other = "export declare function invoke(run: () => void): void;";
     const sample = types => ({ sample: { types, code: "export const invoke = run => run();" } });
