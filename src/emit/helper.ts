@@ -5,12 +5,13 @@ import { libraryShared, libraryWeak } from "@names/standard";
 import type { Program } from "@program/program";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
+import { runtimeUncopied } from "../runtime/catalog.js";
 import { ArrayShape, ObjectShape, ResourceShape, UnionShape } from "../layout/shape.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js";
 import { FunctionItem } from "../tree/module.js";
 import { plainRoutine, Routine } from "../tree/routine.js";
-import { If, Return, type Statement } from "../tree/statement.js";
+import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { Closed } from "./closed.js";
 import { writeConstant } from "./constant.js";
 import { type ExpressionId, integer, invoke, invoke1, member, nothing, reference } from "./expression.js";
@@ -97,6 +98,16 @@ function copyArm(link: mut<Link>, layout: Layout, union: TypeId, arm: TypeId, va
     return link.tree.addStatement(new If(test, block, null));
 }
 
+// The program copies a union with such an arm only where a test has excluded it.
+function refuseArm(link: mut<Link>, layout: Layout, union: TypeId, arm: TypeId, value: ExpressionId): Id<Statement> {
+    const test = active(link.tree, layout, union, value, arm);
+    const stop = link.invoke(runtimeUncopied, new IdList<Expression>());
+    let yes = new IdList<Statement>();
+    yes.append(link.tree.addStatement(new Evaluate(stop)));
+    const block = link.tree.block(yes);
+    return link.tree.addStatement(new If(test, block, null));
+}
+
 function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
     const input = link.tree.bindings.add(new Binding("value"));
     const value = reference(link.tree, input);
@@ -108,8 +119,9 @@ function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: Type
     else if (is<UnionShape>(shape)) {
         for (let position: uint32 = 0; position < shape.count; position += 1) {
             const arm = program.types.alternative(type, position);
-            // The program copies a union with such an arm only where another one is active.
-            if (!same(layout, arm) && layout.fixed.copies(arm)) statements.append(copyArm(link, layout, type, arm, value));
+            if (same(layout, arm)) continue;
+            const next = layout.fixed.copies(arm) ? copyArm(link, layout, type, arm, value) : refuseArm(link, layout, type, arm, value);
+            statements.append(next);
         }
     }
     statements.append(link.tree.addStatement(new Return(result)));

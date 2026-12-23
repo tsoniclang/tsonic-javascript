@@ -55,6 +55,7 @@ export const runtimeOverflow = new RuntimeFunction(faultFile, "overflow");
 export const runtimeShift = new RuntimeFunction(faultFile, "shift");
 export const runtimeConversion = new RuntimeFunction(faultFile, "conversion");
 export const runtimeBounds = new RuntimeFunction(faultFile, "bounds");
+export const runtimeUncopied = new RuntimeFunction(faultFile, "uncopied");
 export const runtimeForeign = new RuntimeFunction(faultFile, "foreign");
 export const runtimeRound32 = new RuntimeFunction(roundFile, "round32");
 export const runtimeChange = new RuntimeFunction(arrayFile, "change");

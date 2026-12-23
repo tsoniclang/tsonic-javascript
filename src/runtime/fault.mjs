@@ -22,4 +22,6 @@ export function order(operation, site, start, end) { fault(RangeError, "Order", 
 export function separator(operation, site, start, end) { fault(RangeError, "Separator", "The separator is empty", operation, site, start, end); }
 export function missing(operation, site, start, end) { fault(RangeError, "Key", "The key is not in the map", operation, site, start, end); }
 export function group(operation, site, start, end) { fault(RangeError, "Group", "The pattern has no such group", operation, site, start, end); }
+// A copy of a member that has none. The compiler has excluded it, so this is a mistake in the output.
+export function uncopied() { throw new Error("Internal error: this member of a union has no copy"); }
 export function reentry(operation, site, start, end) { fault(Error, "LockReentry", "The lock is already held", operation, site, start, end); }

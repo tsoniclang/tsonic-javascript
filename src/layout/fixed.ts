@@ -7,6 +7,7 @@ import { Begin, ClosureBuild, Complete } from "@core/build";
 import { BuiltInTarget, Call } from "@core/call";
 import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
+import type { Field } from "@core/layout";
 import type { OperationRow } from "@core/operation";
 import { type Operand, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { isResult, type Slot, type SlotId } from "@core/slot";
@@ -30,16 +31,20 @@ export class FixedTypes {
     // From a type to the types inside it, and back.
     private inside: Graph;
     private around: Graph;
+    // From a type to those that own a value of it. A loan in a field stays the same loan in a copy, so it is no part here.
+    private owners: Graph;
     // Types that code outside the program sees.
     private outside: Uint32Vector;
     private changed: Uint32Vector;
-    // Types without a copy, and those that contain one: lists, maps, and most objects of the runtime.
+    // Types without a copy, and those that own a value of one: lists, maps, most objects of the runtime, and objects with a loan
+    // for change in a field.
     private single: Uint32Vector;
 
     constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
         this.inside = new Graph(count);
         this.around = new Graph(count);
+        this.owners = new Graph(count);
         this.outside = zeros(count);
         this.changed = zeros(count);
         this.single = zeros(count);
@@ -68,13 +73,25 @@ export class FixedTypes {
             if (open(program, shapes.at(type))) this.changed.replace(position, 1);
         }
         this.around.spread(this.changed);
-        this.around.spread(this.single);
+        this.owners.spread(this.single);
     }
 
-    // The object of the outer type contains one of the inner type.
-    private contain(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
+    // The object of the outer type leads to one of the inner type.
+    private reaches(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
         this.inside.connect(outer.position, inner.position);
         this.around.connect(inner.position, outer.position);
+    }
+
+    // The object of the outer type owns one of the inner type.
+    private contain(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
+        this.reaches(outer, inner);
+        this.owners.connect(inner.position, outer.position);
+    }
+
+    private field(this: mut<FixedTypes>, outer: TypeId, field: Field): void {
+        if (field.content.owned()) this.contain(outer, field.type);
+        else this.reaches(outer, field.type);
+        if (field.content.mutable()) this.single.replace(outer.position, 1);
     }
 
     private parts(this: mut<FixedTypes>, program: Program, shapes: Shapes, type: TypeId): void {
@@ -82,7 +99,7 @@ export class FixedTypes {
         if (is<ObjectShape>(shape)) {
             const fields = shape.fields;
             for (let position: uint32 = 0; position < fields.count; position += 1) {
-                this.contain(type, program.rows.fields.at(program.rows.pool.at(fields, position)).type);
+                this.field(type, program.rows.fields.at(program.rows.pool.at(fields, position)));
             }
         } else if (is<ArrayShape>(shape)) this.contain(type, shape.element);
         else if (is<ListShape>(shape)) this.contain(type, shape.element);
