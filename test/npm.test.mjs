@@ -74,6 +74,193 @@ const words = {
         export default all;`,
 };
 
+test("options, objects, lists and bytes of Node", () => {
+    const output = built({}, `
+        import { existsSync, lstatSync, MakeDirectoryOptions, mkdirSync, readdirSync, readFileSync, rmSync, RmOptions, Stats, statSync, writeFileSync } from "node:fs";
+        import { createHash, randomBytes } from "node:crypto";
+        import { argv } from "node:process";
+        export function make(path: string): boolean {
+            let options = new MakeDirectoryOptions();
+            options.recursive = true;
+            mkdirSync(path, options);
+            return statSync(path).isDirectory();
+        }
+        export function plain(path: string): boolean { try { mkdirSync(path, new MakeDirectoryOptions()); return true; } catch { return false; } }
+        function sizeOf(found: Stats): float64 { return found.isFile() ? found.size() : -1; }
+        export function size(path: string): float64 { const found = lstatSync(path); return sizeOf(found); }
+        export function names(path: string): string { let found = readdirSync(path); found.add("more"); return found.join(","); }
+        export function copy(from: string, to: string): float64 {
+            let bytes = readFileSync(from);
+            bytes.add(33);
+            writeFileSync(to, bytes);
+            const whole = size(to);
+            writeFileSync(to, bytes.slice(1, 3));
+            return whole;
+        }
+        export function digest(text: string): string { const bytes = text.toBytes(); return createHash("sha256").update(bytes).digest("hex"); }
+        export function random(): uint32 { return randomBytes(12).count; }
+        export function inputs(): boolean { return argv().count > 1; }
+        export function remove(path: string): boolean {
+            let options = new RmOptions();
+            options.force = true;
+            options.recursive = true;
+            rmSync(path, options);
+            return existsSync(path);
+        }
+    `, ["make", "plain", "size", "names", "copy", "digest", "random", "inputs", "remove"]);
+    exercise(output, `
+        import { createHash } from "node:crypto"; import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+        assert.equal(api.make("one/two/three"), true); assert.equal(api.plain("four/five"), false); assert.equal(api.plain("four"), true);
+        writeFileSync("one/a.txt", "text");
+        assert.equal(api.size("one/a.txt"), 4); assert.equal(api.size("one"), -1);
+        assert.equal(api.names("one"), "a.txt,two,more");
+        assert.equal(api.copy("one/a.txt", "one/b.txt"), 5); assert.equal(readFileSync("one/b.txt", "utf8"), "ex");
+        assert.equal(api.digest("é"), createHash("sha256").update("é").digest("hex"));
+        assert.equal(api.random(), 12); assert.equal(api.inputs(), true);
+        assert.equal(api.remove("one"), false);
+    `);
+    const file = text(output, output.manifest.entries[0].module);
+    assert.equal(file.match(/^function give/gm).length, 2);
+});
+
+const shapes = {
+    types: `export interface Style { readonly mode: "thin" | "wide"; color?: "red" | "blue"; width?: number; label: string | null; fixed: true; rate: 0.5; }
+        export interface Note { text: string; tags?: string[] }
+        export declare class Shape { constructor(name: string, sides?: number); static square(name: string): Shape; name: string; readonly sides: number;
+            get area(): number; set area(value: number); parts(): Shape[]; grow(by: number): this; owner(): Shape | undefined; }
+        export declare class Circle extends Shape { constructor(); round(): boolean; }
+        export declare function draw(shape: Shape, style: Style): string;
+        export declare function note(value: Note): void;
+        export declare function rows(list: string[][]): string[][];
+        export declare function maybe(list: string[] | null): number;
+        export declare function either(which: number): string | string[] | null;
+        export declare function mixed(which: number): Shape | string | Uint8Array | undefined;
+        export declare function double(which: number): Shape[] | Shape;
+        export declare function later(ms: number, value: string): Promise<string>;
+        export declare function never(ms: number): Promise<void>;
+        export declare function many(ms: number): Promise<string[] | undefined>;
+        export declare function finish(work: Promise<string>): void;
+        export declare const result: string;
+        export declare function failure(text: string): Error;
+        export declare function shown(error: Error): string;`,
+    code: `export const seen = [];
+        export class Shape { constructor(name, sides = 3) { if (name === "") throw "a name is needed"; this.name = name; this.sides = sides; this.area = 1; }
+            static square(name) { return new this(name, 4); } parts() { return [this, new Shape("part")]; } grow(by) { this.area *= by; return this; }
+            owner() { return this.sides === 3 ? undefined : this; } }
+        export class Circle extends Shape { constructor() { super("circle", 0); } round() { return true; } }
+        export const draw = (shape, style) => { seen.push(style); return shape.name + style.mode; };
+        export const note = () => {};
+        const kept = [["kept"]];
+        export const rows = list => { seen.push(list); list[0][0] = "changed"; list.push(["new"]); return kept; };
+        export const maybe = list => list.length;
+        export const either = which => [null, "text", ["a", "b"]][which] ?? undefined;
+        export const mixed = which => [new Shape("mixed"), "text", Buffer.from("abc"), undefined][which];
+        export const double = which => which === 0 ? [new Shape("a"), new Shape("b")] : new Shape("one");
+        export const later = (ms, value) => new Promise((resolve, reject) => setTimeout(() => value === "bad" ? reject("late") : resolve(value), ms));
+        export const never = async () => 5;
+        export const many = async ms => ms === 0 ? undefined : ["a", "b"];
+        export let result = ""; export const finish = work => { work.then(value => { result = value; }, error => { result = error.message; }); };
+        export const failure = text => new TypeError(text); export const shown = error => error.name + error.message;`,
+};
+
+test("classes of a package with their members", () => {
+    const output = built({ shapes }, `
+        import { Circle, draw, Shape, Style } from "shapes";
+        export function name(text: string): string { return new Shape(text).name(); }
+        export function sides(): float64 { return Shape.square("a").sides() * 10 + new Shape("b", 5).sides(); }
+        export function area(): float64 { const shape = new Shape("a"); shape.area(4); shape.grow(2).grow(3); return shape.area(); }
+        export function same(): boolean { const shape = new Shape("a"); const copy = shape; copy.name("b"); return shape.name() === "b" && shape.parts()[0].name() === "b"; }
+        export function owner(square: boolean): boolean { const shape = square ? Shape.square("a") : new Shape("a"); return shape.owner() !== null; }
+        export function base(): float64 { const circle = new Circle(); return circle.round() ? circle.asBase().sides() : 1; }
+        export function drawn(all: boolean): string {
+            let style = new Style("wide", all ? "label" : null);
+            if (all) style.width = 2;
+            const other = style;
+            style.width = null;
+            return draw(new Shape("a"), other);
+        }
+    `, ["name", "sides", "area", "same", "owner", "base", "drawn"]);
+    exercise(output, `
+        import { seen } from "shapes";
+        assert.equal(api.name("a"), "a"); assert.throws(() => api.name(""), /^Error: a name is needed$/);
+        assert.equal(api.sides(), 45); assert.equal(api.area(), 24); assert.equal(api.same(), true);
+        assert.deepEqual([api.owner(true), api.owner(false), api.base()], [true, false, 0]);
+        assert.equal(api.drawn(true), "awide"); assert.equal(api.drawn(false), "awide");
+        assert.deepEqual(seen, [{ mode: "wide", label: "label", fixed: true, rate: 0.5, width: 2 }, { mode: "wide", label: null, fixed: true, rate: 0.5 }]);
+    `);
+});
+
+test("lists, unions and errors are converted on both ways", () => {
+    const output = built({ shapes }, `
+        import { double, either, failure, maybe, mixed, rows, Shape, shown } from "shapes";
+        export function nested(): string {
+            let own: string[][] = [["a", "b"], ["c"]];
+            let got = rows(own);
+            got[0].add("mine");
+            const again = rows(own.slice(1));
+            return \`\${own[0].join("+")}\${own.count},\${got[0].join("+")},\${again[0].join("+")}\`;
+        }
+        export function count(): float64 { const list = ["a"]; return maybe(list); }
+        export function one(which: float64): string { const value = either(which); return value === null ? "none" : is<string>(value) ? value : value.join("+"); }
+        export function kind(which: float64): string {
+            const value = mixed(which);
+            if (value === null) return "none";
+            if (is<string>(value)) return value;
+            return is<Shape>(value) ? value.name() : string.fromBytes(value) ?? "broken";
+        }
+        export function two(which: float64): string { const value = double(which); return is<Shape>(value) ? value.name() : value[1].name(); }
+        export function error(): string { const found = failure("a"); return found.message + shown(found) + shown(new Error("b")); }
+    `, ["nested", "count", "one", "kind", "two", "error"]);
+    exercise(output, `
+        import { seen } from "shapes";
+        assert.equal(api.nested(), "a+b2,kept+mine,kept"); assert.deepEqual(seen, [[["changed", "b"], ["c"], ["new"]], [["changed"], ["new"]]]);
+        assert.equal(api.count(), 1);
+        assert.deepEqual([0, 1, 2].map(api.one), ["none", "text", "a+b"]);
+        assert.deepEqual([0, 1, 2, 3].map(api.kind), ["mixed", "text", "abc", "none"]);
+        assert.deepEqual([0, 1].map(api.two), ["b", "one"]);
+        assert.equal(api.error(), "aTypeErroraErrorb");
+    `);
+});
+
+test("a program waits for a promise of a library, and a library for a task", () => {
+    const output = built({ shapes }, `
+        import { finish, later, many, never } from "shapes";
+        export async function twice(value: owned<string>): Task<string> { return (await later(1, value)) + (await later(1, value)); }
+        export async function caught(): Task<string> { try { return await later(1, "bad"); } catch (error) { return error.message; } }
+        export async function count(ms: owned<float64>): Task<uint32> { await never(1); const found = await many(ms); return found === null ? 0 : found.count; }
+        export function given(value: string): void { const own = value; finish(twice(own)); }
+        export function dropped(): void { const work = later(1, "bad"); }
+    `, ["twice", "caught", "count", "given", "dropped"]);
+    exercise(output, `
+        import * as shapes from "shapes";
+        const settle = task => new Promise((resolve, reject) => task.take(({ ok, value }) => ok ? resolve(value) : reject(value)));
+        assert.equal(await settle(api.twice("a")), "aa"); await assert.rejects(settle(api.twice("bad")), /^Error: late$/);
+        assert.equal(await settle(api.caught()), "late"); assert.deepEqual([await settle(api.count(0)), await settle(api.count(1))], [0, 2]);
+        api.dropped(); api.given("b"); await new Promise(resolve => setTimeout(resolve, 30)); assert.equal(shapes.result, "bb");
+        api.given("bad"); await new Promise(resolve => setTimeout(resolve, 30)); assert.equal(shapes.result, "late");
+    `);
+});
+
+test("what plain data and a slice cannot say is refused with its reason", () => {
+    const refused = (source, reject) => built({ shapes }, source, null, { reject });
+    refused('import { maybe } from "shapes"; export function main(): void { maybe(null); }', /LINK10 "maybe" .*can be null/);
+    refused('import { Style } from "shapes"; export function main(): void { const style = new Style("high", null); }', /EXTERNAL03/);
+    refused('import { Style } from "shapes"; export function main(): void { let style = new Style("thin", null); style.mode = "high"; }', /ACCESS|FIELD/);
+    refused('import { Style } from "shapes"; export function main(): void { let style = new Style("thin", null); style.color = "red"; }', /a list of values for a field/);
+    // The field with a list has no place in a value that is copied, so it is left out and the rest stays.
+    refused('import { Note } from "shapes"; export function main(): void { let value = new Note("a"); value.tags = null; }', /not supported yet/);
+});
+
+// A-447. Functions of a program cannot be given to a library yet, so only the choice of the signature is tested.
+test("a function that never returns selects its own signature", () => {
+    const never = "export declare function invoke(run: () => never): never;", other = "export declare function invoke(run: () => void): void;";
+    const refused = (types, input, reject) => built({ sample: { types, code: "export const invoke = run => run();" } }, 'import { invoke } from "sample"; function named(): void {} export function main(): void { invoke(' + input + "); named(); }", null, { reject });
+    for (const input of ["named", "() => {}"]) {
+        refused(never + other, input, /LINK10 "invoke" .*calls can overlap is not supported yet/);
+        refused(never, input, /BODY01|CALL0\d/);
+    }
+});
+
 test("values are converted on their way into a library and back", () => {
     const output = built({ words }, `
         import { either, kind, next, pick, show, version } from "words";
@@ -134,11 +321,11 @@ test("a function is a value, and the function that calls the library is written 
 });
 
 test("a call that could mean something left out, and a name that is not there, are refused", () => {
-    const types = "export declare function f(value: string): void; export declare function f(value: Map<string, string>): void; export declare class Box { size: number }";
+    const types = "export declare function f(value: string): void; export declare function f(value: Map<string, string>): void; export declare class Box<T> { size: T }";
     const packages = { sample: { types, code: "export const f = () => {};" } };
     const refused = (source, reject) => built(packages, source, null, { reject });
     refused('import { g } from "sample"; export function main(): void { g(); }', /LINK03/);
-    refused('import { Box } from "sample"; export function main(): void { const box = new Box(); }', /LINK10.*not supported yet: classes/);
+    refused('import { Box } from "sample"; export function main(): void { const box = new Box<string>(); }', /LINK10.*not supported yet: type parameters/);
     refused('import { f } from "none"; export function main(): void { f(); }', /LINK07 .*There is no package none in node_modules\./);
     const output = built(packages, 'import { f } from "sample"; export function main(): void { f("a"); }', null);
     assert.deepEqual(output.manifest.bindings.map(row => [row.name, row.specifier]), [["f", "sample"]]);

@@ -156,9 +156,9 @@ export class SuppliedLinks {
         this.functions = createList<FunctionLink>();
         this.fields = createList<FieldLink>();
         this.objects = createList<string>();
-        this.starts = zeros(0);
+        this.starts = new Uint32Vector(0xffff_ffff);
         this.conversions = createList<Conversion>();
-        this.owners = zeros(0);
+        this.owners = new Uint32Vector(0xffff_ffff);
     }
 
     // The next conversions belong to something new.
@@ -225,7 +225,7 @@ export class FunctionLinks {
     constructor(externals: uint32, supplied: SuppliedLinks) {
         this.rows = createList<FunctionLink>();
         this.conversions = new Conversions();
-        this.owners = zeros(0);
+        this.owners = new Uint32Vector(0xffff_ffff);
         for (let position: uint32 = 0; position < supplied.owners.count(); position += 1) this.owners.append(supplied.owners.at(position));
         for (let position: uint32 = 0; position < rowCount(supplied.conversions); position += 1) {
             this.conversions.add(rowAt(supplied.conversions, position));
@@ -239,7 +239,7 @@ export class FunctionLinks {
             }
         }
         this.objects = new TextIndex(0xffff_fff0);
-        this.starts = zeros(0);
+        this.starts = new Uint32Vector(0xffff_ffff);
         for (let position: uint32 = 0; position < rowCount(supplied.objects); position += 1) {
             const known = this.objects.intern(rowAt(supplied.objects, position));
             if (known === null || known !== position) throw new Error("A class of plain data that is linked twice");
@@ -281,10 +281,11 @@ function wanted(program: Program, external: External, link: FunctionLink): uint3
     const count = external.signature.inputs.count;
     const access = link.target.access;
     const object = access.same(accessObject);
+    // The output makes plain data itself, so its constructor has no first input.
+    if (link.form.same(formMake)) return object && link.member === null && places(program, external) === 0 ? 0 : null;
     if (object && (count === 0 || link.member !== null)) return null;
     if (link.form.native) return 0;
     if (places(program, external) !== 0) return null;
-    if (link.form.same(formMake)) return 0;
     const inputs = object ? count - 1 : count;
     if (link.form.same(formRead)) return inputs === 0 ? 1 : null;
     if (link.form.same(formBase)) return object && inputs === 0 ? 1 : null;

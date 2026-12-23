@@ -138,14 +138,40 @@ test("rules that do not fit their file are refused", () => {
     make({ run: { ...run, inputs: [{ ...lent, retained: true }] } }, /^Unknown field retained of input 0 of run in native/);
 });
 
-test("the rules of a class are read, and a program that uses the class is refused", () => {
+test("a class of a native file is made there, and its members are called on its object", () => {
+    const rules = { fails: true, reenters: false, thread: "any", requires: "nothing" }, input = {};
+    const output = compile({ "main.ts": `import { Box, open, Point, far } from "./native";
+            export function handle(): int32 { const box = new Box(3); const other = Box.of(4); box.grow(2); const same = box; return box.size() * 10 + other.size() + (same === box ? 100 : 0); }
+            export function names(): string { const box = open("a"); if (box === null) return "none"; let list = box.names(["x", "y"]); list.add("z"); return list.join("+"); }
+            export function point(): float64 { let point = new Point(1, 2); const copy = point; point.x = 5; return far(copy) * 100 + far(point) + point.sum(); }
+            export function fails(): void { new Box(-1); }`,
+        "native.ts": `export declare class Box implements ImplicitlyCopyable {
+                constructor(size: int32); static of(size: int32): Box; size(): int32; grow(by: int32): void; names(more: Slice<string>): string[];
+            }
+            export declare class Point implements ImplicitlyCopyable { x: float64; readonly y: float64; constructor(x: float64, y: float64); sum(): float64; }
+            export declare function open(path: string): Box | null; export declare function far(point: Point): float64;`,
+        "native.rules.json": JSON.stringify({ Box: { category: "handle", identity: true, contains: [["nothing"]] }, "Box.constructor": { ...rules, inputs: [input] }, "Box.of": { ...rules, inputs: [input] },
+            "Box.size": { ...rules, receiver: input }, "Box.grow": { ...rules, receiver: input, inputs: [input] }, "Box.names": { ...rules, receiver: input, inputs: [lent] },
+            Point: { category: "value" }, "Point.constructor": { ...rules, inputs: [input, input] }, "Point.sum": { ...rules, receiver: input }, open: { ...rules, inputs: [input] }, far: { ...rules, inputs: [input] } }),
+        "native.mjs": `export const error = new RangeError("too small");
+            export class Box { static of(size) { return new Box(size); } #size; constructor(size) { if (size < 0) throw error; this.#size = size; } size() { return this.#size; } grow(by) { this.#size += by; }
+                names({ data, start, count }) { return data.slice(start, start + count).reverse(); } }
+            export class Point { constructor(x, y) { this.x = x; this.y = y; } sum() { return this.x + this.y; } }
+            export const open = path => path === "" ? null : new Box(1), far = ({ x, y }) => x * y;`,
+    }, { names: ["handle", "names", "point", "fails"] });
+    exercise(output, `import { error } from "./native.mjs"; assert.equal(api.handle(), 154); assert.equal(api.names(), "y+x+z"); assert.equal(api.point(), 217);
+        assert.throws(api.fails, found => found === error);`);
+    assert.deepEqual(new Set(output.manifest.bindings.map(row => row.specifier)), new Set(["../native.mjs"]));
+});
+
+test("the rules of a class are read, and its file has to export it", () => {
     const rules = { fails: false, reenters: false, thread: "any", requires: "nothing" };
     const make = (type, reject) => compile({ "main.ts": 'import { Box } from "./native"; export function main(): void { const box = new Box(3); box.size(); }',
         "native.ts": "export declare class Box implements ImplicitlyCopyable {\n    constructor(size: int32);\n    size(): int32;\n}\n",
         "native.rules.json": JSON.stringify({ Box: type, "Box.constructor": rules, "Box.size": { ...rules, receiver: { escapes: "no" } } }),
-        "native.mjs": "export class Box {} export const size = 1;" }, { reject });
+        "native.mjs": "export class Other {} export const size = 1;" }, { reject });
     const box = { category: "handle", identity: true, contains: [["nothing"]] };
-    make(box, /^native\.ts@\d+ JS_PROVIDER A class of a native file is not supported yet: Box\.constructor\.\n.*Box\.size\.\n$/);
+    make(box, /^native\.ts@\d+ JS_PROVIDER The native file native\.mjs does not export Box\.\n$/);
     make({ ...box, category: "object" }, /^Wrong value of category of Box in native\.rules\.json/);
     make({ ...box, contains: [["loan", "a", "write"]] }, /^Wrong value of contains of Box/);
     make({ ...box, contains: [] }, /^native\.ts:1:\d+ EXTERNAL02 /);

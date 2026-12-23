@@ -1,7 +1,7 @@
 import { IdList } from "@base/id-list";
 import type { OperationId } from "@core/operation";
 import type { TypeId } from "@types/type-rows";
-import { Error, is, type mut } from "@platform/core";
+import { is, type mut } from "@platform/core";
 import { ArrayShape, ListShape, SliceShape } from "../layout/shape.js";
 import { runtimeCheckPart } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";

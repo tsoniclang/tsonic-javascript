@@ -13,8 +13,7 @@ import { StandIn } from "./support/standin.mjs";
 // These tests use a stand-in for the functions that take descriptions. `npm.test.mjs` has the programs.
 
 mkdirSync(".temp", { recursive: true });
-const everything = { members: true, generics: true, results: true,
-    names: [...support.names, "Slice", "uint8", "Unknown", "Task", "Error", "ImplicitlyCopyable", "[]"] };
+const everything = { generics: true, results: true, data: true, names: [...support.names, "Unknown"] };
 
 // A project with the packages of test/libraries/packages and the types of Node, and with a package `sample` of these types.
 function installed(types = "export {};") {
@@ -84,14 +83,19 @@ test("what the compiler cannot take today is omitted with what is missing", () =
         export declare function wait(): Promise<void>;
         export declare function sum(list: number[]): number;
         export declare function each(call: (index: number) => void): void;
-        export declare function next(): () => string; export declare function after(name: string): () => string;`;
-    const standin = given(sample(types, ["Box", "plain", "make", "use", "first", "wait", "sum", "each", "next", "after"], ["size"]), support);
-    assert.deepEqual(texts(standin), ["export declare function plain(text: string | null): float64;", "export declare function each(call: owned<(index: float64) => void>): void;",
-        "export declare function next(): () => string;"]);
+        export declare function next(): () => string; export declare function after(name: string): () => string;
+        export declare class Bag<T> { size: number } export declare function any(): any;
+        export interface Need { list: string[]; more?: Need } export declare function need(value: Need): void;
+        export interface Mode { kind: "a" | "b"; other?: "c"; name?: string } export declare function mode(value: Mode): void;`;
+    const names = ["Box", "plain", "make", "use", "first", "wait", "sum", "each", "next", "after", "Bag", "any", "need", "mode"];
+    const standin = given(sample(types, names, ["size", "kind", "other", "name"]), support);
+    assert.deepEqual(texts(standin).filter(text => /^export declare function|^export declare class/.test(text)), ["export declare function plain(text: string | null): float64;", "export declare function make(): Box;", "export declare function use(box: Box, name: string): void;", "export declare function wait(): Task<void>;",
+        "export declare function sum(list: Slice<float64>): float64;", "export declare function each(call: owned<(index: float64) => void>): void;", "export declare function next(): () => string;", "export declare function mode(value: Mode): void;",
+        "export declare class Box implements ImplicitlyCopyable", "export declare class Mode implements ImplicitlyCopyable"]);
+    assert.deepEqual(texts(standin).filter(text => !text.startsWith("export")).sort(), ["constructor();", "constructor(kind: string);", "name: string | null;", "readonly kind: string;", "size(): float64;", "size(value: float64): void;"]);
     assert.deepEqual(left(standin).sort(([a], [b]) => a < b ? -1 : 1), [
-        ["Box", null, "not supported yet: classes"], ["after", ["string"], "not supported yet: a function as the result"], ["first", ["?"], "not supported yet: type parameters"], ["make", [], "not supported yet: Box"],
-        ["sum", ["list"], "not supported yet: Slice"], ["use", ["object", "string"], "not supported yet: Box"], ["wait", [], "not supported yet: Task"]]);
-    assert.equal(standin.calls.some(([name]) => ["declareMember", "referTo", "stateContains"].includes(name)), false);
+        ["Bag", null, "not supported yet: type parameters"], ["Need", null, "not supported yet: plain data that is not copied"], ["after", ["string"], "not supported yet: a function as the result"], ["any", [], "not supported yet: Unknown"],
+        ["first", ["?"], "not supported yet: type parameters"], ["need", ["object"], "not supported yet: Need"], ["other", null, "not supported yet: a list of values for a field"]]);
 });
 
 test("the inputs of an omission are types, kinds, never, or unknown", () => {
@@ -134,11 +138,12 @@ test("the names of a program get described modules", async () => {
 
 // What the backend gets for a sample, by the names of its functions.
 function linked(modules, change = () => {}, loads = () => true) {
-    const calls = [], api = { linkFunction: (_, ...row) => calls.push(row), linkValue: (_, ...row) => calls.at(-1).push(row.join(" ")) };
-    const sites = modules.flatMap(row => row.items.map(({ id, name }) => ({ id, instance: row.instance, source: row.module, name })));
+    const calls = [], api = { linkFunction: (_, ...row) => calls.push(row), linkValue: (_, ...row) => calls.at(-1).push(row.join(" ")),
+        linkStatic: (_, name) => calls.at(-1).push("static " + name), ...Object.fromEntries(["linkObject", "linkField", "linkText", "linkNumber", "linkTruth", "linkNothing"].map(name => [name, (_, ...row) => { calls.push([row[0], name, ...row.slice(1)]); }])) };
+    const sites = modules.flatMap(row => row.items.flatMap(item => [...item.members === undefined ? [item] : [], ...(item.members ?? []).filter(member => member.inputs !== undefined)]).map(({ id, name }) => ({ id, instance: row.instance, source: row.module, name })));
     change(sites);
     const findings = linkLibraries(api, null, sites, modules, { loads, contentOf }), names = new Map(sites.map(row => [row.id, row.name]));
-    return { calls: calls.map(([id, ...row]) => [names.get(id), ...row]), findings: findings.map(text => text.replace(/of \S+/, "of it")) };
+    return { calls: calls.map(([id, ...row]) => [names.get(id) ?? id, ...row]), findings: findings.map(text => text.replace(/of \S+/, "of it")) };
 }
 
 test("the backend gets each link with its conversions", () => {
@@ -152,6 +157,22 @@ test("the backend gets each link with its conversions", () => {
     assert.deepEqual(calls.find(([name]) => name === "version"), ["version", "read", "sample", "named", "version", "text 0"]);
     const [, , , , , kind] = calls.find(([name]) => name === "each");
     assert.equal(kind, "function 3");
+});
+
+test("the backend gets members, plain data and its fixed fields", () => {
+    const types = `export declare class Box { constructor(size: number); static of(list: string[]): Box; size: number; wait(): Promise<Uint8Array>; }
+        export interface Mode { name: string; more?: boolean; one: 1; yes: true; text: "t"; none: null } export declare function use(mode: Mode, box: Box, ...list: string[]): void;
+        export declare function run(call: (...list: string[]) => void): void;`;
+    const { calls, findings } = linked(sample(types, ["Box", "use", "run"], ["of", "size", "wait", "more"])), rows = name => calls.filter(row => row[0] === name).map(row => row.slice(1));
+    assert.deepEqual(findings, []);
+    assert.ok(rows("constructor").some(row => row.join() === "new,sample,named,Box,same 0,same 0") && rows("constructor").some(row => row.join() === "make,,object,Mode"));
+    assert.deepEqual(rows("of"), [["function", "sample", "named", "Box", "static of", "list 1", "same 0", "same 0"]]);
+    assert.deepEqual(rows("size"), [["read", "", "object", "size", "same 0"], ["write", "", "object", "size", "same 0", "same 0"]]);
+    assert.deepEqual(rows("wait"), [["function", "", "object", "wait", "task 1", "bytes 0"]]);
+    assert.deepEqual(rows("use")[0], ["function", "sample", "named", "use", "data 0", "same 0", "same 0"]);
+    assert.deepEqual(rows("run"), [["function", "sample", "named", "run", "rest 2", "list 1", "text 0", "same 0", "same 0"]]);
+    const at = calls.findIndex(row => row[1] === "linkObject");
+    assert.deepEqual(calls.slice(at + 1), [["name", "linkField", false, "same 0"], ["more", "linkField", true, "same 0"], ["one", "linkNumber", 1], ["yes", "linkTruth", true], ["text", "linkText", "t"], ["none", "linkNothing"]]);
 });
 
 test("functions of files get no link, and a repeated link is left to the backend", () => {

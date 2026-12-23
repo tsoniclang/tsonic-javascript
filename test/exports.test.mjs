@@ -44,7 +44,7 @@ test("a link with an unknown word is refused in the call that gets it", () => {
     const options = api.createOptions(false);
     assert.throws(() => api.linkFunction(options, "id", "method", "library", "named", "run"), /Unknown form of a link: method/);
     assert.throws(() => api.linkFunction(options, "id", "function", "library", "star", "run"), /Unknown access of a link: star/);
-    assert.throws(() => api.linkValue(options, "list", 1), /Unknown conversion: list/);
+    assert.throws(() => api.linkValue(options, "map", 1), /Unknown conversion: map/);
 });
 
 // Both dependencies define a Cell and a read. The binding, the initializer and the

@@ -39,14 +39,18 @@ function specifierOf(folder, path) {
 // file for a function with rules or null for another function, and `folder` is the real folder of the output. The result
 // has the findings.
 export async function linkNative(api, options, sites, fileOf, folder) {
-    const files = new Map(), findings = [];
+    const files = new Map(), findings = [], refused = new Set();
     for (const site of sites) {
         const path = fileOf(site);
         if (path === null) continue;
-        const refuse = reason => findings.push(site.source + "@" + site.start + " JS_PROVIDER " + reason);
         if (!files.has(path)) files.set(path, isFile(path) ? { ...await exportsOf(path), specifier: specifierOf(folder, realpathSync(path)) } : null);
         const file = files.get(path), member = memberOf(site.id), wanted = member === null ? site.name : member.owner;
-        if (file === null) refuse("There is no native file " + shown(path) + " for " + site.name + ".");
+        // A class is refused once, at its first function.
+        const refuse = reason => {
+            if (!refused.has(reason)) findings.push(site.source + "@" + site.start + " JS_PROVIDER " + reason);
+            refused.add(reason);
+        };
+        if (file === null) refuse("There is no native file " + shown(path) + " for " + wanted + ".");
         else if (!file.open && !file.names.has(wanted)) refuse("The native file " + shown(path) + " does not export " + wanted + ".");
         else if (site.method) api.linkFunction(options, site.id, "native", "", "object", member.name);
         else {

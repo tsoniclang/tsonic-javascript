@@ -56,7 +56,7 @@ export function linkValue(options: JavaScriptOptions, name: LinkConversion, part
 export function linkObject(options: JavaScriptOptions, id: string): void;
 export function linkField(options: JavaScriptOptions, name: string, optional: boolean): void;
 export function linkText(options: JavaScriptOptions, name: string, value: string): void;
-export function linkNumber(options: JavaScriptOptions, name: string, value: number): void;
 export function linkTruth(options: JavaScriptOptions, name: string, value: boolean): void;
 export function linkNothing(options: JavaScriptOptions, name: string): void;
+export function linkNumber(options: JavaScriptOptions, name: string, value: number): void;
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission;
