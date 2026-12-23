@@ -1,5 +1,6 @@
 // Builds the command `tsonic-js` with a compiler: the frontend, this backend and the command as one program.
-// Usage: node scripts/build-command.mjs INPUT COMMAND NEW_OUTPUT. INPUT is the exported frontend, COMMAND the folder of the command.
+// Usage: node scripts/build-command.mjs INPUT COMMAND OUTPUT [MAIN]. INPUT is the exported frontend, COMMAND the folder of the command,
+// and MAIN another file with `main`.
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as api from "../dist/index.js";
@@ -13,14 +14,14 @@ import { backend, commandProject } from "./command-project.mjs";
 import { platformFiles } from "./platform-files.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const [input, folder, output] = process.argv.slice(2).map(path => resolve(path));
+const [input, folder, output] = process.argv.slice(2, 5).map(path => resolve(path));
 
 function fail(lines) {
     for (const line of lines) console.error(line);
     process.exit(1);
 }
 
-const { project, described, sources, declarations } = await commandProject(api, input, folder);
+const { project, described, sources, declarations } = await commandProject(api, input, folder, process.argv[5]);
 const check = api.checkSource(project);
 if (check.program === null) fail(checkReport(check));
 const options = api.createOptions(false), place = realFolder(output);

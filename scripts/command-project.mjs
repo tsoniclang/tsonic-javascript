@@ -12,7 +12,7 @@ import { targetSources } from "./target-sources.mjs";
 
 export const backend = "@tsonic/javascript", command = "@tsonic/command", root = fileURLToPath(new URL("..", import.meta.url));
 
-export async function commandProject(api, input, folder) {
+export async function commandProject(api, input, folder, main = "command/main.ts") {
     const spec = JSON.parse(await readFile(join(input, "project.json"), "utf8")), host = spec.packageInstance;
     const declared = new Map(spec.modules.map(row => [row.source, row])), files = new Map(), roots = [];
     const add = (instance, module, path, bytes, named) => {
@@ -23,18 +23,19 @@ export async function commandProject(api, input, folder) {
     for (const path of spec.sources) add(host, path, path, await readFile(join(input, "src", path)), declared.get(path) ?? null);
     await targetSources((path, bytes, named) => add(backend, path, path, bytes, named), () => {});
     for (const path of (await readdir(folder, { recursive: true })).map(path => path.split(sep).join("/")).sort()) {
-        if (!path.endsWith(".ts") || path.startsWith("contract/")) continue;
+        if (!path.endsWith(".ts")) continue;
         add(command, path, "@command/" + path, await readFile(join(folder, path)), null);
     }
-    for (const path of (await readdir(join(root, "command"))).filter(path => path.endsWith(".ts")).sort()) {
-        const module = "command/" + path, text = await readFile(join(root, module));
+    const own = (await readdir(join(root, "command"))).filter(path => path.endsWith(".ts")).sort().map(path => "command/" + path);
+    for (const module of new Set([...own, main])) {
+        const text = await readFile(join(root, module));
         const rules = join(root, module.replace(/ts$/, "rules.json"));
         const named = existsSync(rules) ? { text: text.toString(), rules: rulesOf(await readFile(rules, "utf8"), rules) } : null;
         const row = add(backend, module, module, text, named);
-        if (path === "main.ts") roots.push(row);
+        if (module === main) roots.push(row);
     }
     // Names of the command and the backend: `@command/run`, `@base/id`. Every other name is that of a library.
-    const own = { ...application(root), instance: backend }, sources = new Sources(own, 64 * 1024 * 1024);
+    const project = { ...application(root), instance: backend }, sources = new Sources(project, 64 * 1024 * 1024);
     const instanceOf = instance => instance === command || instance === host ? backend : instance;
     const result = await collect(api, { application: true, diagnostics: 10000, roots }, {
         source: (instance, module) => files.get(instance + " " + module) ?? sources.source(instance, module),

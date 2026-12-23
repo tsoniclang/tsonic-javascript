@@ -2,10 +2,9 @@
 import { List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import { Output } from "@command/output/output";
-import { shown } from "@command/package/sources";
+import { realFolder, shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
 import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
 import { ExternalSite, externals, linkField, linkFunction, linkNothing, linkNumber, linkObject, linkStatic, linkText, linkTruth,
     linkValue } from "../src/index";
 import { JavaScriptOptions } from "../src/selection/options";
@@ -23,13 +22,6 @@ export function link(program: Program, plan: Plan, options: mut<JavaScriptOption
     }
     reader.link(folder);
     while (reader.next()) step(reader, options, output);
-}
-
-// The real path of a folder that need not exist yet.
-export function realFolder(path: string): string {
-    if (existsSync(path)) return realpathSync(path);
-    const above = dirname(path);
-    return above === path ? path : join(realFolder(above), basename(path));
 }
 
 function step(reader: Reader, options: mut<JavaScriptOptions>, output: mut<Output>): void {

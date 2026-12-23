@@ -59,3 +59,5 @@ The program consists of the frontend, `src`, `command` of `tsonic` and `command`
 ## 5. Tests
 
 `test/command.test.mjs` runs the cases in `command/contract` of `tsonic`, and packages with libraries of npm, native files, exports for JavaScript, a worker, and `new` followed by `check`.
+
+It also builds with a failure at every call that changes files (`test/command/faults.mjs`), with several builds at once, and with files of settings at their limits. `faults.mjs` refuses every path outside of the temporary folder of the case.
