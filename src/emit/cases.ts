@@ -1,96 +1,86 @@
-import { IdList } from "@base/id-list";
 import { PairIndex } from "@base/pair-index";
 import { Uint32Vector } from "@base/uint32-vector";
-import { wayLeft } from "@core/edge";
+import { type Edge, wayLeft, wayReleased } from "@core/edge";
 import type { ScopeId } from "@core/marks";
-import type { ReleaseStep, ScopeExit } from "@core/release";
+import type { OperationId } from "@core/operation";
+import type { Continuation, ScopeExit } from "@core/release";
 import type { Verified } from "@core/verified";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type borrow, move, type mut, type owned, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { type borrow, type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
-import type { Releasing } from "../layout/release.js";
-import { activeSteps, type ExitId, type Exits, failure } from "./exits.js";
+import { type ExitId, type Exits, failure } from "./exits.js";
 import type { Outline } from "./outline.js";
 import { finallyForm, type Region } from "./regions.js";
+import type { Releases } from "./releases.js";
 
-function sameSteps(left: IdList<ReleaseStep>, right: IdList<ReleaseStep>): boolean {
-    if (left.count() !== right.count()) return false;
-    for (let position: uint32 = 0; position < left.count(); position += 1) if (!left.at(position).same(right.at(position))) return false;
-    return true;
-}
-
-// The different lists of one region. After `sort` the short ones are first, and the position of a list is its number.
+// The different cases of one region. A case is a list, and a second one that is released if an error goes on after the first.
+// After `sort` those with a short list are first, and the position of a case is its number.
 export class Cases {
-    private lists: List<IdList<ReleaseStep>>;
-    // From a run in the pool to its list.
+    // The lists in the order in which they were found.
+    private lists: Uint32Vector;
+    private lates: Uint32Vector;
     private known: PairIndex;
-    // The list for each number, and the number of each list.
+    // The list for each number, and the number of each list by its position in `lists`.
     private order: Uint32Vector;
     private numbers: Marks;
-    private empty: uint32 | null;
 
     constructor() {
-        this.lists = createList<IdList<ReleaseStep>>();
+        this.lists = new Uint32Vector(0xffff_ffff);
+        this.lates = new Uint32Vector(0xffff_ffff);
         this.known = new PairIndex();
         this.order = new Uint32Vector(0xffff_ffff);
         this.numbers = new Marks(0);
-        this.empty = null;
     }
 
-    count(): uint32 { return rowCount(this.lists); }
-    at(number: uint32): borrow<IdList<ReleaseStep>, this> { return rowAt(this.lists, this.order.at(number)); }
+    count(): uint32 { return this.lists.count(); }
+    at(number: uint32): uint32 { return this.lists.at(this.order.at(number)); }
+    late(number: uint32): uint32 { return this.lates.at(this.order.at(number)); }
 
-    // The number that releases nothing, if the region needs one.
-    nothing(): uint32 | null {
-        const empty = this.empty;
-        return empty === null ? null : this.numbers.at(empty);
+    add(this: mut<Cases>, list: uint32, late: uint32): void {
+        const next = this.lists.count();
+        if (this.known.insert(list, late, next) !== null) return;
+        this.lists.append(list);
+        this.lates.append(late);
     }
 
-    // The position of the list with these steps, which is added if it is new.
-    private list(this: mut<Cases>, steps: owned<IdList<ReleaseStep>>): uint32 {
-        for (let position: uint32 = 0; position < this.count(); position += 1) if (sameSteps(rowAt(this.lists, position), steps)) return position;
-        appendRow(this.lists, move(steps));
-        return this.count() - 1;
+    // The number of a case, or null if the region does not need it.
+    number(list: uint32, late: uint32): uint32 | null {
+        const position = this.known.lookup(list, late);
+        return position === null ? null : this.numbers.at(position);
     }
 
-    addEmpty(this: mut<Cases>): void {
-        const position = this.list(new IdList<ReleaseStep>());
-        this.empty = position;
-    }
-
-    add(this: mut<Cases>, code: Verified, releasing: Releasing, exit: ExitId): void {
-        const run = code.facts.exits.at(exit).releases;
-        if (this.known.lookup(run.first, run.count) !== null) return;
-        const position = this.list(activeSteps(code, releasing, run));
-        this.known.insert(run.first, run.count, position);
-    }
-
-    // The number of an exit that was added.
-    number(code: Verified, exit: ExitId): uint32 {
-        const run = code.facts.exits.at(exit).releases;
-        const position = this.known.lookup(run.first, run.count);
-        if (position === null) throw new Error("An exit without a number");
-        return this.numbers.at(position);
-    }
-
-    sort(this: mut<Cases>): void {
-        const count = this.count();
-        let used = new Marks(count);
+    // Lists of the same length stay in their order.
+    sort(this: mut<Cases>, releases: Releases): void {
+        const count = this.lists.count();
+        let longest: uint32 = 0;
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const length = releases.count(this.lists.at(position));
+            if (length > longest) longest = length;
+        }
+        // By length: one more than the first list, and by list the next one.
+        let heads = new Marks(longest + 1);
+        let rest = new Marks(count);
+        for (let position = count; position > 0; position -= 1) {
+            const length = releases.count(this.lists.at(position - 1));
+            const next = heads.at(length);
+            rest.set(position - 1, next);
+            heads.set(length, position);
+        }
         this.numbers.grow(count);
-        while (this.order.count() < count) {
-            let best: uint32 | null = null;
-            for (let position: uint32 = 0; position < count; position += 1) {
-                if (used.at(position) !== 0) continue;
-                if (best === null || rowAt(this.lists, position).count() < rowAt(this.lists, best).count()) best = position;
+        for (let length: uint32 = 0; length <= longest; length += 1) {
+            for (let row = heads.at(length); row !== 0; row = rest.at(row - 1)) {
+                const number = this.order.count();
+                this.numbers.set(row - 1, number);
+                this.order.append(row - 1);
             }
-            if (best === null) break;
-            used.set(best, 1);
-            const number = this.order.count();
-            this.numbers.set(best, number);
-            this.order.append(best);
         }
     }
+}
+
+// What the variable of a region holds at the end of a finalizer: this number, or with null the value that it had at the beginning.
+export class Restored implements ImplicitlyCopyable {
+    readonly number: uint32 | null;
+
+    constructor(number: uint32 | null) { this.number = number; }
 }
 
 // The number of each exit that goes through the `try` of its scope.
@@ -113,6 +103,45 @@ export class Numbers {
         return value === 0 ? null : value - 1;
     }
 
+    // The number with which an edge leaves the scope, or null.
+    private leaving(scope: ScopeId, edge: Edge): uint32 | null {
+        let next = this.exits.first(edge.operation);
+        while (next !== null) {
+            const id: ExitId = next;
+            next = this.exits.after(id);
+            const exit = this.code.facts.exits.at(id);
+            if (exit.scope.same(scope) && exit.edge.way.same(edge.way)) return this.at(id);
+        }
+        return null;
+    }
+
+    // Null if no edge that waits for the finalizer needs its number afterwards, or nothing in the finalizer sets another one.
+    restored(scope: ScopeId, protect: OperationId, finalizer: uint32): Restored | null {
+        const waiting = this.code.facts.operations.at(protect).continuations;
+        let some = false;
+        let common: uint32 = 0;
+        let equal = true;
+        for (let position: uint32 = 0; position < waiting.count; position += 1) {
+            const continuation = this.code.facts.pool.at<Continuation>(waiting, position);
+            const edge = this.code.facts.continuations.at(continuation).edge;
+            const number = this.leaving(scope, edge);
+            if (number === null) continue;
+            if (some && common !== number) equal = false;
+            common = number;
+            some = true;
+        }
+        if (!some) return null;
+        const result = new Restored(equal ? common : null);
+        const run = this.code.facts.scopes.at(scope);
+        for (let position: uint32 = 0; position < run.count; position += 1) {
+            const exit = this.code.facts.pool.at<ScopeExit>(run, position);
+            const number = this.at(exit);
+            if (number === null || (equal && number === common)) continue;
+            if (this.outline.within(finalizer, this.code.facts.exits.at(exit).edge.operation)) return result;
+        }
+        return null;
+    }
+
     private within(region: Region, exit: ExitId): boolean {
         const operation = this.code.facts.exits.at(exit).edge.operation;
         const position = this.outline.inBlock(operation, region.block);
@@ -121,31 +150,41 @@ export class Numbers {
 
     private inside(region: Region, exit: ExitId): boolean {
         if (!this.exits.happens(exit) || !this.within(region, exit)) return false;
-        return region.form.same(finallyForm) || failure(this.code, this.code.facts.exits.at(exit).edge);
+        const edge = this.code.facts.exits.at(exit).edge;
+        if (!region.form.same(finallyForm)) return failure(this.code, edge);
+        // A `finally` has one number for both lists of a return.
+        return !edge.way.same(wayReleased) || !this.exits.abandons(this.code.facts, exit);
+    }
+
+    private late(releases: Releases, region: Region, exit: ExitId): uint32 {
+        return region.form.same(finallyForm) ? releases.of(this.exits.late(this.code.facts, exit)) : 0;
     }
 
     // Whether a release in place is inside the `try` of its own scope and can fail there.
     private escapes(region: Region, exit: ExitId): boolean {
         const edge = this.code.facts.exits.at(exit).edge;
-        return edge.way.same(wayLeft) && this.exits.endThrows(edge.operation) && this.within(region, exit);
+        const throws = edge.way.same(wayLeft) && this.exits.endThrows(edge.operation);
+        return throws && this.exits.late(this.code.facts, exit) === null && this.within(region, exit);
     }
 
     // Finds the cases of a region and gives their numbers to its exits.
-    cases(this: mut<Numbers>, releasing: Releasing, scope: ScopeId, region: Region): Cases {
+    cases(this: mut<Numbers>, releases: Releases, scope: ScopeId, region: Region): Cases {
         const run = this.code.facts.scopes.at(scope);
         let result = new Cases();
-        let empty = false;
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const exit = this.code.facts.pool.at<ScopeExit>(run, position);
-            if (this.inside(region, exit)) result.add(this.code, releasing, exit);
-            else if (this.escapes(region, exit)) empty = true;
+            if (this.inside(region, exit)) {
+                const late = this.late(releases, region, exit);
+                result.add(releases.of(this.code.facts.exits.at(exit).releases), late);
+            } else if (this.escapes(region, exit)) result.add(0, 0);
         }
-        if (empty) result.addEmpty();
-        result.sort();
+        result.sort(releases);
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const exit = this.code.facts.pool.at<ScopeExit>(run, position);
             if (!this.inside(region, exit)) continue;
-            this.values.set(exit.position, result.number(this.code, exit) + 1);
+            const late = this.late(releases, region, exit);
+            const number = result.number(releases.of(this.code.facts.exits.at(exit).releases), late);
+            if (number !== null) this.values.set(exit.position, number + 1);
         }
         return move(result);
     }

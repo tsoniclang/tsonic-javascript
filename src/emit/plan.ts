@@ -16,7 +16,7 @@ export class Plan {
 
     constructor(source: Source) {
         const outline = new Outline(source.code.body);
-        const exits = new Exits(source.code, source.layout.releasing, outline);
+        const exits = new Exits(source, outline);
         const regions = new Regions(source.code, outline, exits);
         const levels = new Levels(outline, regions, source.code.body);
         this.homes = new Homes(source, outline, exits, levels);

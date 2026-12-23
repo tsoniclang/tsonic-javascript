@@ -1,4 +1,4 @@
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import type { mut, uint32 } from "tsonic/core";
 
 // One number for each position, zero at first.
@@ -7,7 +7,6 @@ export class Marks {
 
     constructor(count: uint32) {
         this.values = new Uint32Vector(0xffff_ffff);
-        this.values.reserve(count);
         this.grow(count);
     }
 
@@ -16,7 +15,7 @@ export class Marks {
     set(this: mut<Marks>, position: uint32, value: uint32): void { this.values.replace(position, value); }
 
     grow(this: mut<Marks>, count: uint32): void {
-        while (this.values.count() < count) this.values.append(0);
+        if (this.values.count() < count) this.values.extend(count);
     }
 }
 
@@ -27,11 +26,9 @@ export class Graph {
     private rest: Uint32Vector;
 
     constructor(count: uint32) {
-        this.heads = new Uint32Vector(0xffff_ffff);
+        this.heads = zeros(count);
         this.targets = new Uint32Vector(0xffff_ffff);
         this.rest = new Uint32Vector(0xffff_ffff);
-        this.heads.reserve(count);
-        for (let node: uint32 = 0; node < count; node += 1) this.heads.append(0);
     }
 
     count(): uint32 { return this.heads.count(); }

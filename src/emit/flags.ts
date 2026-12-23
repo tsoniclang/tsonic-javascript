@@ -1,5 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { PairIndex } from "@base/pair-index";
+import { Uint32Vector } from "@base/uint32-vector";
 import { type EdgeWay, wayClosed, wayCompleted, wayFailed } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
@@ -13,7 +15,6 @@ import { Assign, Choice, type Expression } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
 import { Constant, Evaluate, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
-import { active as does, activeSteps } from "./exits.js";
 import { type ExpressionId, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Source } from "./source.js";
@@ -63,8 +64,9 @@ export class Flags {
         this.again = new Marks(source.code.facts.releases.count());
         this.begins = new Marks(source.code.body.rows.scopes.count());
         this.rest = new Marks(source.code.facts.flags.count());
+        let seen = new PairIndex();
         for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) {
-            this.exit(source, source.code.facts.exits.at(new Id<ScopeExit>(position)));
+            this.exit(source, seen, source.code.facts.exits.at(new Id<ScopeExit>(position)));
         }
         for (let position: uint32 = 0; position < source.code.facts.releases.count(); position += 1) this.use(source, new Id<ReleaseStep>(position));
         for (let position: uint32 = 0; position < source.code.facts.flags.count(); position += 1) {
@@ -82,20 +84,22 @@ export class Flags {
         }
     }
 
-    private exit(this: mut<Flags>, source: Source, exit: ScopeExit): void {
-        let pending = activeSteps(source.code, source.layout.releasing, exit.releases);
+    // Every list is looked at once for each scope with an exit that has it.
+    private exit(this: mut<Flags>, source: Source, seen: mut<PairIndex>, exit: ScopeExit): void {
+        let pending = new Uint32Vector(0xffff_ffff);
+        pending.append(source.releases.of(exit.releases));
         while (pending.count() !== 0) {
-            const id = pending.pop();
-            const step = source.code.facts.releases.at(id);
-            if (is<Either>(step)) {
-                const first = activeSteps(source.code, source.layout.releasing, step.first);
-                const second = activeSteps(source.code, source.layout.releasing, step.second);
-                for (let position: uint32 = 0; position < first.count(); position += 1) pending.append(first.at(position));
-                for (let position: uint32 = 0; position < second.count(); position += 1) pending.append(second.at(position));
-                continue;
+            for (let list = pending.pop(); list !== 0 && seen.insert(list, exit.scope.position, 0) === null; list = source.releases.rest(list)) {
+                const id = source.releases.first(list);
+                const step = source.code.facts.releases.at(id);
+                if (is<Either>(step)) {
+                    pending.append(source.releases.of(step.first));
+                    pending.append(source.releases.of(step.second));
+                    continue;
+                }
+                const condition = step.when;
+                if (is<ByFlag>(condition) && !source.code.facts.flags.at(condition.flag).scope.same(exit.scope)) this.again.set(id.position, 1);
             }
-            const condition = step.when;
-            if (is<ByFlag>(condition) && !source.code.facts.flags.at(condition.flag).scope.same(exit.scope)) this.again.set(id.position, 1);
         }
     }
 
@@ -120,7 +124,7 @@ export class Flags {
 
     private use(this: mut<Flags>, source: Source, id: Id<ReleaseStep>): void {
         const step = source.code.facts.releases.at(id);
-        if (!does(source.code, source.layout.releasing, step)) return;
+        if (!source.releases.works(id)) return;
         if (is<Either>(step)) {
             this.mark(source, step.flag);
             return;

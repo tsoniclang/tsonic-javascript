@@ -1,13 +1,10 @@
 import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
 import type { Body, BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
-import type { ScopeMark } from "@core/marks";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
 import { Leave, ReturnExit } from "@core/control";
-import { ByArm, type Continuation, Release, type ReleaseStep } from "@core/release";
-import type { Run } from "@core/run";
+import { ByArm, type Continuation, Release, type ScopeExit } from "@core/release";
 import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
@@ -101,12 +98,12 @@ export class Homes {
         this.writers = new Marks(slots);
         this.reads = new Marks(slots);
         this.starts = new Marks(slots);
-        this.literals = new Literals(code, source.layout, outline, levels);
+        this.literals = new Literals(source, outline, exits, levels);
         this.direct = null;
-        this.operations(source, levels);
-        for (let position: uint32 = 0; position < code.body.rows.scopes.count(); position += 1) {
-            this.exits(source, exits, levels, new Id<ScopeMark>(position));
-        }
+        let uses = new Uses(source.releases.lists());
+        this.operations(source, levels, uses);
+        leaving(source, exits, levels, uses);
+        this.releases(source, levels, uses);
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(code, levels, position)) this.starts.set(position, 1);
         const result = code.body.result;
         const direct = result !== null && this.reads.at(result.position) === 0 && returnsAtOnce(code, outline, this.literals, result);
@@ -120,7 +117,7 @@ export class Homes {
         if (this.writers.at(slot) === 0) return false;
         const id = new Id<OperationRow>(this.writers.at(slot) - 1);
         // The release of an earlier value needs the variable.
-        if (code.facts.operations.at(id).previous.count !== 0) return false;
+        if (code.facts.operations.at(id).previous !== null) return false;
         const written = levels.operation(id);
         return written.block + 1 === this.blocks.at(slot) && written.position === this.positions.at(slot);
     }
@@ -172,7 +169,7 @@ export class Homes {
         this.mention(slot, levels, spot);
     }
 
-    private operations(this: mut<Homes>, source: Source, levels: Levels): void {
+    private operations(this: mut<Homes>, source: Source, levels: Levels, uses: mut<Uses>): void {
         const code: borrow<Verified> = source.code;
         const rows: borrow<BodyRows> = code.body.rows;
         let inputs = new Inputs();
@@ -193,7 +190,7 @@ export class Homes {
             if (is<Write>(operation)) {
                 const target = assigned(source, operation.place);
                 if (target !== null) this.write(target, levels, id);
-                this.releases(source, levels, code.facts.operations.at(id).previous, spot);
+                uses.add(levels, source.releases.of(code.facts.operations.at(id).previous), spot);
             }
         }
     }
@@ -228,35 +225,58 @@ export class Homes {
         }
     }
 
-    // A release in place is at the operation that leaves. The `try` has all the others after it.
-    private exits(this: mut<Homes>, source: Source, exits: Exits, levels: Levels, scope: Id<ScopeMark>): void {
-        const code: borrow<Verified> = source.code;
-        const run = code.facts.scopes.at(scope);
-        for (let position: uint32 = 0; position < run.count; position += 1) {
-            const id = code.facts.pool.at(run, position);
-            if (!exits.matters(id)) continue;
-            const exit = code.facts.exits.at(id);
-            const spot = levels.operation(exit.edge.operation);
-            this.releases(source, levels, exit.releases, levels.outside(scope, spot));
-        }
-    }
-
-    private releases(this: mut<Homes>, source: Source, levels: Levels, run: Run<ReleaseStep>, spot: Spot): void {
-        const code: borrow<Verified> = source.code;
-        let pending = new IdList<ReleaseStep>();
-        for (let position: uint32 = 0; position < run.count; position += 1) pending.append(code.facts.pool.at(run, position));
-        while (pending.count() !== 0) {
-            const step = code.facts.releases.at(pending.pop());
+    // The steps of a list are used at the first position of all lists that end with it. Those have larger numbers.
+    private releases(this: mut<Homes>, source: Source, levels: Levels, uses: mut<Uses>): void {
+        for (let list = source.releases.lists() - 1; list > 0; list -= 1) {
+            const spot = uses.at(list);
+            if (spot === null) continue;
+            uses.add(levels, source.releases.rest(list), spot);
+            const step = source.code.facts.releases.at(source.releases.first(list));
             if (is<Release>(step)) {
-                if (step.plain) continue;
                 this.place(source, levels, step.place, spot);
                 const when = step.when;
                 if (is<ByArm>(when)) this.place(source, levels, when.place, spot);
             } else {
-                for (let position: uint32 = 0; position < step.first.count; position += 1) pending.append(code.facts.pool.at(step.first, position));
-                for (let position: uint32 = 0; position < step.second.count; position += 1) pending.append(code.facts.pool.at(step.second, position));
+                uses.add(levels, source.releases.of(step.first), spot);
+                uses.add(levels, source.releases.of(step.second), spot);
             }
         }
+    }
+}
+
+// For each list the first position from which it is used.
+class Uses {
+    // One more than the block, or zero, and the position there.
+    private blocks: Marks;
+    private positions: Marks;
+
+    constructor(count: uint32) {
+        this.blocks = new Marks(count);
+        this.positions = new Marks(count);
+    }
+
+    at(list: uint32): Spot | null {
+        const block = this.blocks.at(list);
+        return block === 0 ? null : new Spot(block - 1, this.positions.at(list));
+    }
+
+    add(this: mut<Uses>, levels: Levels, list: uint32, spot: Spot): void {
+        const known = this.at(list);
+        const joined = known === null ? spot : levels.join(known, spot);
+        this.blocks.set(list, joined.block + 1);
+        this.positions.set(list, joined.position);
+    }
+}
+
+// A release in place is at the operation that leaves. The `try` has all the others after it.
+function leaving(source: Source, exits: Exits, levels: Levels, uses: mut<Uses>): void {
+    const code: borrow<Verified> = source.code;
+    for (let position: uint32 = 0; position < code.facts.exits.count(); position += 1) {
+        const id = new Id<ScopeExit>(position);
+        if (!exits.matters(id)) continue;
+        const exit = code.facts.exits.at(id);
+        const spot = levels.operation(exit.edge.operation);
+        uses.add(levels, source.releases.of(exit.releases), levels.outside(exit.scope, spot));
     }
 }
 

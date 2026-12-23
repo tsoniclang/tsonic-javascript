@@ -51,10 +51,11 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/table | the constant with the functions of one class behind an interface, and its release | how an interface value is read: that is `emit/view` |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
+| emit/releases | the lists of a body without the releases that do nothing: a number for each list, its first step, the rest, and whether one list is the end of another | when a list applies |
 | emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
 | emit/cases | the different lists of one region, and the number of each exit | statements |
 | emit/flags | the variables of flags, and the assignments on their edges | |
-| emit/release | a list of releases as statements, the release function of a type | when a list applies |
+| emit/release | releases as statements, the release function of a type | when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
 | emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
@@ -319,6 +320,8 @@ A conversion from a float to an integer up to 32 bits uses the same comparison, 
 
 A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
 
+**Lists.** A list of the core is its first release and the list after it, and lists share their ends. `emit/releases` gives a number to each list without the releases that do nothing. Equal lists have one number, and the rest of a list has a smaller number. So a question about all lists is answered in one pass over the numbers, and a question about one list in one step: whether it is empty, whether one of its releases can throw, whether another list is its end.
+
 **The root scope** has no operation in the core. Its body is the root block, and `emit/outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
 
 **Normal ways out.** At the end of the scope and before a `Leave`, the releases are written in place. A returned value that is not constant gets a name first.
@@ -360,9 +363,34 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 - If a `Leave` goes out of a written `try` that has a handler, and one of the releases there can throw, the scopes outside of this `try` release in a `finally`. In place, the handler would catch an error of a scope that is outside of it, or it would run after the outer owners are gone.
 - The core gives an operation a `released` edge if a release after it can fail. For the scopes around, it is a failure like any other, and their numbers are set before that release. If the closed types have nothing to close there, the edge is left out.
 
+**A return whose releases fail.** Nobody gets the result then, so the root scope has one more exit, `(return, released)`, which releases only the result (LLD 00, section 5 of the compiler). It comes after the list of the `left` edge, also if the release that failed belongs to an inner scope.
+- If the root releases in place, the `left` lists of all scopes are one sequence before the `return`, in which each release runs even if one before it has failed. The `try` of the root contains the `return`, and before the sequence its number is set to the case of the result.
+- If the root has a `finally`, one number stands for both lists of the return. The `finally` releases the first list. A handler around this `try` releases the second one, because an error can only come out of the `finally` after its list:
+
+      try {
+          try {
+              state = 1;
+              return result;
+          } finally {
+              if (state > 0) close(task);     // can throw
+              close(file);
+          }
+      } catch (error) {
+          if (state === 1) drop(result);
+          throw error;
+      }
+
 **Values across the `try`.** Open expressions get their names before the `try`. A value that is computed inside and used after it gets a `let` before the `try` and an assignment at its end.
 
 **The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone. A loop, and a written `try`, forget the number only if an operation inside has another one.
+
+**The number after a written finalizer.** A return or an error that waits for a finalizer still has its number when the finalizer ends, and the scopes around it release by this number. An operation in the finalizer can set another one:
+
+    const x = open(1);
+    try { const y = open(2); }        // an error waits with the list x
+    finally { step(); close(move(x)); more(); }   // `more()` can fail when nothing is left
+
+So a finalizer that contains an exit of the scope gives the number back at its end. If all edges that wait (`OperationFacts.continuations`) have the same number, this is an assignment of the constant. Otherwise the variable is saved at the beginning of the finalizer.
 
 **A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. `layout/release` marks the types that contain one. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 

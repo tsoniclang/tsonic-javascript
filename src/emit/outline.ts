@@ -111,6 +111,13 @@ export class Outline {
         return false;
     }
 
+    // Whether the operation is in the block, at any depth.
+    within(block: uint32, operation: OperationId): boolean {
+        let around = this.spot(operation).block;
+        while (around > block) around = this.blocks.at(this.owner(around) - 1);
+        return around === block;
+    }
+
     private add(this: mut<Outline>, block: Block, owner: uint32): void {
         this.owners.append(owner);
         this.marks.append(0);

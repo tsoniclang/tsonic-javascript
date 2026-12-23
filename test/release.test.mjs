@@ -441,3 +441,32 @@ test("a result that a finalizer abandons is released once", async () => {
     // Cleared on the way out of the loop, and not before the write.
     assert.equal(text.match(/^ +flag = false;$/gm).length, 1);
 });
+
+// return a; with an owner whose release fails, in the root scope or in one inside, and with a finalizer around the return.
+test("a result is released once, after the root scope, if a release fails while it is on its way", async () => {
+    for (const inside of [false, true]) for (const finalizer of [false, true]) {
+        const { program, int32, log, file, task } = start(), code = program.code(), text = code.input(log, "change");
+        const a = code.input(file), b = code.input(file), job = code.input(task), out = code.output(file), child = code.local(task);
+        let first;
+        const leave = () => { first = code.leave(out, code.move(code.temporary(file), [a])); };
+        const guarded = () => finalizer ? code.protect(leave, undefined, () => code.write([text, target(log), field(0, int32)], code.compute(code.temporary(int32), "Add", 4, 5))) : leave();
+        if (inside) code.scope(() => {
+            code.write([child], code.move(code.temporary(task), [job]));
+            guarded();
+        });
+        else guarded();
+        const own = { place: [inside ? child : job], type: task }, other = { place: [b], type: file };
+        code.facts({
+            root: [[first, "left", inside ? [other] : [own, other]], [first, "released", [{ place: [out], type: file }]]],
+            exits: inside ? [[[first, "left", [own]]]] : [],
+        });
+        code.done("run", out);
+        const { api, text: printed } = await run(program), { seen, log: sink, file: make, task: broken } = host();
+        const before = finalizer ? [9] : [], label = `${inside} ${finalizer}\n${printed}`;
+        let result = null;
+        const go = fails => seen(() => { result = api.run(sink, make(1), make(2), broken(3, fails)); });
+        assert.deepEqual(go(false), [...before, 3, 2], label);
+        assert.equal(result.number, 1);
+        assert.deepEqual(go(true), [...before, 3, 2, 1, "closing 3"], label);
+    }
+});

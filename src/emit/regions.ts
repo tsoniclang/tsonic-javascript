@@ -3,7 +3,7 @@ import { Protect } from "@core/control";
 import { type Edge, wayClosed, wayLeft } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationRow } from "@core/operation";
-import type { ReleaseStep, ScopeExit } from "@core/release";
+import type { ReleaseListId, ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import type { Verified } from "@core/verified";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
@@ -108,14 +108,17 @@ export class Regions {
 
 // Whether every way out of the scope is in the region or after it, and has the same list. One of them is not a failure.
 function sameList(code: Verified, outline: Outline, exits: Exits, run: Run<ScopeExit>, region: Region): boolean {
-    let list: Run<ReleaseStep> | null = null;
+    let list: ReleaseListId | null = null;
+    let some = false;
     let normal = false;
     for (let position: uint32 = 0; position < run.count; position += 1) {
         const id = code.facts.pool.at(run, position);
         if (!exits.happens(id)) continue;
         const exit = code.facts.exits.at(id);
-        if (list === null) list = exit.releases;
-        else if (exit.releases.first !== list.first || exit.releases.count !== list.count) return false;
+        const own = exit.releases;
+        if (!some) list = own;
+        else if (own === null ? list !== null : list === null || !own.same(list)) return false;
+        some = true;
         if (outline.inBlock(exit.edge.operation, region.block) < region.first) return false;
         if (!failure(code, exit.edge)) normal = true;
     }

@@ -1,24 +1,25 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { Uint32Vector } from "@base/uint32-vector";
 import type { Body } from "@core/body";
 import { Begin, Complete } from "@core/build";
 import { Leave, ReturnExit } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type PlaceId } from "@core/place";
-import { ByArm, Release, type ReleaseStep, type ScopeExit } from "@core/release";
-import type { Run } from "@core/run";
+import { ByArm, Release, type ReleaseStep } from "@core/release";
 import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { Inputs } from "@core/inputs";
-import { is, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import type { Layout } from "../layout/layout.js";
 import { written } from "../layout/order.js";
 import { ClassShape } from "../layout/shape.js";
+import type { Exits } from "./exits.js";
 import type { Levels } from "./levels.js";
 import type { Outline } from "./outline.js";
-import { active, needed } from "./exits.js";
+import type { Source } from "./source.js";
 
 // The number of fields of a class.
 function width(layout: Layout, begin: Begin): uint32 {
@@ -47,7 +48,8 @@ export class Literals {
     // The objects that are built now, the innermost one last. Their parts cannot be mixed.
     private open: IdList<Slot>;
 
-    constructor(code: Verified, layout: Layout, outline: Outline, levels: Levels) {
+    constructor(source: Source, outline: Outline, exits: Exits, levels: Levels) {
+        const code: borrow<Verified> = source.code;
         const slots = code.body.rows.slots.count();
         const operations = code.body.rows.operations.count();
         this.parts = new Marks(operations);
@@ -56,14 +58,14 @@ export class Literals {
         this.done = new Marks(slots);
         this.fields = new Marks(slots);
         this.open = new IdList<Slot>();
-        const releases = new FieldReleases(code, layout);
+        const needs = new Needs(source, exits);
         const order = written(code.body.rows, code.body.root);
         let inputs = new Inputs();
         for (let position: uint32 = 0; position < order.count(); position += 1) {
             const id = order.at(position);
             const operation = code.body.rows.operations.at(id).operation;
             if (is<Begin>(operation)) {
-                this.begin(id, operation, width(layout, operation));
+                this.begin(id, operation, width(source.layout, operation));
                 continue;
             }
             const kept = this.continued(code, id);
@@ -73,12 +75,21 @@ export class Literals {
                 const slot = inputs.at(input).slot;
                 if (kept === null || !slot.same(kept)) this.last.set(slot.position, 0);
             }
-            releases.stop(id, this.last);
+            this.stop(needs, id);
         }
     }
 
     // Whether the operation is part of a literal.
     has(id: OperationId): boolean { return this.parts.at(id.position) !== 0; }
+
+    // The objects that a release needs at this operation are no literals.
+    private stop(this: mut<Literals>, needs: Needs, id: OperationId): void {
+        for (let position = this.open.count(); position > 0; position -= 1) {
+            const slot = this.open.at(position - 1);
+            if (this.last.at(slot.position) !== 0 && needs.at(id, slot)) this.last.set(slot.position, 0);
+        }
+        while (this.open.count() !== 0 && this.last.at(this.open.at(this.open.count() - 1).position) === 0) this.open.pop();
+    }
 
     private begin(this: mut<Literals>, id: OperationId, operation: Begin, fields: uint32): void {
         const slot = operation.result.position;
@@ -108,7 +119,7 @@ export class Literals {
     private written(this: mut<Literals>, code: Verified, id: OperationId, operation: Write): SlotId | null {
         const place = code.body.rows.places.at(operation.place);
         const root = place.root;
-        if (!is<Id<Slot>>(root) || place.steps.count !== 1 || code.facts.operations.at(id).previous.count !== 0) return null;
+        if (!is<Id<Slot>>(root) || place.steps.count !== 1 || code.facts.operations.at(id).previous !== null) return null;
         const step = code.body.rows.steps.at(code.body.rows.pool.at(place.steps, 0));
         const next = this.done.at(root.position);
         if (!is<FieldStep>(step) || step.position !== next || this.last.at(root.position) === 0) return null;
@@ -131,52 +142,53 @@ export class Literals {
     }
 }
 
-// The slots that a release needs, by the operation whose edge needs it.
-class FieldReleases {
-    // By operation: one more than its first row, or zero. Then rows of a slot and the next row.
+// Which slots the releases of an operation need.
+class Needs {
+    private readonly source: borrow<Source, source>;
+    private readonly exits: borrow<Exits, exits>;
+    // By slot one more than its first row, or zero. A row is a list whose first step needs the slot, and the next row.
     private heads: Marks;
-    private slots: Marks;
-    private rest: Marks;
+    private lists: Uint32Vector;
+    private rest: Uint32Vector;
 
-    constructor(code: Verified, layout: Layout) {
-        this.heads = new Marks(code.body.rows.operations.count());
-        this.slots = new Marks(0);
-        this.rest = new Marks(0);
-        for (let position: uint32 = 0; position < code.facts.exits.count(); position += 1) {
-            const exit = code.facts.exits.at(new Id<ScopeExit>(position));
-            if (needed(code, layout.releasing, exit.releases)) this.list(code, layout, exit.edge.operation, exit.releases);
-        }
+    constructor(source: Source, exits: Exits) {
+        this.source = source;
+        this.exits = exits;
+        this.heads = new Marks(source.code.body.rows.slots.count());
+        this.lists = new Uint32Vector(0xffff_ffff);
+        this.rest = new Uint32Vector(0xffff_ffff);
+        for (let list: uint32 = 1; list < source.releases.lists(); list += 1) this.step(source, list, source.releases.first(list));
     }
 
-    private list(this: mut<FieldReleases>, code: Verified, layout: Layout, id: OperationId, run: Run<ReleaseStep>): void {
-        for (let position: uint32 = 0; position < run.count; position += 1) {
-            const step = code.facts.releases.at(code.facts.pool.at(run, position));
-            if (is<Release>(step)) {
-                if (!active(code, layout.releasing, step)) continue;
-                this.place(code, id, step.place);
-                const when = step.when;
-                if (is<ByArm>(when)) this.place(code, id, when.place);
-            } else {
-                this.list(code, layout, id, step.first);
-                this.list(code, layout, id, step.second);
+    private step(this: mut<Needs>, source: Source, list: uint32, id: Id<ReleaseStep>): void {
+        const step = source.code.facts.releases.at(id);
+        if (is<Release>(step)) {
+            this.place(source, list, step.place);
+            const when = step.when;
+            if (is<ByArm>(when)) this.place(source, list, when.place);
+            return;
+        }
+        for (let at = source.releases.of(step.first); at !== 0; at = source.releases.rest(at)) this.step(source, list, source.releases.first(at));
+        for (let at = source.releases.of(step.second); at !== 0; at = source.releases.rest(at)) this.step(source, list, source.releases.first(at));
+    }
+
+    private place(this: mut<Needs>, source: Source, list: uint32, place: PlaceId): void {
+        const root = source.place(place).root;
+        if (!is<Id<Slot>>(root)) return;
+        const next = this.heads.at(root.position);
+        this.lists.append(list);
+        this.rest.append(next);
+        this.heads.set(root.position, this.lists.count());
+    }
+
+    // Whether an exit of the operation releases something of the slot.
+    at(id: OperationId, slot: SlotId): boolean {
+        for (let exit = this.exits.first(id); exit !== null; exit = this.exits.after(exit)) {
+            const list = this.source.releases.of(this.source.code.facts.exits.at(exit).releases);
+            for (let row = this.heads.at(slot.position); row !== 0; row = this.rest.at(row - 1)) {
+                if (this.source.releases.ends(this.lists.at(row - 1), list)) return true;
             }
         }
-    }
-
-    private place(this: mut<FieldReleases>, code: Verified, id: OperationId, place: PlaceId): void {
-        const root = code.body.rows.places.at(place).root;
-        if (!is<Id<Slot>>(root)) return;
-        const row = this.slots.count();
-        this.slots.grow(row + 1);
-        this.rest.grow(row + 1);
-        this.slots.set(row, root.position);
-        const next = this.heads.at(id.position);
-        this.rest.set(row, next);
-        this.heads.set(id.position, row + 1);
-    }
-
-    // The objects that a release needs at this operation are no literals.
-    stop(id: OperationId, objects: mut<Marks>): void {
-        for (let row = this.heads.at(id.position); row !== 0; row = this.rest.at(row - 1)) objects.set(this.slots.at(row - 1), 0);
+        return false;
     }
 }

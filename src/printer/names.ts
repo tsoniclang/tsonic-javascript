@@ -1,7 +1,7 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import type { mut, uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { concat, decimal } from "../platform/format.js";
@@ -26,9 +26,7 @@ export class Names {
         this.words = new TextIndex(0xffff_ffff);
         this.taken = new Uint32Vector(0xffff_ffff);
         this.next = new Uint32Vector(0xffff_ffff);
-        this.given = new Uint32Vector(bindings);
-        this.given.reserve(bindings);
-        for (let position: uint32 = 0; position < bindings; position += 1) this.given.append(0);
+        this.given = zeros(bindings);
         this.open = new IdList<Binding>();
         this.bases = new Uint32Vector(0xffff_ffff);
         this.numbers = new Uint32Vector(0xffff_ffff);

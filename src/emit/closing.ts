@@ -5,18 +5,19 @@ import { wayClosed } from "@core/edge";
 import type { LoopId } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
 import type { Verified } from "@core/verified";
-import { is, move, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Marks } from "../layout/graph.js";
-import type { Releasing } from "../layout/release.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, YieldValue } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
 import { Caught, Evaluate, If, Protect as Guarded, Raise, type Statement, Variable } from "../tree/statement.js";
-import { type Exits, listThrows } from "./exits.js";
+import type { Exits } from "./exits.js";
 import { type ExpressionId, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Outline } from "./outline.js";
+import type { Releases } from "./releases.js";
+import type { Source } from "./source.js";
 
 // Closing a generator runs its `finally` blocks. An error in one of them would be caught by a `catch` further out, but
 // a body that is closed cannot go on. The handlers that such an error can reach pass it on.
@@ -31,7 +32,8 @@ export class Closing {
     // A variable that is true while the body waits, and stays true if it is closed.
     private closing: Id<Binding> | null;
 
-    constructor(code: Verified, releasing: Releasing, outline: Outline, exits: Exits) {
+    constructor(source: Source, outline: Outline, exits: Exits) {
+        const code: borrow<Verified> = source.code;
         const count = code.body.rows.operations.count();
         this.handlers = new Marks(count);
         this.waits = new Marks(count);
@@ -42,7 +44,7 @@ export class Closing {
         for (let position: uint32 = 0; position < count; position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = code.body.rows.operations.at(id).operation;
-            if (is<Await>(operation) || is<Yield>(operation)) this.outward(code, releasing, outline, exits, id);
+            if (is<Await>(operation) || is<Yield>(operation)) this.outward(code, source.releases, outline, exits, id);
         }
         if (this.needed) this.transfers(code, outline);
     }
@@ -65,13 +67,13 @@ export class Closing {
     }
 
     // Goes from the suspension to the root. What ends on the way can fail from the first such release or finalizer on.
-    private outward(this: mut<Closing>, code: Verified, releasing: Releasing, outline: Outline, exits: Exits, wait: OperationId): void {
+    private outward(this: mut<Closing>, code: Verified, releases: Releases, outline: Outline, exits: Exits, wait: OperationId): void {
         let fails = false;
         let block = outline.spot(wait).block;
         while (block !== 0) {
             const owner = new Id<OperationRow>(outline.owner(block) - 1);
             const operation = code.body.rows.operations.at(owner).operation;
-            if (is<Scope>(operation) && closeThrows(code, releasing, exits, wait, operation)) fails = true;
+            if (is<Scope>(operation) && closeThrows(code, releases, exits, wait, operation)) fails = true;
             if (is<Protect>(operation)) {
                 if (fails && operation.handler !== null && block === outline.inside(owner)) {
                     this.handlers.set(owner.position, 1);
@@ -186,12 +188,12 @@ function one(frame: mut<Frame>, statement: Statement): IdList<Statement> {
 }
 
 // Whether a release of the scope can fail when the body is closed at this operation.
-function closeThrows(code: Verified, releasing: Releasing, exits: Exits, wait: OperationId, scope: Scope): boolean {
+function closeThrows(code: Verified, releases: Releases, exits: Exits, wait: OperationId, scope: Scope): boolean {
     let next = exits.first(wait);
     while (next !== null) {
         const exit = code.facts.exits.at(next);
         next = exits.after(next);
-        if (exit.scope.same(scope.mark) && exit.edge.way.same(wayClosed) && listThrows(code, releasing, exit.releases)) return true;
+        if (exit.scope.same(scope.mark) && exit.edge.way.same(wayClosed) && releases.throws(releases.of(exit.releases))) return true;
     }
     return false;
 }

@@ -26,7 +26,6 @@ import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
 import type { Link } from "./link.js";
 import { placeValue } from "./place.js";
-import { activeSteps, stepThrows } from "./exits.js";
 import { leave } from "./shared.js";
 import type { Source } from "./source.js";
 import { active } from "./union.js";
@@ -341,7 +340,7 @@ export function releaseSteps(frame: mut<Frame>, source: Source, flags: Flags, st
     let chain = new Chain();
     for (let position: uint32 = 0; position < steps.count(); position += 1) {
         const step = source.code.facts.releases.at(steps.at(position));
-        const throws = stepThrows(source.code, source.layout.releasing, step);
+        const throws = source.releases.fails(steps.at(position));
         if (is<Release>(step)) {
             const row = release(frame, source, flags, step, leaves && flags.readAgain(steps.at(position)));
             chain.add(frame.link.tree, row, throws);
@@ -353,12 +352,18 @@ export function releaseSteps(frame: mut<Frame>, source: Source, flags: Flags, st
     return chain.finish(frame.link.tree);
 }
 
+// The same for a list by its number.
+export function releaseList(frame: mut<Frame>, source: Source, flags: Flags, list: uint32, leaves: boolean): IdList<Statement> {
+    const steps = source.releases.all(list);
+    return releaseSteps(frame, source, flags, steps, leaves);
+}
+
 function either(frame: mut<Frame>, source: Source, flags: Flags, step: Either, leaves: boolean): Statement {
     const test = flags.value(frame.link.tree, step.flag);
-    const first = activeSteps(source.code, source.layout.releasing, step.first);
-    const second = activeSteps(source.code, source.layout.releasing, step.second);
-    const yes = releaseSteps(frame, source, flags, first, leaves);
-    const no = releaseSteps(frame, source, flags, second, leaves);
+    const first = source.releases.of(step.first);
+    const second = source.releases.of(step.second);
+    const yes = releaseList(frame, source, flags, first, leaves);
+    const no = releaseList(frame, source, flags, second, leaves);
     const left = frame.link.tree.block(yes);
     const right = frame.link.tree.block(no);
     return new If(test, left, right);
