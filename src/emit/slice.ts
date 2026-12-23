@@ -7,10 +7,9 @@ import { runtimeCheckPart } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { operatorAdd, operatorSubtract } from "../tree/operator.js";
 import { Evaluate } from "../tree/statement.js";
-import { faultSite } from "./compute.js";
 import { binary, type ExpressionId, integer, member, object } from "./expression.js";
 import type { Frame } from "./frame.js";
-import type { Source } from "./source.js";
+import { faultSite, type Source } from "./source.js";
 
 // The number of elements of an array, a list or a slice.
 export function countOf(frame: mut<Frame>, source: Source, type: TypeId, value: ExpressionId): ExpressionId {

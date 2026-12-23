@@ -6,6 +6,7 @@ import { createList, rowAt, type List } from "@platform/list";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
 import { addLauncher } from "../../src/project/launcher.js";
+import { JavaScriptExport } from "../../src/project/manifest.js";
 import { printModule } from "../../src/printer/module.js";
 import { Binding, Label } from "../../src/tree/binding.js";
 import type { Block } from "../../src/tree/block.js";
@@ -295,9 +296,10 @@ class Project {
     }
 }
 
-export function launch(entry: string, name: string, worker: boolean): Project {
+export function launch(entry: string, name: string, waits: boolean, worker: boolean): Project {
     let made = new Project();
-    addLauncher(made.files, made.runtime, entry, name, worker);
+    const main = new JavaScriptExport(entry, name, createList<string>(), "Direct");
+    addLauncher(made.files, made.runtime, main, waits, worker);
     return move(made);
 }
 export function useRuntime(project: mut<Project>): void {

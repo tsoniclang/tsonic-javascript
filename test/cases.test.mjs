@@ -19,7 +19,7 @@ async function emit(program, root, names) {
     const { project, diagnostic } = api.emitJavaScript(program, options);
     if (diagnostic !== null) return { failed: emissionReport(diagnostic) };
     const folder = join(await caseFolder(), "out");
-    await publish(folder, project, { source: fileURLToPath(new URL("../src/runtime/", import.meta.url)) });
+    await publish(folder, project, { source: fileURLToPath(new URL("../dist/runtime/", import.meta.url)) });
     return { folder, exports: project.exports };
 }
 

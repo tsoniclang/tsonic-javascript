@@ -20,5 +20,6 @@ export function bounds(operation, site, start, end) { fault(RangeError, "Bounds"
 export function foreign(operation, site, start, end) { fault(RangeError, "Foreign", "The position belongs to another text", operation, site, start, end); }
 export function order(operation, site, start, end) { fault(RangeError, "Order", "The end is before the start", operation, site, start, end); }
 export function separator(operation, site, start, end) { fault(RangeError, "Separator", "The separator is empty", operation, site, start, end); }
-export function missing(operation, site, start, end) { fault(RangeError, "KeyMissing", "The map has no such key", operation, site, start, end); }
+export function missing(operation, site, start, end) { fault(RangeError, "Key", "The key is not in the map", operation, site, start, end); }
+export function group(operation, site, start, end) { fault(RangeError, "Group", "The pattern has no such group", operation, site, start, end); }
 export function reentry(operation, site, start, end) { fault(Error, "LockReentry", "The lock is already held", operation, site, start, end); }

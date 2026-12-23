@@ -1,7 +1,7 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, ScalarConstant,
-    StaticConstant, TextConstant } from "@core/constant";
+import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant,
+    ScalarConstant, StaticConstant, TextConstant } from "@core/constant";
 import type { InstanceKey } from "@core/key";
 import type { Program } from "@program/program";
 import { domainFloat32, NumericDomain } from "@names/standard";
@@ -80,6 +80,10 @@ function part(link: mut<Link>, program: Program, layout: Layout, id: ConstantId,
     if (is<ScalarConstant>(constant)) return scalar(link.tree, constant.value);
     if (is<TextConstant>(constant)) return text(link.tree, constant.value);
     if (is<AbsentConstant>(constant)) return nothing(link.tree);
+    if (is<PatternConstant>(constant)) {
+        const pattern = link.pattern(constant.value);
+        return reference(link.tree, pattern);
+    }
     if (is<CallableConstant>(constant)) {
         const target = constant.target;
         const callee = is<Id<InstanceKey>>(target) ? link.instance(program, target) : link.external(program, target);
@@ -138,6 +142,7 @@ function armOf(program: Program, layout: Layout, union: AggregateConstant): Type
     const value = program.rows.constants.at(program.rows.pool.at(union.components, 0));
     if (is<ScalarConstant>(value)) return value.type;
     if (is<AbsentConstant>(value)) return value.type;
+    if (is<PatternConstant>(value)) return value.type;
     if (is<AggregateConstant>(value)) return value.type;
     if (is<FilledConstant>(value)) return value.type;
     if (is<CallableConstant>(value)) return value.type;

@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { build } from "@tsonic/host/build";
+import { build, portable } from "@tsonic/host/build";
+import { patternReader } from "./pattern-reader.mjs";
 import { target } from "./target.mjs";
 
 async function copy(folder, extension, destination) {
@@ -17,5 +18,6 @@ await build({
     async assemble(directory) {
         await copy("../cli/", ".js", directory);
         await copy("../src/runtime/", ".mjs", join(directory, "runtime"));
+        await patternReader(directory, await portable());
     },
 });

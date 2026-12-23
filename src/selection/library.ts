@@ -293,15 +293,24 @@ function wanted(program: Program, external: External, link: FunctionLink): uint3
     return inputs + 1;
 }
 
-// By function that is used: the position of its link plus one, and whether there is another one.
+// The links by the ids of the functions that are used. A function with type parameters has a row for each application, and all
+// of them have one id.
 class Supply {
+    // By row that is used: the number of its id.
+    numbers: Uint32Vector;
+    // By number: the position of the link plus one, and whether there is another one.
     first: Uint32Vector;
     repeated: Uint32Vector;
 
     constructor(program: Program, used: IdList<ExternalKey>, supplied: SuppliedLinks) {
         const count = used.count();
         let ids = new TextIndex(0xffff_fff0);
-        for (let position: uint32 = 0; position < count; position += 1) ids.intern(program.rows.externals.at(used.at(position)).rules.id);
+        this.numbers = zeros(count);
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const number = ids.intern(program.rows.externals.at(used.at(position)).rules.id);
+            if (number === null) throw new Error("Too many functions without a body");
+            this.numbers.replace(position, number);
+        }
         this.first = zeros(count);
         this.repeated = zeros(count);
         for (let position: uint32 = 0; position < rowCount(supplied.functions); position += 1) {
@@ -322,10 +331,11 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
     for (let position: uint32 = 0; position < used.count(); position += 1) {
         const id = used.at(position);
         const external = program.rows.externals.at(id);
-        const found = supply.first.at(position);
+        const number = supply.numbers.at(position);
+        const found = supply.first.at(number);
         let problem: string | null = null;
         if (found === 0) problem = " has no link";
-        else if (supply.repeated.at(position) !== 0) problem = " has two links";
+        else if (supply.repeated.at(number) !== 0) problem = " has two links";
         else {
             const count = wanted(program, external, rowAt(supplied.functions, found - 1));
             if (count === null || !links.add(id, supplied, found - 1, count)) problem = " has a link that does not fit its inputs";

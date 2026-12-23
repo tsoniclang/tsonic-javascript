@@ -44,6 +44,8 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         files.ts              the runtime files that the output uses
         library.mjs
         map.mjs
+        pattern-text.mjs
+        pattern.mjs
         mutex.mjs
         position.mjs
         promise.mjs
@@ -104,6 +106,8 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         library.ts            a function of a library, and an object of plain data
         link.ts               bindings for what a module refers to
         list.ts               the operations of a list
+        map.ts                the operations of a map and a set
+        pattern.ts            patterns and matches
         slice.ts              a slice of the whole and of a part
         literal.ts            which objects are written as one literal
         memory.ts             load and store in shared memory
@@ -257,7 +261,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 
 | File | Functions | Needs |
 | --- | --- | --- |
-| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `foreign`, `order`, `separator`, `missing`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. The message is the text of the language, and `category` the name of the failure. | |
+| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `foreign`, `order`, `separator`, `missing`, `group`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. The message is the text of the language, and `category` the name of the failure. | |
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
 | array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. | |
 | task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
@@ -268,14 +272,17 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
 | bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `reserveBytes`, `resizeBytes`, and `copyPart(data, start, end)` and `bytesFrom(data)` for a library | |
 | slice.mjs | `checkPart(count, from, to, …)`, `joinPart(part, separator)` | fault |
-| map.mjs | `entry(map, key, …)`, `put(map, key, value)`, `take(map, key)` | fault |
+| map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, and for a loop `first(map)`, `following(cursor)` | fault |
+| pattern.mjs | `test(pattern, text)`, `search(pattern, text, from)`, `matches(pattern, text)`, `swap`, `swapAll`, `rewrite`, `rewriteAll` `(text, pattern, by)`, `divide(text, pattern)`, `matchStart(match)`, `matchEnd(match)`, `groupText`, `groupStart`, `groupEnd` `(match, number, …)`, `namedText`, `namedStart`, `namedEnd` `(match, name, …)` | position |
+| pattern-text.mjs | `createPattern(text, flags)` | reader |
+| reader.mjs | `readPattern(text)`, `readFlags(text)`: the reader of the frontend. It is made when this repository is built ([values.md](values.md), section 10). | |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
 | library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
-| sequence.mjs | `startSequence(frame, releaseItem, releaseInputs)`, `Item` | |
+| sequence.mjs | `startSequence(frame, release)`, `Item` | |
 
-`…` stands for `operation, site, start, end`, as in `fault.mjs`. `map.mjs`, `promise.mjs` and the readers for an `Unknown` are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. The readers for an `Unknown` are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 
@@ -315,7 +322,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
 | runtime/files.ts | `RuntimeFiles`: the runtime files that the output uses and everything those need | copying them |
 | project/files.ts | `JavaScriptFile`: the path and the text of a generated file | |
-| project/launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
+| project/launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. If the signature of `main` says `Task<void>`, the program is started with `await promiseOf(run(), null);`, so its end and its error are those of the module. The main thread ends with the code of the worker. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
 | project/manifest.ts | the data of `manifest.json` | writing it |
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 
@@ -468,6 +475,7 @@ The files of the package that are not compiled:
 | scripts/generate.mjs | emitting the compiler with its platform |
 | scripts/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../rebuild.md): the first uses the installed package, the second an emitted compiler |
 | scripts/load-compiler.mjs | the functions of an emitted compiler, by its manifest |
+| scripts/pattern-reader.mjs, join.mjs | `runtime/reader.mjs`: the reader of patterns of the frontend, compiled by the compiler that was just built, and several modules joined into one file ([values.md](values.md), section 10) |
 | scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
 | scripts/check-dist.mjs | that `dist` belongs to the sources, before packing |
 
@@ -488,7 +496,7 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for links in `library
 6. **Project.** Programs built by hand, each with only what the rule is about: every message of section 5, what is reached and what is not, link names that collide, exports of another module, and the manifest. The files are loaded in Node.
 7. **Whole programs.** The other tests in `test/*.test.mjs` use the command and run its output.
 8. **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)) that its `agreed.txt` lists. It reads the files beside the installed `@tsonic/host`. A second test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
-9. **Waiting.** `test/waiting.test.mjs` runs programs with tasks and sequences and closes them at each point where they wait.
+9. **Waiting.** `test/waiting.test.mjs` runs programs with tasks and sequences and closes them at each point where they wait. `test/async.test.mjs` does it for async sequences, and `test/start.test.mjs` for the program itself.
 10. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
 11. **Size and speed.** `test/cost.test.mjs` runs the loops of [test/cost](../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 

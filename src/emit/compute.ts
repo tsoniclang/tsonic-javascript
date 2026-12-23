@@ -1,4 +1,4 @@
-import { Arithmetic, Bound, Compare, type Compute, Convert, Not, Test, Unary } from "@core/compute";
+import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, Test, Unary } from "@core/compute";
 import { Id } from "@base/id";
 import type { OperationId } from "@core/operation";
 import type { Operand, Place } from "@core/place";
@@ -15,18 +15,14 @@ import { TruthLiteral } from "../tree/literal.js";
 import { operatorGreaterEqual, operatorNot, operatorNotEqual, operatorOr } from "../tree/operator.js";
 import { Evaluate } from "../tree/statement.js";
 import { binary, type ExpressionId, member, unary } from "./expression.js";
-import { FaultSite, type Frame } from "./frame.js";
+import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
+import { findEntry } from "./map.js";
 import { arithmetic, convert, relation, single } from "./number.js";
 import { operand, placeValue, Stored } from "./place.js";
 import { give } from "./result.js";
-import type { Source } from "./source.js";
+import { faultSite, type Source } from "./source.js";
 import { active, testsTwice } from "./union.js";
-
-export function faultSite(source: Source, id: OperationId, operation: string): FaultSite {
-    const site = source.program.site(source.code.body.rows.operations.at(id).origin);
-    return new FaultSite(operation, site.start, site.end);
-}
 
 // Two interface values are the same if the objects behind them are.
 function compared(frame: mut<Frame>, source: Source, compare: Compare, value: Operand): ExpressionId {
@@ -101,7 +97,8 @@ function positionOrder(frame: mut<Frame>, source: Source, id: OperationId, opera
 }
 
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
-    operation: Arithmetic | Unary | Compare | Not | Convert | Test): ExpressionId {
+    operation: Arithmetic | Unary | Compare | Not | Convert | Test | Find): ExpressionId {
+    if (is<Find>(operation)) return findEntry(frame, source, id, operation);
     if (is<Arithmetic>(operation)) {
         const left = operand(frame, source, operation.left);
         const right = operand(frame, source, operation.right);

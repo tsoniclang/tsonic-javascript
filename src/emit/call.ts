@@ -6,33 +6,38 @@ import type { ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import type { Taken } from "@core/place";
 import type { Slot } from "@core/slot";
-import { type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade,
-    builtWeaken, familyList, familyText } from "@types/operations";
+import { type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
+    builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
-import { formBoolean, NumberShape, ResourceShape } from "../layout/shape.js";
+import { formBoolean, MapShape, NumberShape, ResourceShape } from "../layout/shape.js";
 import { runtimeCreateAtomic, runtimeCreateMutex, runtimeLock } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicAtomicsLoad, intrinsicAtomicsStore, intrinsicError, intrinsicUint8Array } from "../tree/intrinsic.js";
 import { operatorNotEqual } from "../tree/operator.js";
 import { packed } from "./array.js";
-import { faultSite } from "./compute.js";
 import { binary, create1, type ExpressionId, integer, invoke, member, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import { listCall, reusesList } from "./list.js";
+import { mapCall, newMap } from "./map.js";
+import { patternCall } from "./pattern.js";
 import { Address, content, handed, incoming, slotAddress, Stored, taken } from "./place.js";
 import { give } from "./result.js";
 import { share, upgrade } from "./shared.js";
-import type { Source } from "./source.js";
+import { faultSite, type Source } from "./source.js";
 import { reusesText, textCall } from "./text.js";
 import { memberName, receiver } from "./view.js";
 
 // Whether the operation uses a value that it takes more than once. Then all open expressions get names first.
 export function reusesInput(operation: Call): boolean {
     const target = operation.target;
-    if (is<BuiltInTarget>(target)) return reusesList(target.operation) || reusesText(target.operation);
+    if (is<BuiltInTarget>(target)) {
+        // A position is looked for in the text that is searched.
+        if (target.operation.same(builtMatch)) return operation.inputs.count === 3;
+        return reusesList(target.operation) || reusesText(target.operation);
+    }
     return is<SlotTarget>(target);
 }
 
@@ -201,13 +206,15 @@ function atomic(frame: mut<Frame>, source: Source, type: TypeId, inputs: mut<IdL
 
 // The call of an operation of the language, or null if nothing is left to do.
 function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId | null {
+    const wanted: BuiltIn = target.operation;
+    if (wanted.same(builtMap) || wanted.same(builtSet)) return newMap(frame, source, target.type);
     let inputs = new IdList<Expression>();
     inputs.append(behind(frame, source, inputAt(source, operation, 0)));
     for (let position: uint32 = 1; position < operation.inputs.count; position += 1) {
         inputs.append(incoming(frame, source, inputAt(source, operation, position), null).value);
     }
     const first = inputs.at(0);
-    const wanted: BuiltIn = target.operation;
+    if (wanted.family.same(familyMap) || is<MapShape>(source.layout.shapes.at(target.type))) return mapCall(frame, source, operation, target, inputs);
     if (wanted.family.same(familyList)) return listCall(frame, source, id, target, inputs);
     if (wanted.family.same(familyText)) return textCall(frame, source, id, target, inputs);
     if (wanted.same(builtShared)) return share(frame.link, source.layout, target.type, first);
@@ -218,7 +225,7 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (wanted.same(builtErrorText)) return member(frame.link.tree, first, "message");
     if (wanted.same(builtWeaken)) return first;
     if (wanted.same(builtLoad) || wanted.same(builtStore)) return atomic(frame, source, target.type, inputs);
-    if (!wanted.same(builtLock)) throw new Error("Unknown operation of a resource");
+    if (!wanted.same(builtLock)) return patternCall(frame, source, id, target, inputs);
     return lock(frame, source, id, target.type, first);
 }
 

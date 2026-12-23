@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as list from "../src/runtime/bytes.mjs";
 import * as library from "../src/runtime/library.mjs";
-import { entry, put, take } from "../src/runtime/map.mjs";
+import * as maps from "../src/runtime/map.mjs";
+import * as patterns from "../src/runtime/pattern.mjs";
+import { createPattern } from "../dist/runtime/pattern-text.mjs";
 import * as place from "../src/runtime/position.mjs";
 import { awaitPromise, promiseOf } from "../src/runtime/promise.mjs";
 import { Item, startSequence } from "../src/runtime/sequence.mjs";
@@ -48,14 +50,82 @@ test("the ends of a part are checked together", () => {
 });
 
 test("a map keeps the order of the first insertion", () => {
-    const map = new Map();
-    assert.deepEqual([put(map, "a", 1), put(map, "b", 2), put(map, "a", 3), take(map, "none")], [null, null, 1, null]);
+    const { entry, get, put, replace, take } = maps, map = new Map(), released = [];
+    for (const [key, value] of [["a", 1], ["b", 2], ["a", 3]]) put(map, key, value, old => { released.push(old); });
+    assert.deepEqual([released, replace(map, "c", 5), replace(map, "c", 6), take(map, "none"), get(map, "none"), get(map, "c")], [[1], null, 5, null, null, 6]);
     entry(map, "b", ...at).value += 5;
-    assert.deepEqual([...map.values()], [{ key: "a", value: 3 }, { key: "b", value: 7 }]);
+    assert.deepEqual([...map.values()], [{ key: "a", value: 3 }, { key: "b", value: 7 }, { key: "c", value: 6 }]);
     assert.equal(take(map, "a"), 3);
-    put(map, "a", 4);
-    assert.deepEqual([...map.keys()], ["b", "a"]);
-    fails("KeyMissing", () => entry(map, "none", ...at));
+    put(map, "a", null, null);
+    assert.deepEqual([[...map.keys()], replace(map, "a", 1)], [["b", "c", "a"], null]);
+    fails("Key", () => entry(map, "none", ...at));
+    const set = new Set();
+    assert.deepEqual([maps.include(set, 1), maps.include(set, 1), set.size], [true, false, 1]);
+});
+
+test("a map is complete after a release that fails, and empty after a clearing that fails", () => {
+    const map = new Map(), seen = [], release = value => { seen.push([value, map.size]); if (value !== 2) throw new Error("release " + value); };
+    maps.put(map, "a", 1, release);
+    assert.throws(() => maps.put(map, "a", 2, release), /release 1/);
+    assert.equal(maps.get(map, "a"), 2);
+    for (const [key, value] of [["b", 3], ["c", 4], ["d", 2]]) maps.put(map, key, value, release);
+    seen.length = 0;
+    assert.throws(() => maps.clearMap(map, release), /release 3/);
+    assert.deepEqual([seen, map.size], [[[2, 0], [4, 0], [3, 0], [2, 0]], 0]);
+});
+
+test("one cursor goes through a map or a set", () => {
+    const seen = [];
+    for (const all of [new Map(), new Set(), new Set(["x", "y"])]) for (let cursor = maps.first(all); !cursor.done; cursor = maps.following(cursor)) seen.push(cursor.value);
+    assert.deepEqual(seen, ["x", "y"]);
+});
+
+const spans = (pattern, text) => Array.from(patterns.matches(pattern, text), match => [patterns.matchStart(match).at, patterns.matchEnd(match).at]);
+
+test("an empty match goes on by one character", () => {
+    assert.deepEqual(spans(/(?:)/dgu, "a😀"), [[0, 0], [1, 1], [3, 3]]);
+    assert.deepEqual(spans(/x*/dgu, "axxb"), [[0, 0], [1, 3], [3, 3], [4, 4]]);
+    assert.equal(patterns.swapAll("😀", /(?:)/dgu, "-"), "-😀-");
+});
+
+// The methods of JavaScript give the same, except for the groups in `split` and `$` in a new text.
+test("the operations of a pattern agree with those of JavaScript", () => {
+    const next = numbers(17), sources = ["a", "(?:)", "a*", "(a)|b", "b?", "^", "$", "\\b", "(?<=a)b", "(?=😀)", ".", "[^a]+", "^(a?){2}b$", "(a(b)?)+", "^(?:|a)*$", "\\1(a)"];
+    for (let step = 0; step < 4000; step += 1) {
+        const text = Array.from({ length: next(7) }, () => ["a", "b", "😀", "\n", " "][next(5)]).join(""), source = sources[next(sources.length)];
+        const flags = "dg" + (next(2) ? "i" : "") + (next(2) ? "m" : "") + "u", own = new RegExp(source, flags), other = new RegExp(source, flags), once = new RegExp(source, flags.replace("g", ""));
+        const name = JSON.stringify([source, flags, text]);
+        assert.deepEqual([...patterns.matches(own, text)], [...text.matchAll(other)], name);
+        assert.equal(patterns.test(own, text), once.test(text), name);
+        assert.equal(patterns.swap(text, own, "$&"), text.replace(once, () => "$&"), name);
+        assert.equal(patterns.swapAll(text, own, "<$1>"), text.replaceAll(other, () => "<$1>"), name);
+        assert.equal(patterns.rewrite(text, own, match => match[0] + "!"), text.replace(once, all => all + "!"), name);
+        assert.equal(patterns.rewriteAll(text, own, match => match.index + match[0]), text.replaceAll(other, (all, ...rest) => rest.find(value => typeof value === "number") + all), name);
+        const free = new RegExp(source.replace(/^\(a\)/, "a").replace("(a(b)?)", "(?:a(?:b)?)").replace("(a?)", "(?:a?)"), flags);
+        if (!source.includes("\\1")) assert.deepEqual(patterns.divide(text, own), text.split(free), name);
+    }
+});
+
+test("a match gives its groups by number and by name", () => {
+    const match = patterns.search(/(?<first>a)(?<none>x)?|(?<=(b))c/dgu, "😀a", 0);
+    assert.deepEqual([patterns.groupText(match, 0, ...at), patterns.groupText(match, 2, ...at), patterns.namedText(match, "first", ...at), patterns.namedText(match, "none", ...at)], ["a", null, "a", null]);
+    assert.deepEqual([patterns.groupStart(match, 1, ...at).at, patterns.groupEnd(match, 1, ...at).at, patterns.namedStart(match, "none", ...at), patterns.namedEnd(match, "first", ...at).at], [2, 3, null, 3]);
+    for (const wrong of [() => patterns.groupText(match, 4, ...at), () => patterns.groupStart(match, 9, ...at), () => patterns.namedText(match, "constructor", ...at), () => patterns.namedEnd(patterns.search(/a/dgu, "a", 0), "a", ...at)]) fails("Group", wrong);
+    const behind = patterns.search(/(?<=(a))b/dgu, "ab", 0);
+    assert.deepEqual([behind.index, patterns.groupStart(behind, 1, ...at).at], [1, 0]);
+});
+
+test("one pattern serves searches in turns, and one that a function stopped", () => {
+    const pattern = /\d/dgu, one = patterns.matches(pattern, "1 2 3"), two = patterns.matches(pattern, "4 5");
+    assert.deepEqual([one, two, one, two, one].map(search => search.next().value[0]), ["1", "4", "2", "5", "3"]);
+    assert.equal(patterns.rewriteAll("1 2", pattern, match => patterns.rewriteAll("3 4", pattern, inner => inner[0] + match[0])), "31 41 32 42");
+    assert.throws(() => patterns.rewriteAll("1 2", pattern, () => { throw new Error("own"); }), /own/);
+    assert.equal(patterns.test(pattern, "7"), true);
+});
+
+test("a pattern from a text follows the reader of the language", () => {
+    assert.deepEqual([createPattern("a.", "is"), createPattern("", null)].map(String), ["/a./dgisu", "/(?:)/dgu"]);
+    for (const [text, flags] of [["(", null], ["(?i:a)", null], ["(?<a>x)|(?<a>y)", null], ["a", "g"], ["a", "ii"]]) assert.throws(() => createPattern(text, flags), error => error.constructor === Error && !/Invalid/.test(error.message));
 });
 
 const characters = ["a", "Z", "0", " ", "é", "\u0085", "\ufeff", "\u2003", "\ud7ff", "\ue000", "\uffff", "\u{10000}", "\u{1f600}", "\u{10ffff}"];
@@ -221,7 +291,7 @@ test("a sequence runs its body only when somebody asks", async () => {
         yield new Item(1);
         yield new Item((yield child) + 1);
         events.push("end");
-    })(), null, () => { events.push("inputs"); });
+    })(), null);
     assert.deepEqual(events, []);
     assert.deepEqual(await settle(sequence.next()), item(1));
     const second = settle(sequence.next());
@@ -233,21 +303,21 @@ test("a sequence runs its body only when somebody asks", async () => {
 });
 
 test("an error ends a sequence, and reaches the one that asked", async () => {
-    const error = new Error("own"), child = new Child(), sequence = startSequence((function* () { yield new Item(yield child); })(), null, null), asked = settle(sequence.next());
+    const error = new Error("own"), child = new Child(), sequence = startSequence((function* () { yield new Item(yield child); })(), null), asked = settle(sequence.next());
     child.settle(false, error);
     assert.deepEqual([await asked, await settle(sequence.next())], [{ ok: false, value: error }, end]);
-    const caught = new Child(), after = startSequence((function* () { try { yield caught; } catch { yield new Item("caught"); } })(), null, null), first = settle(after.next());
+    const caught = new Child(), after = startSequence((function* () { try { yield caught; } catch { yield new Item("caught"); } })(), null), first = settle(after.next());
     caught.settle(false, error);
     assert.deepEqual([await first, await settle(after.next())], [item("caught"), end]);
 });
 
 test("closing a sequence releases what it holds, once, in each state", async () => {
-    const run = body => { const events = []; return [events, startSequence(body(events), value => { events.push("item " + value); }, () => { events.push("inputs"); })]; };
+    const run = body => { const events = []; return [events, startSequence(body(events), value => { events.push("item " + value); })]; };
     const guarded = child => function* (events) { try { yield new Item(1); yield child; yield new Item(2); } finally { events.push("cleanup"); } };
-    // Not started: only the inputs.
+    // Not started: nothing of the body runs.
     const [never, fresh] = run(guarded(null));
     fresh.close(); fresh.close();
-    assert.deepEqual([never, await settle(fresh.next())], [["inputs"], end]);
+    assert.deepEqual([never, await settle(fresh.next())], [[], end]);
     // At an item that was taken.
     const [idle, stopped] = run(guarded(null));
     await settle(stopped.next());
@@ -261,7 +331,7 @@ test("closing a sequence releases what it holds, once, in each state", async () 
     assert.deepEqual([child.closed, waiting, await open], [true, ["cleanup"], end]);
     // An item that was ready, and that nobody took.
     const [ready, left] = run(guarded(null)), request = left.next();
-    request.close();
+    assert.equal(request, left);
     left.close();
     assert.deepEqual(ready, ["item 1", "cleanup"]);
     // An item whose request is open but not delivered.
@@ -273,21 +343,8 @@ test("closing a sequence releases what it holds, once, in each state", async () 
     assert.deepEqual([await settle(own.next()), inner], [end, ["item 3", "cleanup"]]);
 });
 
-test("a closed request keeps the item for the next one", async () => {
-    const child = new Child(), sequence = startSequence((function* () { yield new Item(yield child); yield new Item(2); })(), null, null), request = sequence.next();
-    request.take(() => assert.fail("closed"));
-    request.close();
-    child.settle(true, 1);
-    await turn();
-    assert.deepEqual([await settle(sequence.next()), await settle(sequence.next()), await settle(sequence.next())], [item(1), item(2), end]);
-    const again = startSequence((function* () { yield new Item(1); })(), null, null), early = again.next();
-    early.close();
-    early.close();
-    assert.deepEqual(await settle(again.next()), item(1));
-});
-
 test("100,000 items that are ready need no more stack than one", async () => {
-    const sequence = startSequence((function* () { for (let index = 0; index < 100_000; index += 1) yield new Item(index); })(), null, null);
+    const sequence = startSequence((function* () { for (let index = 0; index < 100_000; index += 1) yield new Item(index); })(), null);
     const sum = await settle(startTask((function* () {
         for (let sum = 0; ;) {
             const { done, value } = yield sequence.next();
@@ -299,11 +356,11 @@ test("100,000 items that are ready need no more stack than one", async () => {
 });
 
 test("a caller in JavaScript iterates a sequence", async () => {
-    const events = [], make = () => startSequence((function* () { try { yield new Item(1); yield new Item(yield awaitPromise(Promise.resolve(2), null)); yield new Item(3); } finally { events.push("cleanup"); } })(), null, null), seen = [];
+    const events = [], make = () => startSequence((function* () { try { yield new Item(1); yield new Item(yield awaitPromise(Promise.resolve(2), null)); yield new Item(3); } finally { events.push("cleanup"); } })(), null), seen = [];
     for await (const value of make()) seen.push(value);
     for await (const value of make()) { seen.push(value); if (value === 2) break; }
     assert.deepEqual([seen, events], [[1, 2, 3, 1, 2], ["cleanup", "cleanup"]]);
     const iterator = make()[Symbol.asyncIterator]();
     assert.deepEqual([await iterator.return(5), await iterator.next()], [{ done: true, value: 5 }, { done: true, value: undefined }]);
-    await assert.rejects(startSequence((function* () { throw new Error("own"); })(), null, null)[Symbol.asyncIterator]().next(), /own/);
+    await assert.rejects(startSequence((function* () { throw new Error("own"); })(), null)[Symbol.asyncIterator]().next(), /own/);
 });

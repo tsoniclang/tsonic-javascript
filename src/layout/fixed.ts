@@ -14,14 +14,14 @@ import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
-import { familyList } from "@types/operations";
+import { familyList, familyMap } from "@types/operations";
 import { compareIdentity, PlainSubject } from "@types/operators";
 import { mutablePassing } from "@types/type-rows";
 import { is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import { written } from "@program/order";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
 // outside the program, which may change only what the declared types let it change.
@@ -77,6 +77,10 @@ export class FixedTypes {
         } else if (is<ArrayShape>(shape)) this.contain(type, shape.element);
         else if (is<ListShape>(shape)) this.contain(type, shape.element);
         else if (is<SliceShape>(shape)) this.contain(type, shape.element);
+        else if (is<MapShape>(shape)) {
+            const value = shape.value;
+            if (value !== null) this.contain(type, value);
+        }
         else if (is<UnionShape>(shape)) {
             for (let position: uint32 = 0; position < shape.count; position += 1) {
                 this.contain(type, program.types.alternative(type, position));
@@ -118,10 +122,10 @@ export class FixedTypes {
         }
     }
 
-    // A list is changed by its operations, and an array by a part for change.
+    // A list and a map are changed by their operations, and an array by a part for change.
     private call(this: mut<FixedTypes>, call: Call): void {
         const target = call.target;
-        if (!is<BuiltInTarget>(target) || !target.operation.family.same(familyList)) return;
+        if (!is<BuiltInTarget>(target) || !(target.operation.family.same(familyList) || target.operation.family.same(familyMap))) return;
         if (target.operation.inputs.at(0).same(mutablePassing)) this.changed.replace(target.type.position, 1);
     }
 
@@ -188,7 +192,7 @@ export class FixedTypes {
 
 // Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
 function open(program: Program, shape: Shape): boolean {
-    if (is<ArrayShape | ListShape | SliceShape>(shape)) return true;
+    if (is<ArrayShape | ListShape | MapShape | SliceShape>(shape)) return true;
     if (!is<ClassShape>(shape)) return false;
     const fields = shape.layout.fields;
     for (let position: uint32 = 0; position < fields.count; position += 1) {

@@ -298,10 +298,10 @@ export function module(builder: mut<Builder>, name: string): void {
 // A function that a module of the platform supplies. The inputs of the draft are its inputs.
 export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, type: uint32, mode: uint32): uint32 {
     const header = signature(builder, draft, type, mode);
-    const rules = new ExternalRules(name, new OperationRule(false, true, true, null, null), null, createList<ParameterRule>());
+    const rules = new ExternalRules(name, false, new OperationRule(false, true, true, null, null), null, createList<ParameterRule>());
     const position = builder.rows.externals.count();
     const named = definition(builder, name);
-    builder.rows.externals.append(new External(named, header, move(rules)));
+    builder.rows.externals.append(new External(named, new Application(null, new Run<TypeRow>(0, 0)), header, move(rules)));
     const target = new LibraryExport(specifier, accessNamed, name);
     builder.links.add(name, formNative, target);
     return position;

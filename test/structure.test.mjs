@@ -4,10 +4,10 @@ import { test } from "node:test";
 
 // The rules are those of the frontend. The installed `@tsonic/host` is a link to its checkout.
 const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
-const [{ checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
+const [{ checkLength, checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
 // What the rows of a `Program` refer to.
-const program = ["@program/", "@core/", "@types/", "@names/standard", "@source/project", "@source/external", "@source/facts", "@syntax/operators"];
+const program = ["@program/", "@core/", "@types/", "@names/standard", "@patterns/pattern", "@source/project", "@source/external", "@source/facts", "@syntax/operators"];
 const general = ["@base/", "@platform/", "tsonic/", "platform/format.ts"];
 const backend = {
     folders: ["tree", "runtime", "printer", "layout", "selection", "emit", "project"],
@@ -42,15 +42,18 @@ test("the rules refuse a later folder and a stage of the frontend that a program
     }
 });
 
-test("no file has more than 600 lines", async () => {
-    const found = [];
-    for (const folder of ["src", "cli", "libraries", "scripts", "test"]) {
+test("no written file has more than 600 lines", async () => {
+    for (const folder of ["src", "cli", "compiler", "examples", "libraries", "runtime", "scripts", "test"]) {
         for (const path of await readdir(folder, { recursive: true })) {
-            if (!/\.(ts|js|mjs)$/.test(path) || path.includes("node_modules")) continue;
-            if ((await readFile(folder + "/" + path, "utf8")).split("\n").length > 601) found.push(folder + "/" + path);
+            if (!/\.(ts|js|mjs|mts)$/.test(path) || /(^|\/)(node_modules|out)\//.test(path)) continue;
+            checkLength(folder + "/" + path, await readFile(folder + "/" + path, "utf8"));
         }
     }
-    assert.deepEqual(found, []);
+    for (const ending of ["", "\n"]) {
+        const lines = count => Array.from({ length: count }, () => "// one").join("\n") + ending;
+        checkLength("a.ts", lines(600));
+        assert.throws(() => checkLength("a.ts", lines(601)), /601 lines/);
+    }
 });
 
 test("the files of src are the ones in the design", async () => {

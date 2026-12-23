@@ -8,7 +8,7 @@ import type { Block } from "../tree/block.js";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, ObjectBuild, Reference,
     Sequence, Unary, type Expression, type YieldValue } from "../tree/expression.js";
 import { type Intrinsic } from "../tree/intrinsic.js";
-import { FloatLiteral, IntegerLiteral, type Keyword, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
+import { FloatLiteral, IntegerLiteral, type Keyword, PatternLiteral, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
 import { accessStrength, assignmentStrength, coalesceStrength, sequenceStrength, unaryStrength,
     primaryStrength } from "../tree/precedence.js";
@@ -153,6 +153,12 @@ export class Code {
         if (is<WideLiteral>(row)) {
             this.out.text(wideText(row));
             return this.out.text("n");
+        }
+        if (is<PatternLiteral>(row)) {
+            this.out.text("/");
+            this.out.text(row.text);
+            this.out.text("/");
+            return this.out.text(row.flags);
         }
         if (is<Unary>(row)) return this.unary(row);
         if (is<Create>(row)) {

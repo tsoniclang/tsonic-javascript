@@ -9,7 +9,7 @@ import type { ReleaseListId, ScopeExit } from "@core/release";
 import type { Facts, Verified } from "@core/verified";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Outline } from "@program/outline";
-import { ListShape } from "../layout/shape.js";
+import { ListShape, MapShape } from "../layout/shape.js";
 import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 
@@ -22,12 +22,13 @@ export function failure(code: Verified, edge: Edge): boolean {
     return edge.way.same(wayLeft) && is<Leave>(operation) && is<ThrowExit>(operation.exit);
 }
 
-// Whether the call releases elements of a list with a release that can fail.
+// Whether the call releases elements of a list, or values of a map, with a release that can fail.
 function shortens(source: Source, call: Call): boolean {
     const target = elementUse(call.target);
     if (target === null || !target.operation.effect.elements.releases) return false;
     const shape = source.layout.shapes.at(target.type);
-    return is<ListShape>(shape) && source.layout.releasing.throws(shape.element);
+    const inside = is<ListShape>(shape) ? shape.element : is<MapShape>(shape) ? shape.value : null;
+    return inside !== null && source.layout.releasing.throws(inside);
 }
 
 // The exits of each operation, from the inner scope to the outer ones.

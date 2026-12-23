@@ -1,6 +1,6 @@
 import type { ImplicitlyCopyable } from "@platform/core";
 
-// A file of the runtime, and the one that it imports.
+// A file of the runtime, and the one that it imports. That one can need another one, which the file can import too.
 class RuntimeFile implements ImplicitlyCopyable {
     readonly name: string;
     readonly needs: string | null;
@@ -42,6 +42,13 @@ const positionFile = new RuntimeFile("position.mjs", faultFile.name);
 const libraryFile = new RuntimeFile("library.mjs", null);
 const promiseFile = new RuntimeFile("promise.mjs", libraryFile.name);
 const sequenceFile = new RuntimeFile("sequence.mjs", null);
+const patternFile = new RuntimeFile("pattern.mjs", positionFile.name);
+// `scripts/pattern-reader.mjs` makes it from the frontend.
+const readerFile = new RuntimeFile("reader.mjs", null);
+const patternTextFile = new RuntimeFile("pattern-text.mjs", readerFile.name);
+
+// What a file needs that another one needs.
+export function needsOf(name: string): string | null { return name === positionFile.name ? positionFile.needs : null; }
 
 export const runtimeDivisor = new RuntimeFunction(faultFile, "divisor");
 export const runtimeOverflow = new RuntimeFunction(faultFile, "overflow");
@@ -80,8 +87,14 @@ export const runtimeBytesFrom = new RuntimeFunction(bytesFile, "bytesFrom");
 export const runtimeCheckPart = new RuntimeFunction(sliceFile, "checkPart");
 export const runtimeJoinPart = new RuntimeFunction(sliceFile, "joinPart");
 export const runtimeEntry = new RuntimeFunction(mapFile, "entry");
+export const runtimeGet = new RuntimeFunction(mapFile, "get");
 export const runtimePut = new RuntimeFunction(mapFile, "put");
+export const runtimeReplace = new RuntimeFunction(mapFile, "replace");
 export const runtimeTake = new RuntimeFunction(mapFile, "take");
+export const runtimeInclude = new RuntimeFunction(mapFile, "include");
+export const runtimeClearMap = new RuntimeFunction(mapFile, "clearMap");
+export const runtimeFirst = new RuntimeFunction(mapFile, "first");
+export const runtimeFollowing = new RuntimeFunction(mapFile, "following");
 export const runtimeCompareText = new RuntimeFunction(textFile, "compareText");
 export const runtimeCountCharacters = new RuntimeFunction(textFile, "countCharacters");
 export const runtimeCountBytes = new RuntimeFunction(textFile, "countBytes");
@@ -118,3 +131,20 @@ export const runtimeAwaitPromise = new RuntimeFunction(promiseFile, "awaitPromis
 export const runtimePromiseOf = new RuntimeFunction(promiseFile, "promiseOf");
 export const runtimeItem = new RuntimeFunction(sequenceFile, "Item");
 export const runtimeStartSequence = new RuntimeFunction(sequenceFile, "startSequence");
+export const runtimeTest = new RuntimeFunction(patternFile, "test");
+export const runtimeSearch = new RuntimeFunction(patternFile, "search");
+export const runtimeMatches = new RuntimeFunction(patternFile, "matches");
+export const runtimeSwap = new RuntimeFunction(patternFile, "swap");
+export const runtimeSwapAll = new RuntimeFunction(patternFile, "swapAll");
+export const runtimeRewrite = new RuntimeFunction(patternFile, "rewrite");
+export const runtimeRewriteAll = new RuntimeFunction(patternFile, "rewriteAll");
+export const runtimeDivide = new RuntimeFunction(patternFile, "divide");
+export const runtimeMatchStart = new RuntimeFunction(patternFile, "matchStart");
+export const runtimeMatchEnd = new RuntimeFunction(patternFile, "matchEnd");
+export const runtimeGroupText = new RuntimeFunction(patternFile, "groupText");
+export const runtimeGroupStart = new RuntimeFunction(patternFile, "groupStart");
+export const runtimeGroupEnd = new RuntimeFunction(patternFile, "groupEnd");
+export const runtimeNamedText = new RuntimeFunction(patternFile, "namedText");
+export const runtimeNamedStart = new RuntimeFunction(patternFile, "namedStart");
+export const runtimeNamedEnd = new RuntimeFunction(patternFile, "namedEnd");
+export const runtimeCreatePattern = new RuntimeFunction(patternTextFile, "createPattern");

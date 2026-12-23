@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { Await, BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/control";
+import { Advance, Await, BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/control";
 import { wayClosed } from "@core/edge";
 import type { LoopId } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
@@ -43,7 +43,7 @@ export class Closing {
         for (let position: uint32 = 0; position < count; position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = code.body.rows.operations.at(id).operation;
-            if (is<Await>(operation) || is<Yield>(operation)) this.outward(code, source.releases, outline, exits, id);
+            if (is<Await>(operation) || is<Yield>(operation) || (is<Advance>(operation) && operation.waits)) this.outward(code, source.releases, outline, exits, id);
         }
         if (this.needed) this.transfers(code, outline);
     }

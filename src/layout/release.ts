@@ -7,7 +7,7 @@ import { ClosureBuild } from "@core/build";
 import type { DeliveryKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import type { Slot } from "@core/slot";
-import { type Library, libraryAtomic, libraryError, libraryMutex, librarySequence, libraryTask, libraryWeak } from "@names/standard";
+import { type Library, libraryAsyncSequence, libraryAtomic, libraryError, libraryMutex, librarySequence, libraryTask, libraryWeak } from "@names/standard";
 import { type Cleanup, partType } from "@core/layout";
 import type { Program } from "@program/program";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
@@ -50,7 +50,7 @@ export class Releasing {
         const shape = shapes.at(cleanup.type);
         if (is<ResourceShape>(shape)) {
             if (counted(shape.library)) this.active.replace(type, 1);
-            if (shape.library.same(libraryTask) || shape.library.same(librarySequence)) this.throwing.replace(type, 1);
+            if (closes(shape.library)) this.throwing.replace(type, 1);
         }
         for (let position: uint32 = 0; position < cleanup.parts.count; position += 1) {
             const part = program.rows.parts.at(program.rows.pool.at(cleanup.parts, position));
@@ -72,6 +72,11 @@ export class Releasing {
             }
         }
     }
+}
+
+// Whether the release runs cleanup of a body, which can fail.
+function closes(library: Library): boolean {
+    return library.same(libraryTask) || library.same(librarySequence) || library.same(libraryAsyncSequence);
 }
 
 // The garbage collector does the rest for the others.

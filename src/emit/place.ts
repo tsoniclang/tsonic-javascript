@@ -1,13 +1,13 @@
 import { Id } from "@base/id";
 import type { TypeId } from "@types/type-rows";
 import type { Constant } from "@core/constant";
-import { ArmStep, ElementStep, FieldStep, type Operand, type Place, type PlaceId, type Step, type Taken, TargetStep } from "@core/place";
+import { ArmStep, ElementStep, EntryStep, FieldStep, type Operand, type Place, type PlaceId, type Step, type Taken, TargetStep } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
 import type { Field } from "@core/layout";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
-import { ListShape, SliceShape } from "../layout/shape.js";
+import { ListShape, MapShape, SliceShape } from "../layout/shape.js";
 import { concat, decimal } from "../platform/format.js";
 import { Element, Reference } from "../tree/expression.js";
 import { operatorAdd } from "../tree/operator.js";
@@ -145,6 +145,20 @@ function elements(frame: mut<Frame>, source: Source, type: TypeId, object: Expre
     return is<SliceShape>(shape) || (is<ListShape>(shape) && shape.packed) ? member(frame.link.tree, object, "data") : object;
 }
 
+// The object that holds the value of an entry. A loop has it in its cursor.
+function entryOf(frame: mut<Frame>, source: Source, step: EntryStep): ExpressionId {
+    const entry = slotValue(frame, source, step.entry);
+    return source.cursor(step.entry) ? member(frame.link.tree, entry, "value") : entry;
+}
+
+// The key or the value of an entry. A set has only keys, and they are its entries.
+function partOf(frame: mut<Frame>, source: Source, step: EntryStep, type: TypeId): ExpressionId {
+    const entry = entryOf(frame, source, step);
+    const shape = source.layout.shapes.at(type);
+    if (!is<MapShape>(shape)) throw new Error("Expected a map or a set");
+    return shape.value === null ? entry : member(frame.link.tree, entry, step.key ? "key" : "value");
+}
+
 // The index in that array.
 function indexOf(frame: mut<Frame>, source: Source, step: ElementStep, type: TypeId, object: ExpressionId): ExpressionId {
     const index = taken(frame, source, step.index);
@@ -160,6 +174,7 @@ function follow(frame: mut<Frame>, source: Source, step: Step, type: TypeId, obj
         const index = indexOf(frame, source, step, type, object);
         return frame.link.tree.expressions.add(new Element(base, index));
     }
+    if (is<EntryStep>(step)) return partOf(frame, source, step, type);
     if (is<ArmStep>(step)) return armValue(frame, source, type, step.type, object);
     return member(frame.link.tree, object, "value");
 }
@@ -292,6 +307,7 @@ export function placeAddress(frame: mut<Frame>, source: Source, id: PlaceId): Ad
         const base = elements(frame, source, type, reached.value);
         return new Address(base, indexOf(frame, source, step, type, reached.value), null);
     }
+    if (is<EntryStep>(step)) return new Address(entryOf(frame, source, step), null, "value");
     if (!is<FieldStep>(step)) return new Address(reached.value, null, "value");
     return new Address(reached.value, null, fieldRow(source, typeBefore(source, place, depth - 1), step.position).name);
 }

@@ -5,7 +5,7 @@ import type { Program } from "@program/program";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, ClassShape, formNull, formNumber, formObject, formString, FunctionShape, HandleShape, ListShape, NumberShape, PlainShape, ResourceShape,
+import { ArrayShape, ClassShape, formNull, formNumber, formObject, formString, FunctionShape, HandleShape, ListShape, MapShape, NumberShape, PlainShape, ResourceShape,
     type Shape, type Shapes, UnionShape, width } from "./shape.js";
 
 // The largest value beside the word of the lock.
@@ -36,8 +36,8 @@ function nameOf(shape: Shape): string {
     if (is<ResourceShape>(shape)) return shape.library.name;
     if (is<ListShape>(shape)) return "List";
     if (is<HandleShape>(shape)) return "Object";
-    if (!is<PlainShape>(shape)) return "Interface";
-    return shape.form.same(formString) ? "String" : "Position";
+    if (is<MapShape>(shape)) return shape.value === null ? "Set" : "Map";
+    return is<PlainShape>(shape) ? shape.name : "Interface";
 }
 
 function joined(left: uint32, right: uint32): uint32 | MemoryProblem {

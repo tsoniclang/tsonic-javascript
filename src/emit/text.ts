@@ -22,12 +22,11 @@ import { Choice, type Expression } from "../tree/expression.js";
 import { IntegerLiteral, TextLiteral, WideLiteral } from "../tree/literal.js";
 import { operatorAdd, operatorEqual, operatorGreater } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
-import { faultSite } from "./compute.js";
 import { binary, type ExpressionId, integer, invoke, member, text } from "./expression.js";
 import type { FaultSite, Frame } from "./frame.js";
 import { signed } from "./number.js";
 import { incoming } from "./place.js";
-import type { Source } from "./source.js";
+import { faultSite, type Source } from "./source.js";
 
 // Whether the operation uses an input more than once.
 export function reusesText(operation: BuiltIn): boolean {
@@ -71,7 +70,7 @@ function method(tree: mut<Tree>, name: string, inputs: IdList<Expression>): Expr
 }
 
 // placeIn(text, position, …): the number of a position in this text.
-function placeIn(frame: mut<Frame>, value: ExpressionId, position: ExpressionId, site: FaultSite): ExpressionId {
+export function placeIn(frame: mut<Frame>, value: ExpressionId, position: ExpressionId, site: FaultSite): ExpressionId {
     let inputs = new IdList<Expression>();
     inputs.append(value);
     inputs.append(position);

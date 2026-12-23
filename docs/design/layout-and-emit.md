@@ -85,11 +85,14 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | other array | array |
 | list of `uint8` | an object `{ data, count }` of the runtime |
 | other list | array |
+| map, set | a `Map` from the key to `{ key, value }`, a `Set` ([values.md](values.md), section 5) |
+| pattern, match | a `RegExp`, the array that `exec` gives ([values.md](values.md), section 10) |
 | position in a text | an object `{ text, at }` of the runtime, which never changes |
 | function | function. If the closure owns something that has to be released, it has a property `release`. |
 | interface | an object with the field `value`, made by a constructor. There is one constructor for each class and interface. Its prototype is the **table**, with a function for each member and `release`, which is a function or `null`. |
 | `Shared`, `Weak`, `Atomic`, `Mutex`, guard, task | the objects of the runtime files |
 | sequence | a generator object |
+| async sequence | an object of the runtime ([values.md](values.md), section 8) |
 
 `void 0` is never a value of the language. It marks storage that is empty.
 
@@ -446,20 +449,22 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 | array, list | the elements, the last one first, each taken out before its release: `while (value.length !== 0) release(value.pop());`. If the release of an element can throw, `cutList(value, 0, release)` of the runtime. |
 | union | the active arm |
 | `Shared` | `if (leave(value))`, then the payload |
-| task, sequence | `value.close()`, `value.return()` |
+| map | `clearMap(value, release)`, if the values have something to release |
+| task, async sequence, sequence | `value.close()`, `value.close()`, `value.return()` |
 | function | `value.release()`, if the closure has one |
 | interface | `value.release(object)`, if the class has something to release. `object` is `value.value`, or what the address in it names. |
 | guard | `unlock(value, store)` |
 
 ## 7. Tasks and sequences
 
-The body becomes a generator function. `Await` is `yield task`, `Yield` is `yield value`. Closing a generator runs its `finally` blocks.
+The body becomes a generator function. `Await` is `yield task`, `Yield` is `yield value`. In an async sequence `Yield` is `yield new Item(value)`, so that the runtime can tell an item from a task. An `Advance` that waits is `yield sequence.next()`. Closing a generator runs its `finally` blocks.
 
 | Form | Output |
 | --- | --- |
 | task | an ordinary function with `return startTask(function* () { … }(), release);`. The parameters belong to the outer function. |
 | sequence that owns something at `Start` | an ordinary function that creates the generator in place, calls `next()` once and returns it |
 | any other sequence | `function* name(…) { … }`. `Start` is nothing. |
+| async sequence | an ordinary function with `return startSequence(frame, release);`. `frame` is the generator, which has run up to its first `yield` if the body owns something at `Start`. |
 
 `release` is the function for a result that nobody received, or `null` if a value of the result type needs no release. It is the hook of a class that has only a hook, otherwise the function of the type. The table of an interface value names its function in the same way.
 

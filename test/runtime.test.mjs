@@ -14,7 +14,7 @@ import { leave, retain, share, upgrade } from "../src/runtime/shared.mjs";
 import { startTask } from "../src/runtime/task.mjs";
 import { random } from "./output/generate.mjs";
 
-const folder = new URL("../src/runtime/", import.meta.url);
+const folder = new URL("../dist/runtime/", import.meta.url);
 const store = (view, offset, value) => view.setFloat64(offset, value, true);
 const take = task => new Promise(receive => task.take(receive));
 const turn = () => new Promise(setImmediate);
@@ -29,7 +29,7 @@ async function threads(...jobs) {
 }
 
 test("the catalog lists every function and every import of the files", async () => {
-    const catalog = await readFile(new URL("catalog.ts", folder), "utf8");
+    const catalog = await readFile(new URL("../src/runtime/catalog.ts", import.meta.url), "utf8");
     const files = new Map(Array.from(catalog.matchAll(/const (\w+) = new RuntimeFile\("([^"]+)", (?:(\w+)\.name|null)\)/g),
         ([, constant, name, needs]) => [constant, { name, needs, functions: [] }]));
     for (const [, constant, name] of catalog.matchAll(/new RuntimeFunction\((\w+), "(\w+)"\)/g)) files.get(constant).functions.push(name);
@@ -37,8 +37,10 @@ test("the catalog lists every function and every import of the files", async () 
     for (const { name, needs, functions } of files.values()) {
         const text = await readFile(new URL(name, folder), "utf8");
         const imports = Array.from(text.matchAll(/from "\.\/([^"]+)"/g), match => match[1]);
-        assert.deepEqual(imports, needs === undefined ? [] : [files.get(needs).name], name);
-        const internal = name === "fault.mjs" ? ["missing", "order", "reentry", "separator"] : [];
+        // A file can also import what the one that it needs imports itself.
+        const near = needs === undefined ? [] : [files.get(needs)], known = near.concat(near.flatMap(file => file.needs === undefined ? [] : [files.get(file.needs)]));
+        assert.ok(near.every(file => imports.includes(file.name)) && imports.every(row => known.some(file => file.name === row)), name);
+        const internal = name === "fault.mjs" ? ["group", "missing", "order", "reentry", "separator"] : [];
         assert.deepEqual([...functions, ...internal].sort(), Object.keys(await import(new URL(name, folder))).sort(), name);
     }
 });

@@ -4,7 +4,7 @@ import type { Body, BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
 import { Protect } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
-import { ElementStep, type PlaceId } from "@core/place";
+import { type PlaceId, selector } from "@core/place";
 import { type Continuation, Release, type ScopeExit } from "@core/release";
 import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
@@ -229,10 +229,8 @@ export class Homes {
         const root = place.root;
         if (is<Id<Slot>>(root)) this.use(source, root, levels, spot);
         for (let position: uint32 = 0; position < place.steps.count; position += 1) {
-            const step = rows.steps.at(rows.pool.at(place.steps, position));
-            if (!is<ElementStep>(step)) continue;
-            const index = step.index;
-            if (is<Id<Slot>>(index)) this.use(source, index, levels, spot);
+            const index = selector(rows.steps.at(rows.pool.at(place.steps, position)));
+            if (index !== null) this.use(source, index, levels, spot);
         }
     }
 

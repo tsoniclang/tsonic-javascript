@@ -1,7 +1,7 @@
 import { TextIndex } from "@base/text-index";
 import type { mut, uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
-import type { RuntimeFile } from "./catalog.js";
+import { needsOf, type RuntimeFile } from "./catalog.js";
 
 export function runtimeSpecifier(file: RuntimeFile): string { return concat("./runtime/", file.name); }
 
@@ -13,8 +13,11 @@ export class RuntimeFiles {
 
     use(this: mut<RuntimeFiles>, file: RuntimeFile): void {
         this.names.intern(file.name);
-        const needs = file.needs;
-        if (needs !== null) this.names.intern(needs);
+        let needs = file.needs;
+        while (needs !== null) {
+            this.names.intern(needs);
+            needs = needsOf(needs);
+        }
     }
 
     count(): uint32 { return this.names.count(); }

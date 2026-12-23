@@ -3,14 +3,14 @@ import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { InstanceId } from "@core/key";
 import { ByFlag, Either, Release, type ReleaseStep } from "@core/release";
-import { libraryGuard, librarySequence, libraryShared, libraryTask } from "@names/standard";
+import { libraryAsyncSequence, libraryGuard, type Library, librarySequence, libraryShared, libraryTask } from "@names/standard";
 import { type Cleanup, FieldPart } from "@core/layout";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, FunctionShape, ListShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
-import { runtimeCutList, runtimeUnlock } from "../runtime/catalog.js";
+import { ArrayShape, ClassShape, FunctionShape, ListShape, MapShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
+import { runtimeClearMap, runtimeCutList, runtimeUnlock } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { keywordEmpty, keywordNull, TruthLiteral } from "../tree/literal.js";
@@ -80,12 +80,18 @@ function method(tree: mut<Tree>, value: ExpressionId, name: string): ExpressionI
     return invoke(tree, callee, new IdList<Expression>());
 }
 
+// The method that closes a task or a sequence, or null for another resource.
+function closing(library: Library): string | null {
+    if (library.same(libraryTask) || library.same(libraryAsyncSequence)) return "close";
+    return library.same(librarySequence) ? "return" : null;
+}
+
 // The call that releases one value.
 export function released(link: mut<Link>, program: Program, layout: Layout, type: TypeId, value: ExpressionId): ExpressionId {
     const shape = layout.shapes.at(type);
     if (is<ResourceShape>(shape)) {
-        if (shape.library.same(libraryTask)) return method(link.tree, value, "close");
-        if (shape.library.same(librarySequence)) return method(link.tree, value, "return");
+        const name = closing(shape.library);
+        if (name !== null) return method(link.tree, value, name);
     }
     const callee = releaser(link, program, layout, type);
     return invoke1(link.tree, callee, value);
@@ -222,6 +228,16 @@ function releaseElements(link: mut<Link>, program: Program, layout: Layout, elem
     return one(link.tree, new Repeat(null, test, null, body));
 }
 
+// clearMap(map, release): the values from the last to the first, also after an error.
+export function emptied(link: mut<Link>, program: Program, layout: Layout, shape: MapShape, value: ExpressionId): ExpressionId {
+    const inside = shape.value;
+    if (inside === null) throw new Error("A set has nothing to release");
+    let inputs = new IdList<Expression>();
+    inputs.append(value);
+    inputs.append(releaser(link, program, layout, inside));
+    return link.invoke(runtimeClearMap, inputs);
+}
+
 // unlock(guard, store) writes the value back and lets the next one in.
 function releaseGuard(link: mut<Link>, shape: ResourceShape, value: ExpressionId): IdList<Statement> {
     const payload = shape.payload;
@@ -238,8 +254,9 @@ function releaseResource(link: mut<Link>, program: Program, layout: Layout, type
     const shape = layout.shapes.at(type);
     if (!is<ResourceShape>(shape)) throw new Error("Expected a resource");
     if (shape.library.same(libraryGuard)) return releaseGuard(link, shape, value);
-    if (shape.library.same(libraryTask) || shape.library.same(librarySequence)) {
-        const call = method(link.tree, value, shape.library.same(libraryTask) ? "close" : "return");
+    const name = closing(shape.library);
+    if (name !== null) {
+        const call = method(link.tree, value, name);
         return one(link.tree, new Evaluate(call));
     }
     if (!shape.library.same(libraryShared)) throw new Error("A resource without a release");
@@ -274,7 +291,10 @@ export function writeRelease(link: mut<Link>, program: Program, layout: Layout, 
     else if (is<UnionShape>(shape)) statements = releaseUnion(link, program, layout, type, value);
     else if (is<ArrayShape>(shape)) statements = releaseElements(link, program, layout, shape.element, value);
     else if (is<ListShape>(shape)) statements = releaseElements(link, program, layout, shape.element, value);
-    else if (is<ResourceShape>(shape)) statements = releaseResource(link, program, layout, type, value);
+    else if (is<MapShape>(shape)) {
+        const all = emptied(link, program, layout, shape, value);
+        statements = one(link.tree, new Evaluate(all));
+    } else if (is<ResourceShape>(shape)) statements = releaseResource(link, program, layout, type, value);
     else if (is<ViewShape>(shape) || is<FunctionShape>(shape)) statements = releaseHidden(link, layout, type, value, is<ViewShape>(shape));
     else throw new Error("A type without a release");
     const body = link.tree.block(statements);

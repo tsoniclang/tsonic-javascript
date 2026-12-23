@@ -2,7 +2,8 @@ import { Id } from "@base/id";
 import type { ExternalKey } from "@core/key";
 import { type float64, type ImplicitlyCopyable, invalidRange, isUint32, move, type mut, type uint32 } from "@platform/core";
 import { createFloatCodec, packFloat } from "@platform/ieee";
-import { appendRow, createList, type List } from "@platform/list";
+import { TextIndex } from "@base/text-index";
+import { appendRow, createList, type List, rowCount } from "@platform/list";
 import type { Entry, External, Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
@@ -54,10 +55,14 @@ export class ExternalSite implements ImplicitlyCopyable {
     }
 }
 
+// Each function once, although one with type parameters has a row for every application.
 export function externals(program: Program): List<ExternalSite> {
     let result = createList<ExternalSite>();
+    let known = new TextIndex(0xffff_fff0);
     for (let position: uint32 = 0; position < program.rows.externals.count(); position += 1) {
-        appendRow(result, new ExternalSite(program, program.rows.externals.at(new Id<ExternalKey>(position))));
+        const row = program.rows.externals.at(new Id<ExternalKey>(position));
+        const number = known.intern(row.rules.id);
+        if (number !== null && number === rowCount(result)) appendRow(result, new ExternalSite(program, row));
     }
     return move(result);
 }

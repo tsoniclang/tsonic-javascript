@@ -3,9 +3,10 @@ import { IdList } from "@base/id-list";
 import { Await, type Control, Start, Yield } from "@core/control";
 import { wayClosed } from "@core/edge";
 import type { OperationId, OperationRow } from "@core/operation";
-import { type BodyForm, sequenceForm, taskForm } from "@core/function";
+import type { Slot } from "@core/slot";
+import { asyncSequenceForm, type BodyForm, sequenceForm, taskForm } from "@core/function";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { runtimeStartTask } from "../runtime/catalog.js";
+import { runtimeItem, runtimeStartSequence, runtimeStartTask } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Anonymous, type Expression, YieldValue } from "../tree/expression.js";
@@ -13,7 +14,7 @@ import { generatorRoutine, plainRoutine, Routine, type RoutineForm } from "../tr
 import { Constant, Evaluate, Return, type Statement } from "../tree/statement.js";
 import type { Closing } from "./closing.js";
 import type { Exits } from "./exits.js";
-import { type ExpressionId, invoke, member, nothing, reference } from "./expression.js";
+import { create, type ExpressionId, invoke, member, nothing, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import type { Link } from "./link.js";
@@ -61,7 +62,8 @@ export function start(frame: mut<Frame>, source: Source, exits: Exits, id: Opera
 export function suspend(frame: mut<Frame>, source: Source, homes: Homes, closing: Closing, id: OperationId): void {
     const operation = source.code.body.rows.operations.at(id).operation;
     if (is<Yield>(operation)) {
-        const value = incoming(frame, source, operation.value, null).value;
+        const own = incoming(frame, source, operation.value, null).value;
+        const value = source.form.same(asyncSequenceForm) ? itemOf(frame.link, own) : own;
         if (closing.marks(id)) closing.give(frame, value);
         else wait(frame, value);
     } else if (is<Await>(operation)) {
@@ -76,6 +78,23 @@ export function suspend(frame: mut<Frame>, source: Source, homes: Homes, closing
         if (result === null || !used) return;
         give(frame, source, homes, result, new Stored(value, null));
     } else throw new Error("Expected an operation that waits");
+}
+
+// new Item(value), so that an item cannot be taken for a task
+function itemOf(link: mut<Link>, value: ExpressionId): ExpressionId {
+    const binding = link.runtime(runtimeItem);
+    const callee = reference(link.tree, binding);
+    let inputs = new IdList<Expression>();
+    inputs.append(value);
+    return create(link.tree, callee, inputs);
+}
+
+// The next item of a sequence. An async one is waited for.
+export function request(frame: mut<Frame>, closing: Closing, id: OperationId, sequence: ExpressionId, waiting: boolean): ExpressionId {
+    const callee = member(frame.link.tree, sequence, "next");
+    const call = invoke(frame.link.tree, callee, new IdList<Expression>());
+    if (!waiting) return call;
+    return closing.marks(id) ? closing.receive(frame, call) : frame.link.tree.expressions.add(new YieldValue(call));
 }
 
 function wait(frame: mut<Frame>, value: ExpressionId | null): void {
@@ -100,13 +119,37 @@ function taskOf(link: mut<Link>, source: Source, body: Block): Block {
     const callee = link.runtime(runtimeStartTask);
     const target = reference(link.tree, callee);
     const task = invoke(link.tree, target, inputs);
+    return returning(link, task);
+}
+
+// The function that releases an item, or `null` if it needs none.
+function itemReleaser(link: mut<Link>, source: Source): ExpressionId {
+    for (let position: uint32 = 0; position < source.code.body.rows.operations.count(); position += 1) {
+        const operation = source.code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
+        if (!is<Yield>(operation)) continue;
+        const value = operation.value;
+        // A constant has nothing to release, but another item can have.
+        if (is<Id<Slot>>(value)) return releaser(link, source.program, source.layout, source.slot(value).type);
+    }
+    return nothing(link.tree);
+}
+
+// return startSequence(sequence, release);
+function started(link: mut<Link>, source: Source, sequence: ExpressionId): ExpressionId {
+    let inputs = new IdList<Expression>();
+    inputs.append(sequence);
+    inputs.append(itemReleaser(link, source));
+    return link.invoke(runtimeStartSequence, inputs);
+}
+
+function returning(link: mut<Link>, value: ExpressionId): Block {
     let statements = new IdList<Statement>();
-    statements.append(link.tree.addStatement(new Return(task)));
+    statements.append(link.tree.addStatement(new Return(value)));
     return link.tree.block(statements);
 }
 
 // const sequence = function* () { … }(); sequence.next(); return sequence;
-function sequenceOf(link: mut<Link>, body: Block): Block {
+function sequenceOf(link: mut<Link>, source: Source, body: Block): Block {
     const value = generator(link, body);
     const binding = link.tree.bindings.add(new Binding("sequence"));
     const sequence = reference(link.tree, binding);
@@ -115,14 +158,20 @@ function sequenceOf(link: mut<Link>, body: Block): Block {
     let statements = new IdList<Statement>();
     statements.append(link.tree.addStatement(new Constant(binding, value)));
     statements.append(link.tree.addStatement(new Evaluate(first)));
-    statements.append(link.tree.addStatement(new Return(sequence)));
+    const result = source.form.same(asyncSequenceForm) ? started(link, source, sequence) : sequence;
+    statements.append(link.tree.addStatement(new Return(result)));
     return link.tree.block(statements);
 }
 
 // The function around a complete body.
-export function around(link: mut<Link>, source: Source, exits: Exits, form: BodyForm, routine: Routine): Written {
+export function around(link: mut<Link>, source: Source, exits: Exits, routine: Routine): Written {
+    const form: BodyForm = source.form;
     if (form.same(taskForm)) return new Written(plainRoutine, new Routine(routine.parameters, taskOf(link, source, routine.body)));
-    if (!form.same(sequenceForm)) return new Written(plainRoutine, routine);
-    if (!prepared(source, exits)) return new Written(generatorRoutine, routine);
-    return new Written(plainRoutine, new Routine(routine.parameters, sequenceOf(link, routine.body)));
+    const waiting = form.same(asyncSequenceForm);
+    if (!form.same(sequenceForm) && !waiting) return new Written(plainRoutine, routine);
+    if (prepared(source, exits)) return new Written(plainRoutine, new Routine(routine.parameters, sequenceOf(link, source, routine.body)));
+    if (!waiting) return new Written(generatorRoutine, routine);
+    const frame = generator(link, routine.body);
+    const sequence = started(link, source, frame);
+    return new Written(plainRoutine, new Routine(routine.parameters, returning(link, sequence)));
 }

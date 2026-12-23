@@ -2,6 +2,8 @@ import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/program";
 import { type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { emitModule } from "../emit/module.js";
+import { libraryTask } from "@names/standard";
+import { LibraryType } from "@types/type-rows";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
@@ -92,13 +94,16 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     let runtime = new RuntimeFiles();
     let files = translate(program, layout, links, runtime);
     if (is<JavaScriptDiagnostic>(files)) return refused(files);
+    const exports = exportRows(program, layout, links, publications.rows);
     const application = program.main !== null;
     if (application) {
         const main = rowAt(publications.rows, 0);
-        addLauncher(files, runtime, links.modules.path(main.root), main.name, options.profile.same(profileWorker));
+        // The body of an `async` function has no result itself, so the signature says it.
+        const result = program.types.at(program.rows.instances.at(main.instance).signature.result).shape;
+        const waits = is<LibraryType>(result) && result.family.same(libraryTask);
+        addLauncher(files, runtime, rowAt(exports, 0), waits, options.profile.same(profileWorker));
     }
     const startup = new Startup(options.profile, application ? launcherPath : null);
-    const exports = exportRows(program, layout, links, publications.rows);
     const bindings = bindingRows(program, reach.externals, links.functions.rows);
     return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null);
 }

@@ -2,7 +2,7 @@ import type { Id } from "@base/id";
 import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Intrinsic } from "./intrinsic.js";
-import type { FloatLiteral, IntegerLiteral, Keyword, TextLiteral, TruthLiteral, WideLiteral } from "./literal.js";
+import type { FloatLiteral, IntegerLiteral, Keyword, PatternLiteral, TextLiteral, TruthLiteral, WideLiteral } from "./literal.js";
 import type { BinaryOperator, UnaryOperator } from "./operator.js";
 import type { Routine, RoutineForm } from "./routine.js";
 import type { Run } from "./run.js";
@@ -155,5 +155,5 @@ export class YieldValue implements ImplicitlyCopyable {
 }
 
 export type Expression = Reference | Intrinsic | Keyword | TextLiteral | TruthLiteral | IntegerLiteral | WideLiteral
-    | FloatLiteral | Member | Element | Invoke | Create | Unary | Binary | Choice | Assign | Sequence | ArrayBuild
+    | FloatLiteral | PatternLiteral | Member | Element | Invoke | Create | Unary | Binary | Choice | Assign | Sequence | ArrayBuild
     | ObjectBuild | Arrow | Anonymous | YieldValue;

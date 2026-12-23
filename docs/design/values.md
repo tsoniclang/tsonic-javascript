@@ -2,7 +2,7 @@
 
 How the values of parts 15, 17 and 18 of the [design of the compiler](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) look in JavaScript. [From Program to the tree](layout-and-emit.md) describes all other values.
 
-State: arrays, lists, slices, texts, positions and sequences are emitted, and calls of functions of a library for the values of section 7 that the frontend has. The runtime files of section 8 are written and tested. Maps, sets and async sequences are proposed, because they need types that the frontend does not have yet. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
+State: arrays, lists, slices, texts, positions and sequences are emitted, and calls of functions of a library for the values of section 7 that the frontend has. The runtime files of section 8 are written and tested. Maps, sets, patterns and async sequences are emitted too. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
 
 ## 1. Arrays and lists
 
@@ -132,15 +132,31 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 - **Reason for the entry:** the value has a place. A loan for change of a whole value is the entry with the key `"value"`, like every other loan with an address. `entry.key` and `entry.value` of a loop are read from it, and no pair is made. A change of a value looks the key up once.
 - Counting 200,000 words took 3.9 ms with an object for each entry and 4.4 ms with `get` and `set`. The object needs more memory. That has to be measured with a large map.
 - JavaScript keeps the order of adding, and a removed entry leaves no gap for the program. A loop over 2,000 entries that were left of 200,000 took 0.01 ms.
+- Keys are numbers, truth values and texts, and `===` is their equality in JavaScript too, also for a `bigint`. Fractions are no keys.
+
+| Operation | Output |
+| --- | --- |
+| `new Map()`, `new Set()` | the same |
+| `m.count` | `m.size` |
+| `m.has(k)` | `m.has(k)`. The `Find` gives the truth value, and the question whether it found something is this value. |
+| `m[k]` | `entry(m, k, …)`, which fails if there is none, and then `.value`. The entry is what the slot of the `Find` holds. |
+| `m.get(k)` | `get(m, k)`, then a copy if the type of the result needs one |
+| `m.set(k, v)` | `put(m, k, v, release)`. `release` is `null` if a value needs none. |
+| `m.replace(k, v)`, `m.remove(k)` | `replace(m, k, v)`, `take(m, k)`: the old value, or `null` |
+| `s.add(k)`, `s.remove(k)` | `include(s, k)`, `s.delete(k)` |
+| `m.clear()` | `m.clear()`, or `clearMap(m, release)` if the values have something to release. A map releases itself in the same way. |
+| `m.reserve(n)` | nothing |
+
 - Whether a key is there is asked of the entry, never of the value, which can be empty itself.
-- `replace` and `remove` give the value to the caller. `set` on a key that exists, `clear` and the end of the map release it. Replacing keeps the entry and its place.
-- `m[k]` is `entry(m, k, site, start, end)` from a runtime file, which fails if there is none.
-- `has` followed by `m[k]` uses one lookup where the program says that nothing changes in between.
+- **`put`** stores the new value and then releases the old one. The rule of the language is the other way round. The difference cannot be seen: what runs during the release has no way to the map, because `set` has it for change. In this order the map is complete also if the release fails. Replacing keeps the entry and its place.
+- **`clearMap`** takes the values out, empties the map, and releases from the last to the first. It goes on after an error and throws the last one, as `cutList` does.
+
+**The loop.** An entry of a loop is a cursor: an object `{ rest, done, value }` with an iterator of the platform. `first(m)` makes it, and `following(c)` moves it on and gives it back, so one object serves the whole loop. The question whether there is an entry is `!c.done`. The key is `c.value.key`, the value `c.value.value`, and the key of a set is `c.value`. `emit/source` knows which slots hold a cursor: the results of `first` and `following`, the slot of the loop, and copies of it. Every other entry comes from a `Find`.
 
 ## 6. Sequences, tasks and errors
 
 - `Sequence` stays a generator. An item is `next().value`, the end is `next().done`, so an item `null` is not the end.
-- `AsyncSequence` is an object of a new runtime file with `next()`, which gives a task, and `close()`. It keeps the state from the table in part 15, section 3. For a caller in JavaScript, `Symbol.asyncIterator` gives another object: its `next()` gives a `Promise` of `{ done, value }`, and its `return()` closes the sequence once. Both share the state, so `SequenceBusy` holds for both.
+- `AsyncSequence` is an object of `runtime/sequence.mjs` with `next()`, which gives something to wait for, and `close()`. It keeps the state from the table in part 15, section 3. For a caller in JavaScript, `Symbol.asyncIterator` gives another object: its `next()` gives a `Promise` of `{ done, value }`, and its `return()` closes the sequence once. Both share the state, so `SequenceBusy` holds for both.
 - An `async` method is a function with `startTask`, as an async function is.
 - `error.message` is the field of the JavaScript error. For a failure of the language it is the text that the common specification gives, and `error.category` has the name of the failure. What a library throws can be any value. It becomes an `Error` with a text where it arrives.
 
@@ -201,12 +217,13 @@ It is used for every call and wherever the program uses the function as a value.
 | File | Owns | State |
 | --- | --- | --- |
 | layout/shape | the form of an array, a list, a slice, an index and a position | written |
-| layout/union, layout/loan | maps and sets in their answers | proposed |
+| layout/shape, layout/fixed, layout/release, layout/thread | maps and sets in their answers | written |
 | emit/array | arrays and lists from their elements or with zeros, and the typed array of a number type | written |
 | emit/list | operations of a list | written |
 | emit/text | operations of a text and of a position, and `Join` | written |
 | emit/slice | a slice of the whole and of a part | written |
-| emit/map | operations of a map and a set | proposed |
+| emit/map | operations of a map and a set | written |
+| emit/pattern | patterns and matches (section 10) | written |
 | emit/body | the step of a sequence, because it contains a block | written |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | written |
 | emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written |
@@ -214,16 +231,22 @@ It is used for every call and wherever the program uses the function as a value.
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | written |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | written |
 | runtime/position.mjs | `Position` | written |
-| runtime/map.mjs | `entry`, `put`, `take` | written |
+| runtime/map.mjs | entries, the cursor of a loop, and the operations of section 5 | written |
+| runtime/pattern.mjs, runtime/pattern-text.mjs | matches; a pattern from a text (section 10) | written |
 | runtime/sequence.mjs | `AsyncSequence` | written |
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
 
-*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. `emit` uses `array.mjs`, `bytes.mjs`, `slice.mjs`, `text.mjs`, `position.mjs` and `library.mjs`. The frontend does not have the types of the others.
+*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. Only the methods for an `Unknown` in `library.mjs` are not used yet, because the frontend does not have this type.
 
-**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `KeyMissing`, for `m[k]` without an entry, waits for the maps of the frontend.
+**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
 
-**The state of an `AsyncSequence`.** The body is a generator that yields a task to wait for it, and an object `Item` to give an item. `next()` runs the body until it waits or gives an item. A request that is closed does not close the sequence: an item that arrives then is kept for the next request, and `close()` of the sequence releases it.
+**The state of an `AsyncSequence`.** The body is a generator. It yields a task to wait for it, and an `Item` to give an item. `startSequence(frame, release)` makes the object; `release` drops an item that nobody took. The states are `idle` (not started, or at an item), `running`, `waiting` for a task, and `ended`. One request can be open.
+
+- `next()` opens the request and runs the body until it waits, gives an item or ends. It gives the sequence itself, which has `take(consumer)` like a task. So a step makes no object besides its item. A second `next()` while a request is open is `SequenceBusy`.
+- The outcome is delivered in a microtask, once. So 100,000 items that are ready do not grow the stack.
+- `close()` ends the waiting, releases an item that was not delivered, and runs the cleanup of the body. An open request gets the end. The body that waits for the item owns the sequence, and closing that body closes what it waits for, which is the sequence. This is the edge `closed` of `Advance`.
+- Inputs of a body that has not started are released as for a `Sequence`: if there are any, the body begins with a `yield`, and the function calls `next()` of the generator once before `startSequence` gets it.
 
 ## 9. Proofs
 
@@ -233,3 +256,33 @@ Named cases from the review of Codex (A-404): `-0` in both widths, in a template
 2. Loans of elements, parts, halves and entries, in the test of the loans (every loan is an address there).
 3. The texts of part 18, section 4.
 4. Each table above again as a cost test, and a program written by hand beside it.
+
+## 10. Patterns
+
+The rules are in part 19 of the frontend.
+
+| | Form |
+| --- | --- |
+| `RegExp` | an object `RegExp` of JavaScript with the flags of the program and `d`, `g` and `u` |
+| `Match` | the array that `exec` gives. It has the text that was searched, the groups and their places, and nobody changes it. |
+
+- **A literal** is a constant of the module: `const pattern = /\d+/dgu;`. Two literals with the same text and flags are one constant. The text is the one of the source. It is right there too, because the ends of a literal are the same in both languages.
+- **The place** in the object, `lastIndex`, is set immediately before each `exec`. An operation that goes on after a match keeps its own place, and moves it on before it calls the program. So nothing is read from the object later.
+- **`exec` gives a new array each time**, so a match needs no copy. A group that took no part is `undefined` there and becomes `null`. The names are looked up as own fields, because a match that goes to another thread gets an ordinary object for them.
+
+| Operation | Output |
+| --- | --- |
+| `r.test(t)`, `r.find(t)` | `test(r, t)`, `search(r, t, 0)` |
+| `r.find(t, from)` | `search(r, t, placeIn(t, from, …))` |
+| `r.findAll(t)` | `matches(r, t)`, a generator |
+| `t.replace(r, by)`, `t.replaceAll(r, by)` | `swap(t, r, by)`, `swapAll(t, r, by)`. `by` is put in as it is. With a function, `rewrite` and `rewriteAll`. |
+| `t.split(r)` | `divide(t, r)` |
+| `m.text` | `m[0]` |
+| `m.start`, `m.end` | `matchStart(m)`, `matchEnd(m)`: a `Position` of the text that was searched |
+| `m.group(n)`, `m.groupStart(n)`, `m.groupEnd(n)` | `groupText(m, n, …)`, `groupStart(m, n, …)`, `groupEnd(m, n, …)`. For a name `namedText`, `namedStart` and `namedEnd`. |
+| `new RegExp(t, flags)` | `createPattern(t, flags)` |
+
+- **`split` does not use `split` of JavaScript.** That one puts the groups between the parts, and makes a new object for each call.
+- **An empty match** at the place where the last one ended goes on by one character, not by one unit.
+
+**The reader.** `createPattern` asks `src/patterns` of the frontend whether the pattern is right, and only then makes the object. So an engine that knows more changes nothing. When this repository is built, the compiler that was just built compiles these files as a library. `scripts/pattern-reader.mjs` puts the output modules and the functions of the platform that they use into one file, `dist/runtime/reader.mjs`: each module becomes a function that gives its exports, in the order of their imports. A program gets this file only if it has a `new RegExp`. The message of the `Error` is the reason of the reader.

@@ -9,13 +9,12 @@ import { runtimeAddByte, runtimeBounds, runtimeClearBytes, runtimePopByte, runti
     runtimeResizeList } from "../runtime/catalog.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { operatorCoalesce, operatorGreaterEqual } from "../tree/operator.js";
-import { faultSite } from "./compute.js";
 import { binary, type ExpressionId, integer, invoke, member, nothing } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { copierOf } from "./helper.js";
 import { released, releaser } from "./release.js";
 import { countOf, sliceOf } from "./slice.js";
-import type { Source } from "./source.js";
+import { faultSite, type Source } from "./source.js";
 
 // Whether the operation uses the list or another input more than once.
 export function reusesList(operation: BuiltIn): boolean { return operation.same(builtRemove) || lends(operation); }

@@ -5,7 +5,7 @@ import { libraryAtomic, libraryMutex, libraryShared, libraryWeak } from "@names/
 import type { Program } from "@program/program";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
 class Counting implements ImplicitlyCopyable {
     readonly label: string;
@@ -52,6 +52,10 @@ export class Threads {
         const shape = shapes.at(type);
         if (is<ArrayShape>(shape)) around.connect(shape.element.position, type.position);
         else if (is<ListShape>(shape)) around.connect(shape.element.position, type.position);
+        else if (is<MapShape>(shape)) {
+            const value = shape.value;
+            if (value !== null) around.connect(value.position, type.position);
+        }
         else if (is<ClassShape>(shape)) this.fields(program, around, shape, type);
         else if (is<UnionShape>(shape)) {
             for (let position: uint32 = 0; position < shape.count; position += 1) {

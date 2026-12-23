@@ -12,11 +12,10 @@ import type { SlotId } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import type { List } from "@platform/list";
-import type { BodyForm } from "@core/function";
 import { Inputs } from "@core/inputs";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { Binding, type Label } from "../tree/binding.js";
-import { Element, type Expression } from "../tree/expression.js";
+import { Element } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
 import { Caught, Finalized, If, Protect as Guarded, Raise, Return, type Statement } from "../tree/statement.js";
 import { build, finish, reusesValue } from "./build.js";
@@ -26,7 +25,7 @@ import { type Captured, captured, closureValue, install } from "./closure.js";
 import { compute } from "./compute.js";
 import { afterTest, headTest, Loops, repeat, separated, stepValue } from "./control.js";
 import type { Exits } from "./exits.js";
-import { type ExpressionId, integer, invoke, member, reference } from "./expression.js";
+import { type ExpressionId, integer, member, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import type { Outline } from "@program/outline";
@@ -36,7 +35,7 @@ import { finallyForm } from "./regions.js";
 import { assign, give, hold, keyName } from "./result.js";
 import { Scopes } from "./scope.js";
 import { Source } from "./source.js";
-import { around, start, suspend, waits, type Written } from "./suspend.js";
+import { around, request, start, suspend, waits, type Written } from "./suspend.js";
 import { replace, Replacement, reusesObject, transfer, writtenValue } from "./transfer.js";
 import { Declarations } from "./variable.js";
 import { delivered, ended, merge, type Part } from "./part.js";
@@ -194,8 +193,7 @@ class Writer {
     // const next = sequence.next(); if (next.done) { … } and then next.value. The block leaves in every case.
     private advance(this: mut<Writer>, id: OperationId, operation: Advance): void {
         const sequence = taken(this.frame, this.source, operation.sequence);
-        const callee = member(this.frame.link.tree, sequence, "next");
-        const call = invoke(this.frame.link.tree, callee, new IdList<Expression>());
+        const call = request(this.frame, this.closing, id, sequence, operation.waits);
         const next = this.frame.keep(call, "next");
         this.scopes.flags.restore(this.frame);
         const before = this.scopes.numbersHere();
@@ -213,10 +211,10 @@ class Writer {
     private closure(this: mut<Writer>, operation: ClosureBuild): void {
         const source: borrow<Source> = this.source;
         const code: borrow<Verified> = source.program.rows.closures.at(operation.body).code;
-        const inside = new Source(source.program, source.layout, code, source.layout.bodies.closure(operation.body));
+        const inside = new Source(source.program, source.layout, code, source.layout.bodies.closure(operation.body), source.program.rows.closures.at(operation.body).form);
         const plan = new Plan(inside);
         const captures = captured(this.frame, source, inside, plan.homes, operation);
-        const written = arrow(this.frame, inside, plan, captures, source.program.rows.closures.at(operation.body).form);
+        const written = arrow(this.frame, inside, plan, captures);
         const value = closureValue(this.frame, inside, captures, written.routine, source.name(operation.result));
         give(this.frame, source, this.homes, operation.result, new Stored(value, null));
     }
@@ -413,22 +411,22 @@ class Writer {
     }
 }
 
-function arrow(frame: mut<Frame>, inside: Source, plan: Plan, captures: List<Captured>, form: BodyForm): Written {
+function arrow(frame: mut<Frame>, inside: Source, plan: Plan, captures: List<Captured>): Written {
     let own = new Frame(frame.link, inside.code.body.rows.slots.count());
     install(own, captures);
-    const written = writeBody(own, inside, plan, form);
+    const written = writeBody(own, inside, plan);
     const height = own.tallest;
     frame.contain(height);
     return written;
 }
 
-// The function of the output for a body of this form.
-export function writeBody(frame: mut<Frame>, source: Source, plan: Plan, form: BodyForm): Written {
+// The function of the output for a body.
+export function writeBody(frame: mut<Frame>, source: Source, plan: Plan): Written {
     let writer = new Writer(frame, source, plan);
     const inputs = writer.parameters();
     writer.start();
     writer.root();
     const body = writer.frame.finish();
     const parameters = writer.frame.link.tree.bindings.run(inputs);
-    return around(frame.link, source, plan.exits, form, new Routine(parameters, body));
+    return around(frame.link, source, plan.exits, new Routine(parameters, body));
 }
