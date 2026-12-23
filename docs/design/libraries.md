@@ -2,7 +2,7 @@
 
 How the target js answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
 
-State: the reader is written and tested. The command asks it for the package of each name and makes the inputs of `describe` ([command.md](command.md)). It does not call `describe`, because the frontend has no function that takes the answer yet.
+State: the reader is written and tested. The command makes the inputs of `describe` and turns its answer into calls of the frontend ([command.md](command.md), section 7). This is switched off until the frontend has these functions.
 
 ## 1. Files
 
@@ -33,12 +33,13 @@ State: the reader is written and tested. The command asks it for the package of 
 | Field | Contents |
 | --- | --- |
 | instance, module, native, content | for `describeModule` |
-| items | the declarations with their ids, in their order. A class is followed by its members. |
+| libraries | the uses whose exports are in this module, as they came in. So the caller knows what a name of a program means. |
+| items | the declarations in their order, each with its id, its name in the text, its name in the library (`Outer.Inner` for `Outer_Inner`), and its text. A function also has its inputs, each with its text, what kind of value it is, and its values if there is a list, and its open type parameters. A class has its members. |
 | refers | names in this module for types of another one, for `referTo` |
 | passes | exports that are declared in another module, for `passOn` |
 | facts | one row for each fact: the name of the function of the interface, the id and the inputs, in the order of [part 11](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) |
 | omitted | what was left out: its id, the id of its class or `null`, its name, what is known about its inputs, its reason. The inputs are `null` for something that is no function. |
-| links | for the backend |
+| links | for the backend: one row for each function and for each class of plain data, with its id |
 
 - **Home.** A type is declared in the module where the package declares it: the module `node:fs` for `Stats`, a file for a type of a package, `global` for a type without a module. `fs/promises` refers to the same `Stats`.
 - **Names.** A type inside a namespace is `Outer_Inner`. A type without a name is called after its place: `readFileSync_options` for the input `options` of `readFileSync`, `f_result` for a result. A second one with the same name gets `_2`, in the order of the signatures. A program can import these names too, if something that it imports needs them: `import { readFileSync, readFileSync_options_2 } from "node:fs"`.
@@ -99,10 +100,12 @@ An omitted signature has one entry for each input. Each entry is a list of what 
 
 | Row | Meaning |
 | --- | --- |
-| `{ text, values }` | a type of Tsonic, and the values if there is a list |
-| `{ kinds, native }` | a type without a form. `kinds` says which arguments could be meant: `text`, `number`, `truth`, `list`, `function`, `object`. An empty list means none. |
+| `{ text, kind, values }` | a type of Tsonic, what kind of value it is, and the values if there is a list |
+| `{ kinds, native }` | a type without a form. `kinds` says which arguments could be meant: `text`, `number`, `truth`, `list`, `function`, `object`, `null`. An empty list means none. |
 
-If the kinds are not known, all of them are in the list. The interface can only take the first form (`omittedInput`). It needs a function for the kinds: otherwise `path: Buffer | URL` is an unknown input, which rules nothing out, and every call `readFileSync("a")` is refused with LINK10 because of the signature that is left out. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
+If the kinds are not known, the first six are in the list. `null` is there if the input can be `null` and no other row has a type with it. [command.md](command.md), section 7, says which calls these rows become. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
+
+**`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan.
 
 ## 7. Conversions
 

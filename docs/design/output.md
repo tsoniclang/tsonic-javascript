@@ -395,7 +395,7 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 | `createOptions(worker)` | `JavaScriptOptions` without a choice |
 | `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
 | `selectEntry(options, entry)` | adds an entry of the program by its position |
-| `externals(program)` | the external functions that the program can reach: `ExternalSite { source, start, name, locations, arity }`. `locations` says that the binding must have the convention `Locations`. `arity` is the number of arguments the function gets then: one for each input, one more for each loan for change, and one more if the result is one. |
+| `externals(program)` | the external functions that the program can reach: `ExternalSite { instance, source, start, name, locations, arity }`. `instance` and `source` are the package and the name of the module. `locations` says that the binding must have the convention `Locations`. `arity` is the number of arguments the function gets then: one for each input, one more for each loan for change, and one more if the result is one. |
 | `providerFunction(specifier, symbol, locations)` | the function that implements an external one |
 | `loadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker)` | the evidence for it |
 | `bindExternal(options, external, revision, target, evidence)` | adds a binding. `external` is a position in `externals(program)`. |
@@ -409,11 +409,12 @@ The files of the package that are not compiled:
 | --- | --- |
 | cli/driver.js | the arguments, the order of the steps, the exit code |
 | cli/collect.js, project.js | making a project in rounds of questions and answers; one module, one binding, the limits of the command |
+| cli/support.js, describe.js, links.js | the answer of the reader as calls of the frontend, and the table of links |
 | cli/sources.js, package.js, files.js, libraries.js, npm.js | the answers for files on the disk: `tsonic.json`, the file of a module, installed Tsonic libraries, the question to the reader for npm |
 | cli/report.js | the lines that say why a check or an emission has no result |
 | cli/manifests.js | the files for contracts and providers, as data that is checked |
 | cli/messages.js | an explanation for each code |
-| cli/publish.js | writing the output: files, runtime, manifest. The folder appears complete or not at all. |
+| cli/publish.js | writing the output: files, runtime, manifest. The folder appears complete or not at all. A build replaces the output of an earlier one. |
 | runtime/node.json | the platform files that are approved for the compiler itself |
 | scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, `cli`, and the runtime files in `dist/runtime` |
 | scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text, and the files of the frontend that they import as `@folder/name` |
