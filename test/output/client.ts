@@ -265,7 +265,7 @@ export function constantItem(builder: mut<Builder>, name: uint32, id: uint32): v
     builder.tree.items.add(new ConstantItem(binding(name), expression(id)));
 }
 export function startItem(builder: mut<Builder>, id: uint32): void {
-    builder.tree.items.add(new StartItem(expression(id)));
+    builder.tree.items.add(new StartItem(expression(id), false));
 }
 export function functionItem(builder: mut<Builder>, name: uint32, star: boolean, body: uint32): void {
     const routine = takeRoutine(builder, body);

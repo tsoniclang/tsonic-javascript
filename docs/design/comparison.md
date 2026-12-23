@@ -131,6 +131,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | An owner of an open type that lives across | The value may not live there at all, so its thread is a second question. | case `concurrency/waiting:owners-live-across-suspension-7` |
 | `await` of something that is not a task | The type of the operand is checked before ownership. | case `concurrency/guards:operands-members-library-types-3` |
 | A constructor that calls a method before | The method can read each field. | `test/verify` of the compiler |
+| If neither operand fits a declared operator | Both operands are wrong, and each can be corrected. | the group `classes/declared-operators` of the frontend |
 
 The last entry of the list says that any other difference is a defect.
 
