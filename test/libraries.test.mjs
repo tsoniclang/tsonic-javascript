@@ -4,14 +4,14 @@ import test from "node:test";
 import ts from "typescript";
 import { describe, find } from "../libraries/describe.mjs";
 import { settings } from "../libraries/find.mjs";
-import { fields, host, installed, members, needed, one, packages, project, sample, wanted } from "./libraries/projects.mjs";
+import { fields, host, installed, members, needed, one, outside, packages, project, sample, wanted } from "./libraries/projects.mjs";
 
 const texts = answer => answer.items.map(row => row.members === undefined ? row.text : row.text + " { " + row.members.map(one => one.text).join(" ") + " }");
 const short = answer => texts(answer).map(text => text.replace(/^export declare /, "").replace(" implements ImplicitlyCopyable", ""));
 const reasons = answer => answer.omitted.map(row => [row.name, row.inputs?.length ?? null, row.reason]);
 
 test("a name that is not installed, or has no types, says so", context => {
-    const at = project(context, one("export {};"));
+    const at = outside(context);
     assert.deepEqual(find("other", at), { found: false, reason: "There is no package other in node_modules." });
     assert.match(find("node:fs", at).reason, /@types\/node/);
 });
@@ -95,7 +95,7 @@ test("an input named this has to fit the object that the output calls with", con
     assert.deepEqual(short(answer), ["function free(x: string): string;", "function loose(): string;", "function open(): () => void;",
         "function pair(): (x0: string, x1: float64) => void;", "function on(call: owned<(x: string) => void>): void;",
         "function each(call: owned<(x0: string, x1: float64 | null) => void>): void;",
-        "class Box { constructor(); static make(): Box; own(): void; self(): void; free(): void; maybe(value: owned<() => void> | null): void; }"]);
+        "class Box { constructor(); static make(): Box; own(): void; self(): void; free(): void; maybe(value: owned<(() => void) | null>): void; }"]);
     const receiver = "it needs an object of the type { label: string; }", text = [{ text: "string", kind: "text", values: null }];
     assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
         ["prefix", [text], receiver], ["value", [], "the result is a function that needs an object of the type { label: string; }"],
@@ -234,7 +234,7 @@ test("a class is a handle with the members that a program names", context => {
     const members = ["size", "label", "open", "close", "hidden", "own", "far", "maybe", "asBase", "id"], answer = sample(context, types, ["make", "use", "Box"], members);
     assert.deepEqual(short(answer), ["function make(): Box;", "function use(x: Box, y: Base): void;", "class Box { size(): float64; size(value: float64): void; "
         + "label(): string | null; far(): float64; open(): Box; close(): void; close(force: boolean): void; "
-        + "maybe(value: owned<() => void> | null): void; id(): float64; asBase(): Base; }", "class Base { id(): float64; }"]);
+        + "maybe(value: owned<(() => void) | null>): void; id(): float64; asBase(): Base; }", "class Base { id(): float64; }"]);
     assert.deepEqual(reasons(answer), [["constructor", null, "no constructor that a program can call"], ["maybe", 0, "it is a method that the object can lack"]]);
     const more = sample(context, types, ["make", "use", "Box"], [...members, "other"]), ids = answer => answer.items[2].members.map(row => row.id);
     assert.ok(ids(answer).every(id => ids(more).includes(id)));

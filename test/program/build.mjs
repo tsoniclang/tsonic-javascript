@@ -47,7 +47,6 @@ class Code {
         return root.type === undefined ? client.place(this.draft, root, type) : client.constantPlace(this.draft, root.constant, type);
     }
 
-    stop() { client.stops(this.draft); }
     unpack(value, parts) { for (const slot of parts) client.part(this.draft, slot); client.unpacks(this.draft, value); return parts; }
     // `named` has pairs of a position and a slot.
     unpackList(value, { width, named, count = -1, skipped = -1, tail = -1 }) {
@@ -179,7 +178,7 @@ class Code {
     }
     // `root` is a list of [operation, way, steps] for the root scope, `exits` has such a list for each other scope.
     // A flag is { scope, start, set, clear } with lists of [operation, way, unless]. Without a scope it belongs to the root.
-    facts({ root = [], exits = [], flags = [], previous = new Map(), open = new Set() }) {
+    facts({ root = [], exits = [], flags = [], previous = new Map() }) {
         const lists = new Map([root, ...exits].map((list, position) => [this.marks[position], list]));
         for (let mark = 0; mark <= Math.max(...lists.keys()); mark += 1) {
             for (const [operation, way, steps] of lists.get(mark) ?? []) client.exit(this.draft, mark, operation, way, this.list(steps));
@@ -194,7 +193,7 @@ class Code {
         }
         const last = this.last();
         for (let position = 0; position <= last; position += 1) {
-            client.operationFacts(this.draft, this.list(previous.get(position) ?? []), !open.has(position));
+            client.operationFacts(this.draft, this.list(previous.get(position) ?? []));
         }
     }
 

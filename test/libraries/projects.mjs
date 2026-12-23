@@ -1,5 +1,6 @@
 // Projects with packages for the tests of the reader, and what these tests ask for.
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, find } from "../../libraries/describe.mjs";
@@ -10,6 +11,13 @@ mkdirSync(join(root, ".temp"), { recursive: true });
 
 export function folder(context) {
     const made = mkdtempSync(join(root, ".temp/libraries-"));
+    context.after(() => rmSync(made, { recursive: true }));
+    return made;
+}
+
+// A folder without packages, also in the folders around it. The types of Node are installed for this repository.
+export function outside(context) {
+    const made = mkdtempSync(join(tmpdir(), "tsonic-js-libraries-"));
     context.after(() => rmSync(made, { recursive: true }));
     return made;
 }

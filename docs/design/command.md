@@ -68,7 +68,7 @@ This is in one place, `support.mjs`:
 | Field | Today | Meaning |
 | --- | --- | --- |
 | `classes` | no | classes with type parameters. The frontend refuses them too ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 7). |
-| `data` | no | plain data with parts that are not copied, and a list of values for a field |
+| `data` | no | plain data with parts that are not copied or that can be of any type (`Unknown`), and a list of values for a field |
 | `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned`, `Slice`, `uint8`, `[]`, `Error`, `Task`, `Unknown` | the names that the text of a declaration can use, besides the types that the answer declares |
 
 A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: type parameters`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
@@ -143,6 +143,7 @@ The native files are used in place. So `dist/command` refers to `../../command/r
       command-js.test.mjs     the cases in `test/command/js`, and the command that builds itself
       install.test.mjs        packages from `npm pack`, installed without network outside of the repository, and started there
       describe.test.mjs       the steps for an answer and for the links, with a stand-in for the command
+      node-types.test.mjs     the description of every export and member of Node at once, checked by the frontend
       npm.test.mjs            programs that use functions of Node and of packages, compiled and run
       callbacks.test.mjs      the same for functions that a package gets and gives
       foreign.test.mjs        native files and their rules

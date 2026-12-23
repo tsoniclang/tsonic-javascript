@@ -10,6 +10,10 @@ const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"
 const load = name => import(new URL(name, cases));
 const [{ build, compiler }, { caseFolder }, { judge }, { projectOf, readCases }] = await Promise.all(["current.mjs", "emitted.mjs", "judge.mjs", "read.mjs"].map(load));
 
+// A task gives its outcome to one receiver.
+const outcome = value => typeof value?.take !== "function" ? value
+    : new Promise((resolve, reject) => value.take(({ ok, value: result }) => ok ? resolve(result) : reject(result)));
+
 async function emit(program, root, names) {
     const options = api.createOptions(false);
     for (const name of names) api.selectName(options, root, name);
@@ -17,7 +21,7 @@ async function emit(program, root, names) {
     if (diagnostic !== null) return { failed: diagnostic.code + " " + diagnostic.message + (internal ? ": " + internal.cause.message : "") };
     const folder = join(await caseFolder(), "out");
     await write(folder, project, { runtime: "dist/runtime" });
-    return { folder, exports: project.exports };
+    return { folder, exports: project.exports, outcome };
 }
 
 test("the output of every case that the frontend accepts as written gives the results of its calls", async () => {

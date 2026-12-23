@@ -4,7 +4,7 @@ import type { Block } from "@core/block";
 import { type Build, ClosureBuild } from "@core/build";
 import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
-import { Advance, BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start, Stop } from "@core/control";
+import { Advance, BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start } from "@core/control";
 import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/edge";
 import { rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
@@ -145,7 +145,6 @@ class Writer {
     // Only operations that are not reached would use these names and constants.
     private drop(this: mut<Writer>): void {
         while (this.frame.pending() !== 0) this.frame.pop();
-        this.frame.gave = false;
     }
 
     // Takes the open expressions that the operation uses.
@@ -169,6 +168,7 @@ class Writer {
     }
 
     private operation(this: mut<Writer>, id: OperationId): void {
+        if (this.source.spared(id)) return;
         if (!this.structured(id)) {
             this.scopes.before(this.frame, id);
             this.simple(id);
@@ -191,6 +191,7 @@ class Writer {
     }
 
     private simple(this: mut<Writer>, id: OperationId): void {
+        if (this.homes.done(id)) return;
         const row = this.source.code.body.rows.operations.at(id);
         const operation = row.operation;
         if (this.reuses(operation)) this.frame.flush();
@@ -252,7 +253,6 @@ class Writer {
         else if (is<Loop>(operation)) this.loop(id, operation);
         else if (is<Protect>(operation)) this.protect(id, operation);
         else if (is<Leave>(operation)) this.leave(id, operation);
-        else if (is<Stop>(operation)) this.drop();
         else throw new Error("Expected an operation with blocks");
     }
 

@@ -265,6 +265,8 @@ If a release can throw, the others are in a `finally` (section 6). `layout/relea
 - If an operation needs the object of a nested input twice, all entries get a name before it takes them.
 - An operation that becomes a statement first gives a name to every open expression, in order. So everything runs in the order of the operations. An open expression that is a constant or a variable that nobody assigns again stays open.
 
+An operation has no output either if the frontend says that nobody uses what it computes (`spares` in `Nesting`): a test of which an instance knows the answer, and what only this test reads. `emit/homes` does not count such an operation as a use, and `emit/body` passes over it. The check of an index before it is an operation of its own and stays.
+
 An operation that control cannot reach has no output: `emit/body` ends a block after the first operation that does not complete, and drops the open expressions, which are names and constants. In `return two(1, stop())` with `stop(): never` the output is `stop();`. If the operation is itself an open expression, as in `return 1 / 0`, the operations that use it are written. A side of a branch that does not complete can be without a value.
 
 There is no recursion over expressions. The printer does recurse, so an expression that has more than 100 others inside each other gets a name. A chain of any length works. An arrow counts as the highest expression in its body, and has it inside. So expressions around closures in closures do not add up either.
@@ -322,7 +324,8 @@ Otherwise the object starts with all fields as `void 0`, and gets them one by on
 - A slot is mentioned where an operation reads or writes it, and where a release needs it. A release on a normal way out is at the operation that leaves. A release in a `catch` or `finally` is outside the `try`.
 - The slot is declared in the innermost block that contains all its mentions, before the first operation there that contains one.
 - It is a `const` if it is written once and that operation is where it is declared. If it is written more often and the first write is where it is declared, it is a `let` with that value. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
-- A slot that is never read gets no variable. Its operation becomes a statement.
+- A slot that is never read gets no variable. Its operation becomes a statement. A read of a place of the program does nothing by itself, so it is left out. The fields of a library are read with functions of their own, and those stay.
+- A pattern first gives each part to a slot without a name, and then a declaration takes it from there. So does the head of a loop. If such a slot is written once, its only use is the copy or the move for the first write (for a loan for reading, a copy of what it refers to, if the loan is that value itself) of a named slot in the same block, and the name is declared there, the slot gets no variable. The operation that would write it gives the value to the name directly: `const a = v.a;`. Nothing in between can see the name. A part with a default, or one that a release needs before it has its name, keeps its own variable.
 - An input is a parameter. The last inputs are left out if they have no name and the body neither uses nor releases them: the caller gives them, and nothing reads them. With a place for a returned key all are written. The error of a handler is the binding of the `catch`. A slot whose value every write passes directly to a return needs no variable.
 - A loan with a key that is passed has two variables with the same declaration.
 
@@ -366,8 +369,6 @@ A conversion from a float to an integer up to 32 bits uses the same comparison, 
 - The rest of a `Uint8Array` is a list in memory of its own: `makeBytes(xs.slice(2))`.
 
 **`Split`** gives two slices of the same storage ([values.md](values.md), section 2). Nothing is copied. The position is checked as that of a slice, with "Split" as the operation of the error, and not at all if the frontend has proved it. A half that nothing reads is not made. The loan can have an address, and the value behind it is read after the position was computed. If the halves can change, the type of the source counts as changed, as for a part ([section 2](#2-values), fixed types).
-
-**`Stop`** writes nothing. The test before it is `false`, so control never gets there. Values that wait for an operation behind it are dropped.
 
 ## 6. Releases
 

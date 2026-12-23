@@ -20,7 +20,11 @@ const deeper = at => ({ ...at, depth: at.depth + 1 });
 const held = form => form.held ?? form.text;
 const group = (form, text) => !text.startsWith("owned<") && (form.kind === "function" || text.includes(" | ")) ? "(" + text + ")" : text;
 const grouped = form => group(form, held(form));
-export const nullable = (form, empty) => ({ ...form, text: group(form, form.text) + " | null", held: undefined, convert: { kind: "nullable", empty, of: form.convert } });
+// An input that takes over its value says so around the whole type: `owned<(() => void) | null>`.
+export function nullable(form, empty) {
+    const inner = form.text.match(/^owned<(.*)>$/s)?.[1], text = group(form, inner ?? form.text) + " | null";
+    return { ...form, text: inner === undefined ? text : "owned<" + text + ">", held: inner === undefined ? undefined : text, convert: { kind: "nullable", empty, of: form.convert } };
+}
 
 function literal(type) {
     if (type.isStringLiteral() || type.isNumberLiteral()) return type.value;

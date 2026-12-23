@@ -90,7 +90,8 @@ export function assign(frame: mut<Frame>, target: ExpressionId, value: Expressio
 }
 
 // Gives the value of an operation to the slot of its result.
-export function give(frame: mut<Frame>, source: Source, homes: Homes, slot: SlotId, value: Stored): void {
+export function give(frame: mut<Frame>, source: Source, homes: Homes, part: SlotId, value: Stored): void {
+    const slot = homes.receiver(part);
     const key = value.key;
     if (source.nested(slot) || homes.returned(slot)) {
         frame.push(value.value);

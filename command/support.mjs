@@ -13,7 +13,7 @@ export const allKinds = ["text", "number", "truth", "list", "function", "object"
 const kinds = { text: "text", number: "number", truth: "truth", bytes: "list", list: "list", function: "function", error: "object", promise: "object", object: "object" };
 
 // What an input with this type can be, as kinds.
-export const kindsOf = ({ text, kind }) => [...Object.hasOwn(kinds, kind) ? [kinds[kind]] : allKinds, ...(text.endsWith(" | null") ? ["null"] : [])];
+export const kindsOf = ({ text, kind }) => [...Object.hasOwn(kinds, kind) ? [kinds[kind]] : allKinds, ...(/ \| null>?$/.test(text) ? ["null"] : [])];
 
 // A type without the inputs that a result names as its origins: `T` for `origins<T, a | b>`.
 function withoutOrigins(text) {
@@ -46,12 +46,17 @@ function needsOf(item, outer, known) {
 const missing = (texts, open, known) => [...new Set(texts.flatMap(namesIn))].filter(name => !known.has(name) && !open.includes(name));
 const knownIn = (row, kept, names) => new Set([...names, ...[...row.refers, ...row.items].filter(item => kept.has(item.id)).map(item => item.name)]);
 
+// A copy of plain data is made field by field, and the compiler has no copy of a value of any type.
+const anyField = "a field with a value of any type", anything = text => namesIn(text).includes("Unknown");
+
 // What a class needs. No object of plain data can be made without its required fields, which are the inputs of its constructor.
 function classNeeds(row, item, known, given) {
     if (parametersOf(item).length > 0 && !given.classes) return ["type parameters"];
     if (!row.links.some(link => link.id === item.id && link.kind === "data")) return [];
     if (!given.data && !item.text.endsWith(" implements ImplicitlyCopyable")) return ["plain data that is not copied"];
-    return needsOf(item.members.find(member => member.name === "constructor"), parametersOf(item), known);
+    const maker = item.members.find(member => member.name === "constructor");
+    if (!given.data && maker.inputs.some(input => anything(input.text))) return [anyField];
+    return needsOf(maker, parametersOf(item), known);
 }
 
 // The ids of the classes that can be declared, and for the others what they need. One can need another one.
@@ -79,6 +84,7 @@ function reduced(row, given, { kept, needed }, ids) {
     const takes = (item, owner, outer) => {
         const { id, name, inputs } = item, needs = needsOf(item, outer, known);
         if (!given.data && inputs === undefined && listed.has(id) && optional.has(owner + "." + name)) needs.push("a list of values for a field");
+        if (!given.data && inputs === undefined && owner !== null && anything(item.text)) needs.push(anyField);
         if (needs.length === 0) ids.add(id);
         else omitted.push(without(needs, id, owner, name, inputs?.map(input => [input]) ?? null));
         return needs.length === 0;
