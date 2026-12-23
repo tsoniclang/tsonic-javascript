@@ -6,7 +6,17 @@ import { position } from "../cli/project.js";
 import { checkReport, emissionReport } from "../cli/report.js";
 import { join } from "./join.mjs";
 
-const wanted = [["patterns/reader.ts", "readPattern"], ["patterns/flags.ts", "readFlags"]];
+// `readFlags` gives the flags or a mistake, which code outside cannot tell apart.
+const mistakes = { path: "patterns/mistakes.ts", bytes: Buffer.from(`import { is } from "../platform/core.js";
+import { readFlags } from "./flags.js";
+import { PatternMistake } from "./pattern.js";
+
+export function readMistake(text: string): PatternMistake | null {
+    const flags = readFlags(text);
+    return is<PatternMistake>(flags) ? flags : null;
+}
+`) };
+const wanted = [["patterns/reader.ts", "readPattern"], [mistakes.path, "readMistake"]];
 
 // The files of the frontend that these ones import, and themselves.
 function closure(files, first) {
@@ -19,7 +29,7 @@ function closure(files, first) {
 
 async function program(api, { files, spec }) {
     const named = new Map(spec.modules.map(row => [row.source, row]));
-    const roots = closure(files, wanted.map(([path]) => path)).map(({ path, bytes }) => ({
+    const roots = closure([...files, mistakes], wanted.map(([path]) => path)).map(({ path, bytes }) => ({
         instance: spec.packageInstance, module: path, path, bytes, restricted: false, form: null, named: named.get(path) ?? null,
     }));
     const { project } = await collect(api, { application: false, diagnostics: 100, roots }, {

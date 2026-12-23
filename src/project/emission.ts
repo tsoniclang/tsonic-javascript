@@ -8,6 +8,7 @@ import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
 import { InternalError, JavaScriptDiagnostic } from "../selection/diagnostic.js";
+import { checkEntries } from "../selection/entries.js";
 import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/library.js";
 import { Links } from "../selection/links.js";
@@ -94,6 +95,8 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     const layout = new Layout(program, options.profile.same(profileWorker));
     const lock = checkLocks(program, layout, reach, options.profile);
     if (lock !== null) return refused(lock);
+    const entry = checkEntries(program, layout, publications.rows);
+    if (entry !== null) return refused(entry);
     let runtime = new RuntimeFiles();
     let files = translate(program, layout, links, runtime);
     if (is<JavaScriptDiagnostic>(files)) return refused(files);

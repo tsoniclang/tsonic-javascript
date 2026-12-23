@@ -12,6 +12,7 @@ export type { TargetCode };
 
 export const codeRoot = new TargetCode("JS_ROOT");
 export const codeName = new TargetCode("JS_NAME");
+export const codeEntry = new TargetCode("JS_ENTRY");
 export const codeProvider = new TargetCode("JS_PROVIDER");
 export const codeLimit = new TargetCode("JS_LIMIT");
 // A mistake in this repository, and none of the program.

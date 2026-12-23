@@ -76,6 +76,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         view.ts               the names in an interface value
       selection/              what is emitted, into which file, under which name
         diagnostic.ts         why a program cannot be emitted
+        entries.ts            whether code outside can call them
         exports.ts            the functions that the caller can use
         conversion.ts         what happens to a value between the program and a library
         library.ts            how the output reaches functions without a body, and plain data
@@ -277,7 +278,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, and for a loop `first(map)`, `following(cursor)` | fault |
 | pattern.mjs | `test(pattern, text)`, `search(pattern, text, from)`, `matches(pattern, text)`, `swap`, `swapAll`, `rewrite`, `rewriteAll` `(text, pattern, by)`, `divide(text, pattern)`, `matchStart(match)`, `matchEnd(match)`, `groupText`, `groupStart`, `groupEnd` `(match, number, …)`, `namedText`, `namedStart`, `namedEnd` `(match, name, …)` | position |
 | pattern-text.mjs | `createPattern(text, flags)` | reader |
-| reader.mjs | `readPattern(text)`, `readFlags(text)`: the reader of the frontend. It is made when this repository is built ([values.md](values.md), section 10). | |
+| reader.mjs | `readPattern(text)`, `readMistake(flags)`: the reader of the frontend. Each gives a mistake or null. It is made when this repository is built ([values.md](values.md), section 10). | |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
 | library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
@@ -317,6 +318,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | selection/options.ts | what the caller selects, one choice after the other: exports, links, main thread or worker | whether the selection is valid |
 | selection/diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
 | selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
+| selection/entries.ts | whether the types of an exported function can be used from outside; code JS_ENTRY | which functions are exported |
 | selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
 | selection/library.ts | a function without a body and the export that implements it, with the form of the call; the fields of plain data; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
@@ -344,8 +346,11 @@ Every step before `emit` is finished for the whole program first. If one of them
 | JS_NAME | Several concrete entries for export N | the name matches several functions |
 | JS_NAME | Several selected entries export N | one module would export N twice |
 | JS_NAME | Export then under a different name for safe dynamic import | the result of `import()` is a module object, and a promise calls its `then` |
+| JS_ENTRY | Code outside cannot tell the members of T apart | an input or the result has a union whose members look the same, such as `int32 \| float64` or two record types |
 
-The last two name the declaration of the function as the place. The others come from the options and have no place.
+The last three name the declaration of the function as the place. The others come from the options and have no place.
+
+**Entries.** Code outside builds the values of an input and reads the result. It cannot say which member of `{ x: int32 } | { x: float64 }` an object is, and it does not know the numbers with which the output says so. So an exported function whose types show such a union is refused. A union is seen directly, in the fields of a record, in the elements of an array, a list or a map, in a `Task` or a sequence, and in the inputs and the result of a function type. It is not seen inside a class, a `Shared` or a `Mutex`: the caller only passes on an object that the program has made.
 
 **What is emitted.** `Program` contains what any root can reach. The output contains what the selected exports reach, so a function that nobody selected needs no link. `Reach` of the frontend, which gets the exports, starts there and reads each body once, in the order in which bodies are found. A body needs
 1. the functions that it calls and the external functions that it calls;
