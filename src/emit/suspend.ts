@@ -14,7 +14,7 @@ import { generatorRoutine, plainRoutine, Routine, type RoutineForm } from "../tr
 import { Constant, Evaluate, Return, type Statement } from "../tree/statement.js";
 import type { Closing } from "./closing.js";
 import type { Exits } from "./exits.js";
-import { create, type ExpressionId, invoke, member, nothing, reference } from "./expression.js";
+import { create, type ExpressionId, invoke, member, nothing, reference, returning } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import type { Link } from "./link.js";
@@ -119,7 +119,7 @@ function taskOf(link: mut<Link>, source: Source, body: Block): Block {
     const callee = link.runtime(runtimeStartTask);
     const target = reference(link.tree, callee);
     const task = invoke(link.tree, target, inputs);
-    return returning(link, task);
+    return returning(link.tree, task);
 }
 
 // The function that releases an item, or `null` if it needs none.
@@ -140,12 +140,6 @@ function started(link: mut<Link>, source: Source, sequence: ExpressionId): Expre
     inputs.append(sequence);
     inputs.append(itemReleaser(link, source));
     return link.invoke(runtimeStartSequence, inputs);
-}
-
-function returning(link: mut<Link>, value: ExpressionId): Block {
-    let statements = new IdList<Statement>();
-    statements.append(link.tree.addStatement(new Return(value)));
-    return link.tree.block(statements);
 }
 
 // const sequence = function* () { … }(); sequence.next(); return sequence;
@@ -173,5 +167,5 @@ export function around(link: mut<Link>, source: Source, exits: Exits, routine: R
     if (!waiting) return new Written(generatorRoutine, routine);
     const frame = generator(link, routine.body);
     const sequence = started(link, source, frame);
-    return new Written(plainRoutine, new Routine(routine.parameters, returning(link, sequence)));
+    return new Written(plainRoutine, new Routine(routine.parameters, returning(link.tree, sequence)));
 }

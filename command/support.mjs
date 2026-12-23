@@ -1,4 +1,4 @@
-// What the compiler can take from an answer of the reader today. When it has learned everything, this file is removed.
+// The limits of the reader: what the frontend takes from the declaration of a library. The rest is an omission with its reason.
 export const support = {
     // Classes with type parameters.
     classes: false,

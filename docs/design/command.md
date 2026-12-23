@@ -16,7 +16,7 @@ The command line is written in Tsonic in the folder `command` of the repository 
         reader.mjs          npm and Node: packages, the reader, native files
         reader.rules.json
         steps.mjs           an answer of the reader and its links as steps
-        support.mjs         what the compiler can take from the reader today
+        support.mjs         the limits of the reader
     scripts/
         command-package.mjs the sources of the command: as a list, and as one package
         first-command.mjs   the first build
@@ -61,27 +61,27 @@ TypeScript is loaded at the first question and not at the start. A program witho
 
 An export that the library does not have is not an omission. Neither declared nor omitted, it is LINK03 at its import.
 
-## 5. What the compiler can take today
+## 5. The limits of the reader
 
-This is in one place, `support.mjs`:
+The declarations of a library can need more than the frontend takes. What it takes is in one place, `support.mjs`:
 
-| Field | Today | Meaning |
+| Field | Value | Meaning |
 | --- | --- | --- |
 | `classes` | no | classes with type parameters. The frontend refuses them too ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 7). |
-| `data` | no | plain data with parts that are not copied or that can be of any type (`Unknown`), and a list of values for a field |
+| `data` | no | plain data with parts that are not copied or that can be of any type (`Unknown`), and a list of values for a field. The frontend copies a value of a library field by field, so it takes only fields that it can copy, and no statement about a field ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 5). |
 | `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned`, `Slice`, `uint8`, `[]`, `Error`, `Task`, `Unknown` | the names that the text of a declaration can use, besides the types that the answer declares |
 
-A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: type parameters`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
+A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: type parameters`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
 
 **Type parameters of functions** are declared as they are. A program chooses the types, and each choice is checked like a declaration with the types written out. The frontend refuses a type with a loan or with something to release. A function as a `T` is refused too: an input with the type `T` is lent, and a library could keep the function that it gets there. An input that contains a function by its type is `owned` and says how it is called.
 
-**Classes.** A class with type parameters is left out. The compiler copies plain data field by field, so today each field has to be a value that it can copy. From this follows:
+**Classes.** A class with type parameters is left out. The compiler copies plain data field by field, so each field has to be a value that it can copy. From this follows:
 
 - An optional field that cannot be declared is left out alone, and the output never passes it.
 - A required field that cannot be declared leaves the whole class out, because no object can be made without it. What uses the class is left out then too, and this is repeated until nothing changes.
 - A field with a list of values has no place for the list. If it is required, it becomes `readonly`: the constructor has the list, and nothing can change the field later. If it is optional, it is left out.
 
-When the compiler learns more, the table changes. When it has everything, the file is removed.
+`node-types.test.mjs` gives the frontend everything in Node with these limits.
 
 ## 6. Links
 
@@ -152,4 +152,4 @@ The native files are used in place. So `dist/command` refers to `../../command/r
 
 Every test of a whole program starts the command of `dist`. `faults.mjs`, which makes the calls that change files fail, refuses every path outside of the temporary folder of the case.
 
-The stand-in in `describe.test.mjs` keeps the rules of part 11 that the reader can break: an id is used once and declared before a fact names it, no kind comes twice, a member follows its class, every operation has `requires` and `thread`. It runs with the support of today and with everything switched on.
+The stand-in in `describe.test.mjs` keeps the rules of part 11 that the reader can break: an id is used once and declared before a fact names it, no kind comes twice, a member follows its class, every operation has `requires` and `thread`. It runs with these limits and with everything switched on.

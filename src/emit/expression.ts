@@ -2,10 +2,12 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { mut, uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
+import type { Block } from "../tree/block.js";
 import { ArrayBuild, Binary, Create, type Expression, type FieldValue, Invoke, Member, ObjectBuild, Reference, Unary } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";
 import { IntegerLiteral, keywordNull, TextLiteral } from "../tree/literal.js";
 import type { BinaryOperator, UnaryOperator } from "../tree/operator.js";
+import { Return, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 
 export type ExpressionId = Id<Expression>;
@@ -52,6 +54,11 @@ export function invoke(tree: mut<Tree>, callee: ExpressionId, inputs: IdList<Exp
     return tree.expressions.add(new Invoke(callee, run));
 }
 
+export function invokeMember(tree: mut<Tree>, object: ExpressionId, name: string, inputs: IdList<Expression>): ExpressionId {
+    const callee = member(tree, object, name);
+    return invoke(tree, callee, inputs);
+}
+
 export function invoke1(tree: mut<Tree>, callee: ExpressionId, input: ExpressionId): ExpressionId {
     let inputs = new IdList<Expression>();
     inputs.append(input);
@@ -69,4 +76,11 @@ export function intrinsic2(tree: mut<Tree>, callee: Intrinsic, first: Expression
     inputs.append(first);
     inputs.append(second);
     return invoke(tree, target, inputs);
+}
+
+// The block of a function that only gives a value.
+export function returning(tree: mut<Tree>, value: ExpressionId): Block {
+    let statements = new IdList<Statement>();
+    statements.append(tree.addStatement(new Return(value)));
+    return tree.block(statements);
 }

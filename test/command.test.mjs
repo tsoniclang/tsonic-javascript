@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -170,4 +170,13 @@ test("a file of settings has limits", { concurrency: 4 }, async context => {
         if (wanted === "") assert.deepEqual({ code, error }, { code: 0, error: "" });
         else assert.match(error, wanted);
     })));
+});
+
+test("all sources together have at most 64 MiB", async () => {
+    const cwd = join(folder, "most"), main = 'import { a } from "./a";\nexport function main(): void { a(); }\n';
+    await write(cwd, { "tsonic.json": '{ "main": "src/main.ts", "targets": ["x"] }', "src/main.ts": main, "src/a.ts": "" });
+    // One byte more than what the other source has left. The file has a hole, and the command does not read it.
+    await truncate(join(cwd, "src/a.ts"), 64 * 1024 * 1024 - main.length + 1);
+    const { code, error } = await execute(program, ["check"], cwd);
+    assert.deepEqual({ code, error }, { code: 1, error: "src/a.ts FILE03 With this file the sources have more than 64 MiB.\n" });
 });

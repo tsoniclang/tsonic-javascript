@@ -1,9 +1,11 @@
 import type { TypeId } from "@types/type-rows";
 import type { BodyRows } from "@core/body";
-import { ArmStep, ElementStep, type Place, type Step, stepType } from "@core/place";
+import { ArmStep, ElementStep, type Place, type Step, stepType, type Taken } from "@core/place";
+import { CallableConstant } from "@core/constant";
+import type { Slot } from "@core/slot";
 import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
-import type { Id } from "@base/id";
+import { Id } from "@base/id";
 import { Error, is, type uint32 } from "@platform/core";
 import { ObjectShape, type Shapes, SliceShape } from "./shape.js";
 
@@ -31,6 +33,14 @@ export function throughSlice(rows: BodyRows, shapes: Shapes, place: Place, rootT
         if (is<ElementStep>(stepAt(rows, place, position)) && is<SliceShape>(shapes.at(typeAfter(rows, place, position, rootType)))) return true;
     }
     return false;
+}
+
+// The type of a function value, or of an interface value.
+export function takenType(program: Program, rows: BodyRows, value: Taken): TypeId {
+    if (is<Id<Slot>>(value)) return rows.slots.at(value).type;
+    const constant = program.rows.constants.at(value);
+    if (!is<CallableConstant>(constant)) throw new Error("Expected a function");
+    return constant.type;
 }
 
 export function fieldAt(program: Program, shapes: Shapes, type: TypeId, position: uint32): Id<Field> {

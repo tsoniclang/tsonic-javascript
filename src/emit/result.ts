@@ -48,7 +48,7 @@ function constant(frame: mut<Frame>, name: string | null, value: ExpressionId): 
     return reference(frame.link.tree, binding);
 }
 
-function variable(frame: mut<Frame>, name: string | null, value: ExpressionId | null): ExpressionId {
+export function variable(frame: mut<Frame>, name: string | null, value: ExpressionId | null): ExpressionId {
     const binding = frame.link.tree.bindings.add(new Binding(name));
     frame.statement(new Variable(binding, value));
     return reference(frame.link.tree, binding);

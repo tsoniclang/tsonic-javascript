@@ -14,7 +14,7 @@ import { plainRoutine, Routine } from "../tree/routine.js";
 import { Constant, Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import type { Closed } from "./closed.js";
 import { answered, converted, guarded, Passage, protect } from "./convert.js";
-import { binary, create, type ExpressionId, invoke, member, nothing, object, reference } from "./expression.js";
+import { binary, create, type ExpressionId, invoke, member, nothing, object, reference, returning } from "./expression.js";
 import type { Link } from "./link.js";
 
 function stored(link: mut<Link>, target: ExpressionId, value: ExpressionId): Block {
@@ -34,12 +34,6 @@ function reached(link: mut<Link>, row: FunctionLink, self: ExpressionId | null):
     const value = inside ? member(link.tree, module, row.target.name) : module;
     const name = row.member;
     return name === null ? value : member(link.tree, value, name);
-}
-
-function returning(link: mut<Link>, value: ExpressionId): Block {
-    let statements = new IdList<Statement>();
-    statements.append(link.tree.addStatement(new Return(value)));
-    return link.tree.block(statements);
 }
 
 // A member of a native file. It gets the values as they are, with a base and a key for each loan for change.
@@ -63,7 +57,7 @@ function passed(link: mut<Link>, types: Closed, id: ExternalId, row: FunctionLin
     else if (method) self = inputs.at(0);
     const target = reached(link, row, self);
     const call = row.form.same(formNativeNew) ? create(link.tree, target, given) : invoke(link.tree, target, given);
-    const body = returning(link, call);
+    const body = returning(link.tree, call);
     const run = link.tree.bindings.run(parameters);
     return new Routine(run, body);
 }
@@ -138,7 +132,7 @@ function made(link: mut<Link>, types: Closed, id: ExternalId): Routine {
         fields.append(link.tree.fields.add(new FieldValue(name, value)));
     }
     const result = object(link.tree, fields);
-    const body = returning(link, result);
+    const body = returning(link.tree, result);
     const run = link.tree.bindings.run(parameters);
     return new Routine(run, body);
 }

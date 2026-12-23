@@ -11,9 +11,8 @@ import { type Intrinsic, intrinsicArray, intrinsicBigInt64Array, intrinsicBigUin
     intrinsicUint8Array } from "../tree/intrinsic.js";
 import { TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { Routine } from "../tree/routine.js";
-import { Return, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
-import { create1, type ExpressionId, integer, invoke1, list, member, nothing } from "./expression.js";
+import { create1, type ExpressionId, integer, invoke1, list, member, nothing, returning } from "./expression.js";
 import type { Link } from "./link.js";
 
 // The typed array of a number type, for the shared memory of an `Atomic`.
@@ -56,9 +55,7 @@ function zero(tree: mut<Tree>, element: Shape): ExpressionId {
 
 // () => value
 function maker(tree: mut<Tree>, value: ExpressionId): ExpressionId {
-    let statements = new IdList<Statement>();
-    statements.append(tree.addStatement(new Return(value)));
-    const body = tree.block(statements);
+    const body = returning(tree, value);
     const parameters = tree.bindings.run(new IdList<Binding>());
     return tree.expressions.add(new Arrow(new Routine(parameters, body), false));
 }

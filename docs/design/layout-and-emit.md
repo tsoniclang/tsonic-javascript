@@ -17,7 +17,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | layout/view | the names in an interface value: its fields, and for each interface the functions of its tables | the functions themselves |
 | layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
 | layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
-| layout/place | the storage of a place, the type after each step | expressions |
+| layout/place | the storage of a place, the type after each step, the type of a function or an interface value | expressions |
 | layout/loan-nodes | one number for each storage that can hold a loan for change | |
 | layout/loan-scan | reads all operations and adds an edge for each loan that is passed on | |
 | layout/loan-graph | what follows from the edges: which nodes need an address, which keys reach them | |
@@ -34,7 +34,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/depth | whether the blocks of a body are nested too deep, with those of its closures | |
 | emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
 | emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
-| emit/expression | short functions that add one expression to the tree | |
+| emit/expression | short functions that add one expression to the tree, and the block that only gives one | |
 | emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
 | emit/place | a place as an expression, or as base and key | |
 | emit/result | gives the value of an operation to its slot: an open expression, a declaration, an assignment or a statement | |
@@ -161,6 +161,8 @@ A loan for change is one of two:
     function advance(pixel) { pixel.red = pixel.red + 1 | 0; }        // direct
     function raise(base, key) { base[key] = base[key] + 1 | 0; }      // address
     raise(pixel, "red");
+
+This is a calculation of `tsonic-js` itself, in `layout/loan*`. The frontend has `LoanFlow` for the native targets, which answers the same question for all loans ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md), section 7).
 
 **Graph.** Every storage of a loan for change is a node: an input, a result, a local slot, a capture, a field of a class, and an input or result of a function type or an interface member. All functions that are used as a value of one function type share the nodes of that type. All implementations of an interface member share its nodes.
 

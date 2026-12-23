@@ -19,7 +19,7 @@ import { Keys, keyVaries } from "./key.js";
 import { LoanGraph } from "./loan-graph.js";
 import { LoanNodes } from "./loan-nodes.js";
 import type { PlaceLoans } from "./loan-place.js";
-import { fieldAt, stepAt, storageDepth, typeAfter } from "./place.js";
+import { fieldAt, stepAt, storageDepth, takenType, typeAfter } from "./place.js";
 import type { Shapes } from "./shape.js";
 
 const nowhere: uint32 = 0xffff_ffff;
@@ -176,27 +176,20 @@ export class LoanScan {
         const target = call.target;
         if (is<Id<InstanceKey>>(target)) return this.nodes.slots.listed(at.program, at.bodies, target.position, false, position);
         if (is<Id<ExternalKey>>(target)) return this.nodes.outside;
-        if (is<ValueTarget>(target)) return this.nodes.functionInput(this.takenType(at, target.callee), position);
+        if (is<ValueTarget>(target)) return this.nodes.functionInput(takenType(at.program, at.rows, target.callee), position);
         return is<SlotTarget>(target) ? this.member(at, call, target, position) : nowhere;
     }
 
     private member(at: LoanBody, call: Call, target: SlotTarget, position: uint32): uint32 {
         const receiver = at.rows.taken.at(at.rows.pool.at(call.inputs, 0));
-        const first = this.nodes.member(this.takenType(at, receiver), target.position);
+        const first = this.nodes.member(takenType(at.program, at.rows, receiver), target.position);
         return first === null ? nowhere : first + position;
-    }
-
-    takenType(at: LoanBody, value: Taken): TypeId {
-        if (is<Id<Slot>>(value)) return at.slot(value).type;
-        const constant = at.program.rows.constants.at(value);
-        if (!is<CallableConstant>(constant)) throw new Error("Expected a function");
-        return constant.type;
     }
 
     private output(at: LoanBody, target: Target): uint32 {
         if (is<Id<InstanceKey>>(target)) return this.result(at, at.bodies.instance(target));
         if (is<Id<ExternalKey>>(target)) return this.nodes.outside;
-        return is<ValueTarget>(target) ? this.nodes.functionResult(at.program, this.takenType(at, target.callee)) : nowhere;
+        return is<ValueTarget>(target) ? this.nodes.functionResult(at.program, takenType(at.program, at.rows, target.callee)) : nowhere;
     }
 
     // The node of the result of a body.

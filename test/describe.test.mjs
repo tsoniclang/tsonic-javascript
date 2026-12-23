@@ -72,7 +72,7 @@ test("everything in an answer is declared or omitted, with either support", () =
     assert.ok(["member", "contains", "refer"].every(word => full.steps.some(([name]) => name === word)));
 });
 
-test("what the compiler cannot take today is omitted with what is missing", () => {
+test("what the compiler cannot take is omitted with what is missing", () => {
     const types = `export declare class Box { size: number }
         export declare function plain(text: string | null): number;
         export declare function make(): Box; export declare function use(box: Box, name: string): void;

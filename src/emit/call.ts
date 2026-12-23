@@ -1,11 +1,9 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { BuiltInTarget, type Call, SlotTarget, type Target, ValueTarget } from "@core/call";
-import { CallableConstant } from "@core/constant";
 import type { ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import type { Taken } from "@core/place";
-import type { Slot } from "@core/slot";
 import { type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
     builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
@@ -23,6 +21,7 @@ import type { Homes } from "./homes.js";
 import { listCall, reusesList } from "./list.js";
 import { mapCall, newMap } from "./map.js";
 import { patternCall } from "./pattern.js";
+import { takenType } from "../layout/place.js";
 import { Address, behind, handed, incoming, Stored } from "./place.js";
 import { give } from "./result.js";
 import { share, upgrade } from "./shared.js";
@@ -46,23 +45,15 @@ function inputAt(source: Source, operation: Call, position: uint32): Taken {
     return source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
 }
 
-// The type of a function value, or of an interface value.
-function typeOf(source: Source, value: Taken): TypeId {
-    if (is<Id<Slot>>(value)) return source.slot(value).type;
-    const constant = source.program.rows.constants.at(value);
-    if (!is<CallableConstant>(constant)) throw new Error("Expected a function");
-    return constant.type;
-}
-
 // The storage that gets the input, or null if no such function exists.
 function inputNode(source: Source, operation: Call, position: uint32): uint32 | null {
     const target = operation.target;
     const loans: borrow<Loans> = source.layout.loans;
     if (is<Id<InstanceKey>>(target)) return loans.input(source.program, source.layout.bodies, target, position);
     if (is<Id<ExternalKey>>(target)) return loans.outside();
-    if (is<ValueTarget>(target)) return loans.functionInput(typeOf(source, target.callee), position);
+    if (is<ValueTarget>(target)) return loans.functionInput(takenType(source.program, source.code.body.rows, target.callee), position);
     if (!is<SlotTarget>(target)) return null;
-    return loans.member(typeOf(source, inputAt(source, operation, 0)), target.position, position);
+    return loans.member(takenType(source.program, source.code.body.rows, inputAt(source, operation, 0)), target.position, position);
 }
 
 // The node of the loan for change that a function of the program returns, or null.
@@ -79,12 +70,12 @@ function resultNode(source: Source, operation: Call): uint32 | null {
         return source.program.rows.externals.at(target).signature.content.mutable() ? source.layout.loans.outside() : null;
     }
     if (is<ValueTarget>(target)) {
-        const type = typeOf(source, target.callee);
+        const type = takenType(source.program, source.code.body.rows, target.callee);
         if (!source.program.types.resultBinding(type).access.mutable()) return null;
         return source.layout.loans.functionResult(source.program, type);
     }
     if (!is<SlotTarget>(target)) return null;
-    const seen = typeOf(source, inputAt(source, operation, 0));
+    const seen = takenType(source.program, source.code.body.rows, inputAt(source, operation, 0));
     const known = source.layout.views.function(source.program, seen, target.position);
     if (known === null || !source.program.rows.instances.at(known).signature.content.mutable()) return null;
     return source.layout.loans.member(seen, target.position, operation.inputs.count);
@@ -111,7 +102,7 @@ function callee(frame: mut<Frame>, source: Source, target: Target): ExpressionId
 // shape.draw, with shape.value as the first input
 function method(frame: mut<Frame>, source: Source, operation: Call, target: SlotTarget, inputs: mut<IdList<Expression>>): ExpressionId {
     const view = inputAt(source, operation, 0);
-    const seen = typeOf(source, view);
+    const seen = takenType(source.program, source.code.body.rows, view);
     const value = behind(frame, source, view);
     const node = source.layout.loans.member(seen, target.position, 0);
     const first = receiver(frame.link.tree, source.layout, seen, value, node);

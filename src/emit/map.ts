@@ -14,7 +14,7 @@ import { runtimeEntry, runtimeFirst, runtimeFollowing, runtimeGet, runtimeInclud
 import type { Expression } from "../tree/expression.js";
 import { intrinsicMap, intrinsicSet } from "../tree/intrinsic.js";
 import { operatorNot } from "../tree/operator.js";
-import { create, type ExpressionId, invoke, member, unary } from "./expression.js";
+import { create, type ExpressionId, member, unary, invokeMember } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { copied } from "./helper.js";
 import { operand, placeValue } from "./place.js";
@@ -30,11 +30,6 @@ export function newMap(frame: mut<Frame>, source: Source, type: TypeId): Express
     return create(frame.link.tree, callee, new IdList<Expression>());
 }
 
-function method(frame: mut<Frame>, map: ExpressionId, name: string, inputs: IdList<Expression>): ExpressionId {
-    const callee = member(frame.link.tree, map, name);
-    return invoke(frame.link.tree, callee, inputs);
-}
-
 // The entry of a key, or whether there is one.
 export function findEntry(frame: mut<Frame>, source: Source, id: OperationId, operation: Find): ExpressionId {
     const map = placeValue(frame, source, operation.map);
@@ -42,7 +37,7 @@ export function findEntry(frame: mut<Frame>, source: Source, id: OperationId, op
     let inputs = new IdList<Expression>();
     if (!operation.fails) {
         inputs.append(key);
-        return method(frame, map, "has", inputs);
+        return invokeMember(frame.link.tree, map, "has", inputs);
     }
     inputs.append(map);
     inputs.append(key);
@@ -67,7 +62,7 @@ function get(frame: mut<Frame>, source: Source, operation: Call, element: TypeId
 
 function clear(frame: mut<Frame>, source: Source, type: TypeId, shape: MapShape, map: ExpressionId): ExpressionId {
     if (source.layout.releasing.has(type)) return emptied(frame.link, source.program, source.layout, shape, map);
-    return method(frame, map, "clear", new IdList<Expression>());
+    return invokeMember(frame.link.tree, map, "clear", new IdList<Expression>());
 }
 
 // The call of an operation of a map or a set of this type, or null if nothing is left to do.
@@ -83,7 +78,7 @@ export function mapCall(frame: mut<Frame>, source: Source, operation: Call, targ
     if (wanted.same(builtExclude)) {
         let key = new IdList<Expression>();
         key.append(inputs.at(1));
-        return method(frame, map, "delete", key);
+        return invokeMember(frame.link.tree, map, "delete", key);
     }
     const shape = source.layout.shapes.at(target.type);
     if (!is<MapShape>(shape)) throw new Error("Expected a map or a set");

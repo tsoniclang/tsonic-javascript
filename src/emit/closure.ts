@@ -9,13 +9,13 @@ import { stepAt, storageDepth } from "../layout/place.js";
 import { Binding } from "../tree/binding.js";
 import { Arrow, Element, type Expression, Member } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
-import { Evaluate, Variable } from "../tree/statement.js";
-import { type ExpressionId, integer, member, reference } from "./expression.js";
+import { Evaluate } from "../tree/statement.js";
+import { type ExpressionId, integer, member } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import { incoming, Stored } from "./place.js";
 import { Chain, released } from "./release.js";
-import { assign, boxed, keyName } from "./result.js";
+import { assign, boxed, keyName, variable } from "./result.js";
 import type { Source } from "./source.js";
 
 // The place with constants for its base and its indexes, so that it means the same later.
@@ -86,12 +86,6 @@ class Captured implements ImplicitlyCopyable {
 }
 
 export type { Captured };
-
-function variable(frame: mut<Frame>, name: string | null, value: ExpressionId): ExpressionId {
-    const binding = frame.link.tree.bindings.add(new Binding(name));
-    frame.statement(new Variable(binding, value));
-    return reference(frame.link.tree, binding);
-}
 
 // A variable beside the closure, or the one that the value is in already.
 function own(frame: mut<Frame>, inside: Source, homes: Homes, slot: SlotId, given: Stored): Stored {

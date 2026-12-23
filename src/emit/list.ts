@@ -9,7 +9,7 @@ import { runtimeAddByte, runtimeBounds, runtimeClearBytes, runtimePopByte, runti
     runtimeResizeList } from "../runtime/catalog.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { operatorGreaterEqual } from "../tree/operator.js";
-import { binary, type ExpressionId, integer, invoke, member } from "./expression.js";
+import { binary, type ExpressionId, integer, member, invokeMember } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { copierOf } from "./helper.js";
 import { released, releaser } from "./release.js";
@@ -21,11 +21,6 @@ import { orNothing } from "./unknown.js";
 export function reusesList(operation: BuiltIn): boolean { return operation.same(builtRemove) || lends(operation); }
 
 function lends(operation: BuiltIn): boolean { return operation.same(builtPart) || operation.same(builtPartToChange); }
-
-function method(frame: mut<Frame>, list: ExpressionId, name: string, inputs: IdList<Expression>): ExpressionId {
-    const callee = member(frame.link.tree, list, name);
-    return invoke(frame.link.tree, callee, inputs);
-}
 
 // The inputs without the list.
 function others(inputs: IdList<Expression>): IdList<Expression> {
@@ -44,7 +39,7 @@ function remove(frame: mut<Frame>, source: Source, id: OperationId, packed: bool
     if (packed) return frame.link.invoke(runtimeRemoveByte, inputs);
     let part = others(inputs);
     part.append(integer(frame.link.tree, 1));
-    const removed = method(frame, list, "splice", part);
+    const removed = invokeMember(frame.link.tree, list, "splice", part);
     const zero = integer(frame.link.tree, 0);
     return frame.link.tree.expressions.add(new Element(removed, zero));
 }
@@ -91,10 +86,10 @@ export function listCall(frame: mut<Frame>, source: Source, id: OperationId, tar
     const list = inputs.at(0);
     if (operation.same(builtAdd)) {
         const added = others(inputs);
-        return method(frame, list, "push", added);
+        return invokeMember(frame.link.tree, list, "push", added);
     }
     if (operation.same(builtPop)) {
-        const last = method(frame, list, "pop", new IdList<Expression>());
+        const last = invokeMember(frame.link.tree, list, "pop", new IdList<Expression>());
         return orNothing(frame, source, shape.element, last);
     }
     if (operation.same(builtClear)) return clear(frame, source, type, list);
