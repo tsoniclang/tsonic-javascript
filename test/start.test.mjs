@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { moduleOf } from "./support/foreign.mjs";
-import { run } from "./support/project.mjs";
+import { build, run, sandbox } from "./support/project.mjs";
 
 // How a program begins and ends: with a `main` that gives nothing, and with one that gives a task. The rules are in part 15,
 // section 2, of the low-level design of the compiler.
@@ -20,10 +18,8 @@ class Token { id: int32; constructor(n: int32) { this.id = n; } @drop dispose(th
 
 // Builds the program and starts it, on the main thread or in a worker.
 function started(main, status, worker) {
-    mkdirSync(resolve(".temp"), { recursive: true });
-    const at = mkdtempSync(resolve(".temp/start-"));
-    for (const [path, text] of Object.entries({ ...declared, "events.mjs": native, "main.ts": common + main })) writeFileSync(join(at, path), text);
-    run(at, [resolve("dist/driver.js"), ...worker ? ["--worker"] : [], "--out", "out", "--app", "main.ts"]);
+    const at = sandbox({ ...declared, "events.mjs": native, "main.ts": common + main });
+    build(at, { worker });
     return run(at, ["out/start.mjs"], { status });
 }
 

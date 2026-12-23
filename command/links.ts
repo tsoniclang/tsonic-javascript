@@ -91,7 +91,8 @@ function linkNative(sites: List<ExternalSite>, plan: Plan, folder: string, optio
             continue;
         }
         const made = member !== null && member.name === "constructor";
-        linkFunction(options, site.id, made ? "native new" : "native", specifier(folder, realpathSync(path)), "named", wanted);
+        const from = specifier(folder, realpathSync(path), site.instance !== "project");
+        linkFunction(options, site.id, made ? "native new" : "native", from, "named", wanted);
         if (member !== null && !made) linkStatic(options, member.name);
     }
 }

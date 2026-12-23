@@ -17,8 +17,8 @@ export function node(folder, words, environment = {}) {
     });
 }
 
-// A diagnostic begins with its place and its code. The lines that belong to it are indented.
-const line = /^(?:(?<place>\S+:\d+:\d+|\S+@\d+) | )?(?<code>[A-Z]+(?:_[A-Z]+|\d+))(?: |$)/;
+// A diagnostic begins with its place and its code. A path alone is no place. The lines that belong to it are indented.
+const line = /^(?:(?<place>\S+:\d+:\d+|\S+@\d+) |\S+\.\w+ | )?(?<code>[A-Z]+(?:_[A-Z]+|\d+))(?: |$)/;
 
 // The diagnostics in an error output, or null if it contains anything else.
 export function diagnostics(text) {
@@ -31,8 +31,8 @@ export function diagnostics(text) {
     return rows;
 }
 
-// The dimension of the limit that an error output reports, or null.
-export function dimension(text) { return text.match(/^Frontend \S+ exceeded for (\S+) /)?.[1] ?? null; }
+// The dimension of the limit that an error output reports, or null. The first form is that of 0.2.0.
+export function dimension(text) { return text.match(/^(?:Frontend \S+ exceeded|The \S+) for (\S+) /)?.[1] ?? null; }
 
 // The line of an error output that names an error. The others have paths and positions in the output.
 export function named(text) { return text.match(/^\S*Error\b.*$/m)?.[0] ?? null; }

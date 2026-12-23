@@ -11,7 +11,7 @@ export declare function installed(folder: string, application: string, own: bool
 // The names that a JavaScript file exports. `*` says that it can have more of them.
 export declare function exported(path: string): string[];
 // How a module in a folder imports a file.
-export declare function specifier(folder: string, path: string): string;
+export declare function specifier(folder: string, path: string, library: boolean): string;
 
 export declare class Reader implements ImplicitlyCopyable {
     constructor();

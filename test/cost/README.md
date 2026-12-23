@@ -9,7 +9,7 @@ Machine: Linux x64, AMD Ryzen 9 5900X, Node 26.13.1 with V8 14.6.202.34-node.40,
 Build this repository and the frontend beside it, as the [README](../../README.md) says. Then, in this repository:
 
 ```sh
-node test/cost/run.mjs dist/driver.js
+node test/cost/run.mjs dist/command/start.mjs
 ```
 
 This compiles the loops, runs the scripts of their [recorded cases](../replay/README.md) and measures them. To measure the compiler, unpack the package `@tsonic/javascript` 0.2.0 into a folder, here `.temp/released`, and [rebuild the compiler](../../docs/rebuild.md) with itself into `.temp/first`:

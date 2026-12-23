@@ -1,19 +1,22 @@
 // A case of 0.2.0 as the command takes it now. The files of the cases stay as they were recorded.
+import { settingsOf } from "../support/project.mjs";
 import { respelled, respelledScript } from "./spelling.mjs";
 
 const { namesOf } = await import(new URL("statements.mjs", import.meta.resolve("@tsonic/host/build")));
 
-// The arguments without the sources after the root and its exports, and without the files of external functions.
-function wordsOf(words) {
-    const kept = [];
-    for (let at = 0; at < words.length; at += 1) {
-        if (words[at] === "--contracts" || words[at] === "--providers") at += 1;
-        else kept.push(words[at]);
-    }
-    let end = kept.findIndex(word => word === "--app" || word === "--library") + 2;
-    if (end === 1) return kept;
-    while (kept[end] === "--export") end += 2;
-    return kept.slice(0, end);
+// The settings of the package in place of the arguments. They name no source but the root.
+function settingsFrom(words) {
+    const at = words.findIndex(word => word === "--app" || word === "--library"), names = [];
+    for (let next = at + 2; words[next] === "--export"; next += 2) names.push(words[next + 1]);
+    return settingsOf({ root: words[at + 1], names: words[at] === "--library" ? names : undefined, worker: words.includes("--worker") });
+}
+
+// 0.2.0 gave the backend's places as offsets, and the command gives lines and columns.
+function placed(row, files) {
+    const [, path, start] = /^(.*)@(\d+)$/.exec(row.place ?? "") ?? [];
+    if (path === undefined) return row;
+    const lines = files[path].slice(0, Number(start)).split("\n");
+    return { ...row, place: path + ":" + lines.length + ":" + (lines.at(-1).length + 1) };
 }
 
 const rowsOf = (files, name, field) => files[name] === undefined ? [] : JSON.parse(files[name])[field];
@@ -37,9 +40,13 @@ const spelled = ([name, text]) => [name, typeof text !== "string" ? text : name.
 export function translated({ arguments: words, files, runs, recorded }) {
     const modules = rowsOf(files, "contracts.json", "modules"), bindings = rowsOf(files, "providers.json", "bindings");
     const { "contracts.json": _, "providers.json": __, ...others } = files;
-    const result = recorded?.manifest === undefined ? recorded : { ...recorded, manifest: { ...recorded.manifest, bindings: recorded.manifest.bindings.map(bindingOf) } };
+    let result = recorded;
+    if (recorded?.manifest !== undefined) result = { ...recorded, manifest: { ...recorded.manifest, bindings: recorded.manifest.bindings.map(bindingOf) } };
+    if (recorded?.diagnostics !== undefined) result = { ...recorded, diagnostics: recorded.diagnostics.map(row => placed(row, files)) };
     // Without providers a module has no native file, also if the case has a file with that name.
     for (const { source } of modules) if (!bindings.some(row => row.source === source)) delete others[stem(source) + ".mjs"];
     const all = Object.assign(others, ...modules.map(module => named(module, bindings)));
-    return { arguments: wordsOf(words), files: Object.fromEntries(Object.entries(all).map(spelled)), runs, recorded: result };
+    all["tsonic.json"] = JSON.stringify(settingsFrom(words));
+    const count = words.indexOf("--diagnostics");
+    return { arguments: ["build", ...count === -1 ? [] : words.slice(count, count + 2)], files: Object.fromEntries(Object.entries(all).map(spelled)), runs, recorded: result };
 }

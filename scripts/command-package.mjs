@@ -1,56 +1,60 @@
-// Writes the command `tsonic-js` as one package that the command can build: the frontend, the command and this backend.
-// Usage: node scripts/command-package.mjs INPUT COMMAND OUTPUT. INPUT is the exported frontend, COMMAND the folder of the command.
+// The command `tsonic-js` as one package that the command can build: the frontend, the command and this backend.
+//   node scripts/command-package.mjs NEW_DIRECTORY
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { portable } from "@tsonic/host/build";
 import { targetSources } from "./target-sources.mjs";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
-const slashed = path => path.split(sep).join("/");
+export const root = fileURLToPath(new URL("..", import.meta.url));
+const shared = join(fileURLToPath(import.meta.resolve("@tsonic/host/build")), "../../command"), slashed = path => path.split(sep).join("/");
 
-export async function commandPackage(input, folder, output) {
-    const spec = JSON.parse(await readFile(join(input, "project.json"), "utf8")), sources = join(output, "src");
+// The names `@command/run` and `@base/id` as paths from the file at `path`.
+const placed = (path, text) => text.replace(/ from "@([a-z0-9/-]+)";$/gm, (whole, name) => {
+    if (name.startsWith("tsonic/")) return whole;
+    const target = posix.relative(posix.dirname(path), name.startsWith("command/") ? name : "frontend/" + name);
+    return ` from "${target.startsWith(".") ? target : "./" + target}";`;
+});
+
+// The sources by their path: { text, rules, native }. `rules` is null for a module without functions without a body, and
+// `native` is the file with their code. `main` is the file with the function `main`.
+export async function commandSources(main = "command/main.ts") {
+    const frontend = await portable(), sources = new Map();
+    const platform = join(root, "dist/compiler/platform.mjs"), named = new Map(frontend.spec.modules.map(row => [row.source, row.rules]));
+    const add = (path, bytes, rules = null, native = platform) => sources.set(path, { text: placed(path, bytes.toString()), rules, native });
+    for (const { path, bytes } of frontend.files) add("frontend/" + path, bytes, named.get(path));
+    await targetSources((path, bytes, external) => add("backend/" + path, bytes, external?.rules), () => {});
+    for (const path of (await readdir(shared, { recursive: true })).map(slashed)) {
+        if (path.endsWith(".ts")) add("command/" + path, await readFile(join(shared, path)));
+    }
+    const own = (await readdir(join(root, "command"))).filter(path => path.endsWith(".ts")).map(path => "command/" + path);
+    for (const path of new Set([...own, main])) {
+        const file = join(root, path), rules = file.replace(/ts$/, "rules.json");
+        add("backend/" + path, await readFile(file), existsSync(rules) ? JSON.parse(await readFile(rules, "utf8")) : null, file.replace(/ts$/, "mjs"));
+    }
+    return sources;
+}
+
+export async function commandPackage(output) {
     const write = async (path, content) => {
         await mkdir(dirname(join(output, path)), { recursive: true });
         await writeFile(join(output, path), content, { flag: "wx" });
     };
-    // The names `@command/run` and `@base/id` as paths from the file at `path`.
-    const source = (path, bytes) => write("src/" + path, bytes.toString().replace(/ from "@([a-z0-9/-]+)";$/gm, (whole, name) => {
-        if (name.startsWith("tsonic/")) return whole;
-        const target = posix.relative(posix.dirname(path), name.startsWith("command/") ? name : "frontend/" + name);
-        return ` from "${target.startsWith(".") ? target : "./" + target}";`;
-    }));
-    // The functions without a body are in the file `native` of this repository.
-    const declared = async (path, rules, native) => {
-        const names = [...new Set(Object.keys(rules).map(name => name.split(".")[0]))];
-        const file = join(sources, path.replace(/ts$/, "mjs"));
+    for (const [path, { text, rules, native }] of await commandSources()) {
+        await write("src/" + path, text);
+        if (rules === null) continue;
+        const names = [...new Set(Object.keys(rules).map(name => name.split(".")[0]))], from = slashed(relative(dirname(join(output, "src", path)), native));
         await write("src/" + path.replace(/ts$/, "rules.json"), JSON.stringify(rules, null, 4) + "\n");
-        if (names.length > 0) await write(relative(output, file), `export { ${names.join(", ")} } from "${slashed(relative(dirname(file), native))}";\n`);
-    };
-    const platform = join(root, "dist/compiler/platform.mjs"), writes = [];
-    for (const path of spec.sources) writes.push(source("frontend/" + path, await readFile(join(input, "src", path))));
-    for (const { source: path, rules } of spec.modules) writes.push(declared("frontend/" + path, rules, platform));
-    await targetSources((path, bytes, named) => {
-        writes.push(source("backend/" + path, bytes));
-        if (named !== null) writes.push(declared("backend/" + path, named.rules, platform));
-    }, () => {});
-    for (const path of (await readdir(folder, { recursive: true })).map(slashed)) {
-        if (path.endsWith(".ts") && !path.startsWith("contract/")) writes.push(source("command/" + path, await readFile(join(folder, path))));
+        await write("src/" + path.replace(/ts$/, "mjs"), `export { ${names.join(", ")} } from "${from}";\n`);
     }
-    for (const name of (await readdir(join(root, "command"))).filter(name => name.endsWith(".ts"))) {
-        const path = join(root, "command", name), rules = path.replace(/ts$/, "rules.json");
-        writes.push(source("backend/command/" + name, await readFile(path)));
-        if (existsSync(rules)) writes.push(declared("backend/command/" + name, JSON.parse(await readFile(rules, "utf8")), path.replace(/ts$/, "mjs")));
-    }
-    const { version, dependencies } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-    writes.push(write("package.json", JSON.stringify({ name: "tsonic-js", version, private: true, type: "module", dependencies }, null, 4) + "\n"));
-    writes.push(write("tsonic.json", '{ "main": "src/backend/command/main.ts", "targets": ["js"] }\n'));
-    await Promise.all(writes);
+    const { version, dependencies, devDependencies } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+    await write("package.json", JSON.stringify({ name: "tsonic-js", version, private: true, type: "module", dependencies, devDependencies }, null, 4) + "\n");
+    await write("tsonic.json", '{ "main": "src/backend/command/main.ts", "targets": ["js"] }\n');
     await symlink(join(root, "node_modules"), join(output, "node_modules"));
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    if (process.argv.length !== 5) throw new Error("Usage: node scripts/command-package.mjs INPUT COMMAND OUTPUT");
-    await commandPackage(...process.argv.slice(2).map(path => resolve(path)));
+    if (process.argv.length !== 3) throw new Error("Usage: node scripts/command-package.mjs NEW_DIRECTORY");
+    await commandPackage(resolve(process.argv[2]));
 }

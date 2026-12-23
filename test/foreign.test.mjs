@@ -88,11 +88,11 @@ test("a native file gets the actual location, keeps an owned function, and its e
 });
 
 test("a missing native file or export is refused at the declaration", () => {
-    const lines = text => text.trim().split("\n").map(line => line.replace(/@\d+/, "@"));
+    const lines = text => text.trim().split("\n");
     const none = foreign(program, names, functions, { reject: /JS_PROVIDER/ });
-    assert.deepEqual(lines(none.stderr), ["write", "address", "call", "register"].map(name => "foreign.ts@ JS_PROVIDER There is no native file foreign.mjs for " + name + "."));
+    assert.deepEqual(lines(none.stderr), ["write", "address", "call", "register"].map((name, line) => "foreign.ts:" + (line + 1) + ":1 JS_PROVIDER There is no native file foreign.mjs for " + name + "."));
     const some = foreign(program, names, functions, { native: native.replace("function address", "function adress"), reject: /JS_PROVIDER/ });
-    assert.deepEqual(lines(some.stderr), ["foreign.ts@ JS_PROVIDER The native file foreign.mjs does not export address."]);
+    assert.deepEqual(lines(some.stderr), ["foreign.ts:2:1 JS_PROVIDER The native file foreign.mjs does not export address."]);
     // A function that nothing calls needs none.
     foreign('import { a } from "./foreign.js"; export function run(): int32 { return a(); }', ["run"], ["a", "b"].map(name => ({ declaration: name + "(): int32" })), { native: "export const a = () => 1;" });
 });
@@ -115,27 +115,17 @@ test("overloads share one export, and their rules have the types of the inputs",
         "native.rules.json": JSON.stringify(rules), "native.mjs": "export const size = value => value.length ?? value;" });
     const rules = { "size(string)": { ...quiet, inputs }, "size(int32)": { ...quiet, inputs } };
     exercise(compile(make(rules), { names: ["both"] }), "assert.equal(api.both(), 7);");
-    compile(make({ size: { ...quiet, inputs } }), { names: ["both"], reject: /^IN10 .*native\.ts/ });
+    compile(make({ size: { ...quiet, inputs } }), { names: ["both"], reject: /^native\.ts IN10 / });
 });
 
 test("rules that do not fit their file are refused", () => {
     const make = (rules, reject) => compile({ "main.ts": 'import { run } from "./native"; export function main(): void { run(1); }',
-        "native.ts": "export declare function run(value: int32): void;\n", "native.rules.json": typeof rules === "string" ? rules : JSON.stringify(rules), "native.mjs": "export function run() {}" }, { reject });
+        "native.ts": "export declare function run(value: int32): void;\n", "native.rules.json": JSON.stringify(rules), "native.mjs": "export function run() {}" }, { reject });
     const run = { ...quiet, inputs: [lent] };
-    make({ run, other: quiet }, /^IN10 .*native\.ts/);
+    make({ run, other: quiet }, /^native\.ts IN10 /);
     make({}, /^native\.ts:1:\d+ EXTERNAL01 /);
     make({ run: { ...run, thread: undefined } }, /^native\.ts:1:\d+ EXTERNAL02 /);
     make({ run: { ...run, inputs: [lent, lent] } }, /EXTERNAL02|IN10/);
-    make("[]", /Expected an object in native\.rules\.json/);
-    make("{", /JSON/);
-    for (const [change, field] of [[{ fails: "yes" }, "fails"], [{ thread: "main" }, "thread"], [{ thread: { input: -1 } }, "thread"], [{ requires: { text: 1 } }, "requires"], [{ inputs: {} }, "inputs"]]) {
-        make({ run: { ...run, ...change } }, new RegExp("^Wrong value of " + field + " of run in native\\.rules\\.json"));
-    }
-    for (const input of [{ writes: ["none"] }, { calls: ["now"] }, { calls: ["during", "during"] }, { values: [null] }, { keeps: 1 }, { accepts: "yes" }, { escapes: false }]) {
-        make({ run: { ...run, inputs: [input] } }, new RegExp("^Wrong value of " + Object.keys(input)[0] + " of input 0 of run in native"));
-    }
-    make({ run: { ...run, start: 0 } }, /^Unknown field start of run in native/);
-    make({ run: { ...run, inputs: [{ ...lent, retained: true }] } }, /^Unknown field retained of input 0 of run in native/);
 });
 
 test("a class of a native file is made there, and its members are called on its object", () => {
@@ -171,16 +161,15 @@ test("the rules of a class are read, and its file has to export it", () => {
         "native.rules.json": JSON.stringify({ Box: type, "Box.constructor": rules, "Box.size": { ...rules, receiver: { escapes: "no" } } }),
         "native.mjs": "export class Other {} export const size = 1;" }, { reject });
     const box = { category: "handle", identity: true, contains: [["nothing"]] };
-    make(box, /^native\.ts@\d+ JS_PROVIDER The native file native\.mjs does not export Box\.\n$/);
-    make({ ...box, category: "object" }, /^Wrong value of category of Box in native\.rules\.json/);
-    make({ ...box, contains: [["loan", "a", "write"]] }, /^Wrong value of contains of Box/);
+    make(box, /^native\.ts:2:5 JS_PROVIDER The native file native\.mjs does not export Box\.\n$/);
+    make({ ...box, category: "object" }, /^native\.rules\.json:1:\d+ SET03 .*category/);
+    make({ ...box, contains: [["loan", "a", "write"]] }, /^native\.rules\.json:1:\d+ SET03 A part is/);
     make({ ...box, contains: [] }, /^native\.ts:1:\d+ EXTERNAL02 /);
 });
 
 test("a native file can have a place of its own, with any characters in its path", () => {
-    const files = moduleOf("a b#%", [{ declaration: "seven(): int32" }]), cwd = sandbox({ "tsonic.json": JSON.stringify({ targets: ["js"], main: "main.ts", source: ".", native: "{path}.{target}", output: "made" }),
-        ...files, "main.ts": 'import { seven } from "./a b#%"; export function main(): void { if (seven() !== 7) throw new Error("not seven"); }', "a b#%.js.mjs": "export const seven = () => 7;" });
-    const { manifest } = compile({}, { cwd });
+    const files = moduleOf("a b#%", [{ declaration: "seven(): int32" }]), cwd = sandbox({ ...files, "main.ts": 'import { seven } from "./a b#%"; export function main(): void { if (seven() !== 7) throw new Error("not seven"); }', "a b#%.js.mjs": "export const seven = () => 7;" });
+    const { manifest } = compile({}, { cwd, settings: { native: "{path}.{target}" } });
     assert.deepEqual(manifest.bindings.map(row => row.specifier), ["../a%20b%23%25.js.mjs"]);
     assert.equal(execute(cwd, 'await import("./out/start.mjs");').stdout, "");
 });

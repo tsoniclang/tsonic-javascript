@@ -22,7 +22,7 @@ test("R458: an application starts at its main and exports nothing else", () => {
 test("R459: an exported name selects one function, once", () => {
     const sizes = "export function size(value: int32): int32 { return value; } export function size(value: boolean): int32 { return 2; }";
     compile({ "main.ts": sizes }, { names: ["size"], reject: /JS_NAME Several concrete entries for export size/ });
-    compile({ "main.ts": run }, { names: ["run", "run"], reject: /main\.ts@\d+ JS_NAME Several selected entries export run/ });
+    compile({ "main.ts": run }, { names: ["run", "run"], reject: /main\.ts:1:1 JS_NAME Several selected entries export run/ });
 });
 
 test("R459: a function can have several exported names", () => {

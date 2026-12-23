@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { instanceOf, placeOf } from "../libraries/package.mjs";
+import { instanceOf, packageOf, placeOf } from "../libraries/package.mjs";
 import { answerSteps, linkSteps } from "./steps.mjs";
 import { support, supported } from "./support.mjs";
 
@@ -59,8 +59,17 @@ export function exported(path) {
     return [...names];
 }
 
-export function specifier(folder, path) {
-    const url = encodeURI(relative(folder, path).replaceAll("\\", "/")).replaceAll("?", "%3F").replaceAll("#", "%23");
+const urlOf = path => encodeURI(path.replaceAll("\\", "/")).replaceAll("?", "%3F").replaceAll("#", "%23");
+
+// How a module in `folder` imports a native file. A file of a library has the name of its package, because npm can put the
+// library elsewhere when the program is installed. Both paths are real ones.
+export function specifier(folder, path, library) {
+    const owner = library ? packageOf(path) : null;
+    if (owner !== null) {
+        const name = join(owner.name, relative(owner.folder, path));
+        if (load("../libraries/find.mjs").reaches(name.replaceAll("\\", "/"), folder, path)) return urlOf(name);
+    }
+    const url = urlOf(relative(folder, path));
     return url.startsWith("../") ? url : "./" + url;
 }
 
@@ -88,8 +97,8 @@ export class Reader {
 
     link(folder) {
         if (this.#modules.length === 0) return this.#start([]);
-        const { find } = load("../libraries/find.mjs"), { contentOf } = load("../libraries/homes.mjs"), { isBuiltin } = load("node:module");
-        const loads = ({ module, types }) => isBuiltin(module) || find(module, folder).types === types;
+        const { reaches } = load("../libraries/find.mjs"), { contentOf } = load("../libraries/homes.mjs"), { isBuiltin } = load("node:module");
+        const loads = ({ module, types }) => isBuiltin(module) || reaches(module, folder, types);
         this.#start(linkSteps(this.#sites, this.#modules, { loads, contentOf }));
     }
 
