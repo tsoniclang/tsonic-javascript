@@ -16,7 +16,7 @@ const parse = text => ts.createSourceFile("entry.ts", text, ts.ScriptTarget.Late
 const typeOf = text => parse(`type X = ${text};`).statements[0].type;
 const nameOf = node => ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) ? node.typeName.text : null;
 
-// An expression with a value of the type, or null. `aliases` has the type aliases of the source.
+// An expression with a value of the type, or null. `aliases` has the type aliases and the classes of the source.
 function value(node, aliases, seed, depth = 0) {
     if (depth > 6) return null;
     const inner = next => value(next, aliases, seed, depth + 1);
@@ -39,7 +39,41 @@ function value(node, aliases, seed, depth = 0) {
     if (name === "Task") return "failingTask()";
     if (name === "Shared") return "new Shared<HeldTasks>(new HeldTasks([failingTask()]))";
     const alias = aliases.get(name);
-    return alias === undefined || node.typeArguments ? null : inner(alias);
+    if (alias === undefined || node.typeArguments) return null;
+    return ts.isClassDeclaration(alias) ? created(alias, inner) : inner(alias);
+}
+
+function created(declaration, value) {
+    const made = declaration.members.find(ts.isConstructorDeclaration);
+    if (made === undefined) return null;
+    const inputs = made.parameters.map(({ type }) => type === undefined ? null : value(wrappers.has(nameOf(type)) ? type.typeArguments[0] : type));
+    return inputs.includes(null) ? null : `new ${declaration.name.text}(${inputs.join(", ")})`;
+}
+
+// The members of a shape, also of several that are joined, or null.
+function fieldsOf(node, aliases) {
+    if (ts.isTypeLiteralNode(node)) return node.members.map(member => member.getText().replace(/[;,]$/, ""));
+    if (ts.isParenthesizedTypeNode(node)) return fieldsOf(node.type, aliases);
+    const alias = nameOf(node) === null || node.typeArguments ? undefined : aliases.get(nameOf(node));
+    return alias === undefined || ts.isClassDeclaration(alias) ? null : fieldsOf(alias, aliases);
+}
+
+// Types with what the bound asks for: a list, records with more fields, or the classes of the source that name all of its
+// interfaces. None if the bound depends on another type parameter or if the source has no such class.
+function fitting(bound, names, aliases) {
+    if (names.some(name => new RegExp(`\\b${name}\\b`).test(bound.getText()))) return [];
+    const parts = (ts.isIntersectionTypeNode(bound) ? [...bound.types] : [bound]).filter(part => !capabilities.has(nameOf(part)));
+    if (parts.length === 1 && nameOf(parts[0]) === "Indexed") return [`${parts[0].typeArguments[0].getText()}[]`];
+    const fields = parts.map(part => fieldsOf(part, aliases));
+    if (!fields.includes(null)) {
+        const all = fields.flat().join(", "), copied = /\bImplicitlyCopyable\b/.test(bound.getText());
+        return [`{ ${all} }`, `{ ${all}, other: int32 }`, ...copied ? [] : [`{ ${all}, tasks: Shared<HeldTasks> }`]];
+    }
+    const wanted = parts.map(part => part.getText().replace(/\s/g, ""));
+    return [...aliases.values()].filter(row => ts.isClassDeclaration(row) && !row.typeParameters).filter(row => {
+        const named = (row.heritageClauses ?? []).flatMap(clause => clause.types.map(type => type.getText().replace(/\s/g, "")));
+        return wanted.every(part => named.includes(part));
+    }).map(row => row.name.text);
 }
 
 // The text of a node with each name of `types` replaced.
@@ -73,17 +107,22 @@ function asked(body, names) {
     return [...shapes].slice(0, 3);
 }
 
-// Lists of types for the type parameters, or none if a bound asks for more than a capability.
-function choices(declaration) {
-    const names = declaration.typeParameters.map(row => row.name.text), bounds = declaration.typeParameters.map(row => row.constraint?.getText() ?? "");
-    const fixed = bounds.map(bound => /^comptime<(\w+)>$/.exec(bound)?.[1]);
-    if (bounds.some((bound, i) => fixed[i] ? !scalars.has(fixed[i]) || fixed[i] === "string" : bound !== "" && !bound.split("&").every(row => capabilities.has(row.trim())))) return [];
+// Lists of types for the type parameters, or none if nothing is known that has what a bound asks for.
+function choices(declaration, aliases) {
+    const names = declaration.typeParameters.map(row => row.name.text), nodes = declaration.typeParameters.map(row => row.constraint);
+    const bounds = nodes.map(node => node?.getText() ?? ""), fixed = bounds.map(bound => /^comptime<(\w+)>$/.exec(bound)?.[1]);
+    const free = bounds.map(bound => bound === "" || bound.split("&").every(row => row.trim() === "" || capabilities.has(row.trim())));
+    const own = nodes.map((node, i) => free[i] || fixed[i] ? null : fitting(node, names, aliases));
+    if (own.some(row => row?.length === 0) || fixed.some(kind => kind && (!scalars.has(kind) || kind === "string"))) return [];
     const throwing = bound => bound === "" ? "Task<void>" : /Implicitly|Send|Share/.test(bound) ? null : "Shared<HeldTasks>";
     const shapes = asked(declaration.body, names), plain = ["int32", ...shapes, ...shapes.map(shape => `${shape} | { other: int32 }`)];
     const constant = (kind, seed) => kind === "boolean" ? String(seed % 2 === 0) : String(seed + 1);
-    const lists = plain.map((type, seed) => bounds.map((_, i) => fixed[i] ? constant(fixed[i], seed) : type));
+    const row = (type, seed) => bounds.map((_, i) => fixed[i] ? constant(fixed[i], seed) : own[i] ? own[i][seed % own[i].length] : type);
+    const most = Math.max(plain.length, ...own.map(types => types?.length ?? 0)), lists = [];
+    for (let seed = 0; seed < most; seed += 1) lists.push(row(plain[seed % plain.length], seed));
     for (const type of plain) for (let at = 0; at < names.length; at += 1) {
-        if (!fixed[at] && throwing(bounds[at]) !== null) lists.push(bounds.map((_, i) => i === at ? throwing(bounds[i]) : fixed[i] ? constant(fixed[i], 1) : type));
+        if (!free[at] || throwing(bounds[at]) === null) continue;
+        lists.push(row(type, 1).map((kept, i) => i === at ? throwing(bounds[i]) : kept));
     }
     return [...new Map(lists.map(list => [list.join(), list])).values()];
 }
@@ -119,10 +158,13 @@ function caller(declaration, types, aliases, callee) {
 export function* pairs(text) {
     if (/\brun\b/.test(text)) text = text.replace(/\brun\b/g, "runs");
     const source = parse(text), aliases = new Map();
-    for (const row of source.statements) if (ts.isTypeAliasDeclaration(row) && !row.typeParameters) aliases.set(row.name.text, row.type);
+    for (const row of source.statements) {
+        if (ts.isTypeAliasDeclaration(row) && !row.typeParameters) aliases.set(row.name.text, row.type);
+        if (ts.isClassDeclaration(row) && row.name) aliases.set(row.name.text, row);
+    }
     for (const row of source.statements) {
         if (!ts.isFunctionDeclaration(row) || !row.typeParameters || !row.body || !row.name) continue;
-        for (const list of choices(row)) {
+        for (const list of choices(row, aliases)) {
             const types = new Map(row.typeParameters.map((parameter, i) => [parameter.name.text, /[|&]/.test(list[i]) ? `(${list[i]})` : list[i]]));
             const name = row.name.text, copy = `${name}Written`;
             const [first, second] = [caller(row, types, aliases, `${name}<${list.join(", ")}>`), caller(row, types, aliases, copy)];

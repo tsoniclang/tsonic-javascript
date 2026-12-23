@@ -457,11 +457,11 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 
 So a finalizer that contains an exit of the scope gives the number back at its end. If all edges that wait (`OperationFacts.continuations`) have the same number, this is an assignment of the constant. Otherwise the variable is saved at the beginning of the finalizer.
 
-**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. `layout/release` marks the types that contain one. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
+**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `fails` of its body says so. `layout/release` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
     try { task.close(); } finally { close(file); }
 
-The error of a close is passed on, and a written handler catches it like any other error. It replaces an error that was on its way. Every other release cannot throw and is written without protection.
+The error of a close is passed on, and a written handler catches it like any other error. It replaces an error that was on its way. A hook that has thrown does not run again: an operation that replaces or removes a value leaves the place without the old one, as described below. Every other release cannot throw and is written without protection.
 
 **A move** is the value of the place. Nothing is written into the place, because the facts say which owners are left. A `Move`, `Copy` or `Write` of a storage that holds a loan with a key moves both values.
 

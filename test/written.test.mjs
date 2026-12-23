@@ -64,5 +64,5 @@ test("a generic function gives the result of the same function with the types wr
         }
     }
     assert.deepEqual(wrong, []);
-    assert.ok(equal > 250 && thrown > 60, `${equal} results, ${thrown} errors`);
+    assert.ok(equal > 300 && thrown > 75, `${equal} results, ${thrown} errors`);
 });
