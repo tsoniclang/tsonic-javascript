@@ -3,27 +3,57 @@ import type { DeliveryId } from "@core/key";
 import type { Program } from "@program/program";
 import type { mut, uint32 } from "tsonic/core";
 import type { Layout } from "../layout/layout.js";
-import { releaseName } from "../layout/view.js";
-import type { FieldValue } from "../tree/expression.js";
-import { ConstantItem } from "../tree/module.js";
-import { object, reference } from "./expression.js";
+import { keyName, releaseName, valueName } from "../layout/view.js";
+import { Binding } from "../tree/binding.js";
+import { Assign, FieldValue } from "../tree/expression.js";
+import { keywordThis } from "../tree/literal.js";
+import { FunctionItem, StartItem } from "../tree/module.js";
+import { plainRoutine, Routine } from "../tree/routine.js";
+import { Evaluate, type Statement } from "../tree/statement.js";
+import type { Tree } from "../tree/tree.js";
+import { type ExpressionId, member, object, reference } from "./expression.js";
 import type { Link } from "./link.js";
 import { releaser } from "./release.js";
-import { field, memberName, tableName } from "./view.js";
+import { keyed, memberName, viewName } from "./view.js";
 
-// The functions of a class behind an interface.
-export function writeTable(link: mut<Link>, program: Program, layout: Layout, id: DeliveryId): void {
+// The functions of the class, and its release.
+function table(link: mut<Link>, program: Program, layout: Layout, id: DeliveryId): ExpressionId {
     const row = program.rows.deliveries.at(id);
     let fields = new IdList<FieldValue>();
     for (let position: uint32 = 0; position < row.functions.count; position += 1) {
         const binding = link.instance(program, program.rows.pool.at(row.functions, position));
         const callee = reference(link.tree, binding);
-        const name = memberName(layout, row.seen, position);
-        field(link.tree, fields, name, callee);
+        fields.append(link.tree.fields.add(new FieldValue(memberName(layout, row.seen, position), callee)));
     }
     const release = releaser(link, program, layout, row.concrete);
-    field(link.tree, fields, releaseName, release);
-    const value = object(link.tree, fields);
-    const binding = link.table(id, tableName(program, id));
-    link.item(new ConstantItem(binding, value));
+    fields.append(link.tree.fields.add(new FieldValue(releaseName, release)));
+    return object(link.tree, fields);
+}
+
+// An input of a constructor, and the statement that stores it in the field of this name.
+function stored(tree: mut<Tree>, name: string, inputs: mut<IdList<Binding>>, statements: mut<IdList<Statement>>): void {
+    const input = tree.bindings.add(new Binding(name));
+    inputs.append(input);
+    const made: ExpressionId = tree.expressions.add(keywordThis);
+    const target = member(tree, made, name);
+    const value = reference(tree, input);
+    const assign: ExpressionId = tree.expressions.add(new Assign(target, value));
+    statements.append(tree.addStatement(new Evaluate(assign)));
+}
+
+// Writes the constructor of the interface values of a class. The table is its prototype.
+export function writeView(link: mut<Link>, program: Program, layout: Layout, id: DeliveryId): void {
+    const binding = link.view(id, viewName(program, id));
+    let inputs = new IdList<Binding>();
+    let statements = new IdList<Statement>();
+    stored(link.tree, valueName, inputs, statements);
+    if (keyed(layout, program.rows.deliveries.at(id).seen)) stored(link.tree, keyName, inputs, statements);
+    const parameters = link.tree.bindings.run(inputs);
+    const body = link.tree.block(statements);
+    link.item(new FunctionItem(binding, plainRoutine, new Routine(parameters, body)));
+    const callee = reference(link.tree, binding);
+    const prototype = member(link.tree, callee, "prototype");
+    const functions = table(link, program, layout, id);
+    const assign: ExpressionId = link.tree.expressions.add(new Assign(prototype, functions));
+    link.item(new StartItem(assign, false));
 }

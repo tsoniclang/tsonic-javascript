@@ -43,12 +43,12 @@ export class Invoke implements ImplicitlyCopyable {
     }
 }
 
-// Generated code only constructs globals.
+// A binding is that of a constructor in this module.
 export class Create implements ImplicitlyCopyable {
-    readonly callee: Intrinsic;
+    readonly callee: Intrinsic | Id<Binding>;
     readonly inputs: Run<Expression>;
 
-    constructor(callee: Intrinsic, inputs: Run<Expression>) {
+    constructor(callee: Intrinsic | Id<Binding>, inputs: Run<Expression>) {
         this.callee = callee;
         this.inputs = inputs;
     }
@@ -121,13 +121,9 @@ export class FieldValue implements ImplicitlyCopyable {
 }
 
 export class ObjectBuild implements ImplicitlyCopyable {
-    readonly prototype: Id<Expression> | null;
     readonly fields: Run<FieldValue>;
 
-    constructor(prototype: Id<Expression> | null, fields: Run<FieldValue>) {
-        this.prototype = prototype;
-        this.fields = fields;
-    }
+    constructor(fields: Run<FieldValue>) { this.fields = fields; }
 }
 
 export class Arrow implements ImplicitlyCopyable {

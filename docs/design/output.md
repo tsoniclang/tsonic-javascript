@@ -65,7 +65,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         shape.ts              the form of each closed type
         thread.ts             how the owners of a `Shared` are counted
         union.ts              the tag of each arm
-        view.ts               the names in the tables of an interface
+        view.ts               the names in an interface value
       selection/              what is emitted, into which file, under which name
         bindings.ts           external functions and what implements them
         diagnostic.ts         why a program cannot be emitted
@@ -112,7 +112,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         source.ts             the body that is translated and the answers about it
         storage.ts            where the slots of a body are
         suspend.ts            tasks and sequences
-        table.ts              the functions behind an interface value, one table for each class
+        table.ts              the constructor of the interface values of a class, with its table
         tails.ts              lists of releases as statements that several exits share
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
@@ -161,11 +161,11 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and strength |
 | precedence.ts | the binding strength of every kind of expression |
 | intrinsic.ts | `Intrinsic`: the closed list of JavaScript globals that generated code uses, such as `Math.imul`, `Atomics.load`, `Float64Array` |
-| literal.ts | `TextLiteral`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null` and `void 0` |
+| literal.ts | `TextLiteral`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null`, `void 0` and `this` |
 | expression.ts | the union `Expression` |
 | statement.ts | the union `Statement` |
 | routine.ts | `Routine { parameters, body }`, `RoutineForm` with the constants plain and generator |
-| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem { value, waits }` for a launcher. With `waits` the module waits for the promise that the value gives. |
+| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem { value, waits }` for what runs when the module is loaded: the start of a launcher, and the prototype of a constructor. With `waits` the module waits for the promise that the value gives. |
 | tree.ts | `Tree`: the rows of every type |
 
 **Expressions**
@@ -178,14 +178,14 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Member` | object, name |
 | `Element` | object, index |
 | `Invoke` | callee, inputs |
-| `Create` | an intrinsic, inputs. Generated code constructs only globals. |
+| `Create` | an intrinsic or the binding of a constructor, inputs |
 | `Unary` | operator, operand |
 | `Binary` | operator, left, right. `&&`, `\|\|` and `??` are operators. |
 | `Choice` | test, yes, no |
 | `Assign` | target, value |
 | `Sequence` | items |
 | `ArrayBuild` | items |
-| `ObjectBuild` | prototype or null, fields as a run of `FieldValue { name, value }` |
+| `ObjectBuild` | fields as a run of `FieldValue { name, value }` |
 | `Arrow` | routine. It has no form, so a generator arrow cannot be expressed. |
 | `Anonymous` | form, routine: a function expression, used to start a generator in place |
 | `YieldValue` | value or null |
@@ -234,7 +234,7 @@ All names of a scope are given when the scope is entered: first the module, then
 
 **Parentheses.** Printed only where they are needed. Special cases of the JavaScript grammar: a statement that begins with `{` or `function`, an arrow body that begins with `{`, `??` beside `&&` or `||`, a negative left operand of `**`, a number before a dot, `yield` and assignment as operands.
 
-**Members.** `object.name` if the name is a valid identifier name, otherwise `object["name"]`. In an object literal the field `__proto__` is written `["__proto__"]`, because the plain form sets the prototype. `ObjectBuild.prototype` is the only way to set it.
+**Members.** `object.name` if the name is a valid identifier name, otherwise `object["name"]`. In an object literal the field `__proto__` is written `["__proto__"]`, because the plain form sets the prototype.
 
 **Depth.** Printing recurses over the tree. `emit` bounds the depth of what it builds: blocks, expressions and constants (section 9 of [layout-and-emit.md](layout-and-emit.md)). A left chain of binary operators, members and calls is printed by a loop.
 

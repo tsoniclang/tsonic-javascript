@@ -44,6 +44,7 @@ export function expected(items) {
             case "reference": return ["name", number_(row.binding)];
             case "imul": return ["member", ["global", "Math"], "imul"];
             case "nothing": return row.empty ? ["void"] : ["null"];
+            case "this": return ["this"];
             case "text": return ["text", row.value];
             case "truth": return [row.value];
             case "integer": return number(row.negative && row.magnitude !== 0 ? -row.magnitude : row.magnitude);
@@ -53,14 +54,14 @@ export function expected(items) {
             case "element": return row.index.kind === "text" ? ["member", expression(row.object), row.index.value]
                 : ["element", expression(row.object), expression(row.index)];
             case "invoke": return ["call", expression(row.callee), row.inputs.map(expression)];
-            case "create": return ["new", ["global", "Array"], row.inputs.map(expression)];
+            case "create": return ["new", row.binding === null ? ["global", "Array"] : ["name", number_(row.binding)], row.inputs.map(expression)];
             case "unary": return ["prefix", row.operator, expression(row.operand)];
             case "binary": return [row.operator, expression(row.left), expression(row.right)];
             case "choice": return ["?", expression(row.test), expression(row.yes), expression(row.no)];
             case "assign": return ["=", expression(row.target), expression(row.value)];
             case "sequence": return row.items.map(expression).reduce((left, right) => [",", left, right]);
             case "array": return ["array", row.items.map(expression)];
-            case "object": return ["object", maybe(row.prototype), row.fields.map(field => [field.name, expression(field.value)])];
+            case "object": return ["object", row.fields.map(field => [field.name, expression(field.value)])];
             case "arrow": return ["arrow", ...routine(row)];
             case "anonymous": return ["function", ...routine(row)];
             case "yield": return ["yield", maybe(row.value)];
@@ -151,6 +152,7 @@ export function parsed(text) {
                 return number_ === undefined ? ["global", node.text] : ["name", number_];
             }
             case S.NullKeyword: return ["null"];
+            case S.ThisKeyword: return ["this"];
             case S.TrueKeyword: return [true];
             case S.FalseKeyword: return [false];
             case S.VoidExpression: return ["void"];
@@ -168,14 +170,13 @@ export function parsed(text) {
             case S.BinaryExpression: return chain(node, scope);
             case S.ArrayLiteralExpression: return ["array", list(node.elements).map(sub)];
             case S.ObjectLiteralExpression: {
-                let prototype = null;
                 const fields = [];
                 for (const { name, initializer } of node.properties) {
                     const plain = name.kind === S.ComputedPropertyName ? null : name.text;
-                    if (plain === "__proto__") prototype = sub(initializer);
-                    else fields.push([plain ?? name.expression.text, sub(initializer)]);
+                    if (plain === "__proto__") throw Error("A field sets the prototype");
+                    fields.push([plain ?? name.expression.text, sub(initializer)]);
                 }
-                return ["object", prototype, fields];
+                return ["object", fields];
             }
             case S.ArrowFunction: return ["arrow", ...routine(node, scope)];
             case S.FunctionExpression: return ["function", ...routine(node, scope)];

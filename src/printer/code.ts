@@ -157,7 +157,9 @@ export class Code {
         if (is<Unary>(row)) return this.unary(row);
         if (is<Create>(row)) {
             this.out.text("new ");
-            this.intrinsic(row.callee);
+            const callee = row.callee;
+            if (is<Intrinsic>(callee)) this.intrinsic(callee);
+            else this.name(callee);
             this.out.text("(");
             this.list(row.inputs);
             return this.out.text(")");
@@ -203,15 +205,10 @@ export class Code {
     }
 
     private object(this: mut<Code>, row: ObjectBuild): void {
-        const prototype = row.prototype;
-        if (prototype === null && row.fields.count === 0) return this.out.text("{}");
+        if (row.fields.count === 0) return this.out.text("{}");
         this.out.text("{ ");
-        if (prototype !== null) {
-            this.out.text("__proto__: ");
-            this.expression(prototype, assignmentStrength);
-        }
         for (let position: uint32 = 0; position < row.fields.count; position += 1) {
-            if (position !== 0 || prototype !== null) this.out.text(", ");
+            if (position !== 0) this.out.text(", ");
             const field = this.tree.fields.at(this.tree.fields.item(row.fields, position));
             this.key(field.name);
             this.out.text(": ");

@@ -30,7 +30,7 @@ export function generate(seed) {
         const leaf = depth > 9 || budget < 0 || r.chance(25);
         const sub = () => expression(scope, depth + 1);
         const list = most => Array.from({ length: r.below(most + 1) }, sub);
-        if (leaf) switch (r.below(9)) {
+        if (leaf) switch (r.below(10)) {
             case 0: return { kind: "imul" };
             case 1: return { kind: "nothing", empty: r.chance(50) };
             case 2: return { kind: "text", value: r.pick(texts) };
@@ -39,21 +39,21 @@ export function generate(seed) {
             case 5: return { kind: "wide", high: r.pick([0, r.next()]), low: r.next(), signed: r.chance(50) };
             case 6: return { kind: "float", high: r.pick([0, 0x7ff00000, 0xfff00000, 0x7ff80000, 0x3ff80000, 0x80000000, r.next()]),
                 low: r.pick([0, r.next()]), single: r.chance(20) };
+            case 7: return { kind: "this" };
             default: return scope.names.length ? { kind: "reference", binding: r.pick(scope.names) } : { kind: "nothing", empty: false };
         }
         switch (r.below(scope.star ? 16 : 15)) {
             case 0: return { kind: "member", object: sub(), name: r.pick(names) };
             case 1: return { kind: "element", object: sub(), index: sub() };
             case 2: return { kind: "invoke", callee: sub(), inputs: list(3) };
-            case 3: return { kind: "create", inputs: list(3) };
+            case 3: return { kind: "create", binding: scope.names.length && r.chance(50) ? r.pick(scope.names) : null, inputs: list(3) };
             case 4: case 5: return { kind: "unary", operator: r.pick(unary), operand: sub() };
             case 6: case 7: case 8: return { kind: "binary", operator: r.pick(binary), left: sub(), right: sub() };
             case 9: return { kind: "choice", test: sub(), yes: sub(), no: sub() };
             case 10: return { kind: "assign", target: place(scope, depth + 1), value: sub() };
             case 11: return { kind: "sequence", items: [sub(), ...list(2), sub()] };
             case 12: return { kind: "array", items: list(3) };
-            case 13: return { kind: "object", prototype: r.chance(50) ? sub() : null,
-                fields: [...new Set(Array.from({ length: r.below(4) }, () => r.pick(names)))].map(name => ({ name, value: sub() })) };
+            case 13: return { kind: "object", fields: [...new Set(Array.from({ length: r.below(4) }, () => r.pick(names)))].map(name => ({ name, value: sub() })) };
             case 14: return routine(r.chance(60) ? "arrow" : "anonymous", scope, depth + 1);
             default: return { kind: "yield", value: r.chance(70) ? sub() : null };
         }

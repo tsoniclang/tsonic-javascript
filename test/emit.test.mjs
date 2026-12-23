@@ -403,8 +403,9 @@ test("a call through an interface finds the function in the table of the class",
     });
     const { text, api } = await run(program);
     assert.deepEqual([api.show0({ size: 3 }, 4), api.show1({ size: 3 }, 4)], [7, 103]);
-    assert.match(text, /const Circle_table = \{ draw: draw, release: null \};/);
-    assert.match(text, /\.table\.draw\(\$?\w+\.value, /);
+    assert.match(text, /function Circle_view\(value\) \{\n    this\.value = value;\n\}/);
+    assert.match(text, /Circle_view\.prototype = \{ draw: draw, release: null \};/);
+    assert.match(text, /(\$?\w+)\.draw\(\1\.value, /);
 });
 
 test("R465: a call through an interface that no class has is emitted and never runs", async () => {
@@ -413,7 +414,7 @@ test("R465: a call through an interface that no class has is emitted and never r
     finish(code, "call", int32, code.callMember(0, [it, by], code.temporary(int32)));
     const { text, api } = await run(program);
     assert.equal(typeof api.call, "function");
-    assert.match(text, /\.table\.member_0\(/);
+    assert.match(text, /\.member_0\(/);
 });
 
 test("an interface value that a function returns is computed once", async () => {
@@ -468,7 +469,7 @@ test("a value that is replaced through an interface has a base, and the key if t
         const { text, api } = await run(program), list = [{ red: 1, blue: 1 }, { red: 2, blue: 2 }], added = { red: 9, blue: 9 };
         assert.deepEqual(api.change(list, 1, added), added);
         assert.deepEqual(list, [{ red: 1, blue: 1 }, added]);
-        assert.match(text, /key: /);
+        assert.match(text, /this\.key = key;/);
         api.read(added);
     }
 });
@@ -494,7 +495,7 @@ test("an interface that owns its value sees the value that replaces it", async (
         finish(code, "run", int32, code.compute(code.temporary(int32), "Add", [red()], [before]));
         const { text, api } = await run(program);
         assert.equal(api.run({ red: 1, blue: 0 }, { red: 20, blue: 0 }), 21);
-        assert.equal(/key: 0/.test(text), several);
+        assert.equal(/_view\(\[.*\], 0\)/.test(text), several);
     }
 });
 

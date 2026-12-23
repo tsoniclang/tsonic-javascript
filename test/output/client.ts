@@ -12,7 +12,7 @@ import type { Block } from "../../src/tree/block.js";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, FieldValue, ObjectBuild,
     Reference, Sequence, Unary, YieldValue, type Expression } from "../../src/tree/expression.js";
 import { intrinsicArray, intrinsicImul } from "../../src/tree/intrinsic.js";
-import { FloatLiteral, IntegerLiteral, keywordEmpty, keywordNull, TextLiteral, TruthLiteral, WideLiteral } from "../../src/tree/literal.js";
+import { FloatLiteral, IntegerLiteral, keywordEmpty, keywordNull, keywordThis, TextLiteral, TruthLiteral, WideLiteral } from "../../src/tree/literal.js";
 import { runtimeBounds, runtimeLock, runtimeShare } from "../../src/runtime/catalog.js";
 import { ConstantItem, Export, FunctionItem, Import, Reexport, StartItem } from "../../src/tree/module.js";
 import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorSubtract, operatorMultiply, operatorDivide,
@@ -173,6 +173,11 @@ export function invoke(builder: mut<Builder>, callee: uint32): uint32 {
     const items = takeValues(builder);
     return builder.tree.expressions.add(new Invoke(expression(callee), items)).position;
 }
+export function create(builder: mut<Builder>, callee: uint32): uint32 {
+    const items = takeValues(builder);
+    return builder.tree.expressions.add(new Create(binding(callee), items)).position;
+}
+export function self(builder: mut<Builder>): uint32 { return builder.tree.expressions.add(keywordThis).position; }
 export function createArray(builder: mut<Builder>): uint32 {
     const items = takeValues(builder);
     return builder.tree.expressions.add(new Create(intrinsicArray, items)).position;
@@ -185,10 +190,10 @@ export function array(builder: mut<Builder>): uint32 {
     const items = takeValues(builder);
     return builder.tree.expressions.add(new ArrayBuild(items)).position;
 }
-export function object(builder: mut<Builder>, prototype: uint32 | null): uint32 {
+export function object(builder: mut<Builder>): uint32 {
     const items = builder.tree.fields.run(builder.fields);
     builder.fields.clear();
-    return builder.tree.expressions.add(new ObjectBuild(optional(prototype), items)).position;
+    return builder.tree.expressions.add(new ObjectBuild(items)).position;
 }
 export function arrow(builder: mut<Builder>, body: uint32): uint32 {
     const routine = takeRoutine(builder, body);

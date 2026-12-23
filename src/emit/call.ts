@@ -103,7 +103,7 @@ function callee(frame: mut<Frame>, source: Source, target: Target): ExpressionId
     return reference(frame.link.tree, binding);
 }
 
-// shape.table.draw, with shape.value as the first input
+// shape.draw, with shape.value as the first input
 function method(frame: mut<Frame>, source: Source, operation: Call, target: SlotTarget, inputs: mut<IdList<Expression>>): ExpressionId {
     const view = inputAt(source, operation, 0);
     const seen = typeOf(source, view);
@@ -111,8 +111,7 @@ function method(frame: mut<Frame>, source: Source, operation: Call, target: Slot
     const node = source.layout.loans.member(seen, target.position, 0);
     const first = receiver(frame.link.tree, source.layout, seen, value, node);
     add(inputs, first);
-    const table = member(frame.link.tree, value, "table");
-    return member(frame.link.tree, table, memberName(source.layout, seen, target.position));
+    return member(frame.link.tree, value, memberName(source.layout, seen, target.position));
 }
 
 function invocation(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {

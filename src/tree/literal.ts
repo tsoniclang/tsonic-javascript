@@ -65,3 +65,5 @@ export type { Keyword };
 export const keywordNull = new Keyword("null", primaryStrength);
 // Marks a place whose value was moved out.
 export const keywordEmpty = new Keyword("void 0", unaryStrength);
+// The new object, in a constructor.
+export const keywordThis = new Keyword("this", primaryStrength);

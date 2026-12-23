@@ -8,7 +8,9 @@ import type { TypeId } from "@types/type-rows";
 import type { mut, uint32 } from "tsonic/core";
 import { concat, decimal } from "../platform/format.js";
 
-// The name of the function that releases the value in a table.
+// The names in every interface value: the object or the base of its address, the key, and the function that releases it.
+export const valueName = "value";
+export const keyName = "key";
 export const releaseName = "release";
 
 // How the functions of an interface are called. The first class that is seen through it gives the names for all.
@@ -43,7 +45,7 @@ export class Views {
     }
 
     private taken(start: uint32, name: string): boolean {
-        if (name === releaseName) return true;
+        if (name === releaseName || name === valueName || name === keyName) return true;
         for (let position = start; position < rowCount(this.names); position += 1) if (rowAt(this.names, position) === name) return true;
         return false;
     }

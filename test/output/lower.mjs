@@ -22,6 +22,7 @@ export function print(api, items) {
             case "reference": return api.reference(b, name(row.binding));
             case "imul": return api.imul(b);
             case "nothing": return api.nothing(b, row.empty);
+            case "this": return api.self(b);
             case "text": return api.text(b, row.value);
             case "truth": return api.truth(b, row.value);
             case "integer": return api.integer(b, row.negative, row.magnitude);
@@ -35,14 +36,13 @@ export function print(api, items) {
             case "assign": return api.assign(b, expression(row.target), expression(row.value));
             case "yield": return api.suspend(b, maybe(row.value));
             case "invoke": { const callee = expression(row.callee); values(row.inputs); return api.invoke(b, callee); }
-            case "create": values(row.inputs); return api.createArray(b);
+            case "create": values(row.inputs); return row.binding === null ? api.createArray(b) : api.create(b, name(row.binding));
             case "sequence": values(row.items); return api.sequence(b);
             case "array": values(row.items); return api.array(b);
             case "object": {
-                const prototype = maybe(row.prototype);
                 const ids = row.fields.map(field => expression(field.value));
                 row.fields.forEach((field, index) => api.gatherField(b, field.name, ids[index]));
-                return api.object(b, prototype);
+                return api.object(b);
             }
             case "arrow": return api.arrow(b, routine(row));
             case "anonymous": { const body = routine(row); return api.anonymous(b, row.star, body); }

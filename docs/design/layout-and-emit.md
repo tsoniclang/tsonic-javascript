@@ -12,7 +12,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, th
 | layout/union | which unions carry a tag, the tag of each arm | tests as code |
 | layout/fixed | types whose objects never change after they are complete | |
 | layout/release | types that have something to release, closures that own something | the order, which is in `Program` |
-| layout/view | for each interface the names of the functions in its tables | the functions themselves |
+| layout/view | the names in an interface value: its fields, and for each interface the functions of its tables | the functions themselves |
 | layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
 | layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
 | layout/bodies | one number for each body (instances, then closures), for each slot, and for the result of each body. The result slots of a body have the number of its result. | |
@@ -47,7 +47,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, th
 | emit/closure | the expression for each capture, and the release of a closure | the body of the closure |
 | emit/array | an array from its elements, or with the zero value of its type | |
 | emit/view | interface values, the names in their tables, and how a function gets the value inside | |
-| emit/table | the constant with the functions of one class behind an interface, and its release | how an interface value is read: that is `emit/view` |
+| emit/table | the constructor of the interface values of one class, with its table: the functions of the class and its release | how an interface value is made and read: that is `emit/view` |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/releases | the lists of a body without the releases that do nothing: a number for each list, its first step, the rest, and whether one list is the end of another | when a list applies |
@@ -80,13 +80,13 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, th
 | `FixedArray` of numbers | the typed array of the element type |
 | other `FixedArray` | array |
 | function | function. If the closure owns something that has to be released, it has a property `release`. |
-| interface | `{ value, table }`. The table is one constant for each class and interface, with a function for each member and `release`, which is a function or `null`. |
+| interface | an object with the field `value`, made by a constructor. There is one constructor for each class and interface. Its prototype is the **table**, with a function for each member and `release`, which is a function or `null`. |
 | `Shared`, `Weak`, `Atomic`, `Mutex`, guard, task | the objects of the runtime files |
 | sequence | a generator object |
 
 `void 0` is never a value of the language. It marks storage that is empty.
 
-An interface value was an object with the table as its prototype. Measured with Node 26.13.1: creating one took 90 ns, and with the table in a field 7 ns. A call takes 18 ns and 15 ns.
+An object with a constructor is the ordinary form of JavaScript, and Node recognises the class of a value by it. So a call that sees a few classes can still be compiled into their functions. Two other forms have the same meaning and were measured as slower in Node 26.13.1: a literal with `__proto__` takes about ten times as long to create, and a table in a field makes a call that sees two to four classes two to four times slower. With eight classes at one call Node looks the function up each time. Such a call takes about 1.2 times as long as with handwritten classes, and there a table in a field would be faster, by a factor of 2.5. There is one form for all values, and it is the one that is fast for few classes.
 
 **Unions.** The arms are told apart by `null` and `typeof` if every arm has a different form. Otherwise the union is `{ tag, value }`, and absence stays `null`. The tag is a small number that belongs to the arm type in the whole program, so a value that goes from one tagged union into another keeps its object. `Widen` gives a value the form of another type. It can start from one arm, from a union with fewer arms, from a union with more arms of which some are excluded by a test, and from a loan for reading, which is the value. If only the result has a tag, the arm is found first and its tag is added; an arm that the result does not have cannot be there and is not tested. If only the source has a tag, the result is `value.value`. If both have absence, it is `value !== null ? value.value : null`. If both have a tag, or neither, nothing is written. Taking an arm out of a tagged union reads `value`. Absence is `null` in both forms. In an instance of a generic function an arm can be a union itself: for `T | B` with `T = A | C` the arm has a tag as well and is the object of the whole union, and with `T = A | null` it is `value !== null ? value.value : null`. No loan for change can start at an arm that is a type parameter.
 
@@ -106,12 +106,15 @@ An interface value was an object with the table as its prototype. Measured with 
 
 **Fixed arrays.** From elements: `new Int32Array([a, b])` or `[a, b]`. With the zero value: `new Int32Array(4)`, `new Array(4).fill(false)`, or `fill(null)` for a type with absence. No other type has a zero value.
 
-**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
+**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `value`, `key`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
 
-    const Circle_table = { draw: draw, release: close };
-    shape.table.draw(shape.value, 3);
+    function Circle_view(value) { this.value = value; }
+    Circle_view.prototype = { draw: draw, release: close };
 
-`value` is the object of the class. There is one exception: if a function behind the interface replaces its receiver as a whole, it needs an address. Then `value` is the base in every value of this interface, and the key is a third field `key`, unless the loan graph knows it. A value that is not a loan for change is put into an array with one element and has the key 0. The object is then `shape.value[shape.key]`.
+    const shape = new Circle_view(circle);
+    shape.draw(shape.value, 3);
+
+`value` is the object of the class. There is one exception: if a function behind the interface replaces its receiver as a whole, it needs an address. Then `value` is the base in every value of this interface, and the key is a second field `key`, unless the loan graph knows it. A value that is not a loan for change is put into an array with one element and has the key 0. The object is then `shape.value[shape.key]`.
 
 **Shared memory.** The value of a `Mutex` is stored without gaps, little endian: numbers in their width, a boolean in 1 byte, a `Fin` in 4, the fields of a class and the elements of an array one after the other. A union has the position of its arm in 1 byte (2 for more than 256 arms, 4 for more than 65536), then the arm; its size is that of the largest arm. For each type with parts there are two functions, `load(view, offset)` and `store(view, offset, value)`. A type that does not have a fixed size is refused before anything is emitted (see `locks` in [output.md](output.md)).
 
@@ -193,7 +196,7 @@ In the graph such a loan passes on what it needs without needing it: if the whol
 | --- | --- |
 | instance, external function | the binding from `emit/link` |
 | function value | the value |
-| position of an interface | `shape.table.draw(shape.value, …)`. The interface value is used twice, so it gets a name first. |
+| position of an interface | `shape.draw(shape.value, …)`. The interface value is used twice, so it gets a name first. |
 | create `Shared`, `Atomic`, `Mutex` | `share(value)`, `createAtomic(Int32Array, value)`, `createMutex(size, store, value)` |
 | create `Error` | `new Error(text)` |
 | `weaken`, `upgrade` | the same object, `upgrade(handle)` |
@@ -427,7 +430,7 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 | `Shared` | `if (leave(value))`, then the payload |
 | task, sequence | `value.close()`, `value.return()` |
 | function | `value.release()`, if the closure has one |
-| interface | `value.table.release(object)`, if the class has something to release. `object` is `value.value`, or what the address in it names. |
+| interface | `value.release(object)`, if the class has something to release. `object` is `value.value`, or what the address in it names. |
 | guard | `unlock(value, store)` |
 
 ## 7. Tasks and sequences
@@ -515,4 +518,4 @@ An expression has no limit, because a part of it gets a name (section 5).
 
 ## 11. The output compared with 0.2.0
 
-A program behaves in the same way. The text differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value has a field `table`, and an address is passed only where a value is replaced.
+A program behaves in the same way. The text differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value is made by a constructor, and an address is passed only where a value is replaced.
