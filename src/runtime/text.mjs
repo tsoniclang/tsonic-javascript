@@ -73,16 +73,36 @@ export function showDouble(value) { return value === 0 && 1 / value < 0 ? "-0" :
 
 const single = new Float32Array(1), pattern = new Int32Array(single.buffer);
 
+const tens = Array.from({ length: 23 }, (_, power) => Number("1e" + power));
+
 // The shortest digits that give the same float32 again, in the notation of JavaScript.
 export function showSingle(value) {
     if (value === 0 || !Number.isFinite(value)) return showDouble(value);
-    single[0] = value;
-    // Below a power of two the next number is nearer than above it, so the nearest digits can be on the wrong side.
+    const size = Math.abs(value);
+    single[0] = size;
+    // Below a power of two the next number is nearer than above it.
     const uneven = (pattern[0] & 0x7fffff) === 0;
+    if (!uneven && size > 1e-10 && size < 1e21) {
+        const low = (size + step(size, -1)) / 2, high = (size + step(size, 1)) / 2;
+        // Up to 10^22 a power of ten is exact, so each result of `*` and `/` has one rounding. What is too near to a limit is left to the exact way.
+        for (let places = -Math.floor(Math.log10(size)) - 1; ; places += 1) {
+            const scaled = places < 0 ? size / tens[-places] : size * tens[places], digits = Math.round(scaled);
+            const near = places < 0 ? digits * tens[-places] : digits / tens[places];
+            // Two texts are equally near, and they fit or are close to it.
+            if (Math.abs(scaled - digits) > 0.499999 && Math.abs(near - size) < (high - low) * 0.50001) break;
+            if (near === low || near === high) break;
+            if (near > low && near < high) return String(value < 0 ? -near : near);
+        }
+    }
+    return showExactly(value, uneven);
+}
+
+function showExactly(value, uneven) {
     for (let digits = 0; ; digits += 1) {
         const near = value.toExponential(digits);
         if (readSingle(near) === value) return String(Number(near));
         if (!uneven) continue;
+        // The nearest digits can be on the narrow side. Then the next ones above can fit.
         const [, sign, head, tail, exponent] = /^(-?)(\d)\.?(\d*)e([+-]\d+)$/.exec(near);
         const above = sign + (Number(head + tail) + 1) + "e" + (Number(exponent) - digits);
         if (readSingle(above) === value) return String(Number(above));

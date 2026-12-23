@@ -122,12 +122,15 @@ test("a float32 is read with one rounding, and written with the fewest digits", 
         const shown = text.showSingle(value), found = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(shown), all = found[1] + (found[2] ?? "");
         assert.equal(text.readSingle(shown), value, shown);
         const plain = all.replace(/^0+/, "").replace(/0+$/, ""), count = plain.length;
+        // Among the texts with as many digits it is the nearest one. A power of two can need the next one.
+        view.setFloat32(0, value);
+        if (view.getUint32(0) << 9 !== 0) assert.equal(shown, String(Number(value.toExponential(count - 1))));
         if (count === 1) return;
         // No text with one digit less gives this number.
         const [, head, tail = "", power] = /^(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(value.toExponential(20)), cut = BigInt((head + tail).slice(0, count - 1)), scale = Number(power) - (count - 2);
         for (const by of [-1n, 0n, 1n, 2n]) if (cut + by > 0n) assert.notEqual(nearest(cut + by, scale), value, shown);
     };
-    for (let step = 0; step < 1_500; step += 1) check(single(1 + next(0x7f7fffff)));
+    for (let step = 0; step < 1_500; step += 1) { check(single(1 + next(0x7f7fffff))); check(single(0x3a000000 + next(0x10000000))); check(Math.fround(next(100_000) / 1000)); }
     for (let power = 0; power < 255; power += 1) check(single(Math.max(1, power << 23)));
     for (let power = 0; power < 23; power += 1) check(single(1 << power));
     assert.deepEqual([0, -0, 0.1, NaN, -Infinity].map(value => text.showSingle(Math.fround(value))), ["0", "-0", "0.1", "NaN", "-Infinity"]);
