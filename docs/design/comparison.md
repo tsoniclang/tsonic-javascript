@@ -144,7 +144,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | DROP03 for a hook that hands its receiver on | The place shows the value that has to change. | cases `ownership/terminal-ownership:active-drop-receiver-cannot-be-more-more` and `-more-more-more` |
 | If a place may not be written | The place and the value are two mistakes. A trial of an arrow needs the type of the value. | the group `syntax/recovery` of the frontend |
 | A generic body is refused for an origin only | The body is correct for each `U` without a loan. Only an application knows more. | the group `closures/contextual-calls` of the frontend |
-| An arrow with the wrong number | The arrow has to change, and not the choice of the function. | the group `closures/contextual-calls` of the frontend |
+| An arrow with more parameters | The arrow has to change, and not the choice of the function. | the group `closures/contextual-calls` of the frontend |
 | A hole in the receiver of a method call | The place is the expression with the hole and nothing else. | cases `ownership/nested-fields:nested-field-holes-reject-ancestor-3` and `loans/access:lifetime-runs-through-all-arguments-4` |
 | An access in a branch that never returns | No path has both the access and the call. | cases `ownership/owned-choices:prior-exclusive-grant-blocks-only-8` and `inactive-call-still-checks-own-2` |
 | The thread rule decides a closed type | Whether a value may change its thread depends on the methods that really run. | `test/program` of the compiler |
