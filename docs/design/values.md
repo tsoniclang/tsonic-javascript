@@ -2,7 +2,7 @@
 
 How the values of parts 15, 17 and 18 of the [design of the compiler](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) look in JavaScript. [From Program to the tree](layout-and-emit.md) describes all other values.
 
-State: proposed. Nothing in this file is built. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. They are measured again in whole programs when the part is built.
+State: proposed. Nothing in this file is built. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
 
 ## 1. Arrays and lists
 
@@ -26,9 +26,10 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 - `uint8` is a `Uint8Array` because of memory, one byte for each element, and because the functions of Node take and give this form. A small one is slow to make, as the first row shows for `int32`.
 - `int64` in large arrays is the one case where the array is clearly slower. Open: whether that matters in a program.
 - Today a fixed array of numbers is the typed array of its element. That changes, also for external functions, for a `Mutex` and for constants.
-- `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes.
+- `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes. For 64 bits the value is `0n`. For `new int32[2][3]()` each row is an array of its own, never the same one twice.
+- `Atomic` and `Mutex` keep their typed arrays and their layout in shared memory. The form of a value that is loaded from it does not change them.
 - `reserve` does nothing for an array, because JavaScript has no such operation. `resize` and `reserve` work for `uint8`.
-- `pop`, `remove` and `clear` release the elements that end, with the function of their type.
+- `pop` and `remove` give the element to the caller, who owns it from then on. `clear`, a `resize` to fewer elements and the end of the list release what they contain. The order is that of the common specification. If growing fails, the list is as before.
 
 ## 2. Slices
 
@@ -48,7 +49,10 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | copy of the part | 4.3 ms |
 | `subarray` | 5.4 ms |
 
-- An index of the program is checked against `end - start` and then added to `start`.
+- The form is the same on every way to a function: direct, as a function value, and through the table of an interface.
+- `start` and `end` count from the beginning of the storage. An index of the program is checked against `end - start` and then added to `start`. A part of a part is checked against the part: `[1, 3)` and in it `[1, 2)` is index 2 of the storage, and index 1 of the last one fails.
+- For a list of `uint8` the end is its `count`, not the size of the storage.
+- A slice that comes as an object, for example as a result, gets a name first and is then read three times.
 - `slice` checks both ends once, before the call.
 - The storage cannot change while the slice lives, so `data` of a list of `uint8` can be passed.
 - A loan with an address has the same split into several inputs (section 3 of [the other file](layout-and-emit.md)). `layout/loan` answers the form for both.
@@ -69,7 +73,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 - Where the program says that a position belongs to the text, the check is left out. Else it compares the two texts with `!==`.
 - Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.
 - `join` on a list and `+=` in a loop took the same time for 200,000 parts, so `+=` needs no other form.
-- Numbers as text: `String(x)` for whole numbers and `float64`. `float32` needs the shortest digits for its own width, from a runtime file.
+- Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before `float32`, which needs the shortest digits for its own width, from a runtime file. Constants from the compiler have the same text.
 
 ## 5. Maps and sets
 
@@ -81,22 +85,25 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 - **Reason for the entry:** the value has a place. A loan for change of a whole value is the entry with the key `"value"`, like every other loan with an address. `entry.key` and `entry.value` of a loop are read from it, and no pair is made. A change of a value looks the key up once.
 - Counting 200,000 words took 3.9 ms with an object for each entry and 4.4 ms with `get` and `set`. The object needs more memory. That has to be measured with a large map.
 - JavaScript keeps the order of adding, and a removed entry leaves no gap for the program. A loop over 2,000 entries that were left of 200,000 took 0.01 ms.
+- Whether a key is there is asked of the entry, never of the value, which can be empty itself.
+- `replace` and `remove` give the value to the caller. `set` on a key that exists, `clear` and the end of the map release it. Replacing keeps the entry and its place.
 - `m[k]` is `entry(m, k, site, start, end)` from a runtime file, which fails if there is none.
 - `has` followed by `m[k]` uses one lookup where the program says that nothing changes in between.
 
 ## 6. Sequences, tasks and errors
 
 - `Sequence` stays a generator. An item is `next().value`, the end is `next().done`, so an item `null` is not the end.
-- `AsyncSequence` is an object of a new runtime file with `next()`, which gives a task, and `close()`. It keeps the state from the table in part 15, section 3. For a caller in JavaScript it also has `Symbol.asyncIterator`.
+- `AsyncSequence` is an object of a new runtime file with `next()`, which gives a task, and `close()`. It keeps the state from the table in part 15, section 3. For a caller in JavaScript, `Symbol.asyncIterator` gives another object: its `next()` gives a `Promise` of `{ done, value }`, and its `return()` closes the sequence once. Both share the state, so `SequenceBusy` holds for both.
 - An `async` method is a function with `startTask`, as an async function is.
 - `error.message` is the field of the JavaScript error. What a library throws can be any value. It becomes an `Error` with a text where it arrives.
 
 ## 7. Values of a library
 
-- `Unknown` is the value itself. In a union it always has a tag, because it can look like every other arm.
+- `Unknown` is the value itself. `undefined` becomes `null` where it comes in, because the language has one state for both and `void 0` marks empty storage here.
+- A union with `Unknown` always has tags, also after type arguments are put in. Absence of the union stays `null`, and an `Unknown` that holds nothing is `{ tag, value: null }`. An object of a library that itself has the fields `tag` and `value` is inside such an object and is never read as one.
 - A handle is the object itself.
 - Options and other plain data are a new object with the fields that are not `null`.
-- An array that a library returns is copied into a list, because the library may keep it. For a `Uint8Array` the bytes are copied.
+- An array that a library returns is copied into a list, because the library may keep it. For bytes, the visible part is copied with `Uint8Array.prototype.slice`. The `slice` of a `Buffer` would share the memory.
 - A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library.
 
 ## 8. Files
@@ -118,6 +125,8 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | runtime/promise.mjs | a `Promise` as something a task waits for | new |
 
 ## 9. Proofs
+
+Named cases from the review of Codex (A-404): `-0` in both widths, in a template and as a constant; an element used after `pop` is released once, after that use; a list of 3 bytes with room for 8; a part of a part; a map entry that is missing and one with an empty `Unknown`; a `Buffer` that shows a part of a larger one; an external function that expects a typed array.
 
 1. Every operation in the comparison with the interpreter of the frontend, with random programs.
 2. Loans of elements, parts, halves and entries, in the test of the loans (every loan is an address there).
