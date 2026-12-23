@@ -1,0 +1,113 @@
+// A project of the frontend for the scripts, which know all their files. `api` has the functions of a compiler of any
+// generation. The command does this for a package on the disk, with its settings and its findings.
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const times = ["during", "later", "repeated", "foreign", "overlapping"];
+const word = value => typeof value === "boolean" ? value ? "yes" : "no" : value;
+
+function condition(api, project, place, value) {
+    const text = typeof value === "string" ? null : value.text;
+    api.stateRequires(project, ...place, text === null ? value : "text", text);
+}
+
+// `place` is the id, "input", "result" or "receiver", and the position.
+function stateInput(api, project, place, row) {
+    for (const name of ["keeps", "escapes", "accepts"]) if (row[name] !== undefined) api.stateFact(project, ...place, name, word(row[name]));
+    if (row.writes !== undefined) api.stateWrites(project, ...place, ...row.writes);
+    if (row.requires !== undefined) condition(api, project, place, row.requires);
+    if (row.calls !== undefined) api.stateCalls(project, ...place, ...times.map(name => row.calls.includes(name)));
+}
+
+// The functions of a module without a body: its text, and the content of its `<name>.rules.json`.
+function stateRules(api, project, instance, module, { text, rules }) {
+    const idOf = name => instance + "/" + module + "#" + name;
+    api.nameItems(project, instance, module, text);
+    for (const name of Object.keys(rules)) api.nameItem(project, name, idOf(name));
+    for (const [name, { thread, requires, receiver, inputs = [], result = [], contains = [], ...facts }] of Object.entries(rules)) {
+        const id = idOf(name);
+        for (const [fact, value] of Object.entries(facts)) api.stateFact(project, id, "whole", 0, fact, word(value));
+        if (requires !== undefined) condition(api, project, [id, "whole", 0], requires);
+        if (thread !== undefined) api.stateThread(project, id, ...typeof thread === "string" ? [thread, 0] : ["input", thread.input]);
+        for (const [part, name = null, access = null] of contains) api.stateContains(project, id, part, name, access);
+        if (receiver !== undefined) stateInput(api, project, [id, "receiver", 0], receiver);
+        for (const [position, row] of inputs.entries()) stateInput(api, project, [id, "input", position], row);
+        for (const [position, row] of result.entries()) stateInput(api, project, [id, "result", position], row);
+    }
+}
+
+// Makes a project from sources { instance, module, bytes, named }. `named` is { text, rules } for a module with functions
+// without a body, or null.
+//   source(instance, module)      the source of a path, or null
+//   library(instance, specifier)  the source that a name means, or null
+//   others(project, rows)         answers the names that are left
+export async function collect(api, application, roots, { source = () => null, library = () => null, others }) {
+    const project = api.createProject(application), added = new Set();
+    api.limitSource(project, 4096, 64 * 1024 * 1024, 4_000_000, 200);
+    api.limitAnalysis(project, 512, 500_000_000, 100_000);
+    api.limitEvaluation(project, 10_000_000, 256, 32 * 1024 * 1024);
+    const add = ({ instance, module, bytes, named }) => {
+        const key = instance + " " + module;
+        if (added.has(key)) return;
+        added.add(key);
+        api.addModule(project, instance, module, bytes);
+        if (named !== null) stateRules(api, project, instance, module, named);
+    };
+    for (const row of roots) {
+        add(row);
+        api.addRoot(project, row.instance, row.module);
+    }
+    const answer = ({ instance, specifier, path }) => {
+        const found = path === null ? library(instance, specifier) : source(instance, path);
+        if (path === null && found === null) return false;
+        if (found === null) throw new Error("There is no source " + path);
+        add(found);
+        if (path === null) api.mapModule(project, instance, specifier, found.instance, found.module);
+        return true;
+    };
+    for (;;) {
+        const { state, rows } = api.wantedModules(project);
+        if (state !== "open") return project;
+        // Every row is answered before the next question, so this must not stop at the first one.
+        if (rows.filter(answer).length > 0) continue;
+        if (others === undefined) throw new Error("There is no module " + rows[0].specifier);
+        others(project, rows);
+        return project;
+    }
+}
+
+// The checked program. The scripts compile sources without a mistake, so a finding ends them.
+export function accepted(api, project) {
+    const { program, issue, limit, diagnostics } = api.checkSource(project);
+    if (program !== null) return program;
+    const rows = diagnostics.map(({ code, site, spelling, reason }) => [site.path + ":" + (site.line + 1) + ":" + (site.column + 1), code, spelling, reason]);
+    throw new Error(rows.length > 0 ? rows.map(row => row.filter(part => part !== null).join(" ")).join("\n") : JSON.stringify(issue ?? limit));
+}
+
+// The position of a module in the program. The functions that select an export take it as the root.
+export function position(api, program, instance, module) {
+    const found = api.programModules(program).findIndex(row => row.instance === instance && row.module === module);
+    if (found === -1) throw new Error("The program has no module " + module);
+    return found;
+}
+
+export function emitted(api, program, options) {
+    const { project, diagnostic, internal } = api.emitJavaScript(program, options);
+    if (diagnostic === null) return project;
+    throw new Error(diagnostic.code + " " + diagnostic.message + (internal ? ": " + internal.cause.message : ""));
+}
+
+// Writes an output into a new folder. `runtime` is the folder with the runtime files, and `extra` has further files by their path.
+export async function write(folder, project, { runtime = fileURLToPath(new URL("../src/runtime/", import.meta.url)), extra = new Map() } = {}) {
+    const { profile, launcher, exports: entries, bindings } = project;
+    const files = [...project.files.map(({ path, text }) => [path, text]), ...extra, ["manifest.json", JSON.stringify({ profile, launcher, entries, bindings }, null, 2) + "\n"]];
+    await mkdir(dirname(folder), { recursive: true });
+    await mkdir(folder);
+    for (const [path, content] of files) {
+        await mkdir(dirname(join(folder, path)), { recursive: true });
+        await writeFile(join(folder, path), content, { flag: "wx" });
+    }
+    if (project.runtime.length > 0) await mkdir(join(folder, "runtime"));
+    for (const name of project.runtime) await copyFile(join(runtime, name), join(folder, "runtime", name));
+}

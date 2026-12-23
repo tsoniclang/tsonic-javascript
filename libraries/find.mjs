@@ -16,6 +16,13 @@ function resolve(name, folder) {
     return ts.resolveModuleName(name, from, settings, ts.sys, undefined, undefined, ts.ModuleKind.ESNext).resolvedModule;
 }
 
+// Whether Node finds this file by a name from a folder. `file` is a real path, of a native file or of the types of a package.
+export function reaches(name, folder, file) {
+    const found = resolve(name, folder)?.resolvedFileName;
+    // TypeScript answers with the types of a native file, if it has some beside it.
+    return found !== undefined && [file, file.replace(/\.mjs$/, ".d.mts")].includes(realpathSync(found));
+}
+
 // `from` is the folder that asks. The program looks the name up from there again.
 function library(name, native, types, from) {
     const file = realpathSync(types), owner = packageOf(file);

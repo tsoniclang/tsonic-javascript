@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import * as api from "@tsonic/javascript";
+import { firstCommand } from "../scripts/first-command.mjs";
 import { casesOf, execute, exercise } from "./command/cases.mjs";
 import { treeOf } from "./command/tree.mjs";
 
-const host = fileURLToPath(import.meta.resolve("@tsonic/host/build")).replace(/bootstrap\/build\.mjs$/, "");
-const contract = join(process.env.TSONIC_COMMAND ?? join(host, "command"), "contract");
+// The command with the invented target of its contract.
+const contract = fileURLToPath(new URL("../command/contract", import.meta.resolve("@tsonic/host/build")));
 await mkdir(".temp", { recursive: true });
 const folder = await mkdtemp(resolve(".temp/command-")), program = join(folder, "program/start.mjs");
-execFileSync(process.execPath, [join(host, "scripts/frontend-project.mjs"), join(folder, "input")]);
-execFileSync(process.execPath, ["scripts/build-command.mjs", join(folder, "input"), join(contract, ".."), join(folder, "program"), "test/command/main.ts"], { stdio: "inherit" });
+await firstCommand(api, join(folder, "program"), join(folder, "program"), "test/command/main.ts");
 
 for (const file of (await readdir(contract)).filter(name => name.endsWith(".txt")).sort()) {
     const cases = casesOf(await readFile(join(contract, file), "utf8"));

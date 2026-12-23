@@ -19,7 +19,7 @@ const own = formats(), format = placed({ ...own, text: 'import type { uint32 } f
 
 export const target = {
     bootstrap: "sha512-/k8CRiofrOlihJ9TpxLUo8OscfWUnYDb1yuzSTvTWq/aNxQLVeQLLvVfzuDv4QuRqiTg6eDSTboIi6HM6rAT/A==",
-    roots: ["src", "compiler", "cli", "scripts", "runtime"],
+    roots: ["src", "compiler", "command", "libraries", "scripts", "runtime"],
     instance: "@tsonic/javascript",
     extend: extended(format),
     contracts: [format],

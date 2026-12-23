@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { exercise, execute, run, text } from "./support/project.mjs";
+import { build, exercise, execute, text } from "./support/project.mjs";
 import { built, project } from "./support/packages.mjs";
 
 // Programs that call functions of Node and of packages. The real compiler checks and writes them, and Node runs them.
@@ -408,13 +408,13 @@ test("the output has to load the package that was described", () => {
     const cwd = project({ words });
     writeFileSync(join(cwd, "main.ts"), 'import { version } from "words"; export function main(): void { if (version() !== "1.2") throw new Error("other"); }');
     // Another copy of the package is nearer to this output.
-    const at = join(cwd, "inner/node_modules/words"), driver = resolve("dist/driver.js");
+    const at = join(cwd, "inner/node_modules/words");
     mkdirSync(at, { recursive: true });
     for (const [name, content] of [["package.json", JSON.stringify({ name: "words", version: "2.0.0", type: "module", exports: { types: "./index.d.ts", default: "./index.js" } })], ["index.d.ts", words.types], ["index.js", words.code]]) {
         writeFileSync(join(at, name), content);
     }
-    const { stderr } = run(cwd, [driver, "--out", "inner/out", "--app", "main.ts"], { status: 1 });
-    assert.match(stderr, /^JS_PROVIDER version of \S+ is in a copy of words that the output cannot load\n$/);
-    run(cwd, [driver, "--out", "outer/deep/out", "--app", "main.ts"]);
+    const { stderr } = build(cwd, { output: "inner/out" }, 1);
+    assert.match(stderr, /^tsonic\.json JS_PROVIDER version of \S+ is in a copy of words that the output cannot load\.\n$/);
+    build(cwd, { output: "outer/deep/out" });
     assert.equal(execute(cwd, 'await import("./outer/deep/out/start.mjs");').stdout, "");
 });

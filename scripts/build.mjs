@@ -1,6 +1,8 @@
 import { copyFile, mkdir, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build, portable } from "@tsonic/host/build";
+import { firstCommand } from "./first-command.mjs";
 import { patternReader } from "./pattern-reader.mjs";
 import { target } from "./target.mjs";
 
@@ -16,8 +18,11 @@ await build({
     ...target,
     types: new URL("../compiler/target.d.ts", import.meta.url),
     async assemble(directory) {
-        await copy("../cli/", ".js", directory);
         await copy("../src/runtime/", ".mjs", join(directory, "runtime"));
-        await patternReader(directory, await portable());
+        await copy("../cli/", ".js", directory);
+        await copy("../cli/", ".js", directory);
+        const api = await import(pathToFileURL(join(directory, "index.js")));
+        await patternReader(api, directory, await portable());
+        await firstCommand(api, join(directory, "command"), resolve("dist/command"));
     },
 });

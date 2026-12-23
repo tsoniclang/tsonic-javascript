@@ -4,7 +4,7 @@
     "runtime": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": []},
     "installed": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}, {}]},
     "exported": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
-    "specifier": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}]},
+    "specifier": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}, {}]},
     "Reader": {"category": "handle", "identity": true, "contains": [["nothing"]]},
     "Reader.constructor": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": []},
     "Reader.use": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}, {}]},

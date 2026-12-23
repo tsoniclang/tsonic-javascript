@@ -36,7 +36,7 @@ export const intended = [
         expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "",
             error: 'AssertionError [ERR_ASSERTION]: Expected "actual" not to be reference-equal to "expected":' }] }),
     },
-    { name: "f03/source-admission-succeeds-independently-of", reason: target(5), expected: refused("JS_PROVIDER", "events.ts@0", "events.ts@99") },
+    { name: "f03/source-admission-succeeds-independently-of", reason: target(5), expected: refused("JS_PROVIDER", "events.ts:1:1", "events.ts:2:1") },
     { name: "f03/source-admission-succeeds-independently-of-2", reason: target(5), expected: events("Node") },
     { name: "f03/source-admission-succeeds-independently-of-3", reason: target(5), expected: events("Node") },
     { name: "f03/source-admission-succeeds-independently-of-4", reason: target(5), expected: events("NodeWorker") },
@@ -44,7 +44,7 @@ export const intended = [
         ({ name: "foreign/refuse-publication-for-provider-" + what, reason: target(5), expected: foreign })),
     {
         name: "foreign/refuse-publication-for-provider-unavailable", reason: target(5),
-        expected: refused("JS_PROVIDER", "foreign.ts@0", "foreign.ts@64", "foreign.ts@122", "foreign.ts@172"),
+        expected: refused("JS_PROVIDER", "foreign.ts:1:1", "foreign.ts:2:1", "foreign.ts:3:1", "foreign.ts:4:1"),
     },
     { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: frontend("`return` with its value on the next line"), expected: refused("SYN11", "main.ts:2:5") },
     { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: frontend("`return` with its value on the next line"), expected: refused("SYN12", "main.ts:3:3") },
