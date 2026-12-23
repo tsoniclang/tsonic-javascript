@@ -26,6 +26,9 @@ The tests in `test/*.test.mjs` describe the new compiler. They do not know that 
         magnitude.c           a native function for one of those
         recorder.mjs          the program of F03 and its native file
         trace.mjs             a program that notes events
+        packages.mjs          a project with packages ([command.md](command.md), section 9)
+        standin.mjs           takes the steps of the reader in place of the command
+        written.mjs           a generic function, and the same with its types written into the body
 
 `cases`, `command` and `spelling` import nothing of the others, and `translate` only `spelling`. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases`, `translate` and `outcome`.
 

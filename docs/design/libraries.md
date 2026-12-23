@@ -2,7 +2,7 @@
 
 How the target js answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
 
-State: the reader is written and tested. The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([command.md](command.md), sections 4 to 6). What the frontend does not have yet, such as classes, it leaves out.
+The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([command.md](command.md), sections 4 to 6). What the frontend cannot take, such as classes with type parameters, it leaves out.
 
 ## 1. Files
 

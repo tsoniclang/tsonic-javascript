@@ -42,6 +42,10 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/union | the test whether an arm is active, and `Widen` | |
 | emit/compute | the operations that compute a value: their operands, the check, the result | how a number is computed |
 | emit/number | arithmetic, comparison, conversion and their checks | places |
+| emit/closed | the program, and the answers about its closed types | |
+| emit/variable | for each operation or `try` the slots that are declared before it | where a slot belongs: `emit/homes` |
+| emit/part | a complete block with the values that it ends with, and two of them as one test | |
+| emit/handler | the `try` of a scope with its handler, and releases in place | which list applies |
 | emit/build | objects, arrays, and which file builds the other values | |
 | emit/closure | the expression for each capture, and the release of a closure | the body of the closure |
 | emit/array | an array or a list from its elements, an array with the zero value of its type, the typed array of a number type | |
@@ -52,6 +56,10 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/parts | `Unpack` and `UnpackList`: the parts of a value in the variables of their slots | the scope of a pattern, defaults and releases: lowering writes them as operations |
 | emit/slice | a slice of the whole and of a part ([values.md](values.md), section 2) | the place of an element: `emit/place` |
 | emit/text | the operations of a text and of a position, and `Join` ([values.md](values.md), section 4) | |
+| emit/map | the operations of a map and a set ([values.md](values.md), section 5) | |
+| emit/pattern | patterns and matches ([values.md](values.md), section 10) | reading a pattern |
+| emit/unknown | the operations of an `Unknown` ([values.md](values.md), section 7) | |
+| emit/convert | a value on its way into a library or out of it ([libraries.md](libraries.md), section 8) | the call: `emit/library` |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/releases | the lists of a body without the releases that do nothing: a number for each list, its first step, the rest, and whether one list is the end of another | when a list applies |
 | emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
