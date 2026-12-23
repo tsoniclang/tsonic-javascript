@@ -449,7 +449,7 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 
 So a finalizer that contains an exit of the scope gives the number back at its end. If all edges that wait (`OperationFacts.continuations`) have the same number, this is an assignment of the constant. Otherwise the variable is saved at the beginning of the finalizer.
 
-**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `escapes` of its body says so. `layout/release` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
+**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `fails` of its body says so. `layout/release` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
     try { task.close(); } finally { close(file); }
 
