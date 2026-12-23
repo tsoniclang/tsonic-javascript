@@ -53,6 +53,7 @@ The command makes the inputs of `describe` and turns its answer into calls of th
     2. the last part of the name in the import, with `_` for each character that a name cannot have: `import { cool_words } from "@scope/cool-words"`.
 
     If both are taken, it is left out. If a program imports the second name and the export has the first one, the finding says so: `its default export is called e here`. A type of a class without a name is `Default`.
+- **A reserved word as a name.** A package can export `enum` or `delete`, and Tsonic can import them: `import * as z from "zod"` and `z.enum(…)`, or `import { enum as choice } from "zod"`. But no declaration can have such a name. So it is described as `_enum` and passed on as `enum`. An input with such a name gets the `_` too.
 - **How an export is reached** is part of the link. There are two ways: `named`, an export of the module with its name, and `member`, a member of the default export. The default export of a module is its export with the name `default`, and Node gives a CommonJS module exactly one: the object `module.exports`. The format of the file that Node loads decides, not only that of the file with the types, because many packages have one file with types for both formats:
 
     | Types | File of Node | A name `a` | `export default` | `export =` |

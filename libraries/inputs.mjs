@@ -4,6 +4,20 @@ const { Any, Void } = ts.TypeFlags, E = ts.ElementFlags;
 
 export const isName = name => /^[A-Za-z_$][\w$]*$/.test(name) && !name.startsWith("__");
 
+// The words that the language does not take as the name of a declaration or of an input.
+const reserved = new Set(`do if in for let new try var case else enum eval null this true void with await break catch class const false super throw while
+    yield delete export import public return static switch typeof default extends finally package private continue debugger function arguments interface
+    protected implements instanceof`.split(/\s+/));
+
+export const isReserved = name => reserved.has(name);
+
+// A name for a declaration or an input: the same one, or one with `_` in front of it if it is a reserved word or taken.
+export function freeName(name, taken) {
+    let free = isReserved(name) ? "_" + name : name;
+    while (free !== name && taken(free)) free = "_" + free;
+    return free;
+}
+
 // The places of the inputs of a signature. There are several lists if the type of `...rest` is a union. In a place: the
 // name, the type, whether it can be left out (`optional`), and whether any number of values can stand there (`rest`).
 // `list` is the type of all of them if they are the whole `...rest`. If the number of places is not known, the last one
@@ -11,7 +25,7 @@ export const isName = name => /^[A-Za-z_$][\w$]*$/.test(name) && !name.startsWit
 export function placesOf(checker, signature) {
     const nodes = signature.declaration?.parameters?.filter(row => row.name.getText() !== "this"), places = [];
     for (const [index, symbol] of signature.parameters.entries()) {
-        const node = nodes?.[index], name = isName(symbol.name) ? symbol.name : "input" + index, type = checker.getTypeOfSymbol(symbol);
+        const node = nodes?.[index], name = isName(symbol.name) ? freeName(symbol.name, own => signature.parameters.some(row => row.name === own)) : "input" + index, type = checker.getTypeOfSymbol(symbol);
         if (node?.dotDotDotToken !== undefined) return tails(checker, type, name).map(tail => [...places, ...tail]);
         places.push({ name, type, optional: node?.questionToken !== undefined || node?.initializer !== undefined, rest: false });
     }
@@ -29,7 +43,7 @@ function tails(checker, type, name) {
         const label = labeledElementDeclarations?.[index]?.name?.getText(), rest = (flags & E.Rest) !== 0;
         // Behind an element that repeats, the number of a place says nothing.
         if (flags & E.Variadic || (rest && index + 1 < elementFlags.length)) return [[...places, open]];
-        places.push({ name: label !== undefined && isName(label) ? label : rest ? name : name + index, type: types[index], optional: (flags & E.Optional) !== 0, rest });
+        places.push({ name: label !== undefined && isName(label) && !isReserved(label) ? label : rest ? name : name + index, type: types[index], optional: (flags & E.Optional) !== 0, rest });
     }
     return [places];
 }

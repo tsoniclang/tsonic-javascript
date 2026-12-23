@@ -52,7 +52,11 @@ export function find(name, folder) {
     }
     if (name.startsWith("js:")) return missing("The names with js: are in the package @tsonic/globals-js, which is not installed.");
     const found = resolve(name, folder);
-    if (found === undefined) return missing("There is no package " + name + " in node_modules.");
+    if (found === undefined) {
+        const own = name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/");
+        const installed = [folder, ...parents(folder)].some(at => existsSync(join(at, "node_modules", own)));
+        return missing(installed ? "The package " + own + " is installed, but it has no code or types for the name " + name + "." : "There is no package " + own + " in node_modules.");
+    }
     if (!/\.d\.[cm]?ts$/.test(found.resolvedFileName)) {
         return missing("The package " + name + " has no types.");
     }

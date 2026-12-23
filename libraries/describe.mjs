@@ -3,7 +3,7 @@ import { find } from "./find.mjs";
 import { Forms, inside } from "./forms.mjs";
 import { Generics } from "./generics.mjs";
 import { digest, Homes, mark, marks, unmark } from "./homes.mjs";
-import { isName } from "./inputs.mjs";
+import { freeName, isName } from "./inputs.mjs";
 import { given } from "./origins.mjs";
 import { open } from "./program.mjs";
 import { calls, missing, required } from "./signatures.mjs";
@@ -77,13 +77,25 @@ class Description {
         // Several packages of a program can ask for the same module.
         for (const name of new Set(names).difference(row.asked)) {
             if (exported === null) this.#omit(row, null, name, null, "the module has no types");
-            else this.#export(row, library, exported.get(name), name);
+            else this.#export(row, library, exported, name);
         }
         for (const name of names) row.asked.add(name);
     }
 
-    #export(row, library, found, name) {
+    // A function or a value. A reserved word can be exported, but no declaration can have it as its name.
+    #operations(row, exported, name, describe) {
+        const own = freeName(name, other => exported.has(other)), items = row.items.length, omitted = row.omitted.length;
+        describe(own);
+        if (own === name) return;
+        const made = row.items.slice(items);
+        for (const item of made) item.native = name;
+        if (made.length > 0) row.passes.push({ name, id: made[0].id });
+        else for (const item of row.omitted.slice(omitted)) item.name = name;
+    }
+
+    #export(row, library, exported, name) {
         const leave = reason => this.#omit(row, null, name, null, reason);
+        const found = exported.get(name);
         if (found === undefined) { row.absent.push(name); return; }
         const { symbol } = found, at = { home: row.home, name, depth: 0, generics: new Generics() };
         if (symbol === undefined) return leave("its default export is called " + found.elsewhere + " here");
@@ -101,13 +113,14 @@ class Description {
             if (symbol.flags & (S.Interface | S.TypeAlias)) return;
             const result = made[0].getReturnType().symbol;
             if (result?.name === name && result.flags & (S.Class | S.Interface)) return this.#type(row, result, access, name, at, leave, type);
-            return this.#calls(row, null, name, made, "new", access, at, null);
+            return this.#operations(row, exported, name, own => this.#calls(row, null, own, made, "new", access, at, null));
         }
         if (symbol.flags & (S.Interface | S.TypeAlias)) return leave("a value with the name of a type");
-        if (signatures.length > 0) return this.#calls(row, null, name, signatures, "function", access, at, null);
+        if (signatures.length > 0) return this.#operations(row, exported, name, own => this.#calls(row, null, own, signatures, "function", access, at, null));
         if ((symbol.flags & (S.Variable | S.Property | S.Accessor)) === 0) return leave("a namespace");
         // Only the object that a module exports as a whole can be written to.
-        this.#value(row, null, name, symbol, type, access, at, access.how === "member" && (symbol.flags & S.Property) !== 0);
+        const writable = access.how === "member" && (symbol.flags & S.Property) !== 0;
+        this.#operations(row, exported, name, own => this.#value(row, null, own, symbol, type, access, at, writable));
     }
 
     // A type that a program imports. The module where it is declared describes it.
@@ -224,7 +237,7 @@ class Description {
                 // The object keeps what it gets, so a value that is not copied has to be given to it.
                 const given = { text: field.form.copy ? field.form.text : "owned<" + field.form.text + ">", kind: field.form.kind, values: field.values };
                 row.facts.push(...values(maker, inputs.length, field.values), ...lent(maker, inputs.length, given));
-                inputs.push({ name: field.name, ...given });
+                inputs.push({ name: freeName(field.name, name => inputs.some(item => item.name === name) || type.item.members.some(item => item.name === name)), ...given });
             }
             fields.push({ name: field.name, optional: field.optional, convert: field.convert });
         }
