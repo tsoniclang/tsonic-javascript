@@ -1,4 +1,7 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Program } from "./program/build.mjs";
+import "./program/run.mjs";
 import { compile, exercise } from "./support/project.mjs";
 
 test("a union is copied where a test has excluded the members without a copy", () => {
@@ -29,4 +32,13 @@ test("a union is copied where a test has excluded the members without a copy", (
             return all;
         }
     ` }, { names: ["go"] }), 'assert.deepEqual([api.go(0), api.go(1)], ["x none none ", "other none none "]);');
+});
+
+test("a mistake of the output names the function, the type and the place", () => {
+    const program = new Program(), { int32 } = program, list = program.list(int32), holder = program.record("Holder", { items: list });
+    const code = program.code(), value = code.input(holder), out = code.output(holder);
+    code.writeConstant([value, ["field", 0, list], ["constant", program.number(0, "uint32"), int32]], program.number(1));
+    code.leave(out, code.copy(code.temporary(holder), [value]));
+    program.entry("twice", code.done("twice", out));
+    assert.throws(() => program.print(), /Internal error in the output of twice, for the type Holder main:3: The type has no copy/);
 });

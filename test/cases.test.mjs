@@ -16,8 +16,8 @@ const [{ build, compiler }, { caseFolder }, { judge }, { projectOf, readCases }]
 async function emit(program, root, names) {
     const options = api.createOptions(false);
     for (const name of names) api.selectName(options, root, name);
-    const { project, diagnostic } = api.emitJavaScript(program, options);
-    if (diagnostic !== null) return { failed: emissionReport(diagnostic) };
+    const emission = api.emitJavaScript(program, options), { project, diagnostic } = emission;
+    if (diagnostic !== null) return { failed: emissionReport(emission) };
     const folder = join(await caseFolder(), "out");
     await publish(folder, project, { source: fileURLToPath(new URL("../dist/runtime/", import.meta.url)) });
     return { folder, exports: project.exports };
@@ -57,7 +57,7 @@ test("every function of the accepted cases has an output that can be parsed", as
             const { program } = api.checkSource(build(api, projectOf(row)));
             if (program === null) continue;
             for (const position of api.programEntries(program).keys()) api.selectEntry(options, position);
-            const { project, diagnostic } = api.emitJavaScript(program, options);
+            const emission = api.emitJavaScript(program, options), { project, diagnostic } = emission;
             if (diagnostic === null) for (const file of project.files) parsed(file.text);
             else if (!refused.test(diagnostic.code + " " + diagnostic.message)) wrong.push(name + " " + diagnostic.message);
             emitted += 1;

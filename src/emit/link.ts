@@ -113,6 +113,8 @@ export class Link {
     private unassigned: Uint32Vector;
     private runtimeFiles: List<RuntimeFile>;
     private work: Work;
+    // The type whose function is written now, or null.
+    subject: TypeId | null;
     // The first limit that is exceeded.
     private problem: string | null;
     private problemAt: Origin | null;
@@ -144,6 +146,7 @@ export class Link {
         this.unassigned = new Uint32Vector(0xffff_ffff);
         this.runtimeFiles = createList<RuntimeFile>();
         this.work = new Work(null, 0);
+        this.subject = null;
         this.problem = null;
         this.problemAt = null;
     }
@@ -168,6 +171,9 @@ export class Link {
 
     // A function or a constant of the program is written next.
     begin(this: mut<Link>, origin: Origin): void { this.work = new Work(origin, 0); }
+
+    // The function or the constant that is written now, or that asked for what is written now.
+    cause(): Origin | null { return this.work.origin; }
 
     // Remembers that the module cannot be written.
     refuse(this: mut<Link>, message: string): void {
@@ -362,26 +368,33 @@ export class Link {
     private start<Row>(this: mut<Link>, request: Request | null): Id<Row> | null {
         if (request === null) return null;
         this.work = request.work;
+        this.subject = null;
         if (request.work.depth > deepest) this.refuse("Types are nested too deep");
         return new Id<Row>(request.row);
+    }
+
+    private startType(this: mut<Link>, request: Request | null): TypeId | null {
+        const type = this.start<TypeRow>(request);
+        this.subject = type;
+        return type;
     }
 
     // What has to be written next, or null.
     nextRelease(this: mut<Link>): TypeId | null {
         const next = this.releases.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextCopy(this: mut<Link>): TypeId | null {
         const next = this.copies.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextLoad(this: mut<Link>): TypeId | null {
         const next = this.loads.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextStore(this: mut<Link>): TypeId | null {
         const next = this.stores.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextExternal(this: mut<Link>): ExternalId | null {
         const next = this.externals.next();
@@ -389,7 +402,7 @@ export class Link {
     }
     nextObject(this: mut<Link>): TypeId | null {
         const next = this.objects.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextView(this: mut<Link>): DeliveryId | null {
         const next = this.views.next();

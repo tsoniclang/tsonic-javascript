@@ -1,6 +1,6 @@
 import type { Origin } from "@core/origin";
 import type { Program } from "@program/program";
-import type { ImplicitlyCopyable, uint32 } from "@platform/core";
+import { type Error, type ImplicitlyCopyable, move, type owned, type uint32 } from "@platform/core";
 
 class TargetCode implements ImplicitlyCopyable {
     readonly label: string;
@@ -14,6 +14,8 @@ export const codeRoot = new TargetCode("JS_ROOT");
 export const codeName = new TargetCode("JS_NAME");
 export const codeProvider = new TargetCode("JS_PROVIDER");
 export const codeLimit = new TargetCode("JS_LIMIT");
+// A mistake in this repository, and none of the program.
+export const codeInternal = new TargetCode("JS_INTERNAL");
 
 // The name of a source module and an offset in its text.
 export class SourceSite implements ImplicitlyCopyable {
@@ -36,6 +38,17 @@ export class JavaScriptDiagnostic implements ImplicitlyCopyable {
         this.code = code.label;
         this.message = message;
         this.site = site;
+    }
+}
+
+// An error that stopped the emission, and what was written then. Only the caller can read the text of the error.
+export class InternalError {
+    readonly diagnostic: JavaScriptDiagnostic;
+    readonly cause: Error;
+
+    constructor(diagnostic: JavaScriptDiagnostic, cause: owned<Error>) {
+        this.diagnostic = diagnostic;
+        this.cause = move(cause);
     }
 }
 

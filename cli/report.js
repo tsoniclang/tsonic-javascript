@@ -38,6 +38,6 @@ export function checkReport({ issue, limit, diagnostics }, hint = () => null) {
 }
 
 // The line for an emission without a project.
-export function emissionReport({ code, message, site }) {
-    return (site === null ? "" : site.source + "@" + site.start + " ") + code + " " + message;
+export function emissionReport({ diagnostic: { code, message, site }, internal }) {
+    return (site === null ? "" : site.source + "@" + site.start + " ") + code + " " + message + (internal ? ": " + internal.cause.message : "");
 }

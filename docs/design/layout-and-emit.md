@@ -548,6 +548,8 @@ The parser accepts 128 levels, but a chain of `else if` is one block deeper for 
 
 An expression has no limit, because a part of it gets a name (section 5).
 
+**A mistake in this repository** is reported as `JS_INTERNAL`, with the place and the name of the function or the constant that was written, and the type if it was a function for a type. `emit/module` catches every error of the emission for this.
+
 ## 10. Tests
 
 1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/program/build.ts` has the types, constants and functions of such a program, `body.ts` one body and its facts, and `client.ts` the output and the answers of `layout`. `test/objects.test.mjs` does this for objects and arrays, `test/views.test.mjs` for unions and interface values, `test/constants.test.mjs` for constants and modules, `test/keys.test.mjs` for loans with a key and for shared memory, `test/closure.test.mjs` for closures, `test/callee.test.mjs` for calls of function values and for each kind of capture in LLD 06 of the compiler.

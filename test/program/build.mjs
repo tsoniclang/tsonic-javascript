@@ -295,7 +295,7 @@ export class Program {
     // The output modules as a list of { path, text }.
     files() {
         const files = client.print(this.builder), refused = client.refused(files);
-        if (refused !== null) throw new Error(refused);
+        if (refused !== null) throw new Error(refused + (files.internal ? ": " + files.internal.cause.message : ""));
         this.runtime = Array.from({ length: client.runtimeCount(files) }, (_, at) => client.runtimeName(files, at));
         return Array.from({ length: client.fileCount(files) }, (_, at) => ({ path: client.filePath(files, at), text: client.fileText(files, at) }));
     }

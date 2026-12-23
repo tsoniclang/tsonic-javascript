@@ -14,7 +14,7 @@ import { Layout } from "../../src/layout/layout.js";
 import { concat, decimal } from "../../src/platform/format.js";
 import { printModule } from "../../src/printer/module.js";
 import { SuppliedLinks } from "../../src/selection/library.js";
-import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
+import { InternalError, JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
 import { connect } from "./links.js";
@@ -39,11 +39,14 @@ export class Output {
     files: List<JavaScriptFile>;
     runtime: RuntimeFiles;
     diagnostic: JavaScriptDiagnostic | null;
+    // The tests read its text.
+    internal: InternalError | null;
 
     constructor() {
         this.files = createList<JavaScriptFile>();
         this.runtime = new RuntimeFiles();
         this.diagnostic = null;
+        this.internal = null;
     }
 }
 
@@ -61,6 +64,11 @@ export function print(builder: owned<Builder>): Output {
         const tree = emitModule(whole, layout, links, file, output.runtime);
         if (is<JavaScriptDiagnostic>(tree)) {
             output.diagnostic = tree;
+            return move(output);
+        }
+        if (is<InternalError>(tree)) {
+            output.diagnostic = tree.diagnostic;
+            output.internal = move(tree);
             return move(output);
         }
         appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));

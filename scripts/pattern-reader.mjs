@@ -42,8 +42,8 @@ export async function patternReader(directory, frontend) {
         if (roots.some((row, index) => row === root && wanted[index][1] === name)) api.selectEntry(options, entry);
     }
     for (const { id, name } of api.externals(checked)) api.linkFunction(options, id, "native", "./platform.mjs", "named", name);
-    const { project, diagnostic } = api.emitJavaScript(checked, options);
-    if (diagnostic !== null) throw new Error(emissionReport(diagnostic));
+    const emission = api.emitJavaScript(checked, options), { project, diagnostic } = emission;
+    if (diagnostic !== null) throw new Error(emissionReport(emission));
     const emitted = new Map(project.files.map(row => [row.path, row.text]));
     const read = path => emitted.get(path) ?? readFile(at(directory, path.startsWith("runtime/") ? "" : "compiler", path), "utf8");
     const exported = project.exports.map(row => [row.module, [row.name]]);
