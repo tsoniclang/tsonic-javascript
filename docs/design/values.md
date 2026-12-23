@@ -218,29 +218,29 @@ It is used for every call and wherever the program uses the function as a value.
 
 ## 8. Files
 
-| File | Owns | State |
-| --- | --- | --- |
-| layout/shape | the form of an array, a list, a slice, an index and a position | written |
-| layout/shape, layout/fixed, layout/release, layout/thread | maps and sets in their answers | written |
-| emit/array | arrays and lists from their elements or with zeros, and the typed array of a number type | written |
-| emit/list | operations of a list | written |
-| emit/text | operations of a text and of a position, and `Join` | written |
-| emit/slice | a slice of the whole and of a part | written |
-| emit/map | operations of a map and a set | written |
-| emit/pattern | patterns and matches (section 10) | written |
-| emit/unknown | the operations of an `Unknown`: a test and a reading for each type | written |
-| emit/body | the step of a sequence, because it contains a block | written |
-| runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | written |
-| emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written |
-| runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | written |
-| runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | written |
-| runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | written |
-| runtime/position.mjs | `Position` | written |
-| runtime/map.mjs | entries, the cursor of a loop, and the operations of section 5 | written |
-| runtime/pattern.mjs, runtime/pattern-text.mjs | matches; a pattern from a text (section 10) | written |
-| runtime/sequence.mjs | `AsyncSequence` | written |
-| runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
-| runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
+| File | Owns |
+| --- | --- |
+| layout/shape | the form of an array, a list, a slice, an index and a position |
+| layout/shape, layout/fixed, layout/release, layout/thread | maps and sets in their answers |
+| emit/array | arrays and lists from their elements or with zeros, and the typed array of a number type |
+| emit/list | operations of a list |
+| emit/text | operations of a text and of a position, and `Join` |
+| emit/slice | a slice of the whole and of a part |
+| emit/map | operations of a map and a set |
+| emit/pattern | patterns and matches (section 10) |
+| emit/unknown | the operations of an `Unknown`: a test and a reading for each type |
+| emit/body | the step of a sequence, because it contains a block |
+| runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` |
+| emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) |
+| runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library |
+| runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice |
+| runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 |
+| runtime/position.mjs | `Position` |
+| runtime/map.mjs | entries, the cursor of a loop, and the operations of section 5 |
+| runtime/pattern.mjs, runtime/pattern-text.mjs | matches; a pattern from a text (section 10) |
+| runtime/sequence.mjs | `AsyncSequence` |
+| runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` |
+| runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` |
 
 *Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime.
 

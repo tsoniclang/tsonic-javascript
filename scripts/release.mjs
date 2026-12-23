@@ -19,6 +19,8 @@ const packages = [
     { name: "@tsonic/globals-js", folder: beside("globals-js"), files: library },
     { name: "@tsonic/javascript", folder: root, files: /^(command\/[a-z]+\.mjs|libraries\/[a-z]+\.mjs|dist\/((index|build)\.\w+|index\.d\.ts|LICENSE-tsonic\.md|runtime\/[a-z0-9-]+\.mjs|compiler\/platform\/([a-z]+\.js|package\.json)|(compiler|command)\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs)))$/ },
     { name: "tsumo", folder: beside("tsumo"), files: /^(src\/command\/web\.mjs|layouts\/[\w/.-]+\.(html|xml|txt)|out\/js\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs))$/ },
+    // It is not needed to use the others, so it can be published later or not at all.
+    { name: "tsonic", folder: beside("tsonic/launcher"), files: /^(start|program)\.mjs$/ },
 ];
 
 const environment = { ...process.env }, start = promisify(execFile);
@@ -89,6 +91,7 @@ async function program(at) {
     await run(at, "npm", "install", ...quiet, ...packages.map(row => row.name));
     const { version } = JSON.parse(readFileSync(join(at, "node_modules/@tsonic/javascript/package.json"), "utf8"));
     expect(await run(at, "npx", "tsonic-js", "--version"), `tsonic-js ${version}\n`, "The version of the command");
+    expect(await run(at, "npx", "tsonic", "js", "--version"), `tsonic-js ${version}\n`, "The version through the command tsonic");
     await run(at, "npx", "tsonic-js", "new");
     await run(at, "npx", "tsonic-js", "check");
     write(at, { "src/main.ts": `import { readFileSync, writeFileSync } from "node:fs";
@@ -128,7 +131,7 @@ try {
     // A cache of its own, so that no archive of an earlier run is taken.
     environment.npm_config_registry = `http://127.0.0.1:${server.address().port}/`;
     environment.npm_config_cache = join(work, "cache");
-    const [node, globals, compiler, generator] = packages;
+    const [node, globals, compiler, generator, launcher] = packages;
     for (const row of [node, globals, compiler]) rows.push(await pack(row, row.folder, output));
     // tsumo is built by the packages of this release, from its commit.
     const tsumo = join(work, "tsumo");
@@ -137,6 +140,7 @@ try {
     await run(tsumo, "tar", "xf", join(work, "tsumo.tar"));
     await run(tsumo, "npm", "install", "--no-package-lock", ...quiet);
     rows.push(await pack(generator, tsumo, output));
+    rows.push(await pack(launcher, launcher.folder, output));
     const user = join(work, "user");
     await program(user);
     await site(user);
@@ -144,7 +148,7 @@ try {
     console.log("");
     for (const row of rows) console.log(`${row.name} ${row.version}: ${row.entryCount} files, ${Math.round(row.size / 1000)} kB, ${Math.round(row.unpackedSize / 1000)} kB unpacked`);
     console.log("\nPublish in this order:");
-    for (const row of rows) console.log("npm publish " + row.archive);
+    for (const row of rows) console.log("npm publish " + row.archive + (row.name === launcher.name ? "    # optional" : ""));
 } finally {
     server.close();
     server.closeAllConnections();

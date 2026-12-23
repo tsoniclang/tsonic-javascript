@@ -243,6 +243,7 @@ The only code that produces JavaScript text.
 | words.ts | reserved words, valid identifiers, quoting |
 | repeats.ts | for each `Tail` the depth at which it was printed last, and a text for it and some statements after it if it was printed twice at this depth |
 | numbers.ts | text of numeric literals |
+| strength.ts | where parentheses are needed |
 | code.ts | expressions, statements and functions. They contain each other, so they are one class; everything that does not recurse is in the files above. |
 | module.ts | imports, items, exports |
 
@@ -508,6 +509,34 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for links in `library
 9. **Waiting.** `test/waiting.test.mjs` runs programs with tasks and sequences and closes them at each point where they wait. `test/async.test.mjs` does it for async sequences, and `test/start.test.mjs` for the program itself.
 10. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
 11. **Size and speed.** `test/cost.test.mjs` runs the loops of [test/cost](../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
+
+### Files
+
+Every file is named here or in the design of [the command](command.md), [the reader](libraries.md) or [the comparison](comparison.md). `test/structure.test.mjs` compares the names with the disk.
+
+| File in `test` | Subject |
+| --- | --- |
+| structure.test.mjs | folders, imports, sizes, and the files of the designs |
+| output.test.mjs, with `output/` | the printer: generated trees, names, parentheses, numbers, texts |
+| runtime.test.mjs, with `runtime/thread.mjs` | each file of the runtime, and the catalog |
+| project.test.mjs, with `project/` | selection, links, manifest and messages, for programs built by hand |
+| body.test.mjs, number.test.mjs, layout.test.mjs, callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls |
+| scope.test.mjs, release.test.mjs, order.test.mjs | random bodies: what each way out releases, and in which order |
+| update.test.mjs, keys.test.mjs, copies.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, constants, literals of objects |
+| programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, loans |
+| cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans |
+| views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records |
+| elements.test.mjs, values.test.mjs, slices.test.mjs | arrays, lists, maps, texts, slices |
+| dispatch.test.mjs, interfaces.test.mjs, specialization.test.mjs | interface values, one body for each closed type |
+| suspension.test.mjs, waiting.test.mjs, async.test.mjs, start.test.mjs | tasks and sequences, and the start of a program |
+| shared.test.mjs, thread.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` |
+| module.test.mjs, exports.test.mjs, loading.test.mjs | the modules of the output, what they export, loading them |
+| cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output |
+| examples.test.mjs, f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program |
+| cost.test.mjs, with `cost/` | size and speed |
+| declarations.test.mjs, dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources |
+| command.test.mjs, command-js.test.mjs, with `command/` | [the command](command.md) |
+| replay.test.mjs, with `replay/` | [the comparison](comparison.md) |
 
 The tests of whole programs include these observations in the same files as their shorter examples.
 
