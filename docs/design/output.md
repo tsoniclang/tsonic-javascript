@@ -370,7 +370,7 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 
 ### The interface of the package
 
-`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes.
+`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes. A position that is not an unsigned number of 32 bits is a `RangeError` in the call that gets it, and nothing after `src/index.ts` checks that again. A position without a row gives a diagnostic or an unused binding, as described below.
 
 | Function | Does |
 | --- | --- |
