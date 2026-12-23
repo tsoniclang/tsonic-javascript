@@ -33,7 +33,16 @@ npm ci --ignore-scripts
 npm test
 ```
 
-The other three repositories have `npm test` too. Their README says how.
+The first command that builds downloads the published compiler that `tsonic` starts from, and keeps it in `tsonic/.temp/bootstrap`.
+
+The two libraries are tested with the command that was built here:
+
+```sh
+export TSONIC_JS="$PWD/dist/command/start.mjs"
+cd ../node-js && npm test
+cd ../globals-js && npm test
+cd ../tsonic-js
+```
 
 ## 3. Archives
 
@@ -51,6 +60,15 @@ This writes the five archives into the new folder `../archives` and checks them.
 - the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, `tsonic js` starts the same command, the program runs, the programming interface is loaded, and `tsumo` makes a small site.
 
 Packages of others, such as `typescript`, come from the registry that npm is set to. At the end the script prints the sizes and the commands for the next step.
+
+`tsumo` needs versions that npm does not have yet, so `npm install` cannot work there before the release. Its tests run with the archives:
+
+```sh
+cd ../tsumo
+npm install --no-save --no-package-lock --ignore-scripts ../archives/tsonic-node-js-0.1.0.tgz ../archives/tsonic-globals-js-0.1.0.tgz ../archives/tsonic-javascript-0.3.0.tgz
+npm test
+cd ../tsonic-js
+```
 
 ## 4. Publish
 
@@ -77,6 +95,23 @@ npx tsonic-js new
 npx tsonic-js build
 ```
 
-npm does not find a new version as long as it is younger than `min-release-age` in the settings of the user.
+### In the first days
+
+A user can tell npm to take only versions of a certain age, for example with `min-release-age=7` in `~/.npmrc`. npm does not set this itself. Such a user sees one of these results until our versions have that age:
+
+| Command | Result |
+| --- | --- |
+| `npm install @tsonic/javascript`, and no version is old enough | `ENOVERSIONS`: `No versions available for @tsonic/javascript` |
+| the same, and 0.2.0 is old enough | npm installs 0.2.0 and says nothing |
+| `npm install @tsonic/javascript@0.3.0` | `ETARGET`: `No matching version found for @tsonic/javascript@0.3.0 with a date before …` |
+| `npm install tsonic` | npm installs 0.0.84, which is something else, and says nothing |
+
+The user can wait, or make an exception for our packages:
+
+```sh
+npm install --save-dev '--min-release-age-exclude=@tsonic/*' @tsonic/javascript
+```
+
+The pattern has to be `@tsonic/*`, because `@tsonic/javascript` needs `@tsonic/node-js` of the same day. For `tsumo` and `tsonic` it is one more `--min-release-age-exclude` with that name. `npx tsonic-js --version` shows which version was installed.
 
 The first build of `tsonic` starts from a published compiler, which [its guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#starting-compiler) names. A new release does not change that.
