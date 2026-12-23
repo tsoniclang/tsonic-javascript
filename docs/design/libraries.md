@@ -9,7 +9,7 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | File | Owns | Excludes |
 | --- | --- | --- |
 | libraries/package.mjs | the package that a file belongs to, and the identity of an installed package. It needs no TypeScript, because the command uses it for Tsonic libraries too. | names of modules |
-| libraries/find.mjs | from a name and a folder to the installed package: folder, version, file with the types; and whether Node finds a given file by a name | types |
+| libraries/find.mjs | from a name and a folder to the installed package: folder, version, file with the types, format of the file that Node loads; and whether Node finds a given file by a name | types |
 | libraries/program.mjs | the TypeScript program for the packages that are asked for, their exports and how each one is reached | Tsonic text |
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
 | libraries/generics.mjs | what a type parameter stands for | forms |
@@ -24,7 +24,8 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 ## 2. Finding
 
 1. A name that Node itself has (`fs`, `node:fs`) is Node's module. Its types come from `@types/node` in the project. If that is missing, the answer says so and names the package.
-2. Any other name is looked up as Node does for an `import`, from the folder of the package that asks.
+2. Any other name is looked up as Node does for an `import`, from the folder of the package that asks: once for the file with the types, and once for the file that Node loads. `exports` can name different types for `import` and `require`, and `typesVersions` other ones for a version of TypeScript. The source that asks is a module, so the types for `import` count. The second file is not run. Its format is that of its ending, else the `type` of its package, else whether it has the syntax of a module.
+    A name that begins with `js:` belongs to our package `@tsonic/globals-js`. If it is not installed, the answer names it.
 3. **Identity:** the name, the version, and the place of the package relative to the folder of the application. So two copies of one version are two libraries, and the ids do not contain a path of the computer.
 4. **Content:** a digest of `package.json` and of all files with types of this package that were read. `contentOf(origin)` computes it again from the disk, so that the command sees whether a package was changed after it was described.
 
@@ -47,8 +48,21 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 
 - **Home.** A type is declared in the module where the package declares it: the module `node:fs` for `Stats`, a file for a type of a package, `global` for a type without a module. `fs/promises` refers to the same `Stats`.
 - **Names.** A type inside a namespace is `Outer_Inner`. A type without a name is called after its place: `readFileSync_options` for the input `options` of `readFileSync`, `f_result` for a result. A second one with the same name gets `_2`, in the order of the signatures. A program can import these names too, if something that it imports needs them: `import { readFileSync, readFileSync_options_2 } from "node:fs"`.
-- **An export without a name** (`export default`, `export =`) has the name of its declaration: `import { MarkdownIt } from "markdown-it"`. If that name is an export already, or if there is none, it is left out.
-- **How an export is reached** is part of the link: by its name; as a member of the object that a CommonJS module exports; as that object itself; as the default export. The values of Node's modules are always read as members, because the import of a name only copies the value at the start.
+- **An export without a name.** Tsonic has no `import a from "…"`. So what a module exports with `export default` or `export =` gets the first of these names that no other export of the module has:
+    1. the name of its declaration: `import { MarkdownIt } from "markdown-it"`, also for `export default function greet()` and `export { greet as default }`. `_default` is no such name: the compiler of TypeScript writes it for an expression.
+    2. the last part of the name in the import, with `_` for each character that a name cannot have: `import { cool_words } from "@scope/cool-words"`.
+
+    If both are taken, it is left out. If a program imports the second name and the export has the first one, the finding says so: `its default export is called e here`. A type of a class without a name is `Default`.
+- **How an export is reached** is part of the link. There are two ways: `named`, an export of the module with its name, and `member`, a member of the default export. The default export of a module is its export with the name `default`, and Node gives a CommonJS module exactly one: the object `module.exports`. The format of the file that Node loads decides, not only that of the file with the types, because many packages have one file with types for both formats:
+
+    | Types | File of Node | A name `a` | `export default` | `export =` |
+    | --- | --- | --- | --- | --- |
+    | CommonJS | CommonJS | member `a` | member `default` | named `default` |
+    | module | CommonJS | member `a` | named `default` | |
+    | both | module | named `a` | named `default` | named `default` |
+
+    So `export =` is always the default export, for a function with properties, a class and an object. Its properties are members of the same object. The values of Node's modules are always read as members, because the import of a name only copies the value at the start.
+- **A package that has only types** has nothing to load. Its types can be used, and its functions and values are left out with this reason.
 
 ## 4. Forms
 

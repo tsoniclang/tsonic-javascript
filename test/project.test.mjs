@@ -266,7 +266,7 @@ test("a function of a library is written once in each module that uses it, and i
     const result = { form: "function", specifier: "../provider.mjs", values: [["same", 0]] };
     project.link("print", result);
     project.link("open", { ...result, access: "member", name: "other" });
-    project.link("last", { ...result, access: "default", name: "default" });
+    project.link("last", { ...result, access: "named", name: "default" });
     const output = project.done(), files = texts(output);
     assert.equal(files["module0.mjs"].match(/^import .*provider/gm).length, 1);
     assert.equal(files["module1.mjs"].match(/^function print/gm).length, 1);

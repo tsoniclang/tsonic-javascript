@@ -34,6 +34,8 @@ const lent = (id, index, item) => /^\(?(?:owned<|(?:string|float64|boolean|null|
 // A library can call a function at any time and any number of times, on the thread of the program, and its errors can be handled.
 const callable = (id, subject, position) => [["stateCalls", id, subject, position, true, true, true, false, true], ["stateFact", id, subject, position, "accepts", "native"]];
 
+const unloaded = "the package has only types, and no file that Node can load";
+
 class Description {
     objects = new Set();
     #modules = new Map();
@@ -83,13 +85,17 @@ class Description {
     #export(row, library, found, name) {
         const leave = reason => this.#omit(row, null, name, null, reason);
         if (found === undefined) { row.absent.push(name); return; }
-        const { symbol } = found, access = { module: library.native, types: library.types, ...found.access }, at = { home: row.home, name, depth: 0, generics: new Generics() };
+        const { symbol } = found, at = { home: row.home, name, depth: 0, generics: new Generics() };
+        if (symbol === undefined) return leave("its default export is called " + found.elsewhere + " here");
+        // A package that has only types has nothing to load.
+        const access = library.format === null ? null : { module: library.native, types: library.types, ...found.access };
         if (symbol.flags & (S.Enum | S.EnumMember)) return leave("an enumeration");
         if (symbol.flags & (S.Class | S.Interface | S.TypeAlias)) this.#type(row, symbol, access, name, at, leave);
         if (symbol.flags & S.Class || (symbol.flags & (S.Value | S.Accessor)) === 0) {
             if ((symbol.flags & (S.Class | S.Interface | S.TypeAlias)) === 0) leave(symbol.flags & S.Namespace ? "a namespace" : "no function, type or value");
             return;
         }
+        if (access === null) return leave(unloaded);
         const type = this.checker.getTypeOfSymbol(symbol), made = type.getConstructSignatures(), signatures = type.getCallSignatures();
         if (made.length > 0) {
             if (symbol.flags & (S.Interface | S.TypeAlias)) return;
@@ -241,9 +247,10 @@ class Description {
         if (value !== undefined) {
             const made = value.type.getConstructSignatures().filter(item => !(item.declaration && ts.getCombinedModifierFlags(item.declaration) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)));
             const abstract = value.type.symbol?.valueDeclaration !== undefined && (ts.getCombinedModifierFlags(value.type.symbol.valueDeclaration) & ts.ModifierFlags.Abstract) !== 0;
-            if (made.length === 0 || abstract) leave("constructor", "no constructor that a program can call");
+            if (value.access === null) leave("constructor", unloaded);
+            else if (made.length === 0 || abstract) leave("constructor", "no constructor that a program can call");
             else this.#maker(row, own, type, made, value.access, at);
-            for (const item of checker.getPropertiesOfType(value.type)) {
+            for (const item of value.access === null ? [] : checker.getPropertiesOfType(value.type)) {
                 if (!this.spelled.has(item.name) || item.flags & S.Prototype || hidden(item)) continue;
                 const shape = checker.getTypeOfSymbol(item), signatures = shape.getCallSignatures();
                 if (signatures.length > 0) this.#calls(row, own, item.name, signatures, "static", value.access, { ...at, name: at.name + "_" + item.name }, value.type);

@@ -66,8 +66,7 @@ export class Carrier {
 
     async #target({ module, how, name }) {
         const space = await this.load(module);
-        if (how === "named") return [space, name];
-        return how === "member" ? [space.default, name] : [space, "default"];
+        return [how === "member" ? space.default : space, name];
     }
 
     // Calls the declaration with this text in a module. The first input of a member is its object. `types` has the conversions of the type arguments.

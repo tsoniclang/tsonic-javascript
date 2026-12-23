@@ -379,9 +379,8 @@ Something is **linked** if a module other than its own needs it. A hook is neede
 
 | Access | Import | Reference |
 | --- | --- | --- |
-| `named` | `import { f } from "m"` | `f` |
+| `named` | `import { f } from "m"`, also with `default` for `f` | `f` |
 | `member` | `import m from "m"` | `m.f` |
-| `default` | `import f from "m"` | `f` |
 | `object` | none | `a.f`, where `a` is the first input. It has no conversion, and the inputs behind it are those of the call. |
 
 A static function has a second name behind the access: the class is reached as above, and the function is a member of it.

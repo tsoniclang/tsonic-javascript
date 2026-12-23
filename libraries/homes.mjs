@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { instanceOf, packageOf, placeOf } from "./package.mjs";
-import { plainSymbol } from "./program.mjs";
+import { nameOf, plainSymbol } from "./program.mjs";
 
 export const digest = (...parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
 
@@ -74,7 +74,7 @@ export class Homes {
 
     // The module where a symbol is declared, and its name there with the namespaces around it.
     of(symbol) {
-        const start = symbol.declarations[0], names = [symbol.name];
+        const start = symbol.declarations[0], names = [nameOf(symbol) ?? "Default"];
         for (let node = start.parent; ; node = node.parent) {
             if (ts.isSourceFile(node)) {
                 const owner = this.#package(node), own = ts.isExternalModule(node);

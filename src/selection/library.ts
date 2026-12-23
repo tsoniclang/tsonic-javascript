@@ -49,7 +49,6 @@ export const formMake = new LinkForm("make", false);
 
 export const accessNamed = new LinkAccess("named");
 export const accessMember = new LinkAccess("member");
-const accessDefault = new LinkAccess("default");
 // A member of the first input.
 export const accessObject = new LinkAccess("object");
 
@@ -68,7 +67,6 @@ export function formOf(text: string): LinkForm {
 export function accessOf(text: string): LinkAccess {
     if (text === accessNamed.label) return accessNamed;
     if (text === accessMember.label) return accessMember;
-    if (text === accessDefault.label) return accessDefault;
     if (text === accessObject.label) return accessObject;
     throw unknown("access of a link", text);
 }

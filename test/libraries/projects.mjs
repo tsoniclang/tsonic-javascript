@@ -30,6 +30,7 @@ export function project(context, packages) {
         mkdirSync(at, { recursive: true });
         writeFileSync(join(at, "package.json"), JSON.stringify({ name, version, type: "module", exports: { types: "./index.d.ts", default: "./index.js" } }));
         writeFileSync(join(at, "index.d.ts"), types);
+        writeFileSync(join(at, "index.js"), "");
     }
     return made;
 }
