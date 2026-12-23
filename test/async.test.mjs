@@ -141,3 +141,21 @@ test("100,000 items that are ready need no more stack than one, also through a s
         export async function sum(): Task<int32> { let all: int32 = 0; for await (const n of through(100000)) { all = (all + n) % 1000003; } return all; }
     `, ["sum"], helpers + "assert.deepEqual(await received(api.sum()), { ok: true, value: 4999950000 % 1000003 });\n");
 });
+
+test("an input that an async arrow leaves out ends once with the task, also after an error or if the task is closed", () => {
+    traced(common + `
+        async function use(call: (n: owned<int32>, first: owned<Token>, second: owned<Token>) => Task<int32>): Task<int32> { return await call(1, new Token(4), new Token(5)); }
+        export async function short(fails: owned<boolean>): Task<int32> { return await use(async n => { const own = new Token(3); if (fails) await fail(2); return await step(n) + own.id; }); }
+        export async function long(fails: owned<boolean>): Task<int32> { return await use(async (n, first, second) => { const own = new Token(3); if (fails) await fail(2); return await step(n) + own.id; }); }
+    `, ["short", "long"], helpers + `
+        for (const call of [api.short, api.long]) {
+            assert.deepEqual(await received(call(false)), { ok: true, value: 4 });
+            events(3, 5, 4);
+            const { ok, value } = await received(call(true));
+            assert.deepEqual([ok, value.message], [false, "own"]);
+            events(2, 3, 5, 4);
+            call(false).close();
+            events(3, 5, 4);
+        }
+    `);
+});

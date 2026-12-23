@@ -76,7 +76,8 @@ class Writer {
     parameters(this: mut<Writer>): IdList<Binding> {
         let result = new IdList<Binding>();
         const rows = this.source.code.body.inputs;
-        for (let position: uint32 = 0; position < rows.count; position += 1) {
+        const count = this.needed();
+        for (let position: uint32 = 0; position < count; position += 1) {
             const slot = this.source.code.body.rows.pool.at(rows, position);
             const name = this.source.name(slot);
             const binding = this.frame.link.tree.bindings.add(new Binding(name));
@@ -97,6 +98,21 @@ class Writer {
             this.out = out;
         }
         return move(result);
+    }
+
+    // The inputs up to the last one that has a name or that the body uses or releases. The caller gives all of them.
+    private needed(): uint32 {
+        const rows = this.source.code.body.inputs;
+        if (this.source.returnsKey()) return rows.count;
+        let count = rows.count;
+        while (count !== 0) {
+            const slot = this.source.code.body.rows.pool.at(rows, count - 1);
+            const row = this.source.slot(slot);
+            if (this.source.name(slot) !== null || this.homes.at(slot) !== null) return count;
+            if (row.content.owned() && this.source.layout.releasing.has(row.type)) return count;
+            count -= 1;
+        }
+        return count;
     }
 
     start(this: mut<Writer>): void {
