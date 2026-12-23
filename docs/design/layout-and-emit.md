@@ -62,7 +62,8 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, th
 | emit/closing | which handlers an error passes while the body is closed, and the variable for it | |
 | emit/constant | constants as expressions, and constants of a module | |
 | emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
-| emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory`, tables and shared constants. | |
+| emit/library | the function of a module for a function of a library: conversions, the call, the error ([values.md](values.md), section 7) | which link a function has |
+| emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
 | emit/body | one body: operations in order | |
 | emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
 
@@ -145,7 +146,7 @@ A loan for change is one of two:
 An edge goes from a node to the node that a loan is passed on to. A node needs an address if
 - an operation writes or moves the whole referent through it, or
 - a node that it is passed on to needs one, or
-- it belongs to an external function. Their convention is always base and key.
+- it belongs to a function without a body. A native file always gets a base and a key, and a library has no such loans.
 
 A function that a caller outside the program can use passes the key as well if it has an address, whatever its callers inside do. The manifest says which inputs are addresses.
 
@@ -194,7 +195,7 @@ In the graph such a loan passes on what it needs without needing it: if the whol
 
 | Target | Output |
 | --- | --- |
-| instance, external function | the binding from `emit/link` |
+| instance, function without a body | the binding from `emit/link` |
 | function value | the value |
 | position of an interface | `shape.draw(shape.value, …)`. The interface value is used twice, so it gets a name first. |
 | create `Shared`, `Atomic`, `Mutex` | `share(value)`, `createAtomic(Int32Array, value)`, `createMutex(size, store, value)` |
@@ -471,7 +472,7 @@ A finalizer can leave to a loop outside of it. JavaScript then ends the closing 
 
 ## 8. Modules
 
-A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `selection/links`. An external function is imported from its provider. A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name. The frames of a function and of the closures inside it share this knowledge, because a closure uses the bindings of the function.
+A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `selection/links`. A function of a native file is imported from there. For a function of a library the binding is the function that `emit/library` writes ([values.md](values.md), section 7). A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name. The frames of a function and of the closures inside it share this knowledge, because a closure uses the bindings of the function.
 
 For each type function, table and shared constant it returns a binding at the first request and remembers that it has to be written. `emit/helper` writes them after the bodies, until nothing is left.
 

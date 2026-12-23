@@ -15,8 +15,8 @@ diff -qr .temp/first .temp/second
 The released compiler 0.2.0 writes `dist/compiler`. The compiler in `dist` writes `.temp/first`, whose text is different,
 because the output of this compiler is different. From then on each compiler must write the same files as the one before.
 
-`.temp/input` has the source of the frontend and the declarations of its external functions. The scripts add the source
-of this repository. Each step loads the platform files in a fresh Node process and compares their digests, the exported
+`.temp/input` has the source of the frontend and, in `project.json`, the functions without a body with their names and rules.
+The scripts add the source of this repository. Each step loads the platform files in a fresh Node process and compares their digests, the exported
 names and the number of arguments. A file that prints
 nothing when it is loaded can still do something, so `runtime/node.json` has the digests of the reviewed files only.
 

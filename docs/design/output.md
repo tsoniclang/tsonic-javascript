@@ -75,9 +75,9 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         union.ts              the tag of each arm
         view.ts               the names in an interface value
       selection/              what is emitted, into which file, under which name
-        bindings.ts           external functions and what implements them
         diagnostic.ts         why a program cannot be emitted
         exports.ts            the functions that the caller can use
+        library.ts            how the output reaches functions without a body
         links.ts              names between modules
         locks.ts              whether the output can use a `Mutex`
         modules.ts            which module becomes which file
@@ -101,6 +101,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         helper.ts             functions for one type
         homes.ts              where each slot is declared
         levels.ts             blocks and `try` blocks as one tree
+        library.ts            a function of a library, and what it takes and gives
         link.ts               bindings for what a module refers to
         literal.ts            which objects are written as one literal
         memory.ts             load and store in shared memory
@@ -270,7 +271,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
 | sequence.mjs | `startSequence(frame, releaseItem, releaseInputs)`, `Item` | |
 
-`…` stands for `operation, site, start, end`, as in `fault.mjs`. The last eight are written and tested, and `emit` does not use them yet ([values.md](values.md), section 8).
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. Of the last eight, `emit` uses `textFrom` and `errorFrom` of `library.mjs`. The others are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 
@@ -300,12 +301,12 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| selection/options.ts | what the caller selects, one choice after the other: exports, bindings, main thread or worker | whether the selection is valid |
+| selection/options.ts | what the caller selects, one choice after the other: exports, links, main thread or worker | whether the selection is valid |
 | selection/diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
 | selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
 | selection/reach.ts | which functions, module constants and external functions those need, and which of them are used in another module | the text of anything |
 | selection/operands.ts | the constants and module constants that one operation reads | what the blocks inside it read |
-| selection/bindings.ts | an external declaration and the module function that implements it, with its evidence; code JS_PROVIDER | loading or running it |
+| selection/library.ts | a function without a body and the export that implements it, with the form of the call and the conversions; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
 | selection/locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
 | selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
@@ -315,7 +316,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | project/manifest.ts | the data of `manifest.json` | writing it |
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 
-    options -> exports -> reach -> bindings, modules -> links -> layout -> locks -> emit, printer -> files, manifest
+    options -> exports -> reach -> library, modules -> links -> layout -> locks -> emit, printer -> files, manifest
 
 Every step before `emit` is finished for the whole program first. If one of them finds an error, nothing is emitted.
 
@@ -334,7 +335,7 @@ Every step before `emit` is finished for the whole program first. If one of them
 
 The last two name the declaration of the function as the place. The others come from the options and have no place.
 
-**What is emitted.** `Program` contains what any root can reach. The output contains what the selected exports reach, so a function that nobody selected needs no binding. `Reach` starts at the exports and reads each body once, in the order in which bodies are found. A body needs
+**What is emitted.** `Program` contains what any root can reach. The output contains what the selected exports reach, so a function that nobody selected needs no link. `Reach` starts at the exports and reads each body once, in the order in which bodies are found. A body needs
 1. the functions that it calls and the external functions that it calls;
 2. functions inside its constants and inside the module constants that it reads;
 3. the bodies of its closures;
@@ -345,15 +346,40 @@ All operations of a body count, also those that control cannot reach. `emit` mus
 
 Something is **linked** if a module other than its own needs it. A hook is needed by the module that releases the type, because the type functions are not shared between modules. A module constant with parts is built once in its own module or again at each use (see the copy rules of `layout`). So the functions inside it count for both modules.
 
-**Bindings.** Each external function that is used needs exactly one binding with the revision of its contract. Bindings for other functions are ignored. If an input or the result is a loan for change, the convention must be `Locations`. The evidence must be complete, inert and made for the selected thread. The first external function in the order of use that fails is reported at that use. A module that uses an external function imports it directly from the provider. The module that declares it is not involved.
+**Functions without a body.** Each one that is used needs exactly one link with its id. Links for other functions are ignored. The caller gives a link in rows: first the function, then its conversions.
+
+| Form of a link | Call | Conversions |
+| --- | --- | --- |
+| `native` | a function of a native file, `f(a, b)`. A loan for change is a base and a key. | none: the function takes the values of the program as they are |
+| `function` | `f(a, b)` | one for each input, one for the result |
+| `read` | `f`, a value that is read at each call | one for the result |
+| `write` | `m.f = a` | one for the input, one for the result, which is nothing |
+
+| Access | Import | Reference |
+| --- | --- | --- |
+| `named` | `import { f } from "m"` | `f` |
+| `member` | `import m from "m"` | `m.f` |
+| `default` | `import f from "m"` | `f` |
+
+| Conversion | Parts | Meaning ([libraries.md](libraries.md), section 7) |
+| --- | ---: | --- |
+| `same` | 0 | the value |
+| `text` | 0 | a text |
+| `null`, `undefined` | 1 | absence, and what the library gets for it |
+| `function` | inputs + 1 | a function: the conversions of its inputs, then the one of its result |
+| `union` | any | one of several, told apart by their conversions |
+
+A conversion is followed by its parts, so a list of rows is enough and no row refers to another one. `selection/library` follows the rows once for each link that is used. Members of an object, lists, bytes, tasks and plain data get their rows with the classes of a library.
+
+The first function in the order of use that fails is reported at that use.
 
 | Message of JS_PROVIDER | Case |
 | --- | --- |
-| Duplicate binding for N | more than one |
-| Expected a binding for N at R | none, or for another revision |
-| Mutable operation requires a Locations binding for N | a loan for change with the convention `Values` |
-| Missing P loading evidence for N | evidence for the other thread |
-| Incomplete Node loading evidence for N | not inert, or a text without content |
+| N has no link | none with its id |
+| N has two links | more than one |
+| N has a link that does not fit its inputs | another number of conversions, or a loan for change in a form other than `native` |
+
+A module that uses such a function imports it itself. The module that declares it is not involved.
 
 **Locks.** `Reach` collects the first operation that creates or locks each type of `Mutex`. The operation is the place of the message.
 
@@ -377,28 +403,27 @@ The names for the caller come first and are never changed. A linked function tha
 | --- | --- |
 | `modules.at(file)` | `OutputModule { module, path, functions, constants }`: what to define, in the order of the program |
 | `instance(from, id)`, `constant(from, id)` | `ImportLink { specifier, name }`, or null if it is in the module `from` |
-| `external(id)` | the `ImportLink` of the provider |
+| `functions.at(id)` | the `FunctionLink` of a function without a body |
 | `exports(file)` | rows `ExportLink { target, name }`. A target in the module becomes an `Export`. A function of another module becomes a `Reexport` of its `ImportLink`. |
 
 **Result.** `JavaScriptEmission { project, diagnostic }`, where one is null. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only.
 
-The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A binding has the module name and offset of its declaration, then the data of the caller.
+The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use.
 
 **The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
 
 ### The interface of the package
 
-`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes. A position that is not an unsigned number of 32 bits is a `RangeError` in the call that gets it, and nothing after `src/index.ts` checks that again. A position without a row gives a diagnostic or an unused binding, as described below.
+`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes. A position that is not an unsigned number of 32 bits is a `RangeError` in the call that gets it, and nothing after `src/index.ts` checks that again. A position without a row gives a diagnostic. A text that is none of those listed here is an error of the caller and throws.
 
 | Function | Does |
 | --- | --- |
 | `createOptions(worker)` | `JavaScriptOptions` without a choice |
 | `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
 | `selectEntry(options, entry)` | adds an entry of the program by its position |
-| `externals(program)` | the external functions that the program can reach: `ExternalSite { instance, source, start, name, locations, arity }`. `instance` and `source` are the package and the name of the module. `locations` says that the binding must have the convention `Locations`. `arity` is the number of arguments the function gets then: one for each input, one more for each loan for change, and one more if the result is one. |
-| `providerFunction(specifier, symbol, locations)` | the function that implements an external one |
-| `loadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker)` | the evidence for it |
-| `bindExternal(options, external, revision, target, evidence)` | adds a binding. `external` is a position in `externals(program)`. |
+| `externals(program)` | the functions without a body that the program can reach: `ExternalSite { id, instance, source, start, name, locations, arity }`. `instance` and `source` are the package and the name of the module, `start` is the offset of the declaration there. `locations` says that the function gets a base and a key for some input or result. `arity` is the number of arguments that it gets then: one for each input, one more for each loan for change, and one more if the result is one. |
+| `linkFunction(options, id, form, specifier, access, name)` | adds a link |
+| `linkValue(options, kind, parts)` | adds the next conversion of the last link |
 | `emitJavaScript(program, options)` | `JavaScriptEmission` |
 
 Options are used for one program. A result contains only texts, numbers, truth values, null, and lists of them, so a caller can write it as JSON without a function for each field. `compiler/target.d.ts` declares all of it for TypeScript, and a test compares its functions with those of `src/index.ts`.
@@ -408,16 +433,16 @@ The files of the package that are not compiled:
 | File | Owns |
 | --- | --- |
 | cli/driver.js | the arguments, the order of the steps, the exit code |
-| cli/collect.js, project.js | making a project in rounds of questions and answers; one module, one binding, the limits of the command |
-| cli/support.js, describe.js, links.js | the answer of the reader as calls of the frontend, and the table of links |
+| cli/collect.js, project.js | making a project in rounds of questions and answers; one module, the limits of the command |
+| cli/support.js, describe.js, links.js | the answer of the reader as calls of the frontend and of the backend |
 | cli/sources.js, package.js, files.js, libraries.js, npm.js | the answers for files on the disk: `tsonic.json`, the file of a module, installed Tsonic libraries, the question to the reader for npm |
 | cli/report.js | the lines that say why a check or an emission has no result |
-| cli/manifests.js | the files for contracts and providers, as data that is checked |
+| cli/rules.js, native.js | native files: their rules, their exports and their links |
 | cli/messages.js | an explanation for each code |
 | cli/publish.js | writing the output: files, runtime, manifest. The folder appears complete or not at all. A build replaces the output of an earlier one. |
 | runtime/node.json | the platform files that are approved for the compiler itself |
-| scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, `cli`, and the runtime files in `dist/runtime` |
-| scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text, and the files of the frontend that they import as `@folder/name` |
+| scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, `cli`, and the runtime files in `dist/runtime`. Only `target.mjs` has the form in which that compiler takes the functions on text. |
+| scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text with their rules, and the files of the frontend that they import as `@folder/name` |
 | scripts/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted. All files are roots. |
 | scripts/generate.mjs | emitting the compiler with its platform |
 | scripts/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../rebuild.md): the first uses the installed package, the second an emitted compiler |
@@ -425,13 +450,11 @@ The files of the package that are not compiled:
 | scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
 | scripts/check-dist.mjs | that `dist` belongs to the sources, before packing |
 
-The command and the scripts make a project with `cli/collect.js`, as [command.md](command.md) describes. `cli/collect.js`, `cli/project.js` and `cli/report.js` get the functions of the compiler as an input, so they work with any generation of it. The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Their bindings go to `./platform.mjs` with the declared name. `locations` and `arity` of each external function are compared with the function that the platform has.
-
-A provider for an external function that the program does not reach is not an error, but its place has to be a declaration in the contracts. So a wrong offset is always reported.
+The command and the scripts make a project with `cli/collect.js`, as [command.md](command.md) describes. `cli/collect.js`, `cli/project.js` and `cli/report.js` get the functions of the compiler as an input, so they work with any generation of it. The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Its functions without a body are linked in the form `native` to `./platform.mjs`. The exported frontend, `project.json`, names them and says how they behave, in the form of a file with rules ([command.md](command.md), section 9). The name and `arity` of each one are compared with the function that the platform has, and the text with the rules is compared with a digest in `runtime/node.json`.
 
 ## 6. Rules covered
 
-JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bindings` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for nested blocks, types and constants in `emit`. JS_OPERATION (R465) has no successor. `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
+JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for links in `library` (R460, R461), JS_PROVIDER and JS_LIMIT for a `Mutex` in `locks`, JS_LIMIT for nested blocks, types and constants in `emit`. JS_OPERATION (R465) has no successor. `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
 
 ## 7. Tests
 
@@ -468,3 +491,4 @@ Differences from 0.2.0 that are intended. The comparison of both compilers names
 2. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
 3. 0.2.0 had a third convention for a `mut` parameter, `Cell`: an array with one element. Such a parameter is `Location` now, or `Direct` if the function changes the object and never puts another one in its place.
 4. An object that is fixed by the rules for a copy ([layout and emit](layout-and-emit.md), **Copy**) can be shared with the caller instead of copied, also if it comes from a module constant. A `readonly` field with a changeable object in it does not make an object fixed. So two results can be the same object. If the caller changes a `readonly` field of it, the program sees that. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md#ownership) says that a caller must not.
+5. 0.2.0 took contracts by the offset of a declaration, with a revision, and providers with evidence that loading them does nothing. Now a function without a body has an id. Its rules are in a file beside the declaration and its code in a native file beside both ([command.md](command.md), section 9), or it belongs to a library. There is no revision, no evidence, no profile of a provider and no choice of a convention, so no program is refused because of them, and a row of `bindings` in the manifest has other fields.

@@ -6,9 +6,8 @@ The folder `command` of the repository `tsonic` will do this for every target, w
 
 ## 1. The command
 
-    tsonic-js build [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE]
-    tsonic-js       [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE] --out DIR
-                    (--app FILE | --library FILE --export NAME ...)
+    tsonic-js build [--worker] [--diagnostics COUNT]
+    tsonic-js       [--worker] [--diagnostics COUNT] --out DIR (--app FILE | --library FILE --export NAME ...)
 
 The folder in which the command runs is the package.
 
@@ -32,7 +31,8 @@ Every other source is read when a module imports it. There is no list of sources
 | `name`, `main`, `targets`, `source`, `files` | as described there. `files` is any path with `{path}` and `{target}`, each once. |
 | `output` | a folder inside of the package, for all targets or for one: `"targets": { "js": { "output": "build" } }`. It must not contain the sources. |
 | settings of `js` | only `output`. Any other field is an error. Those of other targets are not read. |
-| `native`, `ambient` | see section 9 |
+| `native` | where a native file is: `{path}`, the default, or a path with `{target}` in addition, such as `{target}/{path}`. See section 9. |
+| `ambient` | see section 10 |
 
 ## 2. Files
 
@@ -40,29 +40,31 @@ Every other source is read when a module imports it. There is no list of sources
 | --- | --- | --- |
 | cli/driver.js | the arguments, the order of the steps, the exit code | finding a file |
 | cli/collect.js | making a project and the rounds of questions and answers | files, npm |
-| cli/sources.js | the package of the command, its roots, the answers of `collect` for files on the disk, and what to write instead of the path of a target's file. It reads each file once. | the order of the rounds |
-| cli/project.js | the limits of the command, one module with its contract, a position in the program, a binding | which modules there are |
+| cli/sources.js | the package of the command, its roots, the answers of `collect` for files on the disk, the native file of a module, and what to write instead of the path of a target's file. It reads each file once. | the order of the rounds |
+| cli/project.js | the limits of the command, one module with its rules, a position in the program | which modules there are |
+| cli/rules.js | `<name>.rules.json`: its fields and their form, and its calls | the native file |
+| cli/native.js | what a native file exports, and the links of its functions | running it |
 | cli/package.js | `tsonic.json`: its fields and their form | the files of a module |
 | cli/files.js | the file of a module for this target, the module of a file, all modules of a package | library names |
 | cli/libraries.js | the installed Tsonic libraries of a package, which of them a name belongs to, and which module it means | libraries without Tsonic source |
 | cli/npm.js | the question to the [reader](libraries.md), and for each name its module or the reason that it has none | types |
 | cli/support.js | what the compiler can take today, and an answer of the reader without the rest | the calls |
 | cli/describe.js | an answer of the reader as calls of the frontend | reading types |
-| cli/links.js | the table from an id to the import and the form of the call, and the comparison with the program | emitting a call |
+| cli/links.js | the links of the reader as calls of the backend, and the comparison of the library with the one that was described | emitting a call |
 | libraries/package.mjs | the package a file belongs to, and the identity of an installed package | names of modules |
 
-`collect` gets three functions as an input and does not know where the answers come from. So the scripts that build the compiler use it as well, with other functions. `collect`, `describe` and `project` import nothing from npm, because the compiler has to be built where there are no packages ([rebuild.md](../rebuild.md)).
+`collect` gets three functions as an input and does not know where the answers come from. So the scripts that build the compiler use it as well, with other functions. `collect`, `describe`, `project` and `rules` import nothing from npm, because the compiler has to be built where there are no packages ([rebuild.md](../rebuild.md)).
 
 ## 3. One project
 
 | Step | Functions of the frontend |
 | --- | --- |
 | 1. Make the project | `createProject`, `limitSource`, `limitAnalysis`, `limitEvaluation` |
-| 2. Add the roots | `addModule`, `nameModule`, `restrictModule`, the functions for a contract, `addRoot` |
+| 2. Add the roots | `addModule`, `nameModule`, `restrictModule`, the functions of section 9 for a module with rules, `addRoot` |
 | 3. Ask and answer in rounds | `wantedModules`, then the answers of section 4 |
 | 4. Describe libraries | the functions of section 7, then `mapModule` |
 | 5. Check | `checkSource` |
-| 6. Emit | `createOptions`, `selectName`, `externals`, the comparison of section 8, `bindExternal`, `emitJavaScript` |
+| 6. Emit | `createOptions`, `selectName`, `externals`, the links of sections 8 and 9, `emitJavaScript` |
 
 The backend takes part in step 6 only. It gets the checked program and does not know in which rounds its modules came.
 
@@ -107,7 +109,7 @@ The compiler asks with the logical path, for example `text/words.ts`, for `./tex
 | --- | --- |
 | only `words.ts` | this file |
 | only the one for `js` | this file, and `restrictModule` (LINK09 in a module for all targets) |
-| both | the command ends with an error, see section 9 |
+| both | the command ends with an error, see section 10 |
 | none, or a folder with this name | `answerMissing` |
 
 - **The file of a target stands for the original.** The key and the logical path of the module are `text/words.ts` in every case, so its relative imports start at the place of the original. In `js/text/words.ts`, `./shared.ts` is `text/shared.ts` and `../main.ts` is `main.ts`. Messages show the file that was read, from the folder of the command.
@@ -159,7 +161,6 @@ An export that the library does not have is not an omission. Neither declared no
 
 | Field | Today | Meaning |
 | --- | --- | --- |
-| `descriptions` | no | The compiler has the functions of this section. If not, the reader is asked for the package of each name only, and the reason of `answerUnknown` says that the package cannot be used yet. |
 | `members` | no | classes with their members, and the facts about them |
 | `generics` | no | functions with type parameters |
 | `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned` | the names that the text of a declaration can use, besides the types that the answer declares |
@@ -170,61 +171,76 @@ When the compiler learns more, the table changes. When it has everything, the fi
 
 ## 8. Links
 
-A link says how the output reaches a function of a library. The compiler never sees it. The table has one row for each id that was declared:
+A link says how the output reaches a function of a library. The frontend never sees it. The reader makes one for each declaration ([libraries.md](libraries.md), section 7), with the id that the frontend got.
 
-| Field | Contents |
-| --- | --- |
-| id, instance, module, content | the declaration: the same texts as in `declareItem` and `describeModule` |
-| import | the module of npm or Node, and how the export is reached: `named`, `member` or `default` ([libraries.md](libraries.md), section 3). `null` for a member of an object. |
-| form | how it is called, see below |
-| owner, name | the class and the name in the library |
-| inputs, result | the conversions of [libraries.md](libraries.md), section 7 |
+After the check the command asks the backend for the functions without a body that the program can reach, `externals(program)`. For each one with a link of the reader, `links.js` gives the link to the backend: `linkFunction` with the import and the form of the call, then `linkValue` for each conversion ([output.md](output.md), section 5). Links that the program does not reach are not passed on.
 
-| `form` | Call |
-| --- | --- |
-| `function` | `f(a, b)` |
-| `method` | `self.f(a, b)`: the first input is the object |
-| `static` | `C.f(a, b)` |
-| `new` | `new C(a, b)` |
-| `read` | `m.f`, or `self.f` |
-| `write` | `m.f = a`, or `self.f = a` |
-| `base` | the object itself |
-| `data` | no call: how an object of a class of plain data is given to the library, as an object with the fields that are set |
-| `make` | no call: the constructor of such a class. Its object is one of the program. |
+**One owner for each comparison.** Each one is made where both sides are known, before anything is written.
 
-**The comparison** happens after the check and before anything is written. It gets the external functions that the program can reach, `externals(program)`. For each one in a described module:
+| Finding | When | Who |
+| --- | --- | --- |
+| no link, two links, a link that does not fit | the number of rows with this id is not one, or the conversions do not fit the inputs | backend |
+| another state | the files of the library are not those that were described | command |
+| cannot be loaded | the output is in a place from which the name of the import leads to another copy of the package | command |
 
-| Finding | When |
-| --- | --- |
-| missing | no row has its id |
-| double | two rows have its id |
-| old | the instance or the content is another one |
-| does not fit | the number of inputs differs, or the program passes a loan for change |
-| cannot be loaded | the output is in a place from which the name of the import leads to another copy of the package |
+For the second one the reader gives the folder of each described package and the files that it has read, and `contentOf` computes the state again when the links are made. For Node itself this is the package `@types/node`. All findings of the command are printed, and nothing is written then. The code is `JS_PROVIDER` for all of them.
 
-One finding is enough: nothing is written then, and all of them are printed with the code `JS_PROVIDER`. A row that the program does not reach is no error. An external function in a file has a contract and a provider as before.
+`ExternalSite` has the id for this. The state of a library is not in `Program`: the command has the text that it gave to `describeModule`.
 
-`ExternalSite` has the instance of its module for this. The comparison also needs the id of the declaration, from `External.rules.id`, and the content of the module. This version of the compiler has neither in `Program`. The two fields are added with them.
+## 9. Native files
 
-## 9. What is not there yet
+A module of a Tsonic package can declare functions without a body. The code for them is in the **native file**: for `render.ts` it is `render.mjs` beside it, or in the place that `native` in `tsonic.json` names. Each function has the export with its name. Overloads share one export.
+
+`render.rules.json` beside the module says how the functions behave. It is an object with one field for each function: its name, or `name(types)` with the types of the inputs if the name has overloads.
+
+    {
+      "abs": { "fails": false, "reenters": false, "thread": "any", "requires": "nothing",
+               "inputs": [{ "requires": "minimum" }] }
+    }
+
+| Field | Values | Function of the frontend |
+| --- | --- | --- |
+| `fails`, `ends`, `reenters` | `true`, `false` | `stateFact` |
+| `thread` | `"any"`, `"program"`, or `{ "input": 0 }` | `stateThread` |
+| `requires`, also of an input | `"nothing"`, `"minimum"`, or `{ "text": "…" }` | `stateRequires` |
+| `inputs` | a list with one object for each input | |
+| `keeps` of an input | `true`, `false` | `stateFact` |
+| `escapes` of an input | `"no"`, `"result"` | `stateFact` |
+| `accepts` of an input | `"no"`, `"native"`, `"passes"` | `stateFact` |
+| `writes` of an input | two of `"none"`, `"contents"`, `"replace"`: after success, after an error | `stateWrites` |
+| `calls` of an input | a list with some of `"during"`, `"later"`, `"repeated"`, `"foreign"`, `"overlapping"` | `stateCalls` |
+| `values` of an input | a list of texts, numbers or truth values | `stateText`, `stateNumber`, `stateTruth` |
+
+The meaning is in [part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-native-libraries.md) of the design of the frontend, section 4. `rules.js` tests the form of the file: another field or another value ends the command. Everything else is a rule of the frontend: a name without a declaration is IN10 with the id, a fact that is missing or does not fit the type is EXTERNAL01 or EXTERNAL02 at the declaration, and a declaration without rules is EXTERNAL01.
+
+- `nameItems` gets the text of the module as the command read it, so rules and text cannot be of two states. A file with rules has no copy of the text.
+- The id of a function is the instance, the module and its name in the file.
+- A library that is made for several targets has no rules and no native file (P6). If it has rules, the command ends with an error.
+- A file with rules for a module without functions of this kind is IN10, because its names fit nothing.
+
+**The link.** For each function that the program can reach, `native.js` reads the native file as text and takes the names that it exports from the parser of TypeScript. It does not run the file. If the file or the export is missing, the command ends with `JS_PROVIDER` at the declaration. A file with `export *` can have more names than its text shows, so a missing name is left to Node there.
+
+The output refers to the file in place. The specifier is the path from the folder of the output to the file, both without symbolic links, in the form of a URL. So the output works as long as both keep their places to each other. A native file is loaded when the output is loaded. What it does then is the matter of its author.
+
+A native file gets the values of the program as they are ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md)), and its errors are not changed.
+
+## 10. What is not there yet
 
 | Missing | What happens now |
 | --- | --- |
-| `describeModule` and the functions after it | `descriptions` in section 7 is off. The code of sections 7 and 8 is tested with a stand-in that records the calls. It has not run with the compiler. |
-| `External.rules.id` and the content of a module in `Program`, and calls with their conversions in the output (`emit/library` in [values.md](values.md)) | The comparison is not called by the command. A described function cannot be emitted. |
+| classes of a library, functions with type parameters, lists, bytes, tasks | `support.js` leaves them out with a reason (section 7) |
 | `addForm` (LINK08) | A module with a file for `js` and one for all targets is an error of the command. If the command took one of the two, nobody would compare them. |
 | `useAmbient` | `ambient` with a name in it is an error of the command, which names it |
-| native files | Contracts and providers are files that the caller writes, for the modules of the package of the command. Another pattern for `native` is an error, because it would have no effect. |
 
-A contract for a module that the program does not import is an error, so a wrong path is always reported.
-
-## 10. Tests
+## 11. Tests
 
     test/
       collect.test.mjs        the rounds, with files in folders and with packages in node_modules
       build.test.mjs          `build`: settings, patterns, output, libraries, hints
       describe.test.mjs       the calls for an answer and the comparison of links, with a stand-in for the compiler
-      cli.test.mjs            manifests, publishing, the declarations of the package
+      npm.test.mjs            programs that use functions of Node and of packages, compiled and run
+      foreign.test.mjs        native files and their rules
+      cli.test.mjs            publishing, the declarations of the package
 
 `collect.test.mjs` runs the rounds with the real functions of the frontend and records what is read. It has a case for each row of the tables in sections 4 to 6, and it gives the question for npm to the reader itself. The tests of whole programs go through the command.
 

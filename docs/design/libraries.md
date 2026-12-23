@@ -2,7 +2,7 @@
 
 How the target js answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
 
-State: the reader is written and tested. The command makes the inputs of `describe` and turns its answer into calls of the frontend ([command.md](command.md), section 7). This is switched off until the frontend has these functions.
+State: the reader is written and tested. The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([command.md](command.md), sections 7 and 8). What the frontend does not have yet, such as classes, it leaves out.
 
 ## 1. Files
 
@@ -24,7 +24,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 1. A name that Node itself has (`fs`, `node:fs`) is Node's module. Its types come from `@types/node` in the project. If that is missing, the answer says so and names the package.
 2. Any other name is looked up as Node does for an `import`, from the folder of the package that asks.
 3. **Identity:** the name, the version, and the place of the package relative to the folder of the application. So two copies of one version are two libraries, and the ids do not contain a path of the computer.
-4. **Content:** a digest of `package.json` and of all files with types of this package that were read.
+4. **Content:** a digest of `package.json` and of all files with types of this package that were read. `contentOf(origin)` computes it again from the disk, so that the command sees whether a package was changed after it was described.
 
 ## 3. The answer
 
@@ -33,6 +33,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | Field | Contents |
 | --- | --- |
 | instance, module, native, content | for `describeModule` |
+| origin | the folder of the package and the paths of the files that `content` covers, or `null` for the types of JavaScript itself, whose content is the version of TypeScript |
 | libraries | the uses whose exports are in this module, as they came in. So the caller knows what a name of a program means. |
 | items | the declarations in their order, each with its id, its name in the text, its name in the library (`Outer.Inner` for `Outer_Inner`), and its text. A function also has its inputs, each with its text, what kind of value it is, and its values if there is a list, and its open type parameters. A class has its members. |
 | refers | names in this module for types of another one, for `referTo` |

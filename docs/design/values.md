@@ -2,7 +2,7 @@
 
 How the values of parts 15, 17 and 18 of the [design of the compiler](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) look in JavaScript. [From Program to the tree](layout-and-emit.md) describes all other values.
 
-State: the runtime files of section 8 are written and tested. The rest is proposed, because it needs the new types of the frontend. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
+State: the runtime files of section 8 are written and tested, and calls of functions of a library are emitted for the values of section 7 that the frontend has. The rest is proposed, because it needs the new types of the frontend. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
 
 ## 1. Arrays and lists
 
@@ -107,6 +107,27 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 - An array that a library returns is copied into a list, because the library may keep it. The other direction is copied too (section 4 of [the reader](libraries.md)). For bytes, the visible part is copied into a new plain `Uint8Array`. The `slice` of a `Buffer` would share the memory, and that of `Uint8Array` would give a `Buffer` again, so the list would have two kinds of storage.
 - A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library. An error that comes later is ignored then. A task that a library gets becomes a `Promise`.
 
+**A call.** For each function of a library that an output module uses, the module has one function of its own. It converts the inputs, calls, converts the result, and turns whatever is thrown into an `Error`:
+
+    import { readFileSync } from "node:fs";
+    import { errorFrom, textFrom } from "./runtime/library.mjs";
+    function readFileSync_1(path, options) {
+        try {
+            return textFrom(readFileSync(path, options));
+        } catch (error) {
+            throw errorFrom(error);
+        }
+    }
+
+It is used for every call and wherever the program uses the function as a value. The conversions are written into it, so nothing is looked up when the program runs. An import is written once in each module, also if several functions come from the same object.
+
+- **Reason for a function of its own:** an expression at the call has no place for the `try`, and a handler around the call would catch the errors of other code too.
+- An error of the program that passes through a library on its way back is the same object afterwards, because `errorFrom` keeps an `Error` with a text.
+- **A function of the program** that a library gets is passed itself if nothing has to be converted, for example `(index: float64) => void`. Else it is an arrow that converts, a new one each time it is passed. So a library cannot find it again by its identity then.
+- **A function of a library** that the program gets is an arrow in every case, because what it throws has to be converted.
+- `null` and `undefined` from a library become `null` with `??`. For the other direction the link says which of the two the library expects.
+- **A union** from a library is converted by the part whose test fits: `typeof` tells a text, a number, a truth value and a function apart. Only parts with a conversion are tested. The union of the program has no tags for such parts, so the value is the same afterwards.
+
 ## 8. Files
 
 | File | Owns | State |
@@ -118,7 +139,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | emit/text | operations of a text and of a position | new |
 | emit/map | operations of a map and a set | new |
 | emit/step | the cursor and the step of a sequence | new |
-| emit/library | a call with its link, and the conversions of section 7 of [the reader](libraries.md) | new |
+| emit/library | the function of a module for a function of a library, and the conversions of section 7 of [the reader](libraries.md) | written for functions and values, not for members, lists, bytes, tasks and plain data |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | written |
 | runtime/slice.mjs | the check of the two ends of a part, and of the place of a `split` | written |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | written |
@@ -128,7 +149,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
 
-*Written* means: with its tests in `test/values.test.mjs`, in the list of the runtime, and not used by `emit` yet, because the frontend does not have these types. None of these files replaces an existing one. The typed arrays of today (section 1) end when `layout/elements` is written.
+*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. Only `library.mjs` is used by `emit`, because the frontend does not have the types of the others. None of these files replaces an existing one. The typed arrays of today (section 1) end when `layout/elements` is written.
 
 **Names of the errors.** `fault.mjs` gets two categories: `KeyMissing` for `m[k]` without an entry, and `OtherText` for a position that belongs to another text. A bad part of an array, a list or a text is `Bounds`. An empty separator of `split` is `EmptyText`.
 

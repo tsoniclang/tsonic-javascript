@@ -14,18 +14,19 @@ The tests in `test/*.test.mjs` describe the new compiler. They do not know that 
         cases.mjs             reading and writing the corpus
         command.mjs           one process with a time limit, and one run of a compiler
         outcome.mjs           what a compiler does with a case
+        translate.mjs         a case of 0.2.0 in the form that this command takes
         difference.mjs        two outcomes compared, and the differences that are intended
         intended.mjs          the rows of intended differences
         corpus/               one folder for each group, one file for each case
       support/
         project.mjs           a program for a test: write, compile, run
         calls.mjs             how often a function of the output was called
-        foreign.mjs           a program with external functions and the module behind them
+        foreign.mjs           a program with native files
         magnitude.c           a native function for one of those
-        recorder.mjs          the program of F03 and its provider
+        recorder.mjs          the program of F03 and its native file
         trace.mjs             a program that notes events
 
-`cases` and `command` import nothing of the others. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases` and `outcome`.
+`cases`, `command` and `translate` import nothing of the others. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases`, `translate` and `outcome`.
 
 ## A case
 
@@ -51,9 +52,18 @@ Three groups are written for the comparison, because no test had such a program:
 
 ## An outcome
 
-`outcome(case, driver, folder, listed)` writes the files into a new folder, runs `node driver arguments`, and then the runs, one after the other.
+`outcome(case, driver, folder)` writes the files into a new folder, runs `node driver arguments`, and then the runs, one after the other.
 
-0.2.0 needs every source in its arguments. This command takes the root only and finds the others itself ([command.md](command.md)). So the sources after the root are left out, unless `listed` says that the driver is the one of 0.2.0. `record` and `--exact` do that.
+**The form of a case.** A case is written as 0.2.0 takes it. `translated(case)` makes the case for this command ([command.md](command.md)), with what was recorded. `record` and `--exact`, which run 0.2.0, use the case as it is.
+
+| 0.2.0 | This command |
+| --- | --- |
+| every source in the arguments | the root only |
+| `--contracts FILE`: rows with the offset of each function | `<name>.rules.json` beside the module, with the same facts under the names of the functions. The facts are translated as in the comparison of projects in the frontend (`test/projects/providers.mjs`). |
+| `--providers FILE`: rows with a specifier and a symbol | the native file `<name>.mjs` beside the module. If the provider has another name, the native file exports its functions again, because the scripts of the case import the provider. If there are no providers for a module, it has no native file. |
+| rows of `bindings` in the recorded manifest | the row that this command writes for the same function |
+
+What a contract or a provider says beyond that, such as a revision or evidence, has no place in the new form. A case that 0.2.0 refused only for this reason has a row of intended differences.
 
 | `result` | When | Further fields |
 | --- | --- | --- |
