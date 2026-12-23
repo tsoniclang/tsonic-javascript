@@ -145,6 +145,7 @@ The native files are used in place. So `dist/command` refers to `../../command/r
       describe.test.mjs       the steps for an answer and for the links, with a stand-in for the command
       node-types.test.mjs     the description of every export and member of Node at once, checked by the frontend
       npm.test.mjs            programs that use functions of Node and of packages, compiled and run
+      shapes.test.mjs         the ways in which packages write their exports, each one called by a program
       callbacks.test.mjs      the same for functions that a package gets and gives
       foreign.test.mjs        native files and their rules
       support/project.mjs     a package for a test: its settings, the command, the output

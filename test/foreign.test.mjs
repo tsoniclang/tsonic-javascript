@@ -115,14 +115,14 @@ test("overloads share one export, and their rules have the types of the inputs",
         "native.rules.json": JSON.stringify(rules), "native.mjs": "export const size = value => value.length ?? value;" });
     const rules = { "size(string)": { ...quiet, inputs }, "size(int32)": { ...quiet, inputs } };
     exercise(compile(make(rules), { names: ["both"] }), "assert.equal(api.both(), 7);");
-    compile(make({ size: { ...quiet, inputs } }), { names: ["both"], reject: /^native\.ts IN10 / });
+    compile(make({ size: { ...quiet, inputs } }), { names: ["both"], reject: /^native\.rules\.json:1:2 IN10 .*as in size\(string\)/ });
 });
 
 test("rules that do not fit their file are refused", () => {
     const make = (rules, reject) => compile({ "main.ts": 'import { run } from "./native"; export function main(): void { run(1); }',
         "native.ts": "export declare function run(value: int32): void;\n", "native.rules.json": JSON.stringify(rules), "native.mjs": "export function run() {}" }, { reject });
     const run = { ...quiet, inputs: [lent] };
-    make({ run, other: quiet }, /^native\.ts IN10 /);
+    make({ run, other: quiet }, /^native\.rules\.json:1:\d+ IN10 /);
     make({}, /^native\.ts:1:\d+ EXTERNAL01 /);
     make({ run: { ...run, thread: undefined } }, /^native\.ts:1:\d+ EXTERNAL02 /);
     make({ run: { ...run, inputs: [lent, lent] } }, /EXTERNAL02|IN10/);
