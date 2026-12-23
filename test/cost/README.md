@@ -2,7 +2,7 @@
 
 Two things are measured: small loops against the same loops written by hand in JavaScript, and the compiler on its own source against the released compiler 0.2.0. The numbers describe these programs on one machine. Other programs, processors and versions of Node give other numbers.
 
-Machine: Linux x64, AMD Ryzen 9 5900X, Node 26.13.1 with V8 14.6.202.34-node.40, 23 December 2026. Other programs used the machine at the same time: the load was between 5 and 11, with 24 hardware threads. The quotients say more than the times. With a load of 35 the quotient of `location` was 1.62, and that of `dispatch` 2.37.
+Machine: Linux x64, AMD Ryzen 9 5900X, Node 26.13.1 with V8 14.6.202.34-node.40, 24 December 2026. Other programs used the machine at the same time: the load was between 3 and 5, with 24 hardware threads. The quotients say more than the times. With a load of 35 the quotient of `location` was 1.62, and that of `dispatch` 2.37.
 
 ## How to repeat it
 
@@ -22,27 +22,28 @@ A third argument is the number of rounds; without it there are nine. [cost.test.
 
 ## Loops
 
-[measure.mjs](measure.mjs) loads the output and the [handwritten functions](control.mjs) in one worker thread. It compares their results for the lengths 0, 1, 9, 111 and the full length and calls each twelve times before the measurement. Then it takes eleven pairs of samples and changes which side goes first. A sample is 32 calls with 262,144 steps for the first eleven loops, and 6 calls with 32,768 steps for the others. The table has the median of the eleven samples of one run, the smallest and the largest, and the median of the bytes that V8 allocated during a sample.
+[measure.mjs](measure.mjs) loads the output and the [handwritten functions](control.mjs) in one worker thread. It compares their results for the lengths 0, 1, 9, 111 and the full length and calls each twelve times before the measurement. Then it takes eleven pairs of samples and changes which side goes first. A sample is 32 calls with 262,144 steps for the first twelve loops, and 6 calls with 32,768 steps for the others. The table has the median of the eleven samples of one run, the smallest and the largest, and the median of the bytes that V8 allocated during a sample.
 
 | Loop | Output, ms | By hand, ms | Quotient | Output, bytes | By hand, bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `scalar` | 2.90 [2.88–3.26] | 2.01 [2.00–2.11] | 1.45× | 45,376 | 48,848 |
-| `guarded` | 4.83 [4.66–4.92] | 3.44 [3.35–3.59] | 1.40× | 36,456 | 32,344 |
-| `indexed` | 4.04 [4.03–4.09] | 3.45 [3.43–3.47] | 1.17× | 190,656 | 192,192 |
-| `location` | 5.35 [5.29–5.41] | 2.23 [2.20–2.26] | 2.40× | 145,264 | 146,800 |
-| `specialized` | 2.90 [2.88–2.94] | 2.23 [2.23–2.24] | 1.30× | 71,792 | 74,096 |
-| `dispatch` | 7.99 [7.93–8.09] | 3.99 [3.95–4.22] | 2.00× | 125,464 | 132,520 |
-| `closure` | 2.90 [2.87–2.91] | 2.23 [2.20–2.25] | 1.30× | 55,560 | 65,176 |
-| `cleanup` | 7.05 [7.00–7.17] | 6.24 [6.14–6.97] | 1.13× | 32,928 | 34,464 |
-| `counted` | 52.70 [52.25–53.66] | 67.36 [66.77–68.11] | 0.78× | 323,536 | 224,312 |
-| `walked` | 19.56 [19.45–19.88] | 38.64 [38.52–47.50] | 0.51× | 5,541,008 | 537,199,592 |
-| `collected` | 32.77 [32.60–33.12] | 30.29 [29.99–30.54] | 1.08× | 1,479,496 | 1,479,496 |
-| `retain` | 1.81 [1.80–1.87] | 1.64 [1.63–1.77] | 1.10× | 130,488 | 136,872 |
-| `upgrade` | 1.81 [1.80–1.88] | 1.51 [1.51–1.58] | 1.20× | 52,768 | 54,992 |
-| `workerRetain` | 5.46 [5.42–5.57] | 5.03 [4.97–5.20] | 1.09× | 9,534,456 | 9,544,984 |
-| `workerUpgrade` | 8.20 [8.07–8.41] | 7.67 [7.57–7.82] | 1.07× | 22,162,392 | 22,104,720 |
-| `atomic` | 2.61 [2.59–2.99] | 2.61 [2.59–2.70] | 1.00× | 23,280 | 27,968 |
-| `locked` | 8.64 [8.48–8.77] | 8.01 [7.93–8.06] | 1.08× | 232,896 | 226,576 |
+| `scalar` | 2.90 [2.89–2.91] | 2.01 [2.00–2.01] | 1.45× | 44,360 | 47,832 |
+| `guarded` | 4.66 [4.65–4.72] | 3.34 [3.32–3.39] | 1.40× | 35,520 | 38,992 |
+| `indexed` | 4.02 [4.00–4.13] | 3.43 [3.40–3.48] | 1.17× | 194,512 | 191,200 |
+| `location` | 5.36 [5.35–5.45] | 2.23 [2.22–3.87] | 2.40× | 144,304 | 145,840 |
+| `specialized` | 2.89 [2.87–2.91] | 2.22 [2.21–2.24] | 1.30× | 70,816 | 73,120 |
+| `dispatch` | 7.99 [7.97–8.02] | 3.99 [3.96–4.01] | 2.01× | 116,200 | 123,256 |
+| `closure` | 2.89 [2.87–2.91] | 2.23 [2.20–2.30] | 1.29× | 60,616 | 70,232 |
+| `cleanup` | 7.09 [7.07–7.14] | 6.21 [6.16–6.27] | 1.14× | 66,816 | 68,352 |
+| `counted` | 53.53 [53.19–54.09] | 68.06 [67.50–69.97] | 0.79× | 337,656 | 229,232 |
+| `walked` | 19.63 [19.44–20.14] | 39.00 [38.25–49.55] | 0.50× | 5,615,968 | 537,227,320 |
+| `thinned` | 29.49 [29.28–33.51] | 42.21 [41.27–44.68] | 0.70× | 24,709,928 | 549,499,032 |
+| `collected` | 32.96 [32.69–33.19] | 30.46 [30.29–30.70] | 1.08× | 1,518,192 | 1,551,456 |
+| `retain` | 1.73 [1.72–1.74] | 1.64 [1.64–1.70] | 1.05× | 123,168 | 125,728 |
+| `upgrade` | 1.81 [1.81–1.82] | 1.51 [1.51–1.64] | 1.19× | 43,768 | 45,992 |
+| `workerRetain` | 5.27 [5.26–5.36] | 4.85 [4.84–4.98] | 1.09× | 9,552,512 | 9,575,496 |
+| `workerUpgrade` | 7.83 [7.73–7.90] | 7.30 [7.23–7.37] | 1.07× | 22,185,504 | 22,157,080 |
+| `atomic` | 2.63 [2.61–2.65] | 2.64 [2.61–2.73] | 1.00× | 175,856 | 178,080 |
+| `locked` | 9.36 [9.32–9.43] | 8.04 [7.98–9.18] | 1.16× | 197,616 | 200,368 |
 
 The bytes contain what the measurement itself allocates. Differences of some thousand bytes have no meaning.
 
@@ -64,6 +65,7 @@ The bytes contain what the measurement itself allocates. Differences of some tho
 | `atomic` | loads and stores with `Atomics` | the same |
 | `counted` | asks whether a key is there, finds its entry and changes the number in it | reads the number and stores the new one with the key |
 | `walked` | goes through 64 entries with one cursor | goes through 64 pairs, each a new array |
+| `thinned` | the same after 4096 entries were added and all but 64 of them removed | the same with a `Map` |
 | `collected` | calls `include`, which asks for the key and adds it | the same in place |
 | `locked` | takes the lock, moves the value to the guard, and stores it before the lock is free | changes the value in shared memory while it has the lock |
 

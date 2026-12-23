@@ -39,7 +39,7 @@ for (const name of selected(await caseNames(), ["cost"])) {
 }
 assert.equal(groups.length, 4);
 // 0.2.0 has no maps, so these loops have no recorded case.
-const maps = join(work, "maps"), names = ["counted", "walked", "collected"];
+const maps = join(work, "maps"), names = ["counted", "walked", "thinned", "collected"];
 await mkdir(maps);
 await copyFile(new URL("maps.ts", import.meta.url), join(maps, "maps.ts"));
 await writeFile(join(maps, "tsonic.json"), JSON.stringify(settingsOf({ root: "maps.ts", names })));

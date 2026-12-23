@@ -46,10 +46,10 @@ for (const worker of [false, true]) {
 }
 
 test("the loops over maps do what the controls do", () => {
-    const output = fixture("maps.ts", ["counted","walked","collected"], false);
+    const output = fixture("maps.ts", ["counted","walked","thinned","collected"], false);
     exercise(output, `
         import * as control from ${JSON.stringify(new URL("cost/control.mjs", import.meta.url).href)};
-        for (const name of ["counted", "walked", "collected"]) for (const n of [0, 1, 64, 111, 5000]) assert.equal(api[name](n), control[name](n), name + n);
+        for (const name of ["counted", "walked", "thinned", "collected"]) for (const n of [0, 1, 64, 111, 5000]) assert.equal(api[name](n), control[name](n), name + n);
     `);
 });
 
