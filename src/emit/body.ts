@@ -175,10 +175,22 @@ class Writer {
 
     private range(this: mut<Writer>, block: Block, first: uint32, end: uint32): void {
         for (let position = first; position < end; position += 1) {
+            if (position !== 0 && this.ends(block, position - 1) && !this.frame.gave) return this.drop();
             const id = this.source.code.body.rows.operation(block, position);
             this.declarations.before(this.frame, this.source, id);
             this.operation(id);
         }
+    }
+
+    // Whether nothing after this operation of the block is reached. A side of a branch that is not reached can be without a value.
+    private ends(block: Block, position: uint32): boolean {
+        const id = this.source.code.body.rows.operation(block, position);
+        return !this.source.code.facts.operations.at(id).completes;
+    }
+
+    // Only operations that are not reached would use these names and constants.
+    private drop(this: mut<Writer>): void {
+        while (this.frame.pending() !== 0) this.frame.pop();
     }
 
     // Takes the open expressions that the operation uses.
@@ -350,12 +362,15 @@ class Writer {
         if (!this.completes(choose.no)) this.scopes.restore(after);
         else if (this.completes(choose.yes)) this.scopes.join(after);
         const count = yes.values.count();
-        if (count !== no.values.count()) throw new Error("Only one side of a branch has a value");
-        if (count === 0) {
+        const other = no.values.count();
+        if (count < other && this.completes(choose.yes) || other < count && this.completes(choose.no)) {
+            throw new Error("Only one side of a branch has a value");
+        }
+        if (count === 0 && other === 0) {
             branch(this.frame, test, yes.statements, no.statements);
             return;
         }
-        if (yes.statements.count() === 0 && no.statements.count() === 0) {
+        if (count === other && yes.statements.count() === 0 && no.statements.count() === 0) {
             const again = count === 1 ? test : this.frame.keep(test, null);
             for (let position: uint32 = 0; position < count; position += 1) {
                 const value = choice(this.frame.link.tree, again, yes.values.at(position), no.values.at(position));
@@ -367,18 +382,18 @@ class Writer {
     }
 
     private completes(block: Block): boolean {
-        if (block.count === 0) return true;
-        const last = this.source.code.body.rows.operation(block, block.count - 1);
-        return this.source.code.facts.operations.at(last).completes;
+        return block.count === 0 || !this.ends(block, block.count - 1);
     }
 
     // The value of a branch with statements gets a variable.
     private join(this: mut<Writer>, test: ExpressionId, yes: owned<Part>, no: owned<Part>): void {
         let results = new IdList<Expression>();
-        for (let position: uint32 = 0; position < yes.values.count(); position += 1) {
+        const count = yes.values.count();
+        const other = no.values.count();
+        for (let position: uint32 = 0; position < count || position < other; position += 1) {
             const target = this.result();
-            yes.statements.append(this.store(target, yes.values.at(position)));
-            no.statements.append(this.store(target, no.values.at(position)));
+            if (position < count) yes.statements.append(this.store(target, yes.values.at(position)));
+            if (position < other) no.statements.append(this.store(target, no.values.at(position)));
             results.append(target);
         }
         branch(this.frame, test, yes.statements, no.statements);

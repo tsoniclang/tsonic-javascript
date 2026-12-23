@@ -48,6 +48,8 @@ export class Frame {
     // What the current operation took from the open expressions, and how much of it was read.
     private taken: IdList<Expression>;
     private read: uint32;
+    // Whether the last thing written is an open expression and not a statement.
+    gave: boolean;
     // The array in which a function returns the key of a loan.
     private keyArray: Id<Binding> | null;
 
@@ -63,11 +65,13 @@ export class Frame {
         this.heights = new Uint32Vector(0xffff_ffff);
         this.height = 0;
         this.tallest = 0;
+        this.gave = false;
         this.keyArray = null;
     }
 
     // Adds an expression that a later operation takes with `take`.
     push(this: mut<Frame>, value: ExpressionId): void {
+        this.gave = true;
         if (this.stable(value)) {
             this.add(value, 0);
             return;
@@ -176,12 +180,14 @@ export class Frame {
     }
 
     statement(this: mut<Frame>, statement: Statement): void {
+        this.gave = false;
         this.flush();
         this.append(statement);
     }
 
     // A statement that is in the tree already.
     include(this: mut<Frame>, statement: Id<Statement>): void {
+        this.gave = false;
         this.flush();
         this.statements.append(statement);
     }

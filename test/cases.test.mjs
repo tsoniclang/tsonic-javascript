@@ -6,11 +6,12 @@ import { fileURLToPath } from "node:url";
 import * as api from "@tsonic/javascript";
 import { publish } from "../cli/publish.js";
 import { emissionReport } from "../cli/report.js";
+import { parsed } from "./output/shape.mjs";
 
 // The cases of the frontend belong to its repository. Their calls run there with no backend.
 const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"));
 const load = name => import(new URL(name, cases));
-const [{ compiler }, { caseFolder }, { judge }, { readCases }] = await Promise.all(["current.mjs", "emitted.mjs", "judge.mjs", "read.mjs"].map(load));
+const [{ build, compiler }, { caseFolder }, { judge }, { projectOf, readCases }] = await Promise.all(["current.mjs", "emitted.mjs", "judge.mjs", "read.mjs"].map(load));
 
 async function emit(program, root, names) {
     const options = api.createOptions(false);
@@ -34,4 +35,34 @@ test("the output of every case that the frontend accepts as written gives the re
     }
     assert.deepEqual(wrong, []);
     assert.ok(ran > 0);
+});
+
+// The same source as a library in which every function is exported.
+function opened(content) {
+    const open = text => text.replace(/(^|[};] ?)(?=(?:async )?function[* ])/gm, "$1export ");
+    const { source } = content;
+    if (typeof source === "string") return { ...content, source: open(source), library: true };
+    return Array.isArray(source) ? { ...content, source: source.map(open), library: true } : null;
+}
+
+test("every function of the accepted cases has an output that can be parsed", async () => {
+    const agreed = new Set((await readFile(new URL("agreed.txt", cases), "utf8")).split("\n"));
+    const refused = /^(?:JS_NAME|JS_ROOT|JS_PROVIDER Synchronous mutex)/, wrong = [];
+    let emitted = 0;
+    for (const { name, content } of await readCases()) {
+        const row = agreed.has(name) && content.accepted !== undefined ? opened(content) : null;
+        if (row === null) continue;
+        const options = api.createOptions(false);
+        try {
+            const { program } = api.checkSource(build(api, projectOf(row)));
+            if (program === null) continue;
+            for (const position of api.programEntries(program).keys()) api.selectEntry(options, position);
+            const { project, diagnostic } = api.emitJavaScript(program, options);
+            if (diagnostic === null) for (const file of project.files) parsed(file.text);
+            else if (!refused.test(diagnostic.code + " " + diagnostic.message)) wrong.push(name + " " + diagnostic.message);
+            emitted += 1;
+        } catch (error) { wrong.push(name + " " + error.message); }
+    }
+    assert.deepEqual(wrong, []);
+    assert.ok(emitted > 0);
 });

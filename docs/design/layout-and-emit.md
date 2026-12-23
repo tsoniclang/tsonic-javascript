@@ -245,6 +245,8 @@ If a release can throw, the others are in a `finally` (section 6). `layout/relea
 - If an operation needs the object of a nested input twice, all entries get a name before it takes them.
 - An operation that becomes a statement first gives a name to every open expression, in order. So everything runs in the order of the operations. An open expression that is a constant or a variable that nobody assigns again stays open.
 
+An operation that control cannot reach has no output: `emit/body` ends a block after the first operation that does not complete, and drops the open expressions, which are names and constants. In `return two(1, stop())` with `stop(): never` the output is `stop();`. If the operation is itself an open expression, as in `return 1 / 0`, the operations that use it are written. A side of a branch that does not complete can be without a value.
+
 There is no recursion over expressions. The printer does recurse, so an expression that has more than 100 others inside each other gets a name. A chain of any length works. An arrow counts as the highest expression in its body, and has it inside. So expressions around closures in closures do not add up either.
 
 | Case | Output |
