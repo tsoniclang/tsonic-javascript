@@ -326,7 +326,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
 | runtime/files.ts | `RuntimeFiles`: the runtime files that the output uses and everything those need | copying them |
 | project/files.ts | `JavaScriptFile`: the path and the text of a generated file | |
-| project/launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. If the signature of `main` says `Task<void>`, the program is started with `await promiseOf(run(), null);`, so its end and its error are those of the module. The main thread ends with the code of the worker. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
+| project/launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. `start.mjs` begins with `#!/usr/bin/env node`, so a package can name it as its command: npm makes the file of `bin` executable, and the first line says what runs it. If the signature of `main` says `Task<void>`, the program is started with `await promiseOf(run(), null);`, so its end and its error are those of the module. The main thread ends with the code of the worker. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
 | project/manifest.ts | the data of `manifest.json` | writing it |
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 
@@ -467,7 +467,7 @@ The files of the package that are not compiled:
 
 | File | Owns |
 | --- | --- |
-| command, bin | the command `tsonic-js` ([command.md](command.md)) |
+| command | the command `tsonic-js` ([command.md](command.md)) |
 | libraries | the reader for npm ([libraries.md](libraries.md)) |
 | runtime/node.json | the platform files that are approved for the compiler itself |
 | scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, the runtime files in `dist/runtime`, and the command in `dist/command`. Only `target.mjs` has the form in which that compiler takes the functions on text. |
@@ -480,6 +480,7 @@ The files of the package that are not compiled:
 | scripts/load-compiler.mjs | the functions of an emitted compiler, by its manifest |
 | scripts/pattern-reader.mjs, join.mjs | `runtime/reader.mjs`: the reader of patterns of the frontend, compiled by the compiler that was just built, and several modules joined into one file ([values.md](values.md), section 10) |
 | scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
+| scripts/release.mjs | the archives of a release and their check ([release.md](../release.md)) |
 | scripts/check-dist.mjs | that `dist` belongs to the sources, before packing |
 
 The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Its functions without a body are linked in the form `native` to `./platform.mjs`. The exported frontend, `project.json`, names them and says how they behave, in the form of a file with rules ([command.md](command.md), section 7). The name and `arity` of each one are compared with the function that the platform has, and the text with the rules is compared with a digest in `runtime/node.json`.

@@ -144,12 +144,12 @@ test("a chain of 100,000 operators needs no deep stack", () => {
 });
 
 test("a program starts directly or in a worker", () => {
-    const run = 'import { main as run } from "./module0.mjs";\nrun();\n';
+    const first = "#!/usr/bin/env node\n", run = 'import { main as run } from "./module0.mjs";\nrun();\n';
     const direct = api.launch("module0.mjs", "main", false, false);
-    assert.deepEqual([api.filePath(direct, 0), api.fileText(direct, 0), api.runtimeCount(direct)], ["start.mjs", run, 0]);
+    assert.deepEqual([api.filePath(direct, 0), api.fileText(direct, 0), api.runtimeCount(direct)], ["start.mjs", first + run, 0]);
     const worker = api.launch("module0.mjs", "main", false, true);
     assert.deepEqual([api.filePath(worker, 0), api.fileText(worker, 0)],
-        ["start.mjs", 'import { launch } from "./runtime/worker.mjs";\nawait launch();\n']);
+        ["start.mjs", first + 'import { launch } from "./runtime/worker.mjs";\nawait launch();\n']);
     assert.deepEqual([api.filePath(worker, 1), api.fileText(worker, 1)], ["worker.mjs", run]);
     api.useRuntime(worker);
     const names = Array.from({ length: api.runtimeCount(worker) }, (_, position) => api.runtimeName(worker, position));

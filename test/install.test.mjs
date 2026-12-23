@@ -41,7 +41,7 @@ let command, counting, needed;
 before(() => {
     mkdirSync(packs);
     const fresh = join(sources, "tsonic-js");
-    for (const name of ["LICENSE", "README.md", "package.json", "bin", "command", "compiler", "examples", "libraries", "runtime", "scripts", "src"]) cpSync(name, join(fresh, name), { recursive: true });
+    for (const name of ["LICENSE", "README.md", "package.json", "command", "compiler", "examples", "libraries", "runtime", "scripts", "src"]) cpSync(name, join(fresh, name), { recursive: true });
     symlinkSync(modules, join(fresh, "node_modules"));
     assert.ok(!existsSync(join(fresh, "dist")) && !existsSync(join(fresh, ".temp")));
     npm(fresh, "run", "build");
@@ -69,9 +69,9 @@ test("the installed command makes, checks and builds a program with a library th
 });
 
 test("a program that is packed and installed starts, with its library beside it", () => {
-    const manifest = { name: "acme-program", version: "1.0.0", type: "module", bin: { "acme-program": "bin/run.mjs" }, files: ["bin", "out"], dependencies: { "acme-count": "1.0.0" } };
+    const manifest = { name: "acme-program", version: "1.0.0", type: "module", bin: { "acme-program": "out/js/start.mjs" }, files: ["out"], dependencies: { "acme-count": "1.0.0" } };
     const made = installed("program", { "package.json": { ...manifest, dependencies: {} }, "tsonic.json": { main: "src/main.ts", targets: ["js"] },
-        "bin/run.mjs": '#!/usr/bin/env node\nimport "../out/js/start.mjs";\n', "src/main.ts": 'import { twice } from "count";\nexport function main(): void { twice(21); }\n' }, command, counting, ...needed);
+        "src/main.ts": 'import { twice } from "count";\nexport function main(): void { twice(21); }\n' }, command, counting, ...needed);
     npm(made, "npx", "tsonic-js", "build");
     write(made, { "package.json": manifest });
     const at = installed("reader", { "package.json": { name: "reader", version: "1.0.0" } }, pack(made), counting);

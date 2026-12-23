@@ -21,6 +21,8 @@ await build({
         await copy("../src/runtime/", ".mjs", join(directory, "runtime"));
         const api = await import(pathToFileURL(join(directory, "index.js")));
         await patternReader(api, directory, await portable());
+        // The output contains the frontend, whose repository has its own notice.
+        await copyFile(new URL("../spec/LICENSE.md", import.meta.resolve("@tsonic/host/build")), join(directory, "LICENSE-tsonic.md"));
         await firstCommand(api, join(directory, "command"), resolve("dist/command"));
     },
 });

@@ -127,6 +127,7 @@ npm test
 | Document | Contents |
 | --- | --- |
 | [Rebuilding](docs/rebuild.md) | building the compiler with its own output and comparing the results |
+| [Publishing](docs/release.md) | the four packages, their archives and the order |
 | [Cost](test/cost/README.md) | the time and memory of the output, compared with handwritten JavaScript |
 | [Comparison](test/replay/README.md) | what the released compiler does with whole programs, and how to compare a compiler with it |
 

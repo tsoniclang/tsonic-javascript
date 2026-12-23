@@ -15,6 +15,8 @@ import { JavaScriptFile } from "./files.js";
 import type { JavaScriptExport } from "./manifest.js";
 
 export const launcherPath = "start.mjs";
+// A package can name the file as its command.
+const runner = "#!/usr/bin/env node\n";
 const workerPath = "worker.mjs";
 
 // A module that imports one function and calls it. If the function gives a task, it takes the outcome as a promise, for which
@@ -45,9 +47,9 @@ export function addLauncher(files: mut<List<JavaScriptFile>>, runtime: mut<Runti
     worker: boolean): void {
     if (waits) runtime.use(runtimePromiseOf.file);
     const program = starter(concat("./", main.module), main.name, "run", false, waits);
-    if (!worker) return appendRow(files, new JavaScriptFile(launcherPath, program));
+    if (!worker) return appendRow(files, new JavaScriptFile(launcherPath, concat(runner, program)));
     runtime.use(runtimeLaunch.file);
     const launch = starter(runtimeSpecifier(runtimeLaunch.file), runtimeLaunch.name, runtimeLaunch.name, true, false);
-    appendRow(files, new JavaScriptFile(launcherPath, launch));
+    appendRow(files, new JavaScriptFile(launcherPath, concat(runner, launch)));
     appendRow(files, new JavaScriptFile(workerPath, program));
 }
