@@ -1,0 +1,105 @@
+// How the output reaches functions without a body: the steps of the reader, and the exports of native files.
+import { List, rowAt, rowCount } from "@platform/list";
+import type { Program } from "@program/program";
+import { Output } from "@command/output/output";
+import { shown } from "@command/package/sources";
+import { Plan } from "@command/project/plan";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { ExternalSite, externals, linkField, linkFunction, linkNothing, linkNumber, linkObject, linkStatic, linkText, linkTruth,
+    linkValue } from "../src/index";
+import { JavaScriptOptions } from "../src/selection/options";
+import { Reader, exported, specifier } from "./reader";
+
+const code = "JS_PROVIDER";
+
+export function link(program: Program, plan: Plan, options: mut<JavaScriptOptions>, reader: Reader, output: mut<Output>): void {
+    const sites = externals(program);
+    const folder = realFolder(plan.output);
+    linkNative(sites, plan, folder, options, output);
+    for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
+        const site = rowAt(sites, position);
+        reader.site(site.id, site.instance, site.source, site.name);
+    }
+    reader.link(folder);
+    while (reader.next()) step(reader, options, output);
+}
+
+// The real path of a folder that need not exist yet.
+export function realFolder(path: string): string {
+    if (existsSync(path)) return realpathSync(path);
+    const above = dirname(path);
+    return above === path ? path : join(realFolder(above), basename(path));
+}
+
+function step(reader: Reader, options: mut<JavaScriptOptions>, output: mut<Output>): void {
+    const word = reader.word();
+    if (word === "function") linkFunction(options, reader.text(0), reader.text(1), reader.text(2), reader.text(3), reader.text(4));
+    else if (word === "static") linkStatic(options, reader.text(0));
+    else if (word === "value") linkValue(options, reader.text(0), uint32(reader.number(1)));
+    else if (word === "object") linkObject(options, reader.text(0));
+    else if (word === "field") linkField(options, reader.text(0), reader.truth(1));
+    else if (word === "refuse") output.refuse(code, reader.text(0));
+    else if (word !== "fixed") throw new Error(`The reader has the unknown step ${word}`);
+    else if (reader.form(1) === "text") linkFixed(reader, options);
+    else if (reader.form(1) === "number") linkNumber(options, reader.text(0), reader.number(1));
+    else linkTruth(options, reader.text(0), reader.truth(1));
+}
+
+function linkFixed(reader: Reader, options: mut<JavaScriptOptions>): void {
+    const value = reader.maybe(1);
+    if (value === null) linkNothing(options, reader.text(0));
+    else linkText(options, reader.text(0), value);
+}
+
+// The class and the name in the id of a member: `Box.fill` or `Box.fill(uint8)`. `null` for a function.
+class Member {
+    readonly owner: string;
+    readonly name: string;
+
+    constructor(owner: string, name: string) {
+        this.owner = owner;
+        this.name = name;
+    }
+}
+
+function memberOf(id: string): Member | null {
+    const start = id.findLast("#");
+    if (start === null) return null;
+    const name = id.slice(start).split("(")[0];
+    const parts = name.split(".");
+    if (parts.count !== 2) return null;
+    return new Member(parts[0].slice(parts[0].start.after("#") ?? parts[0].start), parts[1]);
+}
+
+function has(names: string[], name: string): boolean {
+    for (const other of names) if (other === name) return true;
+    return false;
+}
+
+function linkNative(sites: List<ExternalSite>, plan: Plan, folder: string, options: mut<JavaScriptOptions>, output: mut<Output>): void {
+    let files = new Map<string, string[]>();
+    let refused = new Set<string>();
+    for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
+        const site = rowAt(sites, position);
+        const path = plan.native(site.instance, site.source);
+        if (path === null) continue;
+        const member = memberOf(site.id);
+        const wanted = member === null ? site.name : member.owner;
+        const present = existsSync(path);
+        if (present && !files.has(path)) files.set(path, exported(path));
+        if (!present || (!has(files[path], wanted) && !has(files[path], "*"))) {
+            // A class is refused once, at its first function.
+            const reason = present ? `The native file ${shown(path)} does not export ${wanted}.` : `There is no native file ${shown(path)} for ${wanted}.`;
+            if (refused.add(reason)) output.refuseAt(site.instance, site.source, site.start, code, reason);
+            continue;
+        }
+        if (member !== null && site.method) {
+            linkFunction(options, site.id, "native", "", "object", member.name);
+            continue;
+        }
+        const made = member !== null && member.name === "constructor";
+        linkFunction(options, site.id, made ? "native new" : "native", specifier(folder, realpathSync(path)), "named", wanted);
+        if (member !== null && !made) linkStatic(options, member.name);
+    }
+}

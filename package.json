@@ -30,6 +30,7 @@
     "test": "npm run build && node --test --test-concurrency=2 \"test/*.test.mjs\""
   },
   "dependencies": {
+    "@tsonic/node-js": "file:../node-js",
     "typescript": "6.0.3"
   },
   "devDependencies": {
