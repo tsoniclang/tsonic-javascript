@@ -1,5 +1,5 @@
 // Reads the cases of the command and runs them, each in a folder of its own.
-//   == title    -- path (a file, until the next mark)    $ words    ! or > a line of an error or of the output    ... anything
+//   == title    -- path (a file, until the next mark)    $ words, or $ node and a file that it runs    ! or > a line of an error or of the output    ... anything
 //   = exit code    + path (a file that has to be there)    - path (one that must not)
 //   ~ path target (a link)
 import { spawn } from "node:child_process";
@@ -54,7 +54,8 @@ export async function exercise(program, { steps }, folder, compare) {
         } else if (step.read !== undefined) compare(await readFile(join(folder, step.read), "utf8"), step.text, step.read);
         else if (step.absent !== undefined) compare(existsSync(join(folder, step.absent)), false, step.absent);
         else {
-            const { code, out, error } = await execute(program, step.run, folder);
+            const [first, ...rest] = step.run, other = first === "node";
+            const { code, out, error } = await execute(other ? rest[0] : program, other ? rest.slice(1) : step.run, folder);
             const cut = text => step.open ? text.slice(0, step.error.length) : text;
             compare({ code, out, error: cut(error) }, { code: step.code, out: step.out, error: step.error }, step.run.join(" "));
         }

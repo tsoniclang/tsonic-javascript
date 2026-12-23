@@ -1,0 +1,131 @@
+== a function of a package runs in place
+-- package.json
+{ "type": "module", "dependencies": { "words": "1.0.0" } }
+-- tsonic.json
+{ "main": "src/main.ts", "targets": ["js"] }
+-- node_modules/words/package.json
+{ "name": "words", "version": "1.0.0", "type": "module", "types": "./index.d.ts", "main": "./index.js" }
+-- node_modules/words/index.d.ts
+export declare function say(text: string, times?: number): string;
+-- node_modules/words/index.js
+export function say(text, times = 1) { console.log(text.repeat(times)); return text; }
+-- src/main.ts
+import { say } from "words";
+export function main(): void { say(say("a"), 3); }
+$ check
+> Checked 1 modules
+= 0
+$ build
+> Wrote out/js
+> Start it with: node out/js/start.mjs
+= 0
+$ node out/js/start.mjs
+> a
+> aaa
+= 0
+
+== a package or a name that is not there
+-- package.json
+{ "type": "module", "dependencies": { "words": "1.0.0" } }
+-- tsonic.json
+{ "main": "src/main.ts", "targets": ["js"] }
+-- node_modules/words/package.json
+{ "name": "words", "version": "1.0.0", "type": "module", "types": "./index.d.ts", "main": "./index.js" }
+-- node_modules/words/index.d.ts
+export declare function say(text: string): string;
+export declare class Box<T> { size: T }
+-- node_modules/words/index.js
+export function say(text) { return text; }
+-- src/main.ts
+import { sing } from "words";
+import { play } from "music";
+export function main(): void { sing(); play(); }
+$ check
+! src/main.ts:1:10 LINK03 "sing" The selected module does not export this name.
+! src/main.ts:2:22 LINK07 "music" No installed library and no library of the target has this name. There is no package music in node_modules.
+= 1
+-- src/main.ts
+import { Box } from "words";
+export function main(): void { const box = new Box<string>(); }
+$ check
+! src/main.ts:1:10 LINK10 "Box" The library has this, but it cannot be used from Tsonic, or this call could mean a form of it that cannot be used. not supported yet: type parameters
+= 1
+
+== the output has to load the copy that was described
+-- package.json
+{ "type": "module", "dependencies": { "words": "1.0.0" } }
+-- tsonic.json
+{ "main": "src/main.ts", "targets": ["js"], "output": "inner/{target}" }
+-- node_modules/words/package.json
+{ "name": "words", "version": "1.0.0", "type": "module", "types": "./index.d.ts", "main": "./index.js" }
+-- node_modules/words/index.d.ts
+export declare function say(text: string): string;
+-- node_modules/words/index.js
+export function say(text) { return text; }
+-- inner/node_modules/words/package.json
+{ "name": "words", "version": "2.0.0", "type": "module", "types": "./index.d.ts", "main": "./index.js" }
+-- inner/node_modules/words/index.d.ts
+export declare function say(text: string): string;
+-- inner/node_modules/words/index.js
+export function say(text) { return text; }
+-- src/main.ts
+import { say } from "words";
+export function main(): void { say("a"); }
+$ check
+! tsonic.json JS_PROVIDER say of words@1.0.0:node_modules/words is in a copy of words that the output cannot load.
+= 1
+$ build
+! tsonic.json JS_PROVIDER say of words@1.0.0:node_modules/words is in a copy of words that the output cannot load.
+= 1
+- inner/js
+
+== a library of Tsonic comes with its native file
+-- package.json
+{ "type": "module", "dependencies": { "acme-count": "1.0.0" } }
+-- tsonic.json
+{ "main": "src/main.ts", "targets": ["js"] }
+-- node_modules/acme-count/package.json
+{ "name": "acme-count", "version": "1.0.0", "type": "module" }
+-- node_modules/acme-count/tsonic.json
+{ "name": "count", "targets": ["js"] }
+-- node_modules/acme-count/src/index.ts
+import { show } from "./native";
+export function twice(value: int32): void { show(value * 2); }
+-- node_modules/acme-count/src/native.ts
+export declare function show(value: int32): void;
+-- node_modules/acme-count/src/native.rules.json
+{ "show": { "fails": false, "thread": "any", "requires": "nothing", "inputs": [{}] } }
+-- node_modules/acme-count/src/native.mjs
+export function show(value) { console.log(value); }
+-- src/main.ts
+import { twice } from "count";
+export function main(): void { twice(4); }
+$ build
+> Wrote out/js
+> Start it with: node out/js/start.mjs
+= 0
+$ node out/js/start.mjs
+> 8
+= 0
+
+== the modules of Node are a library
+-- package.json
+{ "type": "module", "dependencies": { "@tsonic/node-js": "0.0.0" } }
+-- tsonic.json
+{ "main": "src/main.ts", "targets": ["js"] }
+~ node_modules/@tsonic/node-js ../../../../../node_modules/@tsonic/node-js
+~ node_modules/@types ../../../../node_modules/@types
+-- src/main.ts
+import { existsSync } from "node:fs";
+import { argv, exit } from "node:process";
+export function main(): void {
+    if (!existsSync(argv()[2])) exit(4);
+}
+$ build
+> Wrote out/js
+> Start it with: node out/js/start.mjs
+= 0
+$ node out/js/start.mjs tsonic.json
+= 0
+$ node out/js/start.mjs none.json
+= 4
