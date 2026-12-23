@@ -23,4 +23,18 @@ export function constantPrograms(library) {
         `);
         assert.ok(Object.is(run(), -0));
     });
+
+    test("a private initializer and a public function use the same explicit answer", async () => {
+        const { run } = await library(`
+            function twice(n: int32): int32 { return n + n; }
+            function offset(n: int32): int32 {
+                const base = 10;
+                return comptime(twice(base)) + n;
+            }
+            const first = offset(1);
+            export function run(n: int32): int32 { return first + offset(n); }
+        `);
+        assert.equal(run(1), 42);
+        assert.equal(run(9), 50);
+    });
 }
