@@ -39,7 +39,7 @@ function accepts(checker, row, choice) {
 }
 
 // What an input can be, for a signature that is left out.
-const known = item => ({ text: item.text, values: item.values });
+const known = item => ({ text: item.text, kind: item.kind, values: item.values });
 
 // The calls that a program can make of a function with these signatures, and what is left out with its reason.
 export function calls(forms, signatures, at) {
@@ -54,7 +54,7 @@ export function calls(forms, signatures, at) {
             const generics = at.generics.ofSignature(checker, signature, used.map(item => item.type));
             const given = used.map(item => {
                 const row = forms.give(item.type, { ...inner(item.name), generics });
-                return item.optional || item.rest ? row : required(row);
+                return item.optional || item.rest ? row.empty === "undefined" ? row : missing(row) : required(row);
             });
             const result = forms.take(signature.getReturnType(), { ...inner("result"), generics });
             const open = generics.open.filter(item => !at.generics.open.includes(item)).map(item => item.name);
@@ -94,9 +94,15 @@ export function calls(forms, signatures, at) {
     return { calls: [...made.values()], omitted: [...omitted.values()] };
 }
 
+// What is known of an input that can be null and has no form to which this could be added.
+function missing(given) {
+    if (given.empty === null || given.forms.length > 0 || given.others.length === 0) return given;
+    return { ...given, others: [...given.others, { kinds: ["null"], native: "null" }] };
+}
+
 // An input that must be given can be empty if its type says so. If it can be left out, the call without it says that.
 export function required(given) {
-    if (given.empty === null || given.forms.length === 0) return given;
+    if (given.empty === null || given.forms.length === 0) return missing(given);
     const [first, ...others] = given.forms;
     return { ...given, forms: first.kind === "unknown" ? given.forms : [{ ...nullable(first, given.empty === "undefined" ? "undefined" : "null"), values: first.values }, ...others] };
 }

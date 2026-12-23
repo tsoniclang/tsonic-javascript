@@ -7,9 +7,10 @@ import { publish } from "./publish.js";
 import { checkReport, emissionReport } from "./report.js";
 import { application, moduleOf, Sources } from "./sources.js";
 
-const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE] --out DIR (--app FILE | --library FILE --export NAME ...)";
+const common = "[--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE]";
+const usage = "Usage: tsonic-js build " + common + "\n       tsonic-js " + common + " --out DIR (--app FILE | --library FILE --export NAME ...)";
 
-// The options before `--out`, and where they end.
+// The options of both forms, and where they end.
 function leading(args) {
     const options = { worker: false, count: 200, contractFile: null, providerFile: null };
     const seen = new Set();
@@ -35,6 +36,11 @@ function leading(args) {
 }
 
 function parse(args) {
+    if (args[0] === "build") {
+        const { options, offset } = leading(args.slice(1));
+        if (offset !== args.length - 1) throw new Error(usage);
+        return { ...options, build: true };
+    }
     const { options, offset } = leading(args);
     const [out, directory, mode, file, ...rest] = args.slice(offset);
     if (out !== "--out" || !directory || (mode !== "--library" && mode !== "--app") || !file) throw new Error(usage);
@@ -46,24 +52,37 @@ function parse(args) {
         rest.splice(0, 2);
     }
     if (rest.length > 0 || (mode === "--library" && !names.length)) throw new Error(usage);
-    return { ...options, directory, application: mode === "--app", names, file };
+    return { ...options, build: false, directory, application: mode === "--app", names, file };
 }
 
-async function compile({ worker, count, contractFile, providerFile, directory, application: runs, names, file }) {
-    const owner = application(process.cwd()), key = path => moduleOf(owner, path), root = key(file);
+// What the settings of the package say. A library has no output.
+function planned(owner) {
+    if (owner.output === null) throw new Error("There is no tsonic.json in " + owner.folder);
+    const { main, output: directory } = owner;
+    return main === null ? { application: false, directory: null, file: null, names: [] } : { application: true, directory, file: main, names: [] };
+}
+
+async function compile({ worker, count, contractFile, providerFile, build, ...given }) {
+    const owner = application(process.cwd()), key = path => moduleOf(owner, path);
+    const { application: runs, directory, file, names } = build ? planned(owner) : given;
     const declared = contractFile === null ? new Map() : await contracts(contractFile, key, maxBytes);
-    const sources = new Sources(owner, declared, maxBytes);
-    const project = await collect(api, { application: runs, prelude: true, diagnostics: count, roots: [sources.root(root)] }, sources);
+    const sources = new Sources(owner, declared, maxBytes), roots = file === null ? sources.all() : [sources.root(key(file))];
+    if (roots.length === 0) throw new Error("There is no source in " + owner.source);
+    const { project } = await collect(api, { application: runs, prelude: true, diagnostics: count, roots }, sources);
     const check = api.checkSource(project), { program } = check;
-    if (program === null) return checkReport(check);
+    if (program === null) return checkReport(check, row => sources.hint(row));
     for (const module of sources.unused()) throw new Error("The program does not import the module of a contract: " + module);
+    if (directory === null) {
+        console.log("Checked " + roots.length + (roots.length === 1 ? " module" : " modules"));
+        return [];
+    }
     const options = api.createOptions(worker);
-    for (const name of names) api.selectName(options, position(api, program, owner.instance, root), name);
+    for (const name of names) api.selectName(options, position(api, program, owner.instance, roots[0].module), name);
     const supplied = providerFile === null ? [] : await providers(providerFile, key, maxBytes);
     for (const { external, provider } of pair(supplied, api.externals(program), declared)) bind(api, options, external, provider);
     const { project: output, diagnostic } = api.emitJavaScript(program, options);
     if (diagnostic !== null) return [emissionReport(diagnostic)];
-    for (const path of await publish(directory, output)) console.log(path);
+    for (const path of await publish(directory, output, { replace: build })) console.log(path);
     return [];
 }
 

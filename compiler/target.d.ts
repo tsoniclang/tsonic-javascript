@@ -7,6 +7,7 @@ export type TargetPassing = "Direct" | "Location";
 export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_PROVIDER" | "JS_LIMIT";
 
 export interface ExternalSite {
+    readonly instance: string;
     readonly source: string;
     readonly start: number;
     readonly name: string;

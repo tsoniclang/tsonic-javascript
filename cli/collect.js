@@ -1,12 +1,16 @@
+import { describeModules } from "./describe.js";
 import { addSource, limit } from "./project.js";
 
 // Makes a project from its roots and from what they import. `api` has the functions of the compiler, of any generation.
 // `roots` are sources as `addSource` takes them. `supply` finds the others:
 //   source(instance, module)      the source of a module in the package that asks, or null
 //   library(instance, specifier)  { sources } for a name of a Tsonic library, { reason }, or null for any other name
-//   others(rows, members)         a reason for each name that is left, in a promise
+//   others(rows, members)         { modules, answers } for the names that are left, in a promise: described modules, and for
+//                                 each name { instance, module } of one of them or { reason }
+// The result has the project and the described modules.
 export async function collect(api, { application, prelude, diagnostics, roots }, supply) {
     const project = api.createProject(application, prelude), added = new Set();
+    let described = [];
     limit(api, project, diagnostics);
     const add = source => {
         const key = JSON.stringify([source.instance, source.module]);
@@ -37,10 +41,16 @@ export async function collect(api, { application, prelude, diagnostics, roots },
     }
     for (;;) {
         const { state, rows } = api.wantedModules(project);
-        if (state !== "open") return project;
+        if (state !== "open") return { project, described };
         // Every row is answered before the next question, so this must not stop at the first one.
         if (rows.filter(answer).length > 0) continue;
-        const reasons = await supply.others(rows, api.spelledMembers(project));
-        for (const [position, { instance, specifier }] of rows.entries()) api.answerUnknown(project, instance, specifier, reasons[position]);
+        const { modules, answers } = await supply.others(rows, api.spelledMembers(project));
+        described = modules;
+        describeModules(api, project, modules);
+        for (const [position, { instance, specifier }] of rows.entries()) {
+            const found = answers[position];
+            if (found.reason === undefined) api.mapModule(project, instance, specifier, found.instance, found.module);
+            else api.answerUnknown(project, instance, specifier, found.reason);
+        }
     }
 }

@@ -1,8 +1,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { instanceOf, placeOf } from "../libraries/package.mjs";
-import { locate, target } from "./files.js";
-import { isFile, readJson, settings } from "./package.js";
+import { locate } from "./files.js";
+import { isFile, readJson, settings, target } from "./package.js";
 
 const reserved = /^tsonic(?:[/:]|$)/;
 
@@ -21,7 +21,8 @@ function installed(name, folder) {
     }
 }
 
-// The installed Tsonic libraries of an application. A package is { instance, folder, source, targets, library, name }.
+// The installed Tsonic libraries of an application. A package has its settings, { instance, folder }, and in
+// `library` whether it is one.
 export class Libraries {
     #application;
     #packages = new Map();

@@ -87,7 +87,7 @@ test("an earlier signature takes its calls", context => {
     assert.deepEqual(answer.facts.filter(row => row[0] === "stateText").map(row => row.slice(2)), [[0, "a"]]);
     assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
         ["g", [[{ kinds: ["object"], native: "{ deep: { value: [string]; }; }" }]], "the input x can be { deep: { value: [string]; }; }"],
-        ["i", [[{ text: "string", values: null }]], "an earlier signature can take the same inputs"]]);
+        ["i", [[{ text: "string", kind: "text", values: null }]], "an earlier signature can take the same inputs"]]);
 });
 
 test("what has no form is left out with its reason and its inputs", context => {
@@ -103,13 +103,13 @@ test("what has no form is left out with its reason and its inputs", context => {
     assert.deepEqual(short(answer), ["function i(x: string, y: float64): void;", "function k<T>(x: T): T | null;"]);
     assert.deepEqual(answer.omitted.map(({ id, ...row }) => row), [
         { owner: null, name: "f", reason: "the input call can be { (x: string): void; (x: number): void; }",
-            inputs: [[{ text: "string", values: null }], [{ kinds: ["function"], native: "{ (x: string): void; (x: number): void; }" }]] },
+            inputs: [[{ text: "string", kind: "text", values: null }], [{ kinds: ["function"], native: "{ (x: string): void; (x: number): void; }" }]] },
         { owner: null, name: "g", reason: "the result is a tuple", inputs: [] },
         { owner: null, name: "h", reason: "the result is an object with any keys", inputs: [] },
-        { owner: null, name: "i", reason: "the input x can be bigint", inputs: [[{ kinds: [], native: "bigint" }], [{ text: "float64", values: null }]] },
+        { owner: null, name: "i", reason: "the input x can be bigint", inputs: [[{ kinds: [], native: "bigint" }], [{ text: "float64", kind: "number", values: null }]] },
         { owner: null, name: "j", reason: "the result is a union of types that cannot be told apart", inputs: [] },
-        { owner: null, name: "E", reason: "an enumeration", inputs: null }, { owner: null, name: "N", reason: "a namespace", inputs: null },
-        { owner: null, name: "none", reason: "absent", inputs: null }]);
+        { owner: null, name: "E", reason: "an enumeration", inputs: null }, { owner: null, name: "N", reason: "a namespace", inputs: null }]);
+    assert.deepEqual(answer.absent, ["none"]);
 });
 
 test("a class is a handle with the members that a program names", context => {
@@ -256,7 +256,7 @@ test("a type is described in its module, and every name of a text is known there
             node.forEachChild(child => visit(child, inner));
         })(tree, []);
     }
-    assert.deepEqual(answer[0].omitted.filter(row => row.reason === "absent").map(row => row.name), ["none"]);
+    assert.deepEqual(answer[0].absent, ["none"]);
 });
 
 const task = frame => startTask(frame, null), settle = task => new Promise(resolve => task.take(resolve));

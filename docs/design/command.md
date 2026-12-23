@@ -189,7 +189,8 @@ A link says how the output reaches a function of a library. The compiler never s
 | `read` | `m.f`, or `self.f` |
 | `write` | `m.f = a`, or `self.f = a` |
 | `base` | the object itself |
-| `data` | an object with the fields that are set |
+| `data` | no call: how an object of a class of plain data is given to the library, as an object with the fields that are set |
+| `make` | no call: the constructor of such a class. Its object is one of the program. |
 
 **The comparison** happens after the check and before anything is written. It gets the external functions that the program can reach, `externals(program)`. For each one in a described module:
 
@@ -203,14 +204,14 @@ A link says how the output reaches a function of a library. The compiler never s
 
 One finding is enough: nothing is written then, and all of them are printed with the code `JS_PROVIDER`. A row that the program does not reach is no error. An external function in a file has a contract and a provider as before.
 
-`ExternalSite` has the instance of its module for this. The id comes from `External.rules.id`, which this version of the compiler does not have. The field is added with it.
+`ExternalSite` has the instance of its module for this. The comparison also needs the id of the declaration, from `External.rules.id`, and the content of the module. This version of the compiler has neither in `Program`. The two fields are added with them.
 
 ## 9. What is not there yet
 
 | Missing | What happens now |
 | --- | --- |
 | `describeModule` and the functions after it | `descriptions` in section 7 is off. The code of sections 7 and 8 is tested with a stand-in that records the calls. It has not run with the compiler. |
-| `External.rules.id`, and calls with their conversions in the output (`emit/library` in [values.md](values.md)) | The comparison is not called by the command. A described function cannot be emitted. |
+| `External.rules.id` and the content of a module in `Program`, and calls with their conversions in the output (`emit/library` in [values.md](values.md)) | The comparison is not called by the command. A described function cannot be emitted. |
 | `addForm` (LINK08) | A module with a file for `js` and one for all targets is an error of the command. If the command took one of the two, nobody would compare them. |
 | `useAmbient` | `ambient` with a name in it is an error of the command, which names it |
 | native files | Contracts and providers are files that the caller writes, for the modules of the package of the command. Another pattern for `native` is an error, because it would have no effect. |

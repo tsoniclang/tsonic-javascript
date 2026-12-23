@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import type { ExternalKey } from "@core/key";
 import { type ImplicitlyCopyable, invalidRange, isUint32, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List } from "@platform/list";
-import type { Entry, External } from "@program/boundary";
+import type { Entry, External, Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
@@ -26,16 +26,18 @@ export function selectName(options: mut<JavaScriptOptions>, root: uint32, name: 
 
 export function selectEntry(options: mut<JavaScriptOptions>, entry: uint32): void { options.select(new Id<Entry>(position(entry))); }
 
-// The declaration of an external function: its module, the offset there, its name, and how a module function gets its inputs.
+// The declaration of an external function: its package, its module, the offset there, its name, and how a module function gets its inputs.
 export class ExternalSite implements ImplicitlyCopyable {
+    readonly instance: string;
     readonly source: string;
     readonly start: uint32;
     readonly name: string;
     readonly locations: boolean;
     readonly arity: uint32;
 
-    constructor(source: string, external: External, loans: uint32) {
-        this.source = source;
+    constructor(module: Module, external: External, loans: uint32) {
+        this.instance = module.packageInstance;
+        this.source = module.name;
         this.start = external.rules.start;
         this.name = external.name;
         this.locations = loans !== 0;
@@ -47,7 +49,7 @@ export function externals(program: Program): List<ExternalSite> {
     let result = createList<ExternalSite>();
     for (let position: uint32 = 0; position < program.rows.externals.count(); position += 1) {
         const row = program.rows.externals.at(new Id<ExternalKey>(position));
-        appendRow(result, new ExternalSite(program.rows.modules.at(row.module).name, row, places(program, row)));
+        appendRow(result, new ExternalSite(program.rows.modules.at(row.module), row, places(program, row)));
     }
     return move(result);
 }

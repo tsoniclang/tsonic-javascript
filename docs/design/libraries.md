@@ -38,8 +38,9 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | refers | names in this module for types of another one, for `referTo` |
 | passes | exports that are declared in another module, for `passOn` |
 | facts | one row for each fact: the name of the function of the interface, the id and the inputs, in the order of [part 11](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) |
+| absent | the names that a program imports and the package does not have |
 | omitted | what was left out: its id, the id of its class or `null`, its name, what is known about its inputs, its reason. The inputs are `null` for something that is no function. |
-| links | for the backend: one row for each function and for each class of plain data, with its id |
+| links | for the backend: one row for each function, and for each class of plain data and its constructor, with the id |
 
 - **Home.** A type is declared in the module where the package declares it: the module `node:fs` for `Stats`, a file for a type of a package, `global` for a type without a module. `fs/promises` refers to the same `Stats`.
 - **Names.** A type inside a namespace is `Outer_Inner`. A type without a name is called after its place: `readFileSync_options` for the input `options` of `readFileSync`, `f_result` for a result. A second one with the same name gets `_2`, in the order of the signatures. A program can import these names too, if something that it imports needs them: `import { readFileSync, readFileSync_options_2 } from "node:fs"`.

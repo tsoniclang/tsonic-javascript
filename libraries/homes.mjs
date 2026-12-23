@@ -71,12 +71,12 @@ export class Homes {
         for (let node = start.parent; ; node = node.parent) {
             if (ts.isSourceFile(node)) {
                 const owner = this.#package(node), own = ts.isExternalModule(node);
-                return { home: this.module(owner, own ? relative(owner.folder, realpathSync(node.fileName)).replaceAll("\\", "/") : "global"), name: names.join("_") };
+                return { home: this.module(owner, own ? relative(owner.folder, realpathSync(node.fileName)).replaceAll("\\", "/") : "global"), name: names.join("_"), native: names.join(".") };
             }
             if (!ts.isModuleDeclaration(node)) continue;
             const owner = this.#package(node.getSourceFile());
-            if (node.flags & ts.NodeFlags.GlobalAugmentation) return { home: this.module(owner, "global"), name: names.join("_") };
-            if (ts.isStringLiteral(node.name)) return { home: this.module(owner, node.name.text), name: names.join("_") };
+            if (node.flags & ts.NodeFlags.GlobalAugmentation) return { home: this.module(owner, "global"), name: names.join("_"), native: names.join(".") };
+            if (ts.isStringLiteral(node.name)) return { home: this.module(owner, node.name.text), name: names.join("_"), native: names.join(".") };
             if (!this.#isWhole(node)) names.unshift(node.name.text);
         }
     }
@@ -98,7 +98,7 @@ export class Homes {
         const own = place.name + (object && symbol !== null ? "_Object" : ""), same = place.home.key + "|" + own, count = (this.#names.get(same) ?? 0) + 1;
         this.#names.set(same, count);
         const name = own + (count === 1 ? "" : "_" + count);
-        const row = { key: digest(place.home.key, name), home: place.home, name, type, object };
+        const row = { key: digest(place.home.key, name), home: place.home, name, native: place.native ?? name, type, object };
         if (!this.#types.has(token)) this.#types.set(token, new Map());
         this.#types.get(token).set(object, row);
         this.byKey.set(row.key, row);

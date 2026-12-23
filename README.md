@@ -58,6 +58,21 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 
 [`examples/`](examples/) has 19 small programs.
 
+## Build a program
+
+A program is a package with a `tsonic.json`:
+
+```json
+{ "main": "src/main.ts", "targets": ["js"] }
+```
+
+```sh
+npx tsonic-js build
+node out/js/start.mjs
+```
+
+`src/main.ts` exports the function `main`. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library has no `main`. For a library, the command checks all its modules and writes nothing. [The design of the command](docs/design/command.md) has every field and option.
+
 ## Use it from a program
 
 ```js

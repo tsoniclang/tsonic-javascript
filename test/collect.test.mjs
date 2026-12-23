@@ -44,11 +44,11 @@ function noted(rounds, answers) {
 // Collects and checks a project of a folder. `modules` are the paths of an accepted program.
 async function gather(at, { root = "main.ts", limit = 1 << 20, contracts = new Map() } = {}) {
     const rounds = [], answers = [], owner = application(at), sources = new Sources(owner, contracts, limit);
-    const project = await collect(noted(rounds, answers), { application: true, prelude: true, diagnostics: 20,
+    const { project } = await collect(noted(rounds, answers), { application: true, prelude: true, diagnostics: 20,
         roots: [sources.root(moduleOf(owner, join(at, root)))] }, sources);
     const check = api.checkSource(project);
     const modules = check.program === null ? null : api.programModules(check.program).map(row => row.instance + " " + row.module);
-    return { rounds, answers: answers.slice(1), modules, lines: check.program === null ? checkReport(check) : [], unused: sources.unused() };
+    return { rounds, answers: answers.slice(1), modules, lines: check.program === null ? checkReport(check, row => sources.hint(row)) : [], unused: sources.unused() };
 }
 
 const main = (...imports) => imports.join("\n") + "\nexport function main(): void {}\n";
@@ -115,10 +115,9 @@ test("the settings of the package say where its sources are", async () => {
     const wrong = (settings, message) => fails({ "tsonic.json": settings, "src/main.ts": main() }, message, { root: "src/main.ts" });
     await wrong({ targets: ["cil"] }, /not made for js/);
     await wrong({ targets: ["js"], sources: "src" }, /Unknown field sources in .*tsonic\.json/);
-    await wrong({ targets: ["js"], files: "{target}/{path}" }, /not supported yet/);
     await wrong({ targets: ["js"], ambient: ["js:globals"] }, /Ambient modules are not supported yet/);
     for (const [field, values] of Object.entries({ targets: [undefined, [], ["js", "js"], [1], "js"], source: [1, "../a", "/a"], name: ["", "./a", "tsonic", "tsonic:a"],
-        main: [1], ambient: [{}] })) {
+        main: [1, "../main.ts", "main"], ambient: [{}], files: ["{path}", "{target}", "{path}.{path}", "../{target}/{path}", "{path}.{other}"], output: ["", "../out", "/out", "src", "."] })) {
         for (const value of values) await wrong({ targets: ["js"], [field]: value }, new RegExp("Wrong field " + field));
     }
     await wrong("{", SyntaxError);
@@ -196,7 +195,7 @@ test("the question for npm has what the reader needs", async () => {
         source: () => null, library: () => null,
         async others(rows, members) {
             asked.push(await question(rows, members, () => at));
-            return rows.map(() => "none");
+            return { modules: [], answers: rows.map(() => ({ reason: "none" })) };
         },
     });
     assert.equal(asked.length, 1, "the reader is asked once");

@@ -1,13 +1,13 @@
 import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
-import { locate, shown, target } from "./files.js";
+import { isAbsolute, posix, relative, resolve } from "node:path";
+import { locate, modulesOf, original, shown } from "./files.js";
 import { Libraries } from "./libraries.js";
-import { question, reasons } from "./npm.js";
-import { settings } from "./package.js";
+import { answer } from "./npm.js";
+import { settings, target } from "./package.js";
 
 // The package of the command. Without settings its sources are in the folder itself.
 export function application(folder) {
-    const found = settings(folder) ?? { name: null, targets: [target], source: folder };
+    const found = settings(folder) ?? { name: null, main: null, targets: [target], source: folder, files: "{path}.{target}", output: null };
     if (!found.targets.includes(target)) throw new Error("This package is not made for " + target + ": " + folder);
     return { ...found, instance: "project", folder, library: false };
 }
@@ -70,13 +70,26 @@ export class Sources {
         return found;
     }
 
+    // Every module of the application.
+    all() { return modulesOf(this.#application).map(module => this.root(module)); }
+
+    // What to write in place of a path that names the file of a target, for a finding of the compiler. Null for another one.
+    hint({ code, site, spelling }) {
+        const owner = this.#libraries.package(site.instance);
+        if (code !== "LINK01" || owner === undefined || spelling === null) return null;
+        const from = posix.dirname(site.module), stands = original(owner, posix.join(from, spelling).replace(/\.[jt]s$/, "") + ".ts");
+        if (stands === null) return null;
+        const path = posix.relative(from, stands.module);
+        return "Write " + (path.startsWith("../") ? "" : "./") + path + ", which means the file for the target that is built.";
+    }
+
     library(instance, specifier) {
         const found = this.#libraries.find(instance, specifier);
         if (found?.modules === undefined) return found;
         return { sources: found.modules.map(row => this.#load(row.instance, row.module, row.file)) };
     }
 
-    async others(rows, members) { return reasons(await question(rows, members, instance => this.#libraries.package(instance).folder)); }
+    others(rows, members) { return answer(rows, members, this.#application.folder, instance => this.#libraries.package(instance).folder); }
 
     // The modules of contracts that no module imported.
     unused() { return [...this.#unused]; }

@@ -33,10 +33,10 @@ export async function compilerProject(api, input, combined) {
             (specifier, path) => mappings.set(specifier, { instance: host, module: path }));
     }
     // Every file is a root, so the only questions are the names `@folder/name` of the frontend.
-    const project = await collect(api, { application: false, prelude: false, diagnostics: 10000, roots }, {
+    const { project } = await collect(api, { application: false, prelude: false, diagnostics: 10000, roots }, {
         source: () => null,
         library: (owner, specifier) => owner === instance && mappings.has(specifier) ? { sources: [mappings.get(specifier)] } : null,
-        others: rows => rows.map(row => "The compiler has no file " + row.specifier + "."),
+        others: rows => ({ modules: [], answers: rows.map(row => ({ reason: "The compiler has no file " + row.specifier + "." })) }),
     });
     return { project, declarations: spec.modules, interfaces: combined ? [[host, "index.ts"], [instance, "src/index.ts"]] : [[host, "index.ts"]] };
 }
