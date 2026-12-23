@@ -6,7 +6,7 @@ import type { Slot } from "@core/slot";
 import { createList } from "@platform/list";
 import type { Program } from "@program/program";
 import { modeChecked, modeWrapping, NumericConversion, NumericOperation } from "@types/operators";
-import { move, type mut, type uint32 } from "tsonic/core";
+import { move, type mut } from "tsonic/core";
 import { reference } from "../../src/emit/expression.js";
 import { FaultSite, Frame } from "../../src/emit/frame.js";
 import { Link } from "../../src/emit/link.js";

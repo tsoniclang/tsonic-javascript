@@ -1,9 +1,6 @@
-import type { Id } from "@base/id";
-import type { Slot } from "@core/slot";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import { move, type owned, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
 import type { Layout } from "../layout/layout.js";
 import type { ExternalBinding, LoadingEvidence } from "./bindings.js";
 import { SourceSite } from "./diagnostic.js";

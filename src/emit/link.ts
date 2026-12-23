@@ -1,7 +1,6 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
-import { Uint32Vector } from "@base/uint32-vector";
 import type { Constant, ConstantId } from "@core/constant";
 import type { DeliveryId, DeliveryKey, ExternalId, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
