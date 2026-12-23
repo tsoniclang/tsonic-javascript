@@ -90,9 +90,7 @@ class Declarations {
 
 // Whether the slot has a variable of its own.
 function declared(source: Source, homes: Homes, slot: SlotId): boolean {
-    const role = source.slot(slot).role;
-    if (!is<SlotUse>(role)) return false;
-    if (role.label === "error" || homes.returned(slot)) return false;
+    if (!is<SlotUse>(source.slot(slot).role) || homes.caught(slot) || homes.returned(slot)) return false;
     return !source.nested(slot) && !source.lent(slot) && source.named(slot) === null && !source.pin(slot) && homes.read(slot);
 }
 
@@ -155,8 +153,7 @@ class Writer {
             const key = reference(this.frame.link.tree, second);
             this.frame.storage.setKey(slot, key);
         }
-        const returned = this.source.code.body.result;
-        if (returned !== null && this.source.keyed(returned)) {
+        if (this.source.returnsKey()) {
             const out = this.frame.link.tree.bindings.add(new Binding("key_out"));
             result.append(out);
             this.out = out;
@@ -471,7 +468,7 @@ class Writer {
 
     private leave(this: mut<Writer>, id: OperationId, leave: Leave): void {
         const exit = leave.exit;
-        if (is<ReturnExit>(exit)) this.leaveBody(id);
+        if (is<ReturnExit>(exit)) this.leaveBody(id, exit.value);
         else if (is<BreakExit>(exit)) {
             const row = this.loops.leaving(this.frame.link.tree, exit.loop);
             this.frame.statement(row);
@@ -484,8 +481,7 @@ class Writer {
         }
     }
 
-    private leaveBody(this: mut<Writer>, id: OperationId): void {
-        const result = this.source.code.body.result;
+    private leaveBody(this: mut<Writer>, id: OperationId, result: SlotId | null): void {
         if (result === null) {
             // At the end of the function nothing has to be written.
             const root = this.source.code.body.root;

@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Table } from "@base/table";
-import { Body, BodyRows } from "@core/body";
+import { Body, BodyRows, Result } from "@core/body";
 import { Capture, ClosureBuild, InterfaceBuild } from "@core/build";
 import { builtLock, builtMutex, BuiltInTarget, Call, type Target } from "@core/call";
 import { Arithmetic } from "@core/compute";
@@ -280,7 +280,9 @@ function finish(draft: owned<Draft>, result: Id<Slot> | null): Verified {
     let facts = move(draft.facts);
     draft.facts = move(noFacts);
     plainFacts(facts, code);
-    return new Verified(new Body(move(code), inputs, captures, result, root), move(facts));
+    const slot = result === null ? null : code.slots.at(result);
+    const given = slot === null ? null : new Result(slot.type, slot.content);
+    return new Verified(new Body(move(code), inputs, captures, given, root), move(facts));
 }
 
 // `result` is one more than the position of a slot, or zero.

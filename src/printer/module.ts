@@ -49,7 +49,10 @@ function printItem(code: mut<Code>, item: ModuleItem): void {
     startItem(code, item);
 }
 
-function startItem(code: mut<Code>, item: StartItem): void { code.evaluate(item.value); }
+function startItem(code: mut<Code>, item: StartItem): void {
+    if (item.waits) code.wait(item.value);
+    else code.evaluate(item.value);
+}
 
 function declareItem(code: mut<Code>, item: ModuleItem): void {
     if (is<FunctionItem>(item)) code.declare(item.binding);

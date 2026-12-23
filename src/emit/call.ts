@@ -56,8 +56,7 @@ function inputNode(source: Source, operation: Call, position: uint32): uint32 | 
 // The node of the loan for change that a function of the program returns, or null.
 function instanceResult(source: Source, id: InstanceId): uint32 | null {
     if (!source.program.rows.instances.at(id).signature.content.mutable()) return null;
-    const slot = source.program.rows.instances.at(id).code.body.result;
-    return slot === null ? null : source.layout.loans.slot(source.layout.bodies.instance(id), slot);
+    return source.layout.loans.result(source.program, source.layout.bodies, source.layout.bodies.instance(id));
 }
 
 // The node of the loan for change that the call returns, or null.

@@ -92,7 +92,7 @@ function generator(link: mut<Link>, body: Block): ExpressionId {
 // return startTask(function* () { … }(), release);
 function taskOf(link: mut<Link>, source: Source, body: Block): Block {
     const result = source.code.body.result;
-    const release = result === null ? nothing(link.tree) : releaser(link, source.program, source.layout, source.slot(result).type);
+    const release = result === null ? nothing(link.tree) : releaser(link, source.program, source.layout, result.type);
     let inputs = new IdList<Expression>();
     inputs.append(generator(link, body));
     inputs.append(release);

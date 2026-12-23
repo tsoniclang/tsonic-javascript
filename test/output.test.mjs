@@ -122,7 +122,7 @@ test("a program starts directly or in a worker", () => {
     assert.deepEqual([api.filePath(direct, 0), api.fileText(direct, 0), api.runtimeCount(direct)], ["start.mjs", run, 0]);
     const worker = api.launch("module0.mjs", "main", true);
     assert.deepEqual([api.filePath(worker, 0), api.fileText(worker, 0)],
-        ["start.mjs", 'import { launch } from "./runtime/worker.mjs";\nlaunch();\n']);
+        ["start.mjs", 'import { launch } from "./runtime/worker.mjs";\nawait launch();\n']);
     assert.deepEqual([api.filePath(worker, 1), api.fileText(worker, 1)], ["worker.mjs", run]);
     api.useRuntime(worker);
     const names = Array.from({ length: api.runtimeCount(worker) }, (_, position) => api.runtimeName(worker, position));

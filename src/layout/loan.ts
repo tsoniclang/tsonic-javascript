@@ -29,6 +29,8 @@ export class Loans {
 
     slot(body: uint32, slot: SlotId): uint32 { return this.scan.nodes.slots.at(body, slot); }
 
+    result(program: Program, bodies: Bodies, body: uint32): uint32 { return this.scan.nodes.slots.result(program, bodies, body); }
+
     field(field: Id<Field>): uint32 { return this.scan.nodes.field(field); }
 
     // The inputs of a function, of a function type and of a function in an interface. What code outside the program defines is one node.

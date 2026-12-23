@@ -91,6 +91,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         place.ts              places and addresses
         plan.ts               what is known about a body before it is written
         regions.ts            which operations of a scope a `try` contains
+        releases.ts           the lists of releases of a body, without the releases that do nothing
         exits.ts              the exits of each operation, and which releases can fail
         cases.ts              the different lists of a region, and their numbers
         release.ts            a list of releases as statements
@@ -156,7 +157,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | expression.ts | the union `Expression` |
 | statement.ts | the union `Statement` |
 | routine.ts | `Routine { parameters, body }`, `RoutineForm` with the constants plain and generator |
-| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem` for a launcher |
+| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem { value, waits }` for a launcher. With `waits` the module waits for the promise that the value gives. |
 | tree.ts | `Tree`: the rows of every type |
 
 **Expressions**
@@ -277,7 +278,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
 | links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
 | files.ts | `JavaScriptFile`, and `RuntimeFiles`: the runtime files that the output uses and everything those need | |
-| launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees | |
+| launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
 | manifest.ts | the data of `manifest.json` | writing it |
 | emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 

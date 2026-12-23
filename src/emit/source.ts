@@ -106,6 +106,14 @@ export class Source {
     // Whether the key is a value of its own beside the base.
     keyed(id: SlotId): boolean { return this.addressed(id) && this.layout.loans.key(this.node(id)) === null; }
 
+    // The same for the result of the body.
+    returnsKey(): boolean {
+        const result = this.code.body.result;
+        if (result === null || !result.content.mutable()) return false;
+        const node = this.layout.loans.result(this.program, this.layout.bodies, this.body);
+        return this.layout.loans.addressed(node) && this.layout.loans.key(node) === null;
+    }
+
     rootType(place: Place): TypeId {
         const root = place.root;
         return is<Id<Slot>>(root) ? this.slot(root).type : this.constantType(root);

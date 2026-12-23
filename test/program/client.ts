@@ -2,13 +2,13 @@ import { Arena } from "@base/arena";
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Table } from "@base/table";
-import { Body, BodyRows } from "@core/body";
+import { Body, BodyRows, Result } from "@core/body";
 import { ArrayBuild, ArrayFill, Begin, Capture, ClosureBuild, Complete, InterfaceBuild, Widen } from "@core/build";
 import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, BuiltInTarget, builtUpgrade, builtWeaken,
     Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { Arithmetic, Bound, Compare, Convert, Not, Test, Unary } from "@core/compute";
 import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/constant";
-import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, returnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
+import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayNo, wayReleased, wayYes } from "@core/edge";
 import { Block } from "@core/block";
 import type { ClosureKey, DeliveryKey, ExternalKey, InstanceKey, ModuleConstantKey } from "@core/key";
@@ -16,7 +16,7 @@ import { LoopMark, ScopeMark } from "@core/marks";
 import { type Operation, OperationRow } from "@core/operation";
 import { Origin, roleWritten } from "@core/origin";
 import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
-import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, SlotUse, temporarySlot } from "@core/slot";
+import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Pin, Unpin, Write } from "@core/transfer";
 import { always, ByArm, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, ReleaseList, type ReleaseListId, type ReleaseStep, ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
@@ -393,7 +393,10 @@ export function suspends(draft: mut<Draft>, form: uint32): void { draft.form = f
 export function starts(draft: mut<Draft>): void { add(draft, new Start()); }
 export function awaits(draft: mut<Draft>, result: uint32, task: uint32): void { add(draft, new Await(result === 0 ? null : slotAt(result - 1), slotAt(task))); }
 export function yields(draft: mut<Draft>, value: uint32): void { add(draft, new Yield(slotAt(value))); }
-export function returns(draft: mut<Draft>): void { add(draft, new Leave(returnExit)); }
+export function returns(draft: mut<Draft>, result: uint32): void {
+    const exit = new ReturnExit(result === 0 ? null : slotAt(result - 1));
+    add(draft, new Leave(exit));
+}
 export function breaks(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new BreakExit(new Id<LoopMark>(mark)))); }
 export function continues(draft: mut<Draft>, mark: uint32): void { add(draft, new Leave(new ContinueExit(new Id<LoopMark>(mark)))); }
 
@@ -547,7 +550,7 @@ export function protects(draft: mut<Draft>, error: uint32, pending: uint32): voi
     add(draft, new Protect(body, handler, finalizer));
 }
 export function raises(draft: mut<Draft>, error: uint32): void { add(draft, new Leave(new ThrowExit(slotAt(error)))); }
-export function errorSlot(draft: mut<Draft>, type: uint32): uint32 { return addSlot(draft, new SlotUse("error"), type, 2).position; }
+export function errorSlot(draft: mut<Draft>, type: uint32): uint32 { return addSlot(draft, localSlot, type, 2).position; }
 export function lastOperation(draft: Draft): uint32 { return draft.code.operations.count() - 1; }
 
 export function listAt(number: uint32): ReleaseListId | null { return number === 0 ? null : new Id<ReleaseList>(number - 1); }
@@ -635,7 +638,9 @@ function finish(draft: owned<Draft>, result: uint32): Verified {
     const empty = new BodyRows();
     const code = move(draft.code);
     draft.code = move(empty);
-    const body = new Body(move(code), inputs, captures, result === 0 ? null : slotAt(result - 1), root);
+    const slot = result === 0 ? null : code.slots.at(slotAt(result - 1));
+    const given = slot === null ? null : new Result(slot.type, slot.content);
+    const body = new Body(move(code), inputs, captures, given, root);
     const none = new Facts();
     let facts = move(draft.facts);
     draft.facts = move(none);

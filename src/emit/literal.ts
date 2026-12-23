@@ -1,7 +1,6 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import type { Body } from "@core/body";
 import { Begin, Complete } from "@core/build";
 import { Leave, ReturnExit } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
@@ -29,9 +28,11 @@ function width(layout: Layout, begin: Begin): uint32 {
 
 // The object whose construction ends with the operation, or null. A return ends the one of a constructor. In another
 // function it gives the result, which nothing builds.
-export function finished(body: Body, operation: Operation): SlotId | null {
+export function finished(operation: Operation): SlotId | null {
     if (is<Complete>(operation)) return operation.object;
-    return is<Leave>(operation) && is<ReturnExit>(operation.exit) ? body.result : null;
+    if (!is<Leave>(operation)) return null;
+    const exit = operation.exit;
+    return is<ReturnExit>(exit) ? exit.value : null;
 }
 
 // Finds the objects that are written as one literal: `Begin`, a write of each field in order, and the end.
@@ -102,7 +103,7 @@ export class Literals {
     // The object that this operation goes on building, or null.
     private continued(this: mut<Literals>, code: Verified, id: OperationId): SlotId | null {
         const operation = code.body.rows.operations.at(id).operation;
-        const object = is<Write>(operation) ? this.written(code, id, operation) : finished(code.body, operation);
+        const object = is<Write>(operation) ? this.written(code, id, operation) : finished(operation);
         if (object === null) return null;
         const last = this.last.at(object.position);
         if (last === 0) return null;

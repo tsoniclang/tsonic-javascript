@@ -61,11 +61,15 @@ export class ConstantItem implements ImplicitlyCopyable {
     }
 }
 
-// Runs when the module is loaded. Only a launcher uses it.
+// Runs when the module is loaded. Only a launcher uses it. If it waits, loading ends when the promise does.
 export class StartItem implements ImplicitlyCopyable {
     readonly value: Id<Expression>;
+    readonly waits: boolean;
 
-    constructor(value: Id<Expression>) { this.value = value; }
+    constructor(value: Id<Expression>, waits: boolean) {
+        this.value = value;
+        this.waits = waits;
+    }
 }
 
 export type ModuleItem = Import | Export | Reexport | FunctionItem | ConstantItem | StartItem;

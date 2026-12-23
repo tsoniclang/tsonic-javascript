@@ -424,6 +424,12 @@ export class Code {
         this.block(row.body);
     }
 
+    wait(this: mut<Code>, value: Id<Expression>): void {
+        this.out.text("await ");
+        this.guarded(value, unaryStrength);
+        this.out.text(";");
+    }
+
     evaluate(this: mut<Code>, value: Id<Expression>): void {
         this.guarded(value, sequenceStrength);
         this.out.text(";");
