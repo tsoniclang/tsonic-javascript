@@ -134,6 +134,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | If the result of an async function depends | The function itself is correct. Only a caller knows how long the loan lasts. | the group `concurrency/suspension` of the frontend |
 | An object with loans that is made from a temporary | An object whose loan is not used later reads nothing that is gone. | case `concurrency/waiting:stores-around-suspension-2` |
 | A loan that a suspension has ended | The use is the place that has to change. | case `concurrency/suspension:view-remains-borrowed-through-owned` |
+| An input that waits for the next one | The loan stays only if it surely refers to one temporary of the frame. | case `concurrency/suspension:temporary-waits-2` |
 | An owner of an open type that lives across | The value may not live there at all, so its thread is a second question. | case `concurrency/waiting:owners-live-across-suspension-7` |
 | `await` of something that is not a task | The type of the operand is checked before ownership. | case `concurrency/guards:operands-members-library-types-3` |
 | A constructor that calls a method before | The method can read each field. | `test/verify` of the compiler |
