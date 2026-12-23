@@ -189,3 +189,10 @@ test("a library in another state or in another copy is refused", async () => {
     writeFileSync(join(at, "node_modules/sample/index.d.ts"), "export declare function f(): number;");
     assert.deepEqual(linked(modules), { calls: [], findings: ["JS_PROVIDER f of it is described from another state of the library"] });
 });
+
+test("two packages of a program can ask for the same names", () => {
+    const at = installed("export declare function one(): void;\nexport declare function two(): void;\n");
+    const [{ items, libraries }] = read(at, [["sample", ["one"]], ["sample", ["one", "two"]]]);
+    assert.deepEqual(items.map(item => item.name), ["one", "two"]);
+    assert.equal(libraries.length, 2);
+});

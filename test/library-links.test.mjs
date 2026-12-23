@@ -13,7 +13,7 @@ test("the links of packages do on Node what a direct call does", async context =
     const at = installed(context), answer = wanted(at, packages, fields);
     const load = name => import(pathToFileURL(createRequire(join(at, "main.js")).resolve(name)).href), carrier = new Carrier(answer, load);
     const texts = (text, ...inputs) => carrier.call("index.d.ts", text, inputs), page = (text, ...inputs) => carrier.call("lib/index.d.ts", text, inputs);
-    const tree = (text, ...inputs) => carrier.call("dist/index.d.ts", text, inputs), node = (text, ...inputs) => carrier.call("dist/types.d.ts", text, inputs);
+    const tree = (text, ...inputs) => carrier.call("made/index.d.ts", text, inputs), node = (text, ...inputs) => carrier.call("made/types.d.ts", text, inputs);
     const make = "export declare function ";
     // A live export is read each time.
     assert.equal(await texts(make + "count(): float64;"), 0);

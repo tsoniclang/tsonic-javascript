@@ -52,7 +52,7 @@ class Description {
     #module(home) {
         let row = this.#modules.get(home.key);
         if (row === undefined) {
-            row = { home, libraries: [], absent: [], items: [], passes: [], facts: [], omitted: [], links: [] };
+            row = { home, libraries: [], asked: new Set(), absent: [], items: [], passes: [], facts: [], omitted: [], links: [] };
             this.#modules.set(home.key, row);
         }
         return row;
@@ -72,7 +72,9 @@ class Description {
     library(library, names) {
         const exported = this.program.exportsOf(library), row = this.#module(this.homes.ofLibrary(library));
         row.libraries.push(library);
-        for (const name of names) this.#export(row, library, exported.get(name), name);
+        // Several packages of a program can ask for the same module.
+        for (const name of new Set(names).difference(row.asked)) this.#export(row, library, exported.get(name), name);
+        for (const name of names) row.asked.add(name);
     }
 
     #export(row, library, found, name) {
