@@ -61,7 +61,7 @@ export class ConstantItem implements ImplicitlyCopyable {
     }
 }
 
-// Runs when the module is loaded. Only a launcher uses it. If it waits, loading ends when the promise does.
+// Runs when the module is loaded. If it waits, loading ends when the promise does.
 export class StartItem implements ImplicitlyCopyable {
     readonly value: Id<Expression>;
     readonly waits: boolean;

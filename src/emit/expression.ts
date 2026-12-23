@@ -24,14 +24,18 @@ export function list(tree: mut<Tree>, items: IdList<Expression>): ExpressionId {
 
 export function object(tree: mut<Tree>, fields: IdList<FieldValue>): ExpressionId {
     const run = tree.fields.run(fields);
-    return tree.expressions.add(new ObjectBuild(null, run));
+    return tree.expressions.add(new ObjectBuild(run));
+}
+
+export function create(tree: mut<Tree>, callee: Intrinsic | Id<Binding>, inputs: IdList<Expression>): ExpressionId {
+    const run = tree.expressions.run(inputs);
+    return tree.expressions.add(new Create(callee, run));
 }
 
 export function create1(tree: mut<Tree>, callee: Intrinsic, input: ExpressionId): ExpressionId {
     let inputs = new IdList<Expression>();
     inputs.append(input);
-    const run = tree.expressions.run(inputs);
-    return tree.expressions.add(new Create(callee, run));
+    return create(tree, callee, inputs);
 }
 
 export function binary(tree: mut<Tree>, operator: BinaryOperator, left: ExpressionId, right: ExpressionId): ExpressionId {

@@ -91,12 +91,12 @@ export class Link {
     private instances: Known;
     private constants: Known;
     private externals: Known;
-    // What only this module uses: functions for a type, tables of interface values, constants with parts.
+    // What only this module uses: functions for a type, constructors of interface values, constants with parts.
     private copies: Known;
     private releases: Known;
     private loads: Known;
     private stores: Known;
-    private tables: Known;
+    private views: Known;
     private values: Known;
     // By binding: is it never assigned again.
     private unassigned: Uint32Vector;
@@ -123,7 +123,7 @@ export class Link {
         this.releases = new Known();
         this.loads = new Known();
         this.stores = new Known();
-        this.tables = new Known();
+        this.views = new Known();
         this.values = new Known();
         this.unassigned = new Uint32Vector(0xffff_ffff);
         this.runtimeFiles = createList<RuntimeFile>();
@@ -196,7 +196,7 @@ export class Link {
         const source = this.tree.expressions.add(new TextLiteral(this.module.path));
         fields.append(this.tree.fields.add(new FieldValue("source", source)));
         const run = this.tree.fields.run(fields);
-        const value: Id<Expression> = this.tree.expressions.add(new ObjectBuild(null, run));
+        const value: Id<Expression> = this.tree.expressions.add(new ObjectBuild(run));
         this.item(new ConstantItem(binding, value));
         return binding;
     }
@@ -271,12 +271,12 @@ export class Link {
         return binding;
     }
 
-    // The functions of a class that is seen through an interface.
-    table(this: mut<Link>, id: DeliveryId, name: string): Id<Binding> {
-        const known = this.tables.at(id.position);
+    // The constructor of the interface values of a class.
+    view(this: mut<Link>, id: DeliveryId, name: string): Id<Binding> {
+        const known = this.views.at(id.position);
         if (known !== null) return known;
         const binding = this.declare(name);
-        this.tables.request(id.position, binding, this.work);
+        this.views.request(id.position, binding, this.work);
         return binding;
     }
 
@@ -314,8 +314,8 @@ export class Link {
         const next = this.stores.next();
         return this.start<TypeRow>(next);
     }
-    nextTable(this: mut<Link>): DeliveryId | null {
-        const next = this.tables.next();
+    nextView(this: mut<Link>): DeliveryId | null {
+        const next = this.views.next();
         return this.start<DeliveryKey>(next);
     }
     nextValue(this: mut<Link>): ConstantId | null {

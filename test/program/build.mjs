@@ -1,12 +1,14 @@
 import { compileClient } from "@tsonic/host/build";
 import { formats } from "../../scripts/target-sources.mjs";
 
-let client;
+let client, loading;
 
-// Compiles the client once for a test process.
-// `roots` are further clients that work with the same programs.
-export async function loadWith(roots) { return client ??= await compileClient("test/program/client.ts", { roots, contracts: [formats()] }); }
-export function load() { return loadWith([]); }
+// Compiles the client once for a test process, with the one that evaluates its programs.
+// A call that comes while this runs waits for it.
+export async function load() {
+    loading ??= compileClient("test/program/client.ts", { roots: ["test/evaluate/session.ts"], contracts: [formats()] });
+    return client = await loading;
+}
 
 const mode = { read: 0, change: 1, value: 2 };
 

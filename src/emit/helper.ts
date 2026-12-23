@@ -18,7 +18,7 @@ import type { Link } from "./link.js";
 import { writeLoad, writeStore } from "./memory.js";
 import { writeRelease } from "./release.js";
 import { retainer } from "./shared.js";
-import { writeTable } from "./table.js";
+import { writeView } from "./table.js";
 import { active } from "./union.js";
 
 // Whether a copy can be the value itself.
@@ -67,7 +67,7 @@ function copyClass(link: mut<Link>, program: Program, layout: Layout, shape: Cla
         fields.append(link.tree.fields.add(new FieldValue(field.name, next)));
     }
     const run = link.tree.fields.run(fields);
-    return link.tree.expressions.add(new ObjectBuild(null, run));
+    return link.tree.expressions.add(new ObjectBuild(run));
 }
 
 function taggedCopy(link: mut<Link>, layout: Layout, arm: TypeId, value: ExpressionId): ExpressionId {
@@ -78,7 +78,7 @@ function taggedCopy(link: mut<Link>, layout: Layout, arm: TypeId, value: Express
     const next = copied(link, layout, arm, old);
     fields.append(link.tree.fields.add(new FieldValue("value", next)));
     const run = link.tree.fields.run(fields);
-    return link.tree.expressions.add(new ObjectBuild(null, run));
+    return link.tree.expressions.add(new ObjectBuild(run));
 }
 
 // An arm whose value is its own copy needs no test, because the union never changes: a write replaces it.
@@ -114,21 +114,21 @@ function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: Type
     link.item(new FunctionItem(binding, plainRoutine, new Routine(parameters, body)));
 }
 
-// Writes everything that the module asked for: functions for a type, tables and constants. One can ask for another.
+// Writes everything that the module asked for: functions for a type, constructors of interface values and constants. One can ask for another.
 function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
     const copy = link.nextCopy();
     if (copy !== null) writeCopy(link, program, layout, copy);
     const release = link.nextRelease();
     if (release !== null) writeRelease(link, program, layout, release);
-    const table = link.nextTable();
-    if (table !== null) writeTable(link, program, layout, table);
+    const view = link.nextView();
+    if (view !== null) writeView(link, program, layout, view);
     const load = link.nextLoad();
     if (load !== null) writeLoad(link, program, layout, load);
     const store = link.nextStore();
     if (store !== null) writeStore(link, program, layout, store);
     const constant = link.nextValue();
     if (constant !== null) writeConstant(link, program, layout, constant);
-    return copy !== null || release !== null || table !== null || load !== null || store !== null || constant !== null;
+    return copy !== null || release !== null || view !== null || load !== null || store !== null || constant !== null;
 }
 
 export function writeHelpers(link: mut<Link>, program: Program, layout: Layout): void {

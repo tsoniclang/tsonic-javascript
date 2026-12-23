@@ -364,5 +364,5 @@ test("random functions on loans do what an interpreter with addresses does", asy
     // Every form has to occur, or the test proves nothing.
     for (const name of ["number", "object", "direct", "value", "member", "kept", "field", "closure", "inner", "found", "lent", "taken", "copied"]) assert.ok(counts[name] > 50, name + " " + counts[name]);
     const whole = texts.join("");
-    for (const form of [/key_out\[0\] = /, / = keys\[0\]/, /at_key: /, /const \$\d+ = \[\$/, /\.table\.act\(\$\d+\.value, \$\d+\.key/]) assert.match(whole, form);
+    for (const form of [/key_out\[0\] = /, / = keys\[0\]/, /at_key: /, /this\.key = key;/, /const \$\d+ = \[\$/, /(\$\d+)\.act\(\1\.value, \1\.key/]) assert.match(whole, form);
 });

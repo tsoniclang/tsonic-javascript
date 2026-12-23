@@ -36,6 +36,24 @@ test("a value with a field that is not readonly is copied for each owner", () =>
     `);
 });
 
+test("the object of a module constant leaves the program itself only if nobody may change it", () => {
+    const source = point(true).replace("class Point", "class Fixed") + point(false).split("\n").find(line => line.includes("class Point")) + `
+        const fixed = new Fixed(1, 2);
+        const open = new Point(1, 2);
+        export function oneFixed(): Fixed { return fixed; }
+        export function otherFixed(p: Fixed): Fixed { return p.x === 1 ? fixed : p; }
+        export function oneOpen(): Point { return open; }
+        export function otherOpen(p: Point): Point { return p.x === 1 ? open : p; }
+    `;
+    exercise(program(source, ["oneFixed", "otherFixed", "oneOpen", "otherOpen"]), `
+        const fixed = api.oneFixed();
+        assert.equal(api.otherFixed(fixed), fixed);
+        const first = api.oneOpen(), second = api.otherOpen(first);
+        first.y = 5; second.y = 7;
+        assert.deepEqual([first.y, second.y, api.oneOpen().y, api.otherOpen(first).y], [5, 7, 2, 2]);
+    `);
+});
+
 test("a readonly field does not make the changeable value in it fixed", () => {
     const source = point(false) + `
         export class Line implements ImplicitlyCopyable { readonly from: Point; constructor(from: Point) { this.from = from; } }

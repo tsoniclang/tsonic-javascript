@@ -267,10 +267,9 @@ function releaseResource(link: mut<Link>, program: Program, layout: Layout, type
     return one(link.tree, row);
 }
 
-// A closure has the function only if it owns something, a table only if its class does.
+// A closure has the function only if it owns something, an interface value only if its class does.
 function releaseHidden(link: mut<Link>, layout: Layout, type: TypeId, value: ExpressionId, view: boolean): IdList<Statement> {
-    const holder = view ? member(link.tree, value, "table") : value;
-    const callee = member(link.tree, holder, "release");
+    const callee = member(link.tree, value, "release");
     const missing = view ? link.tree.expressions.add(keywordNull) : link.tree.expressions.add(keywordEmpty);
     const test = binary(link.tree, operatorNotEqual, callee, missing);
     let inputs = new IdList<Expression>();

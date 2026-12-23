@@ -4,10 +4,13 @@ import { pathToFileURL } from "node:url";
 import { compileClient } from "@tsonic/host/build";
 import { formats } from "../../scripts/target-sources.mjs";
 
-let client;
+let client, loading;
 
-// Compiles the client once for a test process.
-export async function load() { return client ??= await compileClient("test/project/client.ts", { contracts: [formats()], roots: ["src/index.ts"] }); }
+// Compiles the client once for a test process. A call that comes while this runs waits for it.
+export async function load() {
+    loading ??= compileClient("test/project/client.ts", { contracts: [formats()], roots: ["src/index.ts"] });
+    return client = await loading;
+}
 
 // One body while it is written. `start` numbers the operations in the source: 1, 2, 3 and so on after the declaration.
 class Code {

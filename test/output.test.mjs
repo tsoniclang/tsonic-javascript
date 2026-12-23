@@ -57,7 +57,7 @@ test("parentheses appear only where they are needed", () => {
     assert.equal(of("|", sum, integer(0)), "1 + 2 | 0;");
     assert.equal(line({ kind: "member", object: integer(1), name: "x" }), "(1).x;");
     assert.equal(line({ kind: "unary", operator: "-", operand: { kind: "integer", negative: true, magnitude: 1 } }), "-(-1);");
-    assert.equal(line({ kind: "object", prototype: null, fields: [] }), "({});");
+    assert.equal(line({ kind: "object", fields: [] }), "({});");
 });
 
 test("numbers have the value of their bits", () => {

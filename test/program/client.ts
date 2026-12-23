@@ -515,7 +515,7 @@ export function writesConstant(draft: mut<Draft>, destination: uint32, value: ui
 export function callsMember(draft: mut<Draft>, result: uint32, member: uint32): void { calls(draft, result, new SlotTarget(member)); }
 
 export function capture(draft: mut<Draft>, value: uint32, source: uint32): void {
-    draft.captured.append(draft.code.captures.add(new Capture(slotAt(value), placeAt(source))));
+    draft.captured.append(draft.code.captures.add(new Capture(slotAt(value), placeAt(source), origin())));
 }
 
 export function closes(draft: mut<Draft>, result: uint32, body: uint32): void {
