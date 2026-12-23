@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import * as api from "@tsonic/javascript";
@@ -22,11 +21,10 @@ async function emit(program, root, names) {
 }
 
 test("the output of every case that the frontend accepts as written gives the results of its calls", async () => {
-    const agreed = new Set((await readFile(new URL("agreed.txt", cases), "utf8")).split("\n"));
     const current = compiler(api, emit), wrong = [];
     let ran = 0;
     for (const { name, content } of await readCases()) {
-        if (content.calls === undefined || !agreed.has(name)) continue;
+        if (content.calls === undefined) continue;
         const { result, differences, called } = await judge(current, content);
         if (called) ran += 1;
         if (result !== "agrees" || !called) wrong.push(name + " " + result + " " + differences.join("; "));
@@ -53,11 +51,10 @@ function* emissions(program, positions) {
 }
 
 test("every function of the accepted cases has an output that can be parsed", async () => {
-    const agreed = new Set((await readFile(new URL("agreed.txt", cases), "utf8")).split("\n"));
     const refused = /^(?:JS_NAME|JS_ROOT|JS_PROVIDER Synchronous mutex)/, wrong = [];
     let emitted = 0;
     for (const { name, content } of await readCases()) {
-        const row = agreed.has(name) && content.accepted !== undefined ? opened(content) : null;
+        const row = content.accepted !== undefined ? opened(content) : null;
         if (row === null) continue;
         try {
             const { program } = api.checkSource(build(api, projectOf(row)));
