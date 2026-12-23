@@ -35,8 +35,8 @@ State: the reader is written and tested. It is not connected with the frontend a
 | items | the declarations with their ids, in their order. A class is followed by its members. |
 | refers | names in this module for types of another one, for `referTo` |
 | passes | exports that are declared in another module, for `passOn` |
-| facts | one row for each fact: the name of the function of the interface, the id and the inputs |
-| omitted | what was left out, with its reason and what is known about its inputs |
+| facts | one row for each fact: the name of the function of the interface, the id and the inputs, in the order of [part 11](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) |
+| omitted | what was left out: its id, the id of its class or `null`, its name, what is known about its inputs, its reason. The inputs are `null` for something that is no function. |
 | links | for the backend |
 
 - **Home.** A type is declared in the module where the package declares it: the module `node:fs` for `Stats`, a file for a type of a package, `global` for a type without a module. `fs/promises` refers to the same `Stats`.
@@ -101,7 +101,7 @@ An omitted signature has one entry for each input. Each entry is a list of what 
 | `{ text, values }` | a type of Tsonic, and the values if there is a list |
 | `{ kinds, native }` | a type without a form. `kinds` says which arguments could be meant: `text`, `number`, `truth`, `list`, `function`, `object`. An empty list means none. |
 
-If the kinds are not known, all of them are in the list. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
+If the kinds are not known, all of them are in the list. The interface can only take the first form (`omittedInput`). It needs a function for the kinds: otherwise `path: Buffer | URL` is an unknown input, which rules nothing out, and every call `readFileSync("a")` is refused with LINK10 because of the signature that is left out. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
 
 ## 7. Conversions
 
@@ -116,7 +116,8 @@ A link has the native module, how the export is reached, the kind (`function`, `
 | list (of) | a new array | a new list |
 | data (id) | a new object with the fields that are not `null`, and the fixed ones | |
 | function (inputs, result, rest) | a function that converts its inputs from the library and its result to it | the opposite |
-| task (of) | a `Promise` that the task settles | an object that a task can wait for |
+| promise (of) | a `Promise` that the task settles | |
+| task (of) | | an object that a task can wait for |
 | error | the error | any thrown value as an error with a text |
 | unknown | the value | `undefined` as `null` |
 | type (index) | that of the type argument | the same |

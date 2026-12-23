@@ -101,7 +101,7 @@ test("what has no form is left out with its reason and its inputs", context => {
         export declare enum E { A }
         export declare namespace N { const x: number }`, ["f", "g", "h", "i", "j", "k", "E", "N", "none"]);
     assert.deepEqual(short(answer), ["function i(x: string, y: float64): void;", "function k<T>(x: T): T | null;"]);
-    assert.deepEqual(answer.omitted, [
+    assert.deepEqual(answer.omitted.map(({ id, ...row }) => row), [
         { owner: null, name: "f", reason: "the input call can be { (x: string): void; (x: number): void; }",
             inputs: [[{ text: "string", values: null }], [{ kinds: ["function"], native: "{ (x: string): void; (x: number): void; }" }]] },
         { owner: null, name: "g", reason: "the result is a tuple", inputs: [] },
@@ -150,7 +150,7 @@ test("options are plain data, and only the fields that are set are passed", cont
         "class Options { recursive: boolean | null; mode: string | null; count: float64; done: (() => void) | null; name: string | null; constructor(count: float64); }"]);
     const field = answer.items.at(-1).members.find(row => row.name === "mode");
     assert.deepEqual(answer.facts.filter(row => row[0] === "stateText"), [["stateText", field.id, 0, "fast"], ["stateText", field.id, 0, "slow"]]);
-    assert.deepEqual(reasons(answer), [["bad", 1, "the input x can be Bad"], ["use", 1, "the input x can be Reader"], ["big", 0, "bigint"], ["nothing", 0, "a field that is always empty"]]);
+    assert.deepEqual(reasons(answer), [["bad", 1, "the input x can be Bad"], ["use", 1, "the input x can be Reader"], ["big", null, "bigint"], ["nothing", null, "a field that is always empty"]]);
     assert.deepEqual(answer.links.find(row => row.kind === "data").fields.map(row => [row.name, row.optional, row.fixed]), [["recursive", true, undefined],
         ["mode", true, undefined], ["count", false, undefined], ["kind", false, "fixed"], ["done", true, undefined], ["name", true, undefined]]);
 });
@@ -241,6 +241,8 @@ test("a type is described in its module, and every name of a text is known there
         ["page/lib/index.d.ts", ["Token_Object"], []], ["tree/dist/index.d.ts", ["Node_Object", "Walk"], ["Node", "Walker"]], ["tree/dist/types.d.ts", [], []]]);
     const ids = new Set(answer.flatMap(row => row.items).flatMap(row => [row, ...row.members ?? []]).map(row => row.id));
     assert.equal(ids.size, answer.flatMap(row => row.items).flatMap(row => [row, ...row.members ?? []]).length);
+    const left = answer.flatMap(row => row.omitted.map(item => item.id));
+    assert.equal(new Set([...ids, ...left]).size, ids.size + left.length);
     for (const row of answer) {
         for (const other of [...row.refers, ...row.passes]) assert.ok(ids.has(other.id), other.name);
         for (const fact of row.facts) assert.ok(ids.has(fact[1]), fact.join(" "));

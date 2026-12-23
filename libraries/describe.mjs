@@ -68,7 +68,7 @@ class Description {
     }
 
     #export(row, native, found, name) {
-        const leave = reason => row.omitted.push({ owner: null, name, inputs: null, reason });
+        const leave = reason => this.#omit(row, null, name, null, reason);
         if (found === undefined) return leave(absent);
         const { symbol } = found, access = { module: native, ...found.access }, at = { home: row.home, name, depth: 0, generics: new Generics() };
         if (symbol.flags & (S.Enum | S.EnumMember)) return leave("an enumeration");
@@ -116,14 +116,16 @@ class Description {
     // All calls of one name.
     #calls(row, owner, name, signatures, kind, access, at) {
         const answer = calls(this.forms, signatures, at);
-        for (const item of answer.omitted) row.omitted.push({ owner: owner?.key ?? null, name, inputs: item.inputs.map(list => list.map(known => this.#known(known))), reason: item.reason });
+        for (const item of answer.omitted) {
+            for (const known of item.inputs.flat()) if (known.text !== undefined) this.#need(known.text);
+            this.#omit(row, owner, name, item.inputs, item.reason);
+        }
         for (const call of answer.calls) this.#operation(row, owner, name, call, kind, access);
     }
 
-    #known(item) {
-        if (item.text === undefined) return item;
-        this.#need(item.text);
-        return item;
+    // The texts of the inputs still have the keys of types here, so the id does not depend on the names in a module.
+    #omit(row, owner, name, inputs, reason) {
+        row.omitted.push({ id: digest(row.home.key, owner?.key ?? null, name, "omitted", inputs, reason), owner: owner?.key ?? null, name, inputs, reason });
     }
 
     // One callable declaration with its facts and its link.
@@ -135,9 +137,8 @@ class Description {
         const head = kind === "new" && owner !== null ? "constructor" : (kind === "static" ? "static " : owner === null ? "export declare function " : "") + name + open;
         this.#add(row, owner, { id, name, text: head + text + (kind === "new" && owner !== null ? "" : ": " + result.text) + ";" });
         const { facts } = row;
-        facts.push(["stateRequires", id, null, "nothing", null], ["stateThread", id, null]);
+        facts.push(["stateRequires", id, "whole", 0, "nothing", null], ["stateThread", id, "program", 0]);
         if (result.text === "never") facts.push(["stateFact", id, "whole", 0, "ends", "no"]);
-        if (result.kind === "promise") facts.push(["stateFact", id, "result", 0, "protocol", "detaches"]);
         for (const [index, item] of call.inputs.entries()) {
             facts.push(...values(id, index, item.values));
             if (item.text.startsWith("Slice<")) facts.push(["stateFact", id, "input", index, "escapes", "no"]);
@@ -159,13 +160,13 @@ class Description {
     #value(row, owner, name, symbol, type, access, at, writable) {
         const read = this.forms.take(type, inside(at, "result"));
         const call = (inputs, result) => ({ signature: 0, open: [], inputs, result });
-        if (read.text === null || read.text === "never") row.omitted.push({ owner: owner?.key ?? null, name, inputs: [], reason: "it is " + (read.reason ?? "never there") });
+        if (read.text === null || read.text === "never") this.#omit(row, owner, name, [], "it is " + (read.reason ?? "never there"));
         else if (read.text !== "void") this.#operation(row, owner, name, call([], read), "read", access);
         if (!writable || ts.getCombinedModifierFlags(symbol.valueDeclaration ?? symbol.declarations?.[0] ?? {}) & ts.ModifierFlags.Readonly) return;
         if (symbol.flags & S.GetAccessor && !(symbol.flags & S.SetAccessor)) return;
         const { forms, others } = required(this.forms.give(type, inside(at, "value"))), nothing = { text: "void", kind: "void", convert: { kind: "same" } };
         for (const form of forms) this.#operation(row, owner, name, call([{ name: "value", ...form }], nothing), "write", access);
-        if (others.length > 0) row.omitted.push({ owner: owner?.key ?? null, name, inputs: [others], reason: "it can be " + others.map(item => item.native).join(" or ") });
+        if (others.length > 0) this.#omit(row, owner, name, [others], "it can be " + others.map(item => item.native).join(" or "));
     }
 
     finish() {
@@ -187,7 +188,7 @@ class Description {
         for (const field of this.forms.data.get(type)) {
             if (field.fixed !== undefined) { fields.push({ name: field.name, optional: false, fixed: field.fixed, convert: null }); continue; }
             if (field.optional && !this.spelled.has(field.name)) continue;
-            if (field.form === null) { row.omitted.push({ owner: type.key, name: field.name, inputs: [], reason: field.reason }); continue; }
+            if (field.form === null) { this.#omit(row, type, field.name, null, field.reason); continue; }
             this.#need(field.form.text);
             const id = digest(type.key, field.name);
             type.item.members.push({ id, name: field.name, text: field.name + ": " + field.form.text + ";" });
@@ -203,9 +204,9 @@ class Description {
         const { checker } = this, at = { home: type.home, name: type.name, depth: 0, generics: type.generics }, access = null, open = type.generics.open;
         const own = { key: type.key, name: type.name, item: type.item };
         row.facts.push(["stateFact", type.key, "whole", 0, "category", "handle"]);
-        if (open.length === 0) row.facts.push(["stateContains", type.key, "nothing", null]);
-        for (const item of open) row.facts.push(["stateContains", type.key, "type", item.index]);
-        const leave = (name, reason) => row.omitted.push({ owner: type.key, name, inputs: null, reason });
+        if (open.length === 0) row.facts.push(["stateContains", type.key, "nothing", null, null]);
+        for (const item of open) row.facts.push(["stateContains", type.key, "parameter", item.name, null]);
+        const leave = (name, reason) => this.#omit(row, type, name, null, reason);
         const hidden = item => (ts.getCombinedModifierFlags(item.valueDeclaration ?? item.declarations?.[0] ?? {}) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !== 0;
         const value = this.#constructors.get(type.key);
         if (value !== undefined) {
@@ -239,7 +240,7 @@ class Description {
     #maker(row, own, type, signatures, access, at) {
         const place = { ...at, name: at.name + "_constructor" };
         const fresh = signatures.some(item => item.typeParameters !== undefined && (type.type.typeParameters === undefined || item.typeParameters.length !== type.type.typeParameters.length));
-        if (fresh) { row.omitted.push({ owner: type.key, name: "constructor", inputs: null, reason: "a constructor with type parameters of its own" }); return; }
+        if (fresh) { this.#omit(row, type, "constructor", null, "a constructor with type parameters of its own"); return; }
         const rows = new Map(type.generics.rows);
         for (const item of signatures) for (const [index, parameter] of (item.typeParameters ?? []).entries()) rows.set(parameter, type.generics.rows.get(type.type.typeParameters[index]));
         this.#calls(row, own, "constructor", signatures, "new", access, { ...place, generics: new Generics(type.type, rows) });
