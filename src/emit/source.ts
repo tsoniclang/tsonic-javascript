@@ -13,7 +13,7 @@ import type { Program } from "@program/program";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import type { Layout } from "../layout/layout.js";
-import { PlaceLoans, temporary } from "../layout/loan-place.js";
+import { temporary } from "../layout/loan-place.js";
 import { Releases } from "./releases.js";
 
 // The body that is translated, with the answers about it. Nothing here changes.
@@ -26,7 +26,6 @@ export class Source {
     private readonly nesting: Nesting;
     // Temporaries with a loan that a closure takes, and loans that only name a place.
     private captured: Marks;
-    private readonly names: PlaceLoans;
     // Results of a `Pin`. They hold nothing.
     private pins: Marks;
     // Temporaries in the places of both.
@@ -42,9 +41,8 @@ export class Source {
         this.captured = new Marks(code.body.rows.slots.count());
         this.kept = new Marks(code.body.rows.slots.count());
         this.pins = new Marks(code.body.rows.slots.count());
-        this.names = new PlaceLoans(code.body.rows);
         for (let position: uint32 = 0; position < code.body.rows.slots.count(); position += 1) {
-            const named = this.names.at(new Id<Slot>(position));
+            const named = this.named(new Id<Slot>(position));
             if (named !== null) this.keep(code.body.rows, named);
         }
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
@@ -86,13 +84,13 @@ export class Source {
 
     // Whether the value of a temporary is written where it is used.
     nested(id: SlotId): boolean {
-        return this.nesting.nests(id) && !this.pin(id) && this.names.at(id) === null && this.captured.at(id.position) === 0 && this.kept.at(id.position) === 0;
+        return this.nesting.nests(id) && !this.pin(id) && this.named(id) === null && this.captured.at(id.position) === 0 && this.kept.at(id.position) === 0;
     }
 
     // Whether a closure takes the loan in the temporary. Then it uses the place itself, and there is no variable.
     lent(id: SlotId): boolean { return this.captured.at(id.position) !== 0; }
     // The place that a loan only names, or null. Such a loan has no variable either.
-    named(id: SlotId): PlaceId | null { return this.names.at(id); }
+    named(id: SlotId): PlaceId | null { return this.layout.loans.named(this.body, id); }
     // Whether the slot only says that a place is held. The output has nothing for it.
     pin(id: SlotId): boolean { return this.pins.at(id.position) !== 0; }
     boxed(id: SlotId): boolean { return this.layout.loans.boxed(this.body, id); }

@@ -1,6 +1,7 @@
 import { Id } from "@base/id";
 import type { TypeId } from "@types/type-rows";
 import { Uint32Vector } from "@base/uint32-vector";
+import { type List, rowAt } from "@platform/list";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild, InterfaceBuild } from "@core/build";
 import { Call, SlotTarget, type Target, ValueTarget } from "@core/call";
@@ -19,7 +20,7 @@ import { Marks } from "./graph.js";
 import { Keys, keyVaries } from "./key.js";
 import { LoanGraph } from "./loan-graph.js";
 import { LoanNodes } from "./loan-nodes.js";
-import { PlaceLoans } from "./loan-place.js";
+import type { PlaceLoans } from "./loan-place.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "./place.js";
 import type { Shapes } from "./shape.js";
 
@@ -30,17 +31,17 @@ class LoanBody {
     readonly program: borrow<Program, program>;
     readonly shapes: borrow<Shapes, shapes>;
     readonly bodies: borrow<Bodies, bodies>;
-    readonly rows: borrow<BodyRows, rows>;
+    readonly rows: borrow<BodyRows, program>;
     readonly body: uint32;
-    readonly names: PlaceLoans;
+    readonly names: borrow<PlaceLoans, names>;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies, rows: BodyRows, body: uint32) {
+    constructor(program: Program, shapes: Shapes, bodies: Bodies, names: PlaceLoans, body: uint32) {
         this.program = program;
         this.shapes = shapes;
         this.bodies = bodies;
-        this.rows = rows;
+        this.rows = bodies.code(program, body).body.rows;
         this.body = body;
-        this.names = new PlaceLoans(rows);
+        this.names = names;
     }
 
     slot(id: Id<Slot>): Slot { return this.rows.slots.at(id); }
@@ -289,14 +290,14 @@ export class LoanScan {
         this.graph.key(view, key);
     }
 
-    read(this: mut<LoanScan>, program: Program, shapes: Shapes, bodies: Bodies): void {
+    read(this: mut<LoanScan>, program: Program, shapes: Shapes, bodies: Bodies, names: List<PlaceLoans>): void {
         for (let body: uint32 = 0; body < bodies.count; body += 1) {
-            const at = new LoanBody(program, shapes, bodies, bodies.code(program, body).body.rows, body);
+            const at = new LoanBody(program, shapes, bodies, rowAt(names, body), body);
             this.roles(at);
             this.operations(at);
         }
         if (bodies.count === 0) return;
-        const at = new LoanBody(program, shapes, bodies, bodies.code(program, 0).body.rows, 0);
+        const at = new LoanBody(program, shapes, bodies, rowAt(names, 0), 0);
         this.values(at);
         this.views(at);
         this.entries(at);

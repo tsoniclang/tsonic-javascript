@@ -1,12 +1,15 @@
 import type { Id } from "@base/id";
 import type { ClosureId, InstanceId } from "@core/key";
+import type { PlaceId } from "@core/place";
 import type { SlotId } from "@core/slot";
 import type { Field } from "@core/layout";
+import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { move, type uint32 } from "tsonic/core";
 import type { Bodies } from "./bodies.js";
 import { Marks } from "./graph.js";
+import { PlaceLoans } from "./loan-place.js";
 import { LoanScan } from "./loan-scan.js";
 import type { Shapes } from "./shape.js";
 
@@ -14,10 +17,16 @@ import type { Shapes } from "./shape.js";
 export class Loans {
     private readonly scan: LoanScan;
     private readonly boxes: Marks;
+    // By body.
+    private readonly names: List<PlaceLoans>;
 
     constructor(program: Program, shapes: Shapes, bodies: Bodies) {
+        let names = createList<PlaceLoans>();
+        for (let body: uint32 = 0; body < bodies.count; body += 1) {
+            appendRow(names, new PlaceLoans(bodies.code(program, body).body.rows));
+        }
         let scan = new LoanScan(program, bodies);
-        scan.read(program, shapes, bodies);
+        scan.read(program, shapes, bodies, names);
         scan.graph.solve();
         let boxes = new Marks(scan.nodes.slots.count);
         for (let position: uint32 = 0; position < scan.lentSlots.count(); position += 1) {
@@ -25,7 +34,11 @@ export class Loans {
         }
         this.scan = move(scan);
         this.boxes = move(boxes);
+        this.names = move(names);
     }
+
+    // The place that the loan in the slot only names, or null.
+    named(body: uint32, slot: SlotId): PlaceId | null { return rowAt(this.names, body).at(slot); }
 
     slot(body: uint32, slot: SlotId): uint32 { return this.scan.nodes.slots.at(body, slot); }
 
