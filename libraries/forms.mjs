@@ -37,7 +37,35 @@ export class Forms {
         const declared = type.symbol?.flags ?? 0;
         if ((declared & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface)) === 0) return refuse("an object without a name");
         if (this.checker.getTypeArguments(type).length > 0) return refuse("a generic type");
-        return form(type.symbol.name, type, { convert: "handle", handle: type });
+        const data = this.isData(type);
+        if (data && this.fields(type).some(row => row.text === null && !row.optional)) return refuse("an object with a field that has no form");
+        return form(type.symbol.name, type, { convert: data ? "value" : "handle", handle: type });
+    }
+
+    // An interface that has only fields, such as the options of a call. It is plain data and is copied.
+    isData(type) {
+        const members = this.checker.getPropertiesOfType(type);
+        return (type.symbol.flags & ts.SymbolFlags.Interface) !== 0 && (type.symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Variable)) === 0
+            && members.length > 0 && this.checker.getIndexInfosOfType(type).length === 0
+            && members.every(row => (row.flags & ts.SymbolFlags.Property) !== 0 && this.checker.getTypeOfSymbol(row).getCallSignatures().length === 0);
+    }
+
+    // The fields of such an interface. A field that can be left out is empty until it is set, and then it is passed.
+    fields(type) {
+        return this.checker.getPropertiesOfType(type).map(symbol => {
+            const optional = (symbol.flags & ts.SymbolFlags.Optional) !== 0, made = this.field(this.checker.getTypeOfSymbol(symbol));
+            const text = made.text === null || !optional || made.text.endsWith(" | null") ? made.text : made.text + " | null";
+            return { name: symbol.name, optional, ...made, text };
+        });
+    }
+
+    field(type) {
+        const { forms, nullable, reason } = this.input(type);
+        if (forms.length === 0) return refuse(reason ?? "always empty");
+        if (forms.length > 1 || reason !== null) return refuse("a union of several types");
+        const [only] = forms;
+        if (only.convert !== null) return refuse("an object inside of another one");
+        return { ...only, text: only.text + (nullable ? " | null" : "") };
     }
 
     // The forms of an input: one for each part of a union that has one. The parts without a form are not used.

@@ -100,6 +100,30 @@ test("a class is a handle with the members that a program names", context => {
     assert.equal(ids(more).length, 6);
 });
 
+test("options are plain data, and only the fields that are set are passed", context => {
+    const answer = sample(context, `
+        export interface Options { recursive?: boolean; mode?: "fast" | "slow"; count: number; done?: () => void; name?: string | null }
+        export interface Bad { call: { deep: string } }
+        export interface Reader { read(): string; size?: number }
+        export declare function run(options?: Options): void;
+        export declare function bad(x: Bad): void;
+        export declare function use(x: Reader): void;`, ["run", "bad", "use"], ["recursive", "mode", "done", "name"]);
+    assert.deepEqual(texts(answer), ["export declare function run(): void;", "export declare function run(options: Options): void;",
+        "export declare function use(x: Reader): void;", `export declare class Options implements ImplicitlyCopyable {
+    recursive: boolean | null;
+    mode: string | null;
+    count: float64;
+    name: string | null;
+    constructor(count: float64);
+}`, `export declare class Reader implements ImplicitlyCopyable {
+    private constructor();
+}`]);
+    assert.deepEqual(answer.facts.filter(row => row.fact.values).map(row => [row.subject.field, row.fact.values]), [["mode", ["fast", "slow"]]]);
+    assert.deepEqual(reasons(answer), [["bad", 1, "an object with a field that has no form"], ["done", 0, "it is a function"]]);
+    assert.deepEqual(answer.links.find(row => row.kind === "data").fields.map(row => [row.name, row.optional]),
+        [["recursive", true], ["mode", true], ["count", false], ["name", true]]);
+});
+
 // Every described call is written in TypeScript, which has to take the signature that the link names.
 const modules = {
     "node:fs": ["existsSync", "renameSync", "copyFileSync", "rmSync", "readFileSync", "writeFileSync", "openSync", "closeSync", "statSync", "lstatSync",

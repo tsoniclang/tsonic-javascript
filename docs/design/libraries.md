@@ -29,10 +29,11 @@ How the target js answers `find` and `describe` of the frontend ([part 14 of its
 | `"a" \| "b"`, `1 \| 2`, `true` | `string`, `float64`, `boolean` with `values` | |
 | `T \| null \| undefined` | `T \| null` | |
 | `any`, `unknown` | `Unknown` | |
-| class, interface | a handle | |
+| class, interface with methods | a handle | |
+| interface that has only fields, such as options | a class with these fields. The constructor takes the required ones. A field that can be left out is `T \| null`. | copied. A field that is `null` is not passed. |
 | `string[]`, `number[]`, `boolean[]` as a result | a list | copied once, because the package can keep and change its own |
 | union as an input | one form for each part that has one | |
-| function, generic signature, options, promise | not yet | |
+| function, generic signature, promise, intersection, object type without a name | not yet | |
 
 ## Several signatures
 

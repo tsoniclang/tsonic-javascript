@@ -48,6 +48,21 @@ export function describe(folder, uses, members) {
             if (type.getCallSignatures().length === 0) { rows.omitted.push({ owner: null, name, inputs: null, reason: "a value that is not a function" }); return; }
             rows.declarations.push(...several(null, name, type, at, "function", "export declare function " + name));
         }
+        function data(symbol, type) {
+            const name = wanted.get(symbol), own = id(...native, name, "class"), fields = [];
+            for (const row of forms.fields(type)) {
+                if (row.optional && !spelled.has(row.name)) continue;
+                if (row.text === null) { rows.omitted.push({ owner: name, name: row.name, inputs: 0, reason: "it is " + row.reason }); continue; }
+                if (row.values !== null) rows.facts.push({ id: own, subject: { field: row.name }, fact: { values: row.values } });
+                fields.push(row);
+            }
+            const needed = fields.filter(row => !row.optional).map(row => row.name + ": " + row.text).join(", ");
+            rows.facts.push({ id: own, subject: "whole", fact: { category: "value" } });
+            rows.links.push({ id: own, module: library.native, owner: name, name: null, kind: "data", fields: fields.map(row => ({ name: row.name, optional: row.optional })) });
+            rows.declarations.push({ id: own, native: name, members: [],
+                text: "export declare class " + name + " implements ImplicitlyCopyable {\n"
+                    + fields.map(row => "    " + row.name + ": " + row.text + ";\n").join("") + "    constructor(" + needed + ");\n}" });
+        }
         function handle(symbol, type) {
             const name = wanted.get(symbol), own = id(...native, name, "class"), body = [];
             for (const member of checker.getPropertiesOfType(type)) {
@@ -66,7 +81,10 @@ export function describe(folder, uses, members) {
                     + body.map(row => "    " + row.text + "\n").join("") + "}" });
         }
         for (const name of names) one(name);
-        while (queue.length > 0) handle(...queue.shift());
+        while (queue.length > 0) {
+            const [symbol, type] = queue.shift();
+            if (forms.isData(type)) data(symbol, type); else handle(symbol, type);
+        }
         return { identity: library, ...rows };
     });
 }
