@@ -4,11 +4,11 @@ import type { Program } from "@program/program";
 import { Output } from "@command/output/output";
 import { realFolder, shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { ExternalSite, externals, linkField, linkFunction, linkNothing, linkNumber, linkObject, linkStatic, linkText, linkTruth,
     linkValue } from "../src/index";
 import { JavaScriptOptions } from "../src/selection/options";
-import { Reader, exported, specifier } from "./reader";
+import { Reader, exported, named, pathTo } from "./reader";
 
 const code = "JS_PROVIDER";
 
@@ -69,7 +69,25 @@ function has(names: string[], name: string): boolean {
     return false;
 }
 
+// The import of each native file. Node is asked once for all libraries.
+function importsOf(sites: List<ExternalSite>, plan: Plan, folder: string): Map<string, string> {
+    let imports = new Map<string, string>();
+    let asked = new Set<string>();
+    let paths: string[] = [];
+    for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
+        const site = rowAt(sites, position);
+        const path = plan.native(site.instance, site.source);
+        if (path === null || !existsSync(path)) continue;
+        if (site.instance === "project") imports.set(path, pathTo(folder, path));
+        else if (asked.add(path)) paths.add(path);
+    }
+    const names = named(folder, paths);
+    for (let position: uint32 = 0; position < paths.count; position += 1) imports.set(paths[position], names[position]);
+    return move(imports);
+}
+
 function linkNative(sites: List<ExternalSite>, plan: Plan, folder: string, options: mut<JavaScriptOptions>, output: mut<Output>): void {
+    const imports = importsOf(sites, plan, folder);
     let files = new Map<string, string[]>();
     let refused = new Set<string>();
     for (let position: uint32 = 0; position < rowCount(sites); position += 1) {
@@ -91,8 +109,7 @@ function linkNative(sites: List<ExternalSite>, plan: Plan, folder: string, optio
             continue;
         }
         const made = member !== null && member.name === "constructor";
-        const from = specifier(folder, realpathSync(path), site.instance !== "project");
-        linkFunction(options, site.id, made ? "native new" : "native", from, "named", wanted);
+        linkFunction(options, site.id, made ? "native new" : "native", imports[path], "named", wanted);
         if (member !== null && !made) linkStatic(options, member.name);
     }
 }
