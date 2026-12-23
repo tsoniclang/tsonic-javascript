@@ -58,16 +58,39 @@ test("a change through a loan of the field reaches the member, and a copy from b
     assert.equal(given.value.age, 3);
 });
 
-const owned = count => {
-    const program = new Program(), { int32 } = program, list = program.list(int32);
-    return { program, int32, list, uint32: program.uint32, maybe: program.union(int32, program.absence), numbers: Array.from({ length: count }, (_, at) => ({ constant: program.number(at + 1) })) };
-};
-// The value of a slot with null, or 100.
-function known(code, { program, int32, truth = program.truth }, slot) {
-    const name = code.local(int32);
-    code.choose([code.testArm(code.temporary(truth), [slot], int32)], () => code.write([name], code.copy(code.temporary(int32), [slot, arm(int32)])),
-        () => code.writeConstant([name], program.number(100)));
+// Elements 1, 2 and so on of an array or a list, which the program changes somewhere if `changes` is set.
+function owned({ kind = "int32", grows = true, changes = false, count }) {
+    const program = new Program(), { int32, uint32 } = program, item = program[kind], list = program.list(item), value = grows ? list : program.array(item, count);
+    if (changes) for (const type of new Set([list, value])) {
+        const code = program.code(), given = code.input(type, "change"), index = code.local(uint32);
+        code.writeConstant([index], program.number(0, "uint32"));
+        code.writeConstant([given, target(type), element(index, item)], program.number(9, kind));
+        code.end();
+        program.entry("touch" + type, code.done("touch" + type));
+    }
+    const numbers = Array.from({ length: count }, (_, at) => ({ constant: program.number(at + 1, kind) }));
+    return { program, kind, grows, count, item, int32, uint32, list, value, maybe: grows ? program.union(item, program.absence) : item, numbers };
+}
+
+// The value of a slot as `int32`, with 100 for `null`.
+function known(code, { program, kind, grows, item, int32 }, slot) {
+    const name = code.local(int32), as = place => kind === "int32" ? code.copy(code.temporary(int32), place) : code.convert(code.temporary(int32), kind, "int32", place);
+    if (!grows) code.write([name], as([slot]));
+    else code.choose([code.testArm(code.temporary(program.truth), [slot], item)], () => code.write([name], as([slot, arm(item)])), () => code.writeConstant([name], program.number(100)));
     return name;
+}
+
+// The first elements of a list as `int32`, with 100 for each that is not there.
+function first(code, { program, kind, item, int32, uint32 }, list, there, count) {
+    return Array.from({ length: count }, (_, at) => {
+        const name = code.local(int32), index = code.local(uint32);
+        code.writeConstant([name], program.number(100));
+        if (at >= there) return name;
+        code.writeConstant([index], program.number(at, "uint32"));
+        const place = [list, element(index, item)];
+        code.write([name], kind === "int32" ? code.copy(code.temporary(int32), place) : code.convert(code.temporary(int32), kind, "int32", place));
+        return name;
+    });
 }
 
 test("an object gives its fields, and what is not used is not read", async () => {
@@ -86,34 +109,69 @@ test("an object gives its fields, and what is not used is not read", async () =>
     assert.equal(text.match(/\.b\b/g).length, 1);
 });
 
-test("a list gives names, a count and a rest as in the evaluation", async () => {
-    for (const count of [0, 1, 2, 3, 5]) for (const [width, named] of [[2, [0, 1]], [3, [0, 2]], [1, []], [0, []]]) {
-        const all = owned(count), { program, int32, uint32, list, maybe } = all;
-        const result = program.array(int32, 6), code = program.code(), out = code.output(result);
-        const length = code.temporary(uint32), tail = code.temporary(list), slots = named.map(position => [position, code.temporary(maybe)]);
-        code.unpackList(code.items(code.temporary(list), all.numbers), { width, named: slots, count: length, tail });
+const patterns = [[2, [0, 1]], [3, [0, 2]], [3, [1]], [1, []], [0, []]];
+const forms = ["int32", "uint8"].flatMap(kind => [true, false].flatMap(grows => [true, false].map(changes => ({ kind, grows, changes }))));
+
+test("names, a count, gaps and a rest are as in the evaluation", async () => {
+    const seen = new Set();
+    for (const form of forms) for (const count of [1, 3, 5]) for (const [width, named] of patterns) for (const rest of [true, false]) {
+        // An array has all positions of the pattern. Only elements that owe something are kept without a name, and those are never packed.
+        if (!form.grows && (count < width || !rest && count !== width)) continue;
+        const all = owned({ ...form, count }), { program, int32, uint32, list, maybe } = all, result = program.array(int32, 12);
+        const code = program.code(), out = code.output(result), length = form.grows ? code.temporary(uint32) : -1;
+        const slots = named.map(position => [position, code.temporary(maybe)]);
+        const skipped = form.kind === "int32" ? code.temporary(list) : -1, tail = rest ? code.temporary(list) : -1;
+        code.unpackList(code.items(code.temporary(all.value), all.numbers), { width, named: slots, count: length, skipped, tail });
+        const present = Array.from({ length: count }, (_, at) => at), gaps = present.filter(at => !named.includes(at) && (at < width || !rest)), behind = present.filter(at => at >= width);
         const parts = slots.map(([, slot]) => known(code, all, slot));
-        while (parts.length < 2) { const zero = code.local(int32); code.writeConstant([zero], program.number(0)); parts.push(zero); }
-        parts.push(code.convert(code.temporary(int32), "uint32", "int32", [length]));
-        // The first three elements of the rest, each as 100 if there is none.
-        for (let at = 0; at < 3; at += 1) {
-            const name = code.local(int32), there = code.compare(code.temporary(program.truth), "less", { constant: program.number(at + width, "uint32") }, [length], "uint32");
-            const index = code.local(uint32);
-            code.writeConstant([index], program.number(at, "uint32"));
-            code.choose([there], () => code.write([name], code.copy(code.temporary(int32), [tail, element(index, int32)])), () => code.writeConstant([name], program.number(100)));
-            parts.push(name);
-        }
+        if (form.grows) parts.push(code.convert(code.temporary(int32), "uint32", "int32", [length]));
+        if (skipped !== -1) parts.push(...first(code, all, skipped, gaps.length, 4));
+        if (rest) parts.push(...first(code, all, tail, behind.length, 5));
+        while (parts.length < 12) parts.push(...first(code, all, tail, 0, 1));
         code.leave(out, code.items(code.temporary(result), parts.map(slot => code.copy(code.temporary(int32), [slot]))));
-        const body = code.done("parts", out);
+        const body = code.done("parts", out, result);
         program.entry("parts", body);
-        const expected = evaluate(program, body);
-        assert.equal(expected.outcome, "produced");
-        const at = position => position < count ? position + 1 : 100;
-        const names = [...named.map(at), 0, 0].slice(0, 2);
-        assert.deepEqual(expected.value, [...names, count, at(width), at(width + 1), at(width + 2)]);
+        const value = (positions, width) => Array.from({ length: width }, (_, at) => at < positions.length ? positions[at] + 1 : 100);
+        const expected = [...named.map(at => at < count ? at + 1 : 100), ...form.grows ? [count] : [], ...skipped === -1 ? [] : value(gaps, 4), ...rest ? value(behind, 5) : []];
+        const evaluated = evaluate(program, body), name = JSON.stringify({ ...form, count, width, named, rest });
+        assert.equal(evaluated.outcome, "produced", name);
+        assert.deepEqual(evaluated.value, [...expected, ...Array(12 - expected.length).fill(100)], name);
         const { api, text } = await run(program);
-        assert.deepEqual([...api.parts()], expected.value, text);
+        for (let twice = 0; twice < 2; twice += 1) assert.deepEqual([...api.parts()], evaluated.value, name + text);
+        for (const [call] of text.matchAll(/\b(?:splice|slice|dropBytes|makeBytes|gaps|leaveOut)(?=\()/g)) seen.add(call);
     }
+    assert.deepEqual([...seen].sort(), ["dropBytes", "gaps", "leaveOut", "makeBytes", "slice", "splice"]);
+});
+
+test("the value is made before its parts are used, and a list lives on in its rest", async () => {
+    const program = new Program(), { int32, uint32 } = program, list = program.list(int32), maybe = program.union(int32, program.absence);
+    const next = program.external("next", "./log.mjs", [], int32);
+    const code = program.code(), out = code.output(list), items = code.items(code.temporary(list), [1, 2, 3].map(() => code.callExternal(next, [], code.temporary(int32))));
+    const name = code.temporary(maybe), tail = code.temporary(list), index = code.local(uint32);
+    code.unpackList(items, { width: 1, named: [[0, name]], count: code.temporary(uint32), tail });
+    code.writeConstant([index], program.number(1, "uint32"));
+    code.write([tail, element(index, int32)], code.callExternal(next, [], code.temporary(int32)));
+    code.leave(out, code.move(code.temporary(list), [tail]));
+    program.entry("rest", code.done("rest", out, list));
+    globalThis.partsLog = 0;
+    const { api, text } = await run(program, { "log.mjs": "export const next = () => globalThis.partsLog += 1;" });
+    assert.deepEqual(api.rest(), [2, 4]);
+    assert.match(text, /splice\(0, 1\)/);
+});
+
+test("nothing is written where the program cannot go on", async () => {
+    const program = new Program(), { int32, absence } = program, either = program.union(int32, absence);
+    const code = program.code(), value = code.input(either), out = code.output(int32);
+    let end;
+    code.choose([code.testArm(code.temporary(program.truth), [value], int32)], () => code.leave(out, code.copy(code.temporary(int32), [value, arm(int32)])), () => {
+        code.stop();
+        end = code.last();
+    });
+    code.facts({ open: new Set([end]) });
+    program.entry("known", code.done("known", out, int32));
+    const { api, text } = await run(program);
+    assert.equal(api.known(4), 4);
+    assert.doesNotMatch(text, /throw/);
 });
 
 test("elements without a name and gaps in the runtime", () => {
