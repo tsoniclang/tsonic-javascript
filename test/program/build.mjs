@@ -282,6 +282,8 @@ export class Program {
         for (const name of Object.keys(fields).sort()) client.field(this.builder, name, fields[name], mode.value, false);
         return client.shape(this.builder);
     }
+    // Says that a class or a record has no copy.
+    uncopied(type) { client.uncopied(this.builder, type); return type; }
     // A class with `@reference`.
     reference(name, fields) {
         client.byReference(this.builder, true);

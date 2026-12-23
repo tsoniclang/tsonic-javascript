@@ -45,7 +45,7 @@ test("a mistake of the output names the function, the type and the place", () =>
 
 test("the copy of a member without a copy stops, and never gives the object itself", async () => {
     const program = new Program(), { int32, uint32 } = program, list = program.list(int32);
-    const holder = program.record("Holder", { items: list }), point = program.record("Point", { x: int32 }), either = program.union(int32, holder, point);
+    const holder = program.uncopied(program.record("Holder", { items: list })), point = program.record("Point", { x: int32 }), either = program.union(int32, holder, point);
     const change = program.code(), given = change.input(either, "change"), index = change.local(uint32);
     change.writeConstant([index], program.number(0, "uint32"));
     change.writeConstant([given, target(either), arm(holder), field(0, list), element(index, int32)], program.number(1));

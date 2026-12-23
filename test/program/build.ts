@@ -205,6 +205,8 @@ export function shape(builder: mut<Builder>): uint32 {
     return type.position;
 }
 
+export function uncopied(builder: mut<Builder>, type: uint32): void { builder.rows.addCopy(typeAt(type), false); }
+
 // Gives the fields to a class that is declared.
 export function layoutOf(builder: mut<Builder>, type: TypeId, name: string): void {
     const fields = builder.rows.pool.run(builder.fields);

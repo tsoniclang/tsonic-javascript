@@ -7,7 +7,6 @@ import { Begin, ClosureBuild, Complete } from "@core/build";
 import { BuiltInTarget, Call } from "@core/call";
 import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
-import type { Field } from "@core/layout";
 import type { OperationRow } from "@core/operation";
 import { type Operand, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { isResult, type Slot, type SlotId } from "@core/slot";
@@ -15,7 +14,6 @@ import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
-import { libraryShared, libraryWeak } from "@names/standard";
 import { familyList, familyMap } from "@types/operations";
 import { compareIdentity, PlainSubject } from "@types/operators";
 import { mutablePassing } from "@types/type-rows";
@@ -31,28 +29,19 @@ export class FixedTypes {
     // From a type to the types inside it, and back.
     private inside: Graph;
     private around: Graph;
-    // From a type to those that own a value of it. A loan in a field stays the same loan in a copy, so it is no part here.
-    private owners: Graph;
     // Types that code outside the program sees.
     private outside: Uint32Vector;
     private changed: Uint32Vector;
-    // Types without a copy, and those that own a value of one: lists, maps, most objects of the runtime, and objects with a loan
-    // for change in a field.
-    private single: Uint32Vector;
 
     constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
         this.inside = new Graph(count);
         this.around = new Graph(count);
-        this.owners = new Graph(count);
         this.outside = zeros(count);
         this.changed = zeros(count);
-        this.single = zeros(count);
         for (let position: uint32 = 0; position < count; position += 1) {
             const type = new Id<TypeRow>(position);
-            if (!shapes.closed(type)) continue;
-            this.parts(program, shapes, type);
-            if (unique(shapes.at(type))) this.single.replace(position, 1);
+            if (shapes.closed(type)) this.parts(program, shapes, type);
         }
         for (let body: uint32 = 0; body < bodies.count; body += 1) this.body(program, shapes, bodies.code(program, body).body);
         this.views(program);
@@ -62,9 +51,6 @@ export class FixedTypes {
 
     fixed(type: TypeId): boolean { return this.changed.at(type.position) === 0; }
 
-    // Whether a value can be copied. The object of a fixed type is its own copy.
-    copies(type: TypeId): boolean { return this.fixed(type) || this.single.at(type.position) === 0; }
-
     private solve(this: mut<FixedTypes>, program: Program, shapes: Shapes): void {
         this.inside.spread(this.outside);
         for (let position: uint32 = 0; position < this.outside.count(); position += 1) {
@@ -73,25 +59,12 @@ export class FixedTypes {
             if (open(program, shapes.at(type))) this.changed.replace(position, 1);
         }
         this.around.spread(this.changed);
-        this.owners.spread(this.single);
     }
 
     // The object of the outer type leads to one of the inner type.
-    private reaches(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
+    private contain(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
         this.inside.connect(outer.position, inner.position);
         this.around.connect(inner.position, outer.position);
-    }
-
-    // The object of the outer type owns one of the inner type.
-    private contain(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
-        this.reaches(outer, inner);
-        this.owners.connect(inner.position, outer.position);
-    }
-
-    private field(this: mut<FixedTypes>, outer: TypeId, field: Field): void {
-        if (field.content.owned()) this.contain(outer, field.type);
-        else this.reaches(outer, field.type);
-        if (field.content.mutable()) this.single.replace(outer.position, 1);
     }
 
     private parts(this: mut<FixedTypes>, program: Program, shapes: Shapes, type: TypeId): void {
@@ -99,7 +72,7 @@ export class FixedTypes {
         if (is<ObjectShape>(shape)) {
             const fields = shape.fields;
             for (let position: uint32 = 0; position < fields.count; position += 1) {
-                this.field(type, program.rows.fields.at(program.rows.pool.at(fields, position)));
+                this.contain(type, program.rows.fields.at(program.rows.pool.at(fields, position)).type);
             }
         } else if (is<ArrayShape>(shape)) this.contain(type, shape.element);
         else if (is<ListShape>(shape)) this.contain(type, shape.element);
@@ -221,12 +194,6 @@ export class FixedTypes {
         }
         this.outside.replace(signature.result.position, 1);
     }
-}
-
-// Whether the program can have no second value of this one, if its objects change.
-function unique(shape: Shape): boolean {
-    if (is<ResourceShape>(shape)) return !shape.library.same(libraryShared) && !shape.library.same(libraryWeak);
-    return is<ListShape | MapShape | SliceShape | ViewShape>(shape);
 }
 
 // Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
