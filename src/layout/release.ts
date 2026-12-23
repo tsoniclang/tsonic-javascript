@@ -20,14 +20,22 @@ export class Releasing {
     private owners: Graph;
     private active: Uint32Vector;
     private throwing: Uint32Vector;
+    // One for a type whose own hook can end with an error.
+    private hooks: Uint32Vector;
 
     constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
         this.owners = new Graph(count);
         this.active = zeros(count);
         this.throwing = zeros(count);
+        this.hooks = zeros(count);
         for (let position: uint32 = 0; position < program.rows.cleanups.count(); position += 1) {
-            this.cleanup(program, shapes, program.rows.cleanups.at(new Id<Cleanup>(position)));
+            const cleanup: Cleanup = program.rows.cleanups.at(new Id<Cleanup>(position));
+            this.cleanup(program, shapes, cleanup);
+            const hook = cleanup.hook;
+            if (hook === null || !bodies.code(program, hook.position).facts.escapes) continue;
+            this.hooks.replace(cleanup.type.position, 1);
+            this.throwing.replace(cleanup.type.position, 1);
         }
         for (let position: uint32 = 0; position < program.rows.deliveries.count(); position += 1) {
             const delivery = program.rows.deliveries.at(new Id<DeliveryKey>(position));
@@ -43,6 +51,9 @@ export class Releasing {
 
     // Whether it can end with an error. Then what follows it has to be protected.
     throws(type: TypeId): boolean { return this.throwing.at(type.position) !== 0; }
+
+    // Whether the hook of the type can, without what the parts do.
+    hookThrows(type: TypeId): boolean { return this.hooks.at(type.position) !== 0; }
 
     private cleanup(this: mut<Releasing>, program: Program, shapes: Shapes, cleanup: Cleanup): void {
         const type = cleanup.type.position;
