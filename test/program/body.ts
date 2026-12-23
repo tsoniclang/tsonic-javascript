@@ -22,6 +22,7 @@ import { Run } from "@core/run";
 import { Facts, OperationFacts, Verified } from "@core/verified";
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, popRow } from "@platform/list";
+import type { Node } from "@syntax/node";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive, opRemainder,
     opShiftLeft, opShiftRight, opSubtract } from "@syntax/operators";
 import { compareIdentity, type CompareSubject, compareText, compareTruth, modeChecked, modeWrapping, NumericConversion, NumericOperation,
@@ -269,7 +270,7 @@ export function converts(draft: mut<Draft>, result: uint32, from: string, to: st
 export function bounds(draft: mut<Draft>): void {
     const length = popRow(draft.operands);
     const index = popRow(draft.operands);
-    add(draft, new Bound(index, length, true));
+    add(draft, new Bound(index, length, new Id<Node>(0), true));
 }
 export function compares(draft: mut<Draft>, result: uint32, name: string, type: string): void {
     const right = popRow(draft.operands);
