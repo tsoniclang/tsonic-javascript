@@ -115,7 +115,7 @@ For `render.ts` the native file is `render.mjs` beside it, or in the place that 
 
 `named` gets the files of all libraries at once and asks Node: one new process in the folder of the output, or in the first folder above it that is there, calls `import.meta.resolve` with each name. This function asks from its own module, and a text that Node evaluates is a module of the current folder. The process starts without `NODE_OPTIONS` and without the options of the one that builds, so only the default conditions count. The real path of what it finds has to be the file. `require.resolve` has other conditions, and the lookup of TypeScript, which the reader uses for described packages (section 6), prefers types.
 
-A path or a name has the form of a URL. A native file is loaded when the output is loaded. What it does then is the matter of its author.
+A path or a name has the form of a URL. A native file is loaded when the output is loaded. It must do nothing then that can be noticed, also not through what it imports: it may prepare private data, and it may not print, open or write something, start a thread or register a function. Its author guarantees this ([boundaries](https://github.com/tsoniclang/tsonic/blob/main/spec/current/BOUNDARIES.md)); the compiler does not test it.
 
 **Classes.** The native file exports the class with its name. `Box.constructor` is `new Box(…)`, a method is called on its object, and a static function on the class. An object of a class with the category `handle` is what the file made, and the program only passes it on. A class with the category `value` has its fields in the object. The program reads them there and copies an object with exactly these fields, so the file must not expect the prototype in a value that it gets back.
 

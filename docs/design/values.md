@@ -2,7 +2,7 @@
 
 How the values of parts 15, 17 and 18 of the [design of the compiler](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) look in JavaScript. [From Program to the tree](layout-and-emit.md) describes all other values.
 
-State: arrays, lists, slices, texts, positions and sequences are emitted, and calls of functions of a library for the values of section 7 that the frontend has. The runtime files of section 8 are written and tested. Maps, sets, patterns and async sequences are emitted too. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
+State: everything here is built and tested. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
 
 ## 1. Arrays and lists
 
@@ -259,7 +259,7 @@ Named cases from the review of Codex (A-404): `-0` in both widths, in a template
 
 1. Every operation in the comparison with the interpreter of the frontend, with random programs.
 2. Loans of elements, parts, halves and entries, in the test of the loans (every loan is an address there).
-3. The texts of part 18, section 4.
+3. The programs of part 18, section 8.
 4. Each table above again as a cost test, and a program written by hand beside it.
 
 ## 10. Patterns

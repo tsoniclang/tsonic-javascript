@@ -33,7 +33,7 @@ export class Releasing {
             const cleanup: Cleanup = program.rows.cleanups.at(new Id<Cleanup>(position));
             this.cleanup(program, shapes, cleanup);
             const hook = cleanup.hook;
-            if (hook === null || !bodies.code(program, hook.position).facts.escapes) continue;
+            if (hook === null || !bodies.code(program, hook.position).facts.fails) continue;
             this.hooks.replace(cleanup.type.position, 1);
             this.throwing.replace(cleanup.type.position, 1);
         }
