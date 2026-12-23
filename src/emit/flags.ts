@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { PairIndex } from "@base/pair-index";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { type EdgeWay, wayClosed, wayCompleted, wayFailed } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
@@ -9,7 +9,6 @@ import { ByFlag, Either, type Flag, type FlagChange, type FlagId, type ReleaseSt
 import type { Run } from "@core/run";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Choice, type Expression } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
@@ -41,15 +40,15 @@ class FlagEdge implements ImplicitlyCopyable {
 export class Flags {
     private bindings: IdList<Binding>;
     // Whether a release of this program reads the flag. The others have no variable.
-    private used: Marks;
+    private used: Uint32Vector;
     // Releases on the exit of a scope inside the scope of their flag. The flag can be read again after them.
-    private again: Marks;
+    private again: Uint32Vector;
     // For each scope one more than its first flag that is read, and for each flag the next one of its scope. Zero is the end.
-    private begins: Marks;
-    private rest: Marks;
+    private begins: Uint32Vector;
+    private rest: Uint32Vector;
     private edges: List<FlagEdge>;
     // For each operation one more than its first edge, or zero.
-    private first: Marks;
+    private first: Uint32Vector;
     // What the last operation has to take back.
     private flags: IdList<Flag>;
     private values: IdList<Expression>;
@@ -57,13 +56,13 @@ export class Flags {
     constructor(source: Source) {
         this.bindings = new IdList<Binding>();
         this.edges = createList<FlagEdge>();
-        this.first = new Marks(source.code.body.rows.operations.count());
+        this.first = zeros(source.code.body.rows.operations.count());
         this.flags = new IdList<Flag>();
         this.values = new IdList<Expression>();
-        this.used = new Marks(source.code.facts.flags.count());
-        this.again = new Marks(source.code.facts.releases.count());
-        this.begins = new Marks(source.code.body.rows.scopes.count());
-        this.rest = new Marks(source.code.facts.flags.count());
+        this.used = zeros(source.code.facts.flags.count());
+        this.again = zeros(source.code.facts.releases.count());
+        this.begins = zeros(source.code.body.rows.scopes.count());
+        this.rest = zeros(source.code.facts.flags.count());
         let seen = new PairIndex();
         for (let position: uint32 = 0; position < source.code.facts.exits.count(); position += 1) {
             this.exit(source, seen, source.code.facts.exits.at(new Id<ScopeExit>(position)));
@@ -79,8 +78,8 @@ export class Flags {
         for (let position = source.code.facts.flags.count(); position > 0; position -= 1) {
             if (this.used.at(position - 1) === 0) continue;
             const scope = source.code.facts.flags.at(new Id<Flag>(position - 1)).scope;
-            this.rest.set(position - 1, this.begins.at(scope.position));
-            this.begins.set(scope.position, position);
+            this.rest.replace(position - 1, this.begins.at(scope.position));
+            this.begins.replace(scope.position, position);
         }
     }
 
@@ -98,7 +97,7 @@ export class Flags {
                     continue;
                 }
                 const condition = step.when;
-                if (is<ByFlag>(condition) && !source.code.facts.flags.at(condition.flag).scope.same(exit.scope)) this.again.set(id.position, 1);
+                if (is<ByFlag>(condition) && !source.code.facts.flags.at(condition.flag).scope.same(exit.scope)) this.again.replace(id.position, 1);
             }
         }
     }
@@ -108,7 +107,7 @@ export class Flags {
     // A flag that is read, and those that decide about its changes.
     private mark(this: mut<Flags>, source: Source, id: FlagId): void {
         if (this.used.at(id.position) !== 0) return;
-        this.used.set(id.position, 1);
+        this.used.replace(id.position, 1);
         const flag = source.code.facts.flags.at(id);
         this.conditions(source, flag.set);
         this.conditions(source, flag.clear);
@@ -118,13 +117,13 @@ export class Flags {
     private conditions(this: mut<Flags>, source: Source, changes: Run<FlagChange>): void {
         for (let position: uint32 = 0; position < changes.count; position += 1) {
             const unless = source.code.facts.changes.at(source.code.facts.pool.at(changes, position)).unless;
-            if (unless !== null) this.used.set(unless.position, 1);
+            if (unless !== null) this.used.replace(unless.position, 1);
         }
     }
 
     private use(this: mut<Flags>, source: Source, id: Id<ReleaseStep>): void {
         const step = source.code.facts.releases.at(id);
-        if (!source.releases.works(id)) return;
+        if (!source.releases.does(id)) return;
         if (is<Either>(step)) {
             this.mark(source, step.flag);
             return;
@@ -139,7 +138,7 @@ export class Flags {
             const edge = change.edge;
             const next = this.first.at(edge.operation.position);
             appendRow(this.edges, new FlagEdge(flag, edge.way, value, change.unless, next));
-            this.first.set(edge.operation.position, rowCount(this.edges));
+            this.first.replace(edge.operation.position, rowCount(this.edges));
         }
     }
 

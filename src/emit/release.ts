@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { InstanceId } from "@core/key";
-import { ByArm, ByFlag, Either, Release, type ReleaseStep } from "@core/release";
+import { ByFlag, Either, Release, type ReleaseStep } from "@core/release";
 import { libraryGuard, librarySequence, libraryShared, libraryTask } from "@names/standard";
 import { type Cleanup, FieldPart } from "@core/layout";
 import type { Program } from "@program/program";
@@ -10,14 +10,13 @@ import type { TypeId } from "@types/type-rows";
 import { is, move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Layout } from "../layout/layout.js";
-import { typeAfter } from "../layout/place.js";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
 import { runtimeUnlock } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { keywordEmpty, keywordNull, TruthLiteral } from "../tree/literal.js";
 import { FunctionItem } from "../tree/module.js";
-import { operatorNotEqual, operatorOr, operatorSubtract } from "../tree/operator.js";
+import { operatorNotEqual, operatorSubtract } from "../tree/operator.js";
 import { plainRoutine, Routine } from "../tree/routine.js";
 import { Constant, Evaluate, Finalized, If, Protect, Repeat, type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
@@ -301,19 +300,6 @@ export function writeRelease(link: mut<Link>, program: Program, layout: Layout, 
     link.item(new FunctionItem(binding, plainRoutine, new Routine(parameters, body)));
 }
 
-// Whether one of these arms of the place is active.
-function owned(frame: mut<Frame>, source: Source, condition: ByArm): ExpressionId {
-    const place = source.place(condition.place);
-    const union = typeAfter(source.code.body.rows, place, place.steps.count, source.rootType(place));
-    const value = placeValue(frame, source, condition.place);
-    let result = active(frame.link.tree, source.layout, union, value, source.code.facts.pool.at(condition.arms, 0));
-    for (let position: uint32 = 1; position < condition.arms.count; position += 1) {
-        const next = active(frame.link.tree, source.layout, union, value, source.code.facts.pool.at(condition.arms, position));
-        result = binary(frame.link.tree, operatorOr, result, next);
-    }
-    return result;
-}
-
 // `clears` is true if the flag has to be cleared, because something can read it afterwards.
 function release(frame: mut<Frame>, source: Source, flags: Flags, step: Release, clears: boolean): Statement {
     const value = placeValue(frame, source, step.place);
@@ -330,9 +316,7 @@ function release(frame: mut<Frame>, source: Source, flags: Flags, step: Release,
         inside.append(frame.link.tree.addStatement(new Evaluate(call)));
         return whether(frame.link.tree, test, inside);
     }
-    if (!is<ByArm>(condition)) return new Evaluate(call);
-    const test = owned(frame, source, condition);
-    return when(frame.link.tree, test, call);
+    return new Evaluate(call);
 }
 
 // One release of an exit as a statement.

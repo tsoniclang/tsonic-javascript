@@ -1,4 +1,5 @@
 import type { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { ClosureId, InstanceId } from "@core/key";
 import type { PlaceId } from "@core/place";
 import type { SlotId } from "@core/slot";
@@ -8,7 +9,6 @@ import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { move, type uint32 } from "tsonic/core";
 import type { Bodies } from "./bodies.js";
-import { Marks } from "./graph.js";
 import { PlaceLoans } from "./loan-place.js";
 import { LoanScan } from "./loan-scan.js";
 import type { Shapes } from "./shape.js";
@@ -16,7 +16,7 @@ import type { Shapes } from "./shape.js";
 // The answers about loans for change. A node is a storage that can hold one.
 export class Loans {
     private readonly scan: LoanScan;
-    private readonly boxes: Marks;
+    private readonly boxes: Uint32Vector;
     // By body.
     private readonly names: List<PlaceLoans>;
 
@@ -28,9 +28,9 @@ export class Loans {
         let scan = new LoanScan(program, bodies);
         scan.read(program, shapes, bodies, names);
         scan.graph.solve();
-        let boxes = new Marks(scan.nodes.slots.count);
+        let boxes = zeros(scan.nodes.slots.count);
         for (let position: uint32 = 0; position < scan.lentSlots.count(); position += 1) {
-            if (scan.graph.needs.at(scan.lentTo.at(position)) !== 0) boxes.set(scan.lentSlots.at(position), 1);
+            if (scan.graph.needs.at(scan.lentTo.at(position)) !== 0) boxes.replace(scan.lentSlots.at(position), 1);
         }
         this.scan = move(scan);
         this.boxes = move(boxes);

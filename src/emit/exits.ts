@@ -1,4 +1,5 @@
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import { Leave, ReturnExit, ThrowExit } from "@core/control";
 import { type Edge, wayCompleted, wayFailed, wayLeft, wayReleased } from "@core/edge";
 import type { ScopeId } from "@core/marks";
@@ -6,7 +7,6 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { ReleaseListId, ScopeExit } from "@core/release";
 import type { Facts, Verified } from "@core/verified";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import type { Outline } from "./outline.js";
 import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
@@ -23,33 +23,33 @@ export function failure(code: Verified, edge: Edge): boolean {
 // The exits of each operation, from the inner scope to the outer ones.
 export class Exits {
     // One more than the first exit of an operation, or zero, and the same for the exit after another one.
-    private firsts: Marks;
-    private rest: Marks;
-    private needs: Marks;
+    private firsts: Uint32Vector;
+    private rest: Uint32Vector;
+    private needs: Uint32Vector;
     // The previous value of a `Write` can fail to close.
-    private previous: Marks;
+    private previous: Uint32Vector;
     // The operation ends scopes, and a release of them can fail.
-    private ending: Marks;
-    private returns: Marks;
+    private ending: Uint32Vector;
+    private returns: Uint32Vector;
     // The exits whose edge exists with the closed types of this program.
-    private real: Marks;
+    private real: Uint32Vector;
 
     constructor(source: Source, outline: Outline) {
         const code: borrow<Verified> = source.code;
         const operations = code.body.rows.operations.count();
         const exits = code.facts.exits.count();
-        this.firsts = new Marks(operations);
-        this.rest = new Marks(exits);
-        this.needs = new Marks(exits);
-        this.previous = new Marks(operations);
-        this.ending = new Marks(operations);
-        this.returns = new Marks(operations);
-        this.real = new Marks(exits);
+        this.firsts = zeros(operations);
+        this.rest = zeros(exits);
+        this.needs = zeros(exits);
+        this.previous = zeros(operations);
+        this.ending = zeros(operations);
+        this.returns = zeros(operations);
+        this.real = zeros(exits);
         for (let position: uint32 = 0; position < operations; position += 1) {
             const facts = code.facts.operations.at(new Id<OperationRow>(position));
-            if (source.releases.throws(source.releases.of(facts.previous))) this.previous.set(position, 1);
+            if (source.releases.throws(source.releases.of(facts.previous))) this.previous.replace(position, 1);
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
-            if (is<Leave>(operation) && is<ReturnExit>(operation.exit)) this.returns.set(position, 1);
+            if (is<Leave>(operation) && is<ReturnExit>(operation.exit)) this.returns.replace(position, 1);
         }
         // A block has a larger number than the one around it, so the inner scopes come to the front of each list.
         for (let block: uint32 = 0; block < outline.count(); block += 1) {
@@ -57,7 +57,7 @@ export class Exits {
             if (scope !== null) this.scope(code, source.releases, scope);
         }
         for (let position: uint32 = 0; position < exits; position += 1) {
-            if (this.exists(outline, code.facts.exits.at(new Id<ScopeExit>(position)))) this.real.set(position, 1);
+            if (this.exists(outline, code.facts.exits.at(new Id<ScopeExit>(position)))) this.real.replace(position, 1);
         }
     }
 
@@ -68,13 +68,13 @@ export class Exits {
             const exit = code.facts.exits.at(id);
             const operation = exit.edge.operation.position;
             const first = this.firsts.at(operation);
-            this.rest.set(id.position, first);
-            this.firsts.set(operation, id.position + 1);
+            this.rest.replace(id.position, first);
+            this.firsts.replace(operation, id.position + 1);
             const list = releases.of(exit.releases);
-            if (list !== 0) this.needs.set(id.position, 1);
+            if (list !== 0) this.needs.replace(id.position, 1);
             const way = exit.edge.way;
             const leaves = way.same(wayCompleted) || way.same(wayLeft);
-            if (leaves && releases.throws(list)) this.ending.set(operation, 1);
+            if (leaves && releases.throws(list)) this.ending.replace(operation, 1);
         }
     }
 

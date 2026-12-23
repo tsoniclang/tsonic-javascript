@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as api from "../dist/index.js";
 import { compile, exercise } from "./support/project.mjs";
 
 const run = "export function run(): int32 { return 1; }";
@@ -27,4 +28,14 @@ test("R459: an exported name selects one function, once", () => {
 test("R459: a function can have several exported names", () => {
     const output = compile({ "main.ts": run + "export { run as again };" }, { names: ["run", "again"] });
     exercise(output, "assert.equal(api.run() + api.again(), 2);");
+});
+
+test("a position that is not an unsigned number of 32 bits is refused in the call that gets it", () => {
+    const options = api.createOptions(false);
+    const target = api.providerFunction("./provider.mjs", "run", false), evidence = api.loadingEvidence("a", "b", "c", true, false);
+    for (const wrong of [-1, 1.5, NaN, 2 ** 32, "0", null, undefined]) {
+        assert.throws(() => api.selectName(options, wrong, "run"), RangeError);
+        assert.throws(() => api.selectEntry(options, wrong), RangeError);
+        assert.throws(() => api.bindExternal(options, wrong, "r", target, evidence), RangeError);
+    }
 });

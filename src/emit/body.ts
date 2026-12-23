@@ -1,10 +1,11 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Block } from "@core/block";
 import { type Build, ClosureBuild } from "@core/build";
 import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
-import { BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope } from "@core/control";
+import { BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start } from "@core/control";
 import { type EdgeWay, wayNo, wayYes } from "@core/edge";
 import { rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
@@ -16,15 +17,14 @@ import type { BodyForm } from "@core/function";
 import { Inputs } from "@core/inputs";
 import { type borrow, is, move, type mut, type origins, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Marks } from "../layout/graph.js";
 import { Binding, type Label } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
-import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { Routine } from "../tree/routine.js";
+import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { build, finish, reusesValue } from "./build.js";
 import { call, reusesInput } from "./call.js";
-import { type Captured, captured, closureValue, install } from "./closure.js";
 import { Closing } from "./closing.js";
+import { type Captured, captured, closureValue, install } from "./closure.js";
 import { compute } from "./compute.js";
 import { afterTest, branch, choice, headTest, Loops, repeat, separated, stepValue } from "./control.js";
 import type { Exits } from "./exits.js";
@@ -39,22 +39,22 @@ import { finallyForm } from "./regions.js";
 import { assign, declare, give, hold, keyName } from "./result.js";
 import { Scopes } from "./scope.js";
 import { Source } from "./source.js";
-import { around, suspend, waits, type Written } from "./suspend.js";
-import { replace, Replaced, reusesObject, transfer, writtenValue } from "./transfer.js";
+import { around, start, suspend, waits, type Written } from "./suspend.js";
+import { replace, Replacement, reusesObject, transfer, writtenValue } from "./transfer.js";
 
 // For each operation the slots that are declared before it, as a list through the slots.
 class Declarations {
     // One more than a slot, or zero.
-    private first: Marks;
-    private next: Marks;
+    private first: Uint32Vector;
+    private next: Uint32Vector;
     // For each scope the slots that are declared before its `try`.
-    private outside: Marks;
+    private outside: Uint32Vector;
 
     constructor(source: Source, levels: Levels, homes: Homes) {
         const slots = source.code.body.rows.slots.count();
-        this.first = new Marks(source.code.body.rows.operations.count());
-        this.next = new Marks(slots);
-        this.outside = new Marks(source.code.body.rows.scopes.count());
+        this.first = zeros(source.code.body.rows.operations.count());
+        this.next = zeros(slots);
+        this.outside = zeros(source.code.body.rows.scopes.count());
         for (let position = slots; position > 0; position -= 1) {
             const slot = new Id<Slot>(position - 1);
             if (!declared(source, homes, slot)) continue;
@@ -67,13 +67,13 @@ class Declarations {
     private add(this: mut<Declarations>, levels: Levels, slot: SlotId, spot: Spot): void {
         const scope = levels.begins(spot);
         if (scope !== null) {
-            this.next.set(slot.position, this.outside.at(scope.position));
-            this.outside.set(scope.position, slot.position + 1);
+            this.next.replace(slot.position, this.outside.at(scope.position));
+            this.outside.replace(scope.position, slot.position + 1);
             return;
         }
         const operation = levels.at(spot);
-        this.next.set(slot.position, this.first.at(operation.position));
-        this.first.set(operation.position, slot.position + 1);
+        this.next.replace(slot.position, this.first.at(operation.position));
+        this.first.replace(operation.position, slot.position + 1);
     }
 
     before(frame: mut<Frame>, source: Source, operation: OperationId): void { this.run(frame, source, this.first.at(operation.position)); }
@@ -243,14 +243,15 @@ class Writer {
         if (is<Write>(operation) && this.replaces(id)) {
             const value = writtenValue(this.frame, this.source, operation);
             const released = this.scopes.previous(this.frame, id);
-            const old = new Replaced(move(released), this.scopes.previousThrows(id));
-            replace(this.frame, this.source, this.homes, operation, value, old);
+            const change = new Replacement(value, move(released), this.scopes.previousThrows(id));
+            replace(this.frame, this.source, this.homes, operation, change);
         } else if (is<Transfer>(operation)) transfer(this.frame, this.source, this.homes, id, operation);
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
         else if (is<ClosureBuild>(operation)) this.closure(operation);
         else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
-        else suspend(this.frame, this.source, this.homes, this.exits, this.closing, id);
+        else if (is<Start>(operation)) start(this.frame, this.source, this.exits, id);
+        else suspend(this.frame, this.source, this.homes, this.closing, id);
     }
 
     // The body of a closure has a frame of its own and uses the variables of this one.

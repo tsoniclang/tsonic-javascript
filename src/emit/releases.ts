@@ -1,24 +1,34 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { PairIndex } from "@base/pair-index";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { Release, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/release";
 import type { Verified } from "@core/verified";
-import { is, move, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
+import { appendRow, createList, exchangeRow, type List, rowAt } from "@platform/list";
+import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
+import { Error } from "tsonic/resources";
 import type { Releasing } from "../layout/release.js";
 
-const idle: uint32 = 1;
-const works: uint32 = 2;
-const throws: uint32 = 3;
+// What a step does in this program.
+class StepWork implements ImplicitlyCopyable {
+    readonly label: string;
+
+    constructor(label: string) { this.label = label; }
+    same(other: StepWork): boolean { return this.label === other.label; }
+}
+
+const workNone = new StepWork("none");
+const workSafe = new StepWork("safe");
+// It can end with an error.
+const workThrowing = new StepWork("throwing");
 
 // The lists of a body without the releases that do nothing in this program. Equal lists have one number, the empty list has
 // zero, and the rest of a list has a smaller number than the list.
 export class Releases {
-    // By step what it does, or zero before that is known.
-    private kinds: Marks;
+    // By step what it does, or null before that is known.
+    private works: List<StepWork | null>;
     // By list of the facts the number of what remains of it.
-    private numbers: Marks;
+    private numbers: Uint32Vector;
     // By number: the first step, the rest, how many steps there are, and whether one of them can throw.
     private steps: IdList<ReleaseStep>;
     private rests: Uint32Vector;
@@ -26,18 +36,19 @@ export class Releases {
     private throwing: Uint32Vector;
     // The lists as a forest, each one below its rest: its place in the order from the top, and the first place after what
     // is below it.
-    private places: Marks;
-    private limits: Marks;
+    private places: Uint32Vector;
+    private limits: Uint32Vector;
 
     constructor(code: Verified, releasing: Releasing) {
-        this.kinds = new Marks(code.facts.releases.count());
-        this.numbers = new Marks(code.facts.lists.count());
+        this.works = createList<StepWork | null>();
+        for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) appendRow<StepWork | null>(this.works, null);
+        this.numbers = zeros(code.facts.lists.count());
         this.steps = new IdList<ReleaseStep>();
         this.rests = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
         this.throwing = new Uint32Vector(0xffff_ffff);
-        this.places = new Marks(0);
-        this.limits = new Marks(0);
+        this.places = new Uint32Vector(0xffff_ffff);
+        this.limits = new Uint32Vector(0xffff_ffff);
         this.steps.append(new Id<ReleaseStep>(0));
         this.rests.append(0);
         this.counts.append(0);
@@ -46,9 +57,9 @@ export class Releases {
         for (let position: uint32 = 0; position < code.facts.lists.count(); position += 1) {
             const list = code.facts.lists.at(new Id<ReleaseList>(position));
             const rest = this.of(list.rest);
-            const kind = this.examine(code, releasing, list.step);
-            const number = kind === idle ? rest : this.add(known, list.step, rest, kind);
-            this.numbers.set(position, number);
+            const work = this.examine(code, releasing, list.step);
+            const number = work.same(workNone) ? rest : this.add(known, list.step, rest, work);
+            this.numbers.replace(position, number);
         }
         for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) {
             this.examine(code, releasing, new Id<ReleaseStep>(position));
@@ -57,23 +68,23 @@ export class Releases {
     }
 
     // Both lists of an `Either` have their numbers before it.
-    private examine(this: mut<Releases>, code: Verified, releasing: Releasing, id: Id<ReleaseStep>): uint32 {
-        const known = this.kinds.at(id.position);
-        if (known !== 0) return known;
+    private examine(this: mut<Releases>, code: Verified, releasing: Releasing, id: Id<ReleaseStep>): StepWork {
+        const known = rowAt(this.works, id.position);
+        if (known !== null) return known;
         const step = code.facts.releases.at(id);
-        let kind = idle;
+        let work = workNone;
         if (is<Release>(step)) {
-            if (!step.plain && releasing.has(step.type)) kind = releasing.throws(step.type) ? throws : works;
+            if (!step.plain && releasing.has(step.type)) work = releasing.throws(step.type) ? workThrowing : workSafe;
         } else {
             const first = this.of(step.first);
             const second = this.of(step.second);
-            if (first !== 0 || second !== 0) kind = this.throws(first) || this.throws(second) ? throws : works;
+            if (first !== 0 || second !== 0) work = this.throws(first) || this.throws(second) ? workThrowing : workSafe;
         }
-        this.kinds.set(id.position, kind);
-        return kind;
+        exchangeRow<StepWork | null>(this.works, id.position, work);
+        return work;
     }
 
-    private add(this: mut<Releases>, known: mut<PairIndex>, step: Id<ReleaseStep>, rest: uint32, kind: uint32): uint32 {
+    private add(this: mut<Releases>, known: mut<PairIndex>, step: Id<ReleaseStep>, rest: uint32, work: StepWork): uint32 {
         const next = this.steps.count();
         const same = known.insert(step.position, rest, next);
         if (same !== null) return same;
@@ -82,32 +93,32 @@ export class Releases {
         this.steps.append(step);
         this.rests.append(rest);
         this.counts.append(count);
-        this.throwing.append(kind === throws ? 1 : late);
+        this.throwing.append(work.same(workThrowing) ? 1 : late);
         return next;
     }
 
     private order(this: mut<Releases>): void {
         const count = this.steps.count();
-        let sizes = new Marks(count);
+        let sizes = zeros(count);
         for (let list = count; list > 1; list -= 1) {
             const size = sizes.at(list - 1) + 1;
             const rest = this.rests.at(list - 1);
             const before = sizes.at(rest);
-            sizes.set(list - 1, size);
-            sizes.set(rest, before + size);
+            sizes.replace(list - 1, size);
+            sizes.replace(rest, before + size);
         }
-        let next = new Marks(count);
-        next.set(0, 1);
-        this.places.grow(count);
-        this.limits.grow(count);
+        let next = zeros(count);
+        next.replace(0, 1);
+        this.places.extend(count);
+        this.limits.extend(count);
         for (let list: uint32 = 1; list < count; list += 1) {
             const rest = this.rests.at(list);
             const place = next.at(rest);
             const end = place + sizes.at(list);
-            next.set(rest, end);
-            next.set(list, place + 1);
-            this.places.set(list, place);
-            this.limits.set(list, end);
+            next.replace(rest, end);
+            next.replace(list, place + 1);
+            this.places.replace(list, place);
+            this.limits.replace(list, end);
         }
     }
 
@@ -127,8 +138,14 @@ export class Releases {
     // Whether a release of the list can end with an error.
     throws(list: uint32): boolean { return this.throwing.at(list) !== 0; }
     // Whether the step does something, and whether it can end with an error.
-    works(step: Id<ReleaseStep>): boolean { return this.kinds.at(step.position) !== idle; }
-    fails(step: Id<ReleaseStep>): boolean { return this.kinds.at(step.position) === throws; }
+    does(step: Id<ReleaseStep>): boolean { return !this.work(step).same(workNone); }
+    fails(step: Id<ReleaseStep>): boolean { return this.work(step).same(workThrowing); }
+
+    private work(step: Id<ReleaseStep>): StepWork {
+        const work = rowAt(this.works, step.position);
+        if (work === null) throw new Error("A step that no list of the body has");
+        return work;
+    }
 
     // The steps in their order.
     all(list: uint32): IdList<ReleaseStep> {

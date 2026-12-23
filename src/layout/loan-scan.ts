@@ -1,6 +1,6 @@
 import { Id } from "@base/id";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeId } from "@types/type-rows";
-import { Uint32Vector } from "@base/uint32-vector";
 import { type List, rowAt } from "@platform/list";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild, InterfaceBuild } from "@core/build";
@@ -16,7 +16,6 @@ import type { Program } from "@program/program";
 import { type borrow, is, move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import type { Bodies } from "./bodies.js";
-import { Marks } from "./graph.js";
 import { Keys, keyVaries } from "./key.js";
 import { LoanGraph } from "./loan-graph.js";
 import { LoanNodes } from "./loan-nodes.js";
@@ -53,14 +52,14 @@ class LoanBody {
 }
 
 // The slots into which the body puts another value. A capture among them is a variable like any other.
-function storedSlots(rows: BodyRows): Marks {
-    let result = new Marks(rows.slots.count());
+function storedSlots(rows: BodyRows): Uint32Vector {
+    let result = zeros(rows.slots.count());
     for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
         const operation = rows.operations.at(new Id<OperationRow>(position)).operation;
         if (!is<Write>(operation)) continue;
         const place = rows.places.at(operation.place);
         const root = place.root;
-        if (is<Id<Slot>>(root) && place.steps.count === 0) result.set(root.position, 1);
+        if (is<Id<Slot>>(root) && place.steps.count === 0) result.replace(root.position, 1);
     }
     return move(result);
 }

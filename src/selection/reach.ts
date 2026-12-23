@@ -1,7 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { PairIndex } from "@base/pair-index";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import type { BodyRows } from "@core/body";
 import { ClosureBuild, InterfaceBuild } from "@core/build";
 import { builtLock, builtMutex, BuiltInTarget, Call, EvaluationTarget, RequirementTarget } from "@core/call";
@@ -20,7 +20,6 @@ import type { TypeId, TypeRow } from "@types/type-rows";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Bodies } from "../layout/bodies.js";
-import { Marks } from "../layout/graph.js";
 import { written } from "../layout/order.js";
 import { partType } from "../layout/release.js";
 import type { Publication } from "./exports.js";
@@ -29,18 +28,18 @@ import { Operands } from "./operands.js";
 // What the exported functions need, directly or through other functions. Only this is part of the output.
 export class Reach {
     // By function and by module constant: is it used, and is it used in a module other than its own.
-    instances: Marks;
-    linkedInstances: Marks;
-    constants: Marks;
-    linkedConstants: Marks;
+    instances: Uint32Vector;
+    linkedInstances: Uint32Vector;
+    constants: Uint32Vector;
+    linkedConstants: Uint32Vector;
     // In the order of the first use, with the operation that uses each.
     externals: IdList<ExternalKey>;
     origins: List<Origin>;
     // Each type of `Mutex` that is created or locked, with the first operation that does it.
     mutexes: IdList<TypeRow>;
     mutexOrigins: List<Origin>;
-    private knownExternals: Marks;
-    private knownMutexes: Marks;
+    private knownExternals: Uint32Vector;
+    private knownMutexes: Uint32Vector;
     // Bodies in the order in which they were found, with the module that their code is in.
     private bodies: Uint32Vector;
     private homes: IdList<ModuleKey>;
@@ -50,16 +49,16 @@ export class Reach {
     private operands: Operands;
 
     constructor(program: Program, publications: List<Publication>) {
-        this.instances = new Marks(program.rows.instances.count());
-        this.linkedInstances = new Marks(program.rows.instances.count());
-        this.constants = new Marks(program.rows.moduleConstants.count());
-        this.linkedConstants = new Marks(program.rows.moduleConstants.count());
+        this.instances = zeros(program.rows.instances.count());
+        this.linkedInstances = zeros(program.rows.instances.count());
+        this.constants = zeros(program.rows.moduleConstants.count());
+        this.linkedConstants = zeros(program.rows.moduleConstants.count());
         this.externals = new IdList<ExternalKey>();
         this.origins = createList<Origin>();
         this.mutexes = new IdList<TypeRow>();
         this.mutexOrigins = createList<Origin>();
-        this.knownExternals = new Marks(program.rows.externals.count());
-        this.knownMutexes = new Marks(program.types.count());
+        this.knownExternals = zeros(program.rows.externals.count());
+        this.knownMutexes = zeros(program.types.count());
         this.bodies = new Uint32Vector(0xffff_ffff);
         this.homes = new IdList<ModuleKey>();
         this.released = new PairIndex();
@@ -79,16 +78,16 @@ export class Reach {
 
     private instance(this: mut<Reach>, program: Program, from: ModuleId, id: InstanceId): void {
         const home = program.rows.instances.at(id).module;
-        if (!home.same(from)) this.linkedInstances.set(id.position, 1);
+        if (!home.same(from)) this.linkedInstances.replace(id.position, 1);
         if (this.instances.at(id.position) !== 0) return;
-        this.instances.set(id.position, 1);
+        this.instances.replace(id.position, 1);
         this.bodies.append(id.position);
         this.homes.append(home);
     }
 
     private external(this: mut<Reach>, id: ExternalId, origin: Origin): void {
         if (this.knownExternals.at(id.position) !== 0) return;
-        this.knownExternals.set(id.position, 1);
+        this.knownExternals.replace(id.position, 1);
         this.externals.append(id);
         appendRow(this.origins, origin);
     }
@@ -96,7 +95,7 @@ export class Reach {
     private resource(this: mut<Reach>, target: BuiltInTarget, origin: Origin): void {
         const used = target.operation.same(builtMutex) || target.operation.same(builtLock);
         if (!used || this.knownMutexes.at(target.type.position) !== 0) return;
-        this.knownMutexes.set(target.type.position, 1);
+        this.knownMutexes.replace(target.type.position, 1);
         this.mutexes.append(target.type);
         appendRow(this.mutexOrigins, origin);
     }
@@ -104,8 +103,8 @@ export class Reach {
     // The module of the constant builds it once, or every module that uses it builds its own.
     private global(this: mut<Reach>, program: Program, from: ModuleId, id: ModuleConstantId, origin: Origin): void {
         const row = program.rows.moduleConstants.at(id);
-        this.constants.set(id.position, 1);
-        if (!row.module.same(from)) this.linkedConstants.set(id.position, 1);
+        this.constants.replace(id.position, 1);
+        if (!row.module.same(from)) this.linkedConstants.replace(id.position, 1);
         this.constant(program, from, row.value, origin);
         this.constant(program, row.module, row.value, origin);
     }

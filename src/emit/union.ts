@@ -54,9 +54,9 @@ export function testsTwice(layout: Layout, union: TypeId, arm: TypeId): boolean 
 }
 
 // A value of one arm in a union with tags.
-function tagged(tree: mut<Tree>, tag: uint32, value: ExpressionId): ExpressionId {
+function tagged(tree: mut<Tree>, arm: uint32, value: ExpressionId): ExpressionId {
     let fields = new IdList<FieldValue>();
-    const number = integer(tree, tag);
+    const number = integer(tree, arm);
     fields.append(tree.fields.add(new FieldValue("tag", number)));
     fields.append(tree.fields.add(new FieldValue("value", value)));
     return object(tree, fields);

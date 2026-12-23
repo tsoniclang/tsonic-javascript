@@ -1,8 +1,8 @@
 import { is, type uint32 } from "tsonic/core";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, ObjectBuild, Reference,
     Sequence, Unary, YieldValue, type Expression } from "../tree/expression.js";
-import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral, type Keyword } from "../tree/literal.js";
 import { type Intrinsic } from "../tree/intrinsic.js";
+import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral, type Keyword } from "../tree/literal.js";
 import { operatorCoalesce, operatorPower } from "../tree/operator.js";
 import { accessStrength, assignmentStrength, bitOrStrength, choiceStrength, primaryStrength, sequenceStrength,
     unaryStrength } from "../tree/precedence.js";

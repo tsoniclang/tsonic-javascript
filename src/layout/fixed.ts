@@ -1,4 +1,6 @@
+import { Graph } from "@base/graph";
 import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Body } from "@core/body";
 import { Begin, ClosureBuild, Complete } from "@core/build";
@@ -14,7 +16,6 @@ import type { CallSignature } from "@core/signature";
 import { compareIdentity, PlainSubject } from "@types/operators";
 import { is, type mut, type uint32 } from "tsonic/core";
 import type { Bodies } from "./bodies.js";
-import { Graph, Marks } from "./graph.js";
 import { written } from "./order.js";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
@@ -26,15 +27,15 @@ export class FixedTypes {
     private inside: Graph;
     private around: Graph;
     // Types that code outside the program sees.
-    private outside: Marks;
-    private changed: Marks;
+    private outside: Uint32Vector;
+    private changed: Uint32Vector;
 
     constructor(program: Program, shapes: Shapes, bodies: Bodies) {
         const count = program.types.count();
         this.inside = new Graph(count);
         this.around = new Graph(count);
-        this.outside = new Marks(count);
-        this.changed = new Marks(count);
+        this.outside = zeros(count);
+        this.changed = zeros(count);
         for (let position: uint32 = 0; position < count; position += 1) {
             const type = new Id<TypeRow>(position);
             if (shapes.closed(type)) this.parts(program, shapes, type);
@@ -52,7 +53,7 @@ export class FixedTypes {
         for (let position: uint32 = 0; position < this.outside.count(); position += 1) {
             const type = new Id<TypeRow>(position);
             if (this.outside.at(position) === 0 || !shapes.closed(type)) continue;
-            if (open(program, shapes.at(type))) this.changed.set(position, 1);
+            if (open(program, shapes.at(type))) this.changed.replace(position, 1);
         }
         this.around.spread(this.changed);
     }
@@ -76,10 +77,10 @@ export class FixedTypes {
                 this.contain(type, program.types.alternative(type, position));
             }
         } else if (is<ResourceShape>(shape)) {
-            this.changed.set(type.position, 1);
+            this.changed.replace(type.position, 1);
             const payload = shape.payload;
             if (payload !== null) this.inside.connect(type.position, payload.position);
-        } else if (is<ViewShape>(shape)) this.changed.set(type.position, 1);
+        } else if (is<ViewShape>(shape)) this.changed.replace(type.position, 1);
         else if (is<FunctionShape>(shape)) this.functionParts(program, type);
     }
 
@@ -95,14 +96,14 @@ export class FixedTypes {
         const order = written(body.rows, body.root);
         const shown = handedOut(body);
         // Slots with an object that is not complete yet. The one of a constructor stays so in the whole body.
-        let building = new Marks(body.rows.slots.count());
+        let building = zeros(body.rows.slots.count());
         for (let position: uint32 = 0; position < order.count(); position += 1) {
             const operation = body.rows.operations.at(order.at(position)).operation;
             if (is<Begin>(operation)) {
                 const kept = shown && isResult(body.rows.slots.at(operation.result));
-                building.set(operation.result.position, kept ? 0 : 1);
+                building.replace(operation.result.position, kept ? 0 : 1);
             }
-            else if (is<Complete>(operation)) building.set(operation.object.position, 0);
+            else if (is<Complete>(operation)) building.replace(operation.object.position, 0);
             else if (is<Write>(operation)) {
                 if (!construction(body, building, operation.place)) this.change(program, shapes, body, operation.place);
             } else if (is<Borrow>(operation)) {
@@ -117,7 +118,7 @@ export class FixedTypes {
         const root = rootType(program, body, place);
         const depth = storageDepth(body.rows, shapes, place, root);
         if (depth === 0 || is<TargetStep>(stepAt(body.rows, place, depth - 1))) return;
-        this.changed.set(typeAfter(body.rows, place, depth - 1, root).position, 1);
+        this.changed.replace(typeAfter(body.rows, place, depth - 1, root).position, 1);
     }
 
     private compare(this: mut<FixedTypes>, program: Program, body: Body, compare: Compare): void {
@@ -130,7 +131,7 @@ export class FixedTypes {
     private identity(this: mut<FixedTypes>, program: Program, body: Body, operand: Operand): void {
         if (!is<Id<Place>>(operand)) return;
         const place = body.rows.places.at(operand);
-        this.changed.set(typeAfter(body.rows, place, place.steps.count, rootType(program, body, place)).position, 1);
+        this.changed.replace(typeAfter(body.rows, place, place.steps.count, rootType(program, body, place)).position, 1);
     }
 
     // Code that sees an interface can reach every class behind it, and what its functions take and return.
@@ -164,9 +165,9 @@ export class FixedTypes {
 
     private visible(this: mut<FixedTypes>, program: Program, signature: CallSignature): void {
         for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
-            this.outside.set(program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).type.position, 1);
+            this.outside.replace(program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).type.position, 1);
         }
-        this.outside.set(signature.result.position, 1);
+        this.outside.replace(signature.result.position, 1);
     }
 }
 
@@ -221,7 +222,7 @@ function whole(body: Body, id: PlaceId, slot: SlotId): boolean {
 }
 
 // The first write of a field while the object is built.
-function construction(body: Body, building: Marks, id: PlaceId): boolean {
+function construction(body: Body, building: Uint32Vector, id: PlaceId): boolean {
     const place = body.rows.places.at(id);
     const root = place.root;
     return is<Id<Slot>>(root) && place.steps.count === 1 && building.at(root.position) !== 0;

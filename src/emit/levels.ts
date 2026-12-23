@@ -1,10 +1,10 @@
 import { Id } from "@base/id";
 import type { IdList } from "@base/id-list";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body } from "@core/body";
 import type { ScopeId, ScopeMark } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
 import type { mut, uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import { written } from "../layout/order.js";
 import { type Outline, Spot } from "./outline.js";
 import type { Regions } from "./regions.js";
@@ -16,24 +16,24 @@ export class Levels {
     // How many blocks the core has.
     private readonly blocks: uint32;
     // By operation: its place in the written order, and its block. Then the operation at each place.
-    private ranks: Marks;
-    private inside: Marks;
+    private ranks: Uint32Vector;
+    private inside: Uint32Vector;
     private readonly order: IdList<OperationRow>;
     // By block: the position in the block around it, and how many are around it.
-    private outer: Marks;
-    private places: Marks;
-    private depths: Marks;
+    private outer: Uint32Vector;
+    private places: Uint32Vector;
+    private depths: Uint32Vector;
 
     constructor(outline: Outline, regions: Regions, body: Body) {
         const count = outline.count() + body.rows.scopes.count();
         this.blocks = outline.count();
         this.order = written(body.rows, body.root);
-        this.ranks = new Marks(body.rows.operations.count());
-        this.inside = new Marks(body.rows.operations.count());
-        this.outer = new Marks(count);
-        this.places = new Marks(count);
-        this.depths = new Marks(count);
-        for (let place: uint32 = 0; place < this.order.count(); place += 1) this.ranks.set(this.order.at(place).position, place);
+        this.ranks = zeros(body.rows.operations.count());
+        this.inside = zeros(body.rows.operations.count());
+        this.outer = zeros(count);
+        this.places = zeros(count);
+        this.depths = zeros(count);
+        for (let place: uint32 = 0; place < this.order.count(); place += 1) this.ranks.replace(this.order.at(place).position, place);
         // A block has a larger number than the one around it.
         for (let block: uint32 = 0; block < outline.count(); block += 1) this.operations(outline, regions, body, block);
     }
@@ -49,10 +49,10 @@ export class Levels {
     }
 
     private nest(this: mut<Levels>, block: uint32, around: Spot): void {
-        this.outer.set(block, around.block);
-        this.places.set(block, around.position);
+        this.outer.replace(block, around.block);
+        this.places.replace(block, around.position);
         const depth = this.depths.at(around.block) + 1;
-        this.depths.set(block, depth);
+        this.depths.replace(block, depth);
     }
 
     private operations(this: mut<Levels>, outline: Outline, regions: Regions, body: Body, block: uint32): void {
@@ -62,13 +62,13 @@ export class Levels {
         for (let position: uint32 = 0; position < outline.size(block); position += 1) {
             const id = outline.operation(body.rows, new Spot(block, position));
             if (scope === null || region === null || position < region.first || position > region.last) {
-                this.inside.set(id.position, level);
+                this.inside.replace(id.position, level);
                 continue;
             }
             const number = this.blocks + scope.position;
             const start = new Spot(level, this.ranks.at(id.position));
             if (position === region.first) this.nest(number, start);
-            this.inside.set(id.position, number);
+            this.inside.replace(id.position, number);
         }
     }
 

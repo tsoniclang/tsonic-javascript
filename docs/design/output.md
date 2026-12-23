@@ -1,15 +1,15 @@
 # Low-level design: JavaScript output
 
-Covers `src/tree`, `src/printer`, `src/runtime` and `src/project`. `src/layout` and `src/emit` are in [layout-and-emit.md](layout-and-emit.md). The high-level design is `spec/current/HLD.md` in tsonic, section 9.
+Covers `src/tree`, `src/printer`, `src/runtime`, `src/selection` and `src/project`. `src/layout` and `src/emit` are in [layout-and-emit.md](layout-and-emit.md). The high-level design is `spec/current/HLD.md` in tsonic, section 9.
 
-    Program -> layout, emit -> tree -> printer -> text
-                                 \-> project -> files, manifest
+    Program -> layout -> selection -> emit -> tree -> printer -> text
+    project runs these steps and gives the files and the manifest
 
 Another backend repeats the folders. It has its own tree and printer, because those describe its target language.
 
 ## Directory structure
 
-This is the complete list of the files in `src`. There is one backend and no path through the previous one. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
+This is the complete list of the files in `src`. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
 
     src/
       index.ts                what a caller of the backend can use
@@ -40,6 +40,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         atomic.mjs
         catalog.ts            the list of all runtime functions
         fault.mjs
+        files.ts              the runtime files that the output uses
         mutex.mjs
         round.mjs
         array.mjs
@@ -50,7 +51,6 @@ This is the complete list of the files in `src`. There is one backend and no pat
       layout/                 how values and loans are represented
         bodies.ts             one number for each body and each slot of the program
         fixed.ts              types whose objects never change
-        graph.ts              a directed graph and marks that spread in it
         key.ts                what is known about the key of an address
         layout.ts             the answers of all files
         loan-graph.ts         where loans go, and what follows from it
@@ -66,6 +66,16 @@ This is the complete list of the files in `src`. There is one backend and no pat
         thread.ts             how the owners of a `Shared` are counted
         union.ts              the tag of each arm
         view.ts               the names in the tables of an interface
+      selection/              what is emitted, into which file, under which name
+        bindings.ts           external functions and what implements them
+        diagnostic.ts         why a program cannot be emitted
+        exports.ts            the functions that the caller can use
+        links.ts              names between modules
+        locks.ts              whether the output can use a `Mutex`
+        modules.ts            which module becomes which file
+        operands.ts           the constants that an operation reads
+        options.ts            what the caller selects
+        reach.ts              what the exported functions need
       emit/                   from operations to the tree
         array.ts              fixed arrays
         body.ts               one body, operation by operation
@@ -108,36 +118,32 @@ This is the complete list of the files in `src`. There is one backend and no pat
         union.ts              which arm is active, and a value in a wider union
         view.ts               interface values
       project/                from modules to files
-        bindings.ts           external functions and what implements them
-        diagnostic.ts         why a program cannot be emitted
-        emission.ts           the result
-        exports.ts            the functions that the caller can use
-        files.ts              output files and runtime files
+        emission.ts           the order of the steps, and the result
+        files.ts              a generated file
         launcher.ts           `start.mjs` and `worker.mjs`
-        links.ts              names between modules
-        locks.ts              whether the output can use a `Mutex`
         manifest.ts           `manifest.json`
-        modules.ts            which module becomes which file
-        operands.ts           the constants that an operation reads
-        options.ts            what the caller selects
-        reach.ts              what the exported functions need
 
 Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
 
-The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. A check that needs a part of the frontend that is not written yet stops with the error `Unimplemented`. Whole programs that use it cannot pass until it is written. Their tests are the specification.
+The reference for the behaviour is `@tsonic/javascript` 0.2.0 on npm. Section 8 lists the intended differences.
 
 The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
 
 ## 1. Imports
 
-| Folder | May import |
+The folders have one order, and a folder imports only from earlier ones. No file imports in a circle.
+
+| Folder | Reads of the frontend |
 | --- | --- |
-| tree | `base` and `platform` of the frontend |
-| printer | tree |
-| runtime | nothing. `runtime/catalog.ts` is the only ets file in it and imports tree. |
-| layout | tree, `Program` |
-| emit | tree, layout, runtime/catalog, `Program`, and from project only `links`, `modules`, `files` and `diagnostic` |
-| project | tree, printer, layout, runtime/catalog, `Program`. Not emit: `emission` gets the function that emits a module as an input, so no file imports in a circle. |
+| tree | `base` and `platform` |
+| runtime | `base`. It has the .mjs files, `catalog.ts` and `files.ts`. |
+| printer | `base` and `platform` |
+| layout | `Program` |
+| selection | `Program` |
+| emit | `Program` |
+| project | `Program` |
+
+`Program` stands for the folders `program` and `core`, and for what their rows refer to: `types`, `names/standard`, `source/project`, `source/external` and `syntax/operators`. `base` and `platform` come with it. `index.ts` is after all folders. `test/structure.test.mjs` checks the order, the circles, the length and the inputs of functions, and that nothing is declared without a use. It gets the rules from the frontend, so another backend uses the same ones.
 
 `tree` and `printer` do not know the language Tsonic. They could print any JavaScript that the tree can express.
 
@@ -262,7 +268,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 | Shape | ns per round |
 | --- | ---: |
-| helper functions in the same module, the previous output | 3.18 |
+| helper functions in the same module, as in 0.2.0 | 3.18 |
 | helper functions imported from a runtime file | 3.63 |
 | test in place, failure imported | 2.15 |
 
@@ -270,23 +276,26 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 **Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex.mjs` gets the load and store functions of the type as inputs. Each is called as `load(view, offset)` and `store(view, offset, value)`.
 
-## 5. Project
+## 5. Selection and project
+
+`selection` answers everything that `emit` has to know about other modules. `project` runs the steps and collects the files.
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| options.ts | what the caller selects, one choice after the other: exports, bindings, main thread or worker | whether the selection is valid |
-| diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
-| exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
-| reach.ts | which functions, module constants and external functions those need, and which of them are used in another module | the text of anything |
-| operands.ts | the constants and module constants that one operation reads | what the blocks inside it read |
-| bindings.ts | an external declaration and the module function that implements it, with its evidence; code JS_PROVIDER | loading or running it |
-| modules.ts | which source module becomes which output file, and what is defined in it | |
-| locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
-| links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
-| files.ts | `JavaScriptFile`, and `RuntimeFiles`: the runtime files that the output uses and everything those need | |
-| launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
-| manifest.ts | the data of `manifest.json` | writing it |
-| emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
+| selection/options.ts | what the caller selects, one choice after the other: exports, bindings, main thread or worker | whether the selection is valid |
+| selection/diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
+| selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
+| selection/reach.ts | which functions, module constants and external functions those need, and which of them are used in another module | the text of anything |
+| selection/operands.ts | the constants and module constants that one operation reads | what the blocks inside it read |
+| selection/bindings.ts | an external declaration and the module function that implements it, with its evidence; code JS_PROVIDER | loading or running it |
+| selection/modules.ts | which source module becomes which output file, and what is defined in it | |
+| selection/locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
+| selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
+| runtime/files.ts | `RuntimeFiles`: the runtime files that the output uses and everything those need | copying them |
+| project/files.ts | `JavaScriptFile`: the path and the text of a generated file | |
+| project/launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
+| project/manifest.ts | the data of `manifest.json` | writing it |
+| project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 
     options -> exports -> reach -> bindings, modules -> links -> layout -> locks -> emit, printer -> files, manifest
 
@@ -344,9 +353,7 @@ Something is **linked** if a module other than its own needs it. A hook is neede
 
 The names for the caller come first and are never changed. A linked function that its own module exports to the caller is imported under the first of these names. Any other linked function or constant is exported under its declared name. If the module exports something else under it, or if it is `then`, a number is added: `size_1`. Functions come before constants, both in the order of the program.
 
-**For `emit`.** `emission` calls one function for each output module:
-
-    type EmitModule = (program: Program, layout: Layout, links: Links, file: uint32, runtime: mut<RuntimeFiles>) => Tree | JavaScriptDiagnostic
+**For `emit`.** `project/emission` calls `emitModule` of `emit/module` for each output module. It returns the tree of the module or a diagnostic, and adds the runtime files that the module uses to `RuntimeFiles`.
 
 | Query of `Links` | Answer |
 | --- | --- |
@@ -363,7 +370,7 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 
 ### The interface of the package
 
-`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes.
+`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes. A position that is not an unsigned number of 32 bits is a `RangeError` in the call that gets it, and nothing after `src/index.ts` checks that again. A position without a row gives a diagnostic or an unused binding, as described below.
 
 | Function | Does |
 | --- | --- |
@@ -419,14 +426,15 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 8. **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)) that its `agreed.txt` lists. It reads the files beside the installed `@tsonic/host`. A second test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
 9. **Waiting.** `test/waiting.test.mjs` runs programs with tasks and sequences and closes them at each point where they wait.
 10. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
-11. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
+11. **Size and speed.** `test/cost.test.mjs` runs the loops of [test/cost](../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 
-## 8. Open
+## 8. Open, and differences from 0.2.0
 
-1. Source maps: not part of this work. A statement could carry the position it came from.
+1. There are no source maps. A statement could carry the position it came from.
 2. `Repeat` prints as `while` if it has no step, otherwise as `for`. If a step needs several statements, `emit` puts the body in a labelled `Group`.
 
 Differences from 0.2.0 that are intended. The comparison of both compilers names them, and any other difference is a defect.
 
 1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
 2. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
+3. A caller passes a `mut` number as an array and an index, which the manifest calls `Location`. 0.2.0 had the convention `Cell` as well, an array with one element. That is the same as a `Location` with the index 0.

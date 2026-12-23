@@ -1,25 +1,31 @@
 import { Id } from "@base/id";
 import type { ExternalKey } from "@core/key";
+import { invalidRange, isUint32 } from "@platform/core";
 import { appendRow, createList, type List } from "@platform/list";
 import type { Entry, External } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
 import { type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
-import { emitModule } from "./emit/module.js";
-import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
-    ProviderFunction } from "./project/bindings.js";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
-import { ExportName, JavaScriptOptions } from "./project/options.js";
+import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
+    ProviderFunction } from "./selection/bindings.js";
+import { ExportName, JavaScriptOptions } from "./selection/options.js";
 
 // For a caller in JavaScript: positions and texts, and objects that another function of this file returned.
+
+// Nothing after this file asks whether a position is an unsigned number of 32 bits.
+function position(value: uint32): uint32 {
+    if (!isUint32(value)) invalidRange("Invalid position");
+    return value;
+}
 
 export function createOptions(worker: boolean): JavaScriptOptions { return new JavaScriptOptions(worker ? profileWorker : profileMain); }
 
 export function selectName(options: mut<JavaScriptOptions>, root: uint32, name: string): void {
-    options.select(new ExportName(new Id<ModuleKey>(root), name));
+    options.select(new ExportName(new Id<ModuleKey>(position(root)), name));
 }
 
-export function selectEntry(options: mut<JavaScriptOptions>, entry: uint32): void { options.select(new Id<Entry>(entry)); }
+export function selectEntry(options: mut<JavaScriptOptions>, entry: uint32): void { options.select(new Id<Entry>(position(entry))); }
 
 // The declaration of an external function: its module, the offset there, its name, and how a module function gets its inputs.
 export class ExternalSite implements ImplicitlyCopyable {
@@ -59,9 +65,9 @@ export function loadingEvidence(artifact: string, dependencyClosure: string, imp
 
 export function bindExternal(options: mut<JavaScriptOptions>, external: uint32, revision: string, target: ProviderFunction,
     evidence: LoadingEvidence): void {
-    options.bind(new ExternalBinding(new Id<ExternalKey>(external), revision, target, evidence));
+    options.bind(new ExternalBinding(new Id<ExternalKey>(position(external)), revision, target, evidence));
 }
 
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission {
-    return emitProject(program, options, emitModule);
+    return emitProject(program, options);
 }

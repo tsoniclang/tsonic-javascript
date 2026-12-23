@@ -1,5 +1,5 @@
 import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayReleased } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
@@ -7,13 +7,12 @@ import type { ReleaseStep, ScopeExit } from "@core/release";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { Id } from "@base/id";
 import { type borrow, type ImplicitlyCopyable, move, type mut, type origins, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import { Binding } from "../tree/binding.js";
 import { operatorEqual, operatorGreater } from "../tree/operator.js";
 import { Caught, Finalized, If, Protect, Raise, type Statement, Variable } from "../tree/statement.js";
 import { type Cases, Numbers } from "./cases.js";
-import { binary, integer, reference } from "./expression.js";
 import { type ExitId, type Exits, failure } from "./exits.js";
+import { binary, integer, reference } from "./expression.js";
 import { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
 import type { Outline } from "./outline.js";
@@ -55,7 +54,7 @@ export class Scopes {
     // For each open region one more than the number that its variable has here, or zero if that is not known.
     private known: Uint32Vector;
     // For each scope one more than its position in `open`, or zero.
-    private places: Marks;
+    private places: Uint32Vector;
 
     constructor(source: Source, outline: Outline, exits: Exits, regions: Regions) {
         this.source = source;
@@ -68,7 +67,7 @@ export class Scopes {
         this.cases = createList<Cases>();
         this.open = createList<Open>();
         this.known = new Uint32Vector(0xffff_ffff);
-        this.places = new Marks(source.code.body.rows.scopes.count());
+        this.places = zeros(source.code.body.rows.scopes.count());
     }
 
     region(scope: ScopeId): Region | null { return this.regions.at(scope); }
@@ -175,7 +174,7 @@ export class Scopes {
         appendRow(this.cases, move(cases));
         appendRow(this.open, new Open(scope, region, state, nothing));
         this.known.append(known + 1);
-        this.places.set(scope.position, rowCount(this.open));
+        this.places.replace(scope.position, rowCount(this.open));
         frame.enter();
     }
 
@@ -184,7 +183,7 @@ export class Scopes {
         const open = popRow(this.open);
         const cases = popRow(this.cases);
         this.known.pop();
-        this.places.set(open.scope.position, 0);
+        this.places.replace(open.scope.position, 0);
         const inside = frame.link.tree.block(body);
         let releases = this.select(frame, cases, open.state);
         if (open.region.form.same(finallyForm)) {

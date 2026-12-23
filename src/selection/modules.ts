@@ -1,12 +1,12 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { InstanceKey, ModuleConstantKey } from "@core/key";
 import { appendRow, createList, editRow, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import type { ModuleId, ModuleKey } from "@source/project";
 import { type borrow, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Marks } from "../layout/graph.js";
 import { concat, decimal } from "../platform/format.js";
 import type { Publication } from "./exports.js";
 import type { Reach } from "./reach.js";
@@ -30,18 +30,18 @@ export class OutputModule {
 export class OutputModules {
     private rows: List<OutputModule>;
     // By module: the position of its file plus one.
-    private positions: Marks;
+    private positions: Uint32Vector;
 
     constructor(program: Program, publications: List<Publication>, reach: Reach) {
         const count = program.rows.modules.count();
         this.rows = createList<OutputModule>();
-        this.positions = new Marks(count);
+        this.positions = zeros(count);
         const needed = neededModules(program, publications, reach);
         for (let position: uint32 = 0; position < count; position += 1) {
             if (needed.at(position) === 0) continue;
             const file = rowCount(this.rows);
             appendRow(this.rows, new OutputModule(new Id<ModuleKey>(position), file));
-            this.positions.set(position, file + 1);
+            this.positions.replace(position, file + 1);
         }
         for (let position: uint32 = 0; position < reach.instances.count(); position += 1) {
             if (reach.instances.at(position) === 0) continue;
@@ -69,18 +69,18 @@ export class OutputModules {
     path(module: ModuleId): string { return this.at(this.position(module)).path; }
 }
 
-function neededModules(program: Program, publications: List<Publication>, reach: Reach): Marks {
-    let needed = new Marks(program.rows.modules.count());
+function neededModules(program: Program, publications: List<Publication>, reach: Reach): Uint32Vector {
+    let needed = zeros(program.rows.modules.count());
     for (let position: uint32 = 0; position < rowCount(publications); position += 1) {
-        needed.set(rowAt(publications, position).module.position, 1);
+        needed.replace(rowAt(publications, position).module.position, 1);
     }
     for (let position: uint32 = 0; position < reach.instances.count(); position += 1) {
         if (reach.instances.at(position) === 0) continue;
-        needed.set(program.rows.instances.at(new Id<InstanceKey>(position)).module.position, 1);
+        needed.replace(program.rows.instances.at(new Id<InstanceKey>(position)).module.position, 1);
     }
     for (let position: uint32 = 0; position < reach.constants.count(); position += 1) {
         if (reach.constants.at(position) === 0) continue;
-        needed.set(program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position)).module.position, 1);
+        needed.replace(program.rows.moduleConstants.at(new Id<ModuleConstantKey>(position)).module.position, 1);
     }
     return move(needed);
 }

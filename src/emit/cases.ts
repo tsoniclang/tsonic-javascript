@@ -1,12 +1,11 @@
 import { PairIndex } from "@base/pair-index";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { type Edge, wayLeft, wayReleased } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationId } from "@core/operation";
 import type { Continuation, ScopeExit } from "@core/release";
 import type { Verified } from "@core/verified";
 import { type borrow, type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 import { type ExitId, type Exits, failure } from "./exits.js";
 import type { Outline } from "./outline.js";
 import { finallyForm, type Region } from "./regions.js";
@@ -21,14 +20,14 @@ export class Cases {
     private known: PairIndex;
     // The list for each number, and the number of each list by its position in `lists`.
     private order: Uint32Vector;
-    private numbers: Marks;
+    private numbers: Uint32Vector;
 
     constructor() {
         this.lists = new Uint32Vector(0xffff_ffff);
         this.lates = new Uint32Vector(0xffff_ffff);
         this.known = new PairIndex();
         this.order = new Uint32Vector(0xffff_ffff);
-        this.numbers = new Marks(0);
+        this.numbers = new Uint32Vector(0xffff_ffff);
     }
 
     count(): uint32 { return this.lists.count(); }
@@ -57,19 +56,19 @@ export class Cases {
             if (length > longest) longest = length;
         }
         // By length: one more than the first list, and by list the next one.
-        let heads = new Marks(longest + 1);
-        let rest = new Marks(count);
+        let heads = zeros(longest + 1);
+        let rest = zeros(count);
         for (let position = count; position > 0; position -= 1) {
             const length = releases.count(this.lists.at(position - 1));
             const next = heads.at(length);
-            rest.set(position - 1, next);
-            heads.set(length, position);
+            rest.replace(position - 1, next);
+            heads.replace(length, position);
         }
-        this.numbers.grow(count);
+        this.numbers.extend(count);
         for (let length: uint32 = 0; length <= longest; length += 1) {
             for (let row = heads.at(length); row !== 0; row = rest.at(row - 1)) {
                 const number = this.order.count();
-                this.numbers.set(row - 1, number);
+                this.numbers.replace(row - 1, number);
                 this.order.append(row - 1);
             }
         }
@@ -89,13 +88,13 @@ export class Numbers {
     private readonly outline: borrow<Outline, outline>;
     private readonly exits: borrow<Exits, exits>;
     // One more than the number, or zero.
-    private values: Marks;
+    private values: Uint32Vector;
 
     constructor(code: Verified, outline: Outline, exits: Exits) {
         this.code = code;
         this.outline = outline;
         this.exits = exits;
-        this.values = new Marks(code.facts.exits.count());
+        this.values = zeros(code.facts.exits.count());
     }
 
     at(exit: ExitId): uint32 | null {
@@ -184,7 +183,7 @@ export class Numbers {
             if (!this.inside(region, exit)) continue;
             const late = this.late(releases, region, exit);
             const number = result.number(releases.of(this.code.facts.exits.at(exit).releases), late);
-            if (number !== null) this.values.set(exit.position, number + 1);
+            if (number !== null) this.values.replace(exit.position, number + 1);
         }
         return move(result);
     }

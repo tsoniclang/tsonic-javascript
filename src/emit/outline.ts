@@ -1,12 +1,11 @@
 import { Id } from "@base/id";
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { Block } from "@core/block";
 import type { Body, BodyRows } from "@core/body";
 import { Choose, Loop, Protect, Scope } from "@core/control";
 import { rootScope, type ScopeId, type ScopeMark } from "@core/marks";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
-import { Marks } from "../layout/graph.js";
 
 // An operation by its block and its position there.
 export class Spot implements ImplicitlyCopyable {
@@ -21,25 +20,25 @@ export class Spot implements ImplicitlyCopyable {
 
 // The blocks of a body as a tree. The root has the number 0, and a block has a larger number than the one around it.
 export class Outline {
-    private blocks: Marks;
-    private positions: Marks;
+    private blocks: Uint32Vector;
+    private positions: Uint32Vector;
     // One more than the operation that contains the block. The root has zero.
     private owners: Uint32Vector;
     // For each operation with blocks the number of its first one.
-    private contents: Marks;
+    private contents: Uint32Vector;
     // For each scope the number of its body, and for each block one more than its scope, or zero.
-    private scopes: Marks;
+    private scopes: Uint32Vector;
     private marks: Uint32Vector;
     // Blocks whose operations have no number yet.
     private firsts: Uint32Vector;
     private counts: Uint32Vector;
 
     constructor(body: Body) {
-        this.blocks = new Marks(body.rows.operations.count());
-        this.positions = new Marks(body.rows.operations.count());
-        this.contents = new Marks(body.rows.operations.count());
+        this.blocks = zeros(body.rows.operations.count());
+        this.positions = zeros(body.rows.operations.count());
+        this.contents = zeros(body.rows.operations.count());
         this.owners = new Uint32Vector(0xffff_ffff);
-        this.scopes = new Marks(body.rows.scopes.count());
+        this.scopes = zeros(body.rows.scopes.count());
         this.marks = new Uint32Vector(0xffff_ffff);
         this.firsts = new Uint32Vector(0xffff_ffff);
         this.counts = new Uint32Vector(0xffff_ffff);
@@ -129,9 +128,9 @@ export class Outline {
         const inside = new Block(this.firsts.at(block), this.counts.at(block));
         for (let position: uint32 = 0; position < inside.count; position += 1) {
             const id = rows.operation(inside, position);
-            this.blocks.set(id.position, block);
-            this.positions.set(id.position, position);
-            this.contents.set(id.position, this.owners.count());
+            this.blocks.replace(id.position, block);
+            this.positions.replace(id.position, position);
+            this.contents.replace(id.position, this.owners.count());
             this.contained(rows.operations.at(id).operation, id.position + 1);
         }
     }
@@ -140,7 +139,7 @@ export class Outline {
     private contained(this: mut<Outline>, operation: Operation, owner: uint32): void {
         if (is<Scope>(operation)) {
             const next = this.owners.count();
-            this.scopes.set(operation.mark.position, next);
+            this.scopes.replace(operation.mark.position, next);
             this.add(operation.body, owner);
             this.marks.replace(next, operation.mark.position + 1);
         } else if (is<Choose>(operation)) {

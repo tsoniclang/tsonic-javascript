@@ -1,12 +1,12 @@
 import { Id } from "@base/id";
 import { PairIndex } from "@base/pair-index";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { DeliveryId, DeliveryKey, InstanceId } from "@core/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import type { mut, uint32 } from "tsonic/core";
 import { concat, decimal } from "../platform/format.js";
-import { Marks } from "./graph.js";
 
 // The name of the function that releases the value in a table.
 export const releaseName = "release";
@@ -14,18 +14,18 @@ export const releaseName = "release";
 // How the functions of an interface are called. The first class that is seen through it gives the names for all.
 export class Views {
     // By interface type: one more than its first delivery, or zero.
-    private first: Marks;
+    private first: Uint32Vector;
     private members: PairIndex;
     private names: List<string>;
 
     constructor(program: Program) {
-        this.first = new Marks(program.types.count());
+        this.first = zeros(program.types.count());
         this.members = new PairIndex();
         this.names = createList<string>();
         for (let position: uint32 = 0; position < program.rows.deliveries.count(); position += 1) {
             const seen = program.rows.deliveries.at(new Id<DeliveryKey>(position)).seen.position;
             if (this.first.at(seen) !== 0) continue;
-            this.first.set(seen, position + 1);
+            this.first.replace(seen, position + 1);
             this.table(program, new Id<DeliveryKey>(position));
         }
     }

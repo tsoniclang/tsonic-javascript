@@ -5,11 +5,12 @@ import type { mut } from "tsonic/core";
 import { concat } from "../platform/format.js";
 import { printModule } from "../printer/module.js";
 import { runtimeLaunch } from "../runtime/catalog.js";
+import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
 import { Binding } from "../tree/binding.js";
 import { Invoke, Reference, type Expression } from "../tree/expression.js";
 import { Import, StartItem } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
-import { JavaScriptFile, runtimeSpecifier, type RuntimeFiles } from "./files.js";
+import { JavaScriptFile } from "./files.js";
 
 export const launcherPath = "start.mjs";
 const workerPath = "worker.mjs";

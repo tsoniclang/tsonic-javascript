@@ -1,6 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
+import { Uint32Vector } from "@base/uint32-vector";
 import type { Constant, ConstantId } from "@core/constant";
 import type { DeliveryId, DeliveryKey, ExternalId, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
@@ -11,11 +12,10 @@ import type { ModuleId } from "@source/project";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import type { borrow, ImplicitlyCopyable, mut, uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Marks } from "../layout/graph.js";
-import { codeLimit, JavaScriptDiagnostic, siteOf } from "../project/diagnostic.js";
-import { type RuntimeFiles, runtimeSpecifier } from "../project/files.js";
-import type { ImportLink, Links } from "../project/links.js";
 import type { RuntimeFile, RuntimeFunction } from "../runtime/catalog.js";
+import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
+import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
+import type { ImportLink, Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
 import { TextLiteral } from "../tree/literal.js";
@@ -49,12 +49,12 @@ class Request implements ImplicitlyCopyable {
 // Bindings for rows of one table, made at the first request.
 class Known {
     // By row: one more than the position of its binding, or zero.
-    private bindings: Marks;
+    private bindings: Uint32Vector;
     // Rows that something refers to and that are not written yet.
     private unwritten: List<Request>;
 
     constructor() {
-        this.bindings = new Marks(0);
+        this.bindings = new Uint32Vector(0xffff_ffff);
         this.unwritten = createList<Request>();
     }
 
@@ -64,8 +64,8 @@ class Known {
     }
 
     add(this: mut<Known>, row: uint32, binding: Id<Binding>): void {
-        this.bindings.grow(row + 1);
-        this.bindings.set(row, binding.position + 1);
+        this.bindings.extend(row + 1);
+        this.bindings.replace(row, binding.position + 1);
     }
 
     // Adds the binding of something that the module has to write.
@@ -99,7 +99,7 @@ export class Link {
     private tables: Known;
     private values: Known;
     // By binding: is it never assigned again.
-    private unassigned: Marks;
+    private unassigned: Uint32Vector;
     private runtimeFiles: List<RuntimeFile>;
     private work: Work;
     // The first limit that is exceeded.
@@ -125,7 +125,7 @@ export class Link {
         this.stores = new Known();
         this.tables = new Known();
         this.values = new Known();
-        this.unassigned = new Marks(0);
+        this.unassigned = new Uint32Vector(0xffff_ffff);
         this.runtimeFiles = createList<RuntimeFile>();
         this.work = new Work(null, 0);
         this.problem = null;
@@ -140,8 +140,8 @@ export class Link {
     }
 
     settle(this: mut<Link>, binding: Id<Binding>): void {
-        this.unassigned.grow(binding.position + 1);
-        this.unassigned.set(binding.position, 1);
+        this.unassigned.extend(binding.position + 1);
+        this.unassigned.replace(binding.position, 1);
     }
 
     private declare(this: mut<Link>, name: string): Id<Binding> {
