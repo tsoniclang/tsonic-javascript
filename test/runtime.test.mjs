@@ -30,15 +30,15 @@ async function threads(...jobs) {
 
 test("the catalog lists every function and every import of the files", async () => {
     const catalog = await readFile(new URL("catalog.ts", folder), "utf8");
-    const files = new Map(Array.from(catalog.matchAll(/const (\w+) = new RuntimeFile\("([^"]+)", (?:"([^"]+)"|null)\)/g),
+    const files = new Map(Array.from(catalog.matchAll(/const (\w+) = new RuntimeFile\("([^"]+)", (?:(\w+)\.name|null)\)/g),
         ([, constant, name, needs]) => [constant, { name, needs, functions: [] }]));
     for (const [, constant, name] of catalog.matchAll(/new RuntimeFunction\((\w+), "(\w+)"\)/g)) files.get(constant).functions.push(name);
     assert.deepEqual([...files.values()].map(file => file.name).sort(), (await readdir(folder)).filter(name => name.endsWith(".mjs")).sort());
     for (const { name, needs, functions } of files.values()) {
         const text = await readFile(new URL(name, folder), "utf8");
         const imports = Array.from(text.matchAll(/from "\.\/([^"]+)"/g), match => match[1]);
-        assert.deepEqual(imports, needs === undefined ? [] : [needs], name);
-        const internal = name === "fault.mjs" ? ["reentry"] : [];
+        assert.deepEqual(imports, needs === undefined ? [] : [files.get(needs).name], name);
+        const internal = name === "fault.mjs" ? ["emptyText", "missing", "otherText", "reentry"] : [];
         assert.deepEqual([...functions, ...internal].sort(), Object.keys(await import(new URL(name, folder))).sort(), name);
     }
 });

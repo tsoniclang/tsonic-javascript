@@ -1,122 +1,316 @@
 import ts from "typescript";
+import { Generics, mentions } from "./generics.mjs";
+import { mark, marks } from "./homes.mjs";
 
-const F = ts.TypeFlags;
+const F = ts.TypeFlags, S = ts.SymbolFlags;
 const has = (type, flags) => (type.flags & flags) !== 0;
 const absent = F.Null | F.Undefined | F.Void;
+const primitives = [[F.StringLike | F.TemplateLiteral | F.StringMapping, "string", "text"], [F.NumberLike, "float64", "number"], [F.BooleanLike, "boolean", "truth"]];
+const everything = ["text", "number", "truth", "list", "function", "object"];
+// The parts of a union in the order of their tests at run time.
+const order = ["text", "number", "truth", "bytes", "list", "function", "error", "object"];
 
+const same = { kind: "same" };
 export const refuse = reason => ({ text: null, reason });
-const form = (text, type, more = {}) => ({ text, types: [type], values: null, convert: null, handle: null, ...more });
-
 export const parts = type => type.isUnion() ? type.types : [type];
+export const inside = (at, name) => ({ ...at, name: at.name + "_" + name, depth: at.depth + 1 });
+const deeper = at => ({ ...at, depth: at.depth + 1 });
+export const isName = name => /^[A-Za-z_$][\w$]*$/.test(name) && !name.startsWith("__");
+const held = form => form.held ?? form.text;
+const group = (form, text) => !text.startsWith("owned<") && (form.kind === "function" || text.includes(" | ")) ? "(" + text + ")" : text;
+const grouped = form => group(form, held(form));
+export const nullable = (form, empty) => ({ ...form, text: group(form, form.text) + " | null", held: undefined, convert: { kind: "nullable", empty, of: form.convert } });
 
 function literal(type) {
     if (type.isStringLiteral() || type.isNumberLiteral()) return type.value;
     return has(type, F.BooleanLiteral) ? type.intrinsicName === "true" : undefined;
 }
 
-// Types with the same name in Tsonic that differ in their values: "a" | "b" is a string with two values.
-function constants(types, text) {
-    return { text, types, values: types.map(literal), convert: null, handle: null };
-}
-
+// The forms of types. `at` is the place that asks: what type parameters stand for, a module and a name for types without
+// one, and the depth. `take` is the direction from the library to the program, and `give` the one to the library.
 export class Forms {
-    constructor(checker) { this.checker = checker; }
-
-    // One type that is not a union.
-    single(type) {
-        if (has(type, F.Any | F.Unknown)) return form("Unknown", type);
-        if (has(type, F.String)) return form("string", type);
-        if (has(type, F.Number)) return form("float64", type);
-        if (has(type, F.Boolean)) return form("boolean", type);
-        if (has(type, F.TypeParameter)) return refuse("a generic signature");
-        if (has(type, F.BigIntLike)) return refuse("bigint");
-        if (has(type, F.Intersection)) return refuse("an intersection of types");
-        if (!has(type, F.Object)) return refuse(this.checker.typeToString(type));
-        if (this.checker.isArrayType(type) || this.checker.isTupleType(type)) return refuse("an array");
-        if (type.getCallSignatures().length > 0) return refuse("a function");
-        const declared = type.symbol?.flags ?? 0;
-        if ((declared & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface)) === 0) return refuse("an object without a name");
-        if (this.checker.getTypeArguments(type).length > 0) return refuse("a generic type");
-        const data = this.isData(type);
-        if (data && this.fields(type).some(row => row.text === null && !row.optional)) return refuse("an object with a field that has no form");
-        return form(type.symbol.name, type, { convert: data ? "value" : "handle", handle: type });
+    constructor(checker, probes, homes, reached) {
+        this.checker = checker;
+        this.probes = probes;
+        this.homes = homes;
+        // The objects of libraries that the program can have. Only these are forms of an input.
+        this.reached = reached;
+        this.data = new Map();
     }
 
-    // An interface that has only fields, such as the options of a call. It is plain data and is copied.
-    isData(type) {
-        const members = this.checker.getPropertiesOfType(type);
-        return (type.symbol.flags & ts.SymbolFlags.Interface) !== 0 && (type.symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Variable)) === 0
-            && members.length > 0 && this.checker.getIndexInfosOfType(type).length === 0
-            && members.every(row => (row.flags & ts.SymbolFlags.Property) !== 0 && this.checker.getTypeOfSymbol(row).getCallSignatures().length === 0);
+    fits(type, target) { return this.checker.isTypeAssignableTo(type, target); }
+    native(type) { return this.checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation); }
+
+    // A primitive type, also one with a brand, such as `string & { id: true }`.
+    #primitive(type) {
+        const found = primitives.find(([flags]) => has(type, flags) || (type.isIntersection() && type.types.some(item => has(item, flags))));
+        return found === undefined ? null : { text: found[1], kind: found[2], branded: type.isIntersection() || has(type, F.TemplateLiteral | F.StringMapping) };
     }
 
-    // The fields of such an interface. A field that can be left out is empty until it is set, and then it is passed.
-    fields(type) {
-        return this.checker.getPropertiesOfType(type).map(symbol => {
-            const optional = (symbol.flags & ts.SymbolFlags.Optional) !== 0, made = this.field(this.checker.getTypeOfSymbol(symbol));
-            const text = made.text === null || !optional || made.text.endsWith(" | null") ? made.text : made.text + " | null";
-            return { name: symbol.name, optional, ...made, text };
+    take(type, at) {
+        if (at.depth > 6) return refuse("a type that contains itself");
+        const row = at.generics.row(type);
+        if (row !== undefined) return row.name === undefined ? this.take(row.type, deeper(at)) : this.#open(row);
+        if (has(type, F.TypeParameter)) return refuse("a type parameter of another declaration");
+        if (type.intrinsicName === "error") return refuse("a type that was not found");
+        if (has(type, F.Never)) return { text: "never", kind: "never", convert: same, copy: true };
+        if (has(type, F.Any | F.Unknown | F.NonPrimitive) || this.#isAnything(type)) return { text: "Unknown", kind: "unknown", convert: { kind: "unknown" }, copy: true };
+        const all = parts(type), given = all.filter(part => !has(part, absent)), found = new Map();
+        if (given.length === 0) return all.some(part => has(part, F.Null)) ? refuse("a type that is always empty") : { text: "void", kind: "void", convert: same, copy: true };
+        for (const part of given) {
+            const made = this.#takeOne(part, at);
+            if (made.text === null) return made;
+            found.set(made.text, made);
+        }
+        const form = this.#union([...found.values()]);
+        if (form.text === null || given.length === all.length) return form;
+        // An Unknown can be empty itself.
+        return form.kind === "unknown" ? form : nullable(form, "both");
+    }
+
+    #open(row) { return { text: row.name, kind: "type", convert: { kind: "type", index: row.index }, copy: false }; }
+
+    // `{}` accepts every value.
+    #isAnything(type) { return has(type, F.Object) && !type.isClassOrInterface() && ["text", "number", "truth", "list", "function"].every(kind => this.fits(this.probes[kind], type)); }
+
+    #union(forms) {
+        if (forms.length === 1) return forms[0];
+        const kinds = forms.map(form => form.kind);
+        if (kinds.includes("type")) return refuse("a union with a type parameter");
+        if (kinds.includes("unknown") || kinds.includes("promise")) return refuse("a union with a type that cannot be told apart");
+        if (new Set(kinds.map(kind => kind === "error" ? "object" : kind)).size !== kinds.length) return refuse("a union of types that cannot be told apart");
+        const sorted = forms.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+        return { text: sorted.map(grouped).join(" | "), kind: "union", convert: { kind: "union", of: sorted.map(form => ({ test: form.kind, form: form.convert })) },
+            copy: sorted.every(form => form.copy), values: null };
+    }
+
+    #takeOne(type, at) {
+        const row = at.generics.row(type);
+        if (row !== undefined) return row.name === undefined ? this.take(row.type, deeper(at)) : this.#open(row);
+        const simple = this.#primitive(type);
+        if (simple !== null) return { ...simple, convert: simple.kind === "text" ? { kind: "text" } : same, copy: true };
+        if (!has(type, F.Object | F.Intersection)) return refuse(this.native(type));
+        if (this.fits(type, this.probes.error)) return { text: "Error", kind: "error", convert: { kind: "error" }, copy: false };
+        if (this.fits(type, this.probes.anyBytes)) return { text: "uint8[]", kind: "bytes", convert: { kind: "bytes" }, copy: false };
+        if (this.checker.isTupleType(type)) return refuse("a tuple");
+        if (this.checker.isArrayType(type)) return this.#list(this.take(this.checker.getTypeArguments(type)[0], inside(at, "item")), false);
+        const settled = this.#settled(type);
+        if (settled !== null) {
+            const made = this.take(settled, inside(at, "value"));
+            return made.text === null ? made : { text: "Task<" + made.text + ">", kind: "promise", convert: { kind: "task", of: made.convert }, copy: false };
+        }
+        if (type.getCallSignatures().length > 0) return this.#functionFrom(type, at);
+        return this.handle(type, at);
+    }
+
+    // The type that a promise gives, or null for another type.
+    #settled(type) {
+        const symbol = type.symbol;
+        if (symbol === undefined || (symbol !== this.probes.promise.symbol && symbol !== this.probes.thenable.symbol)) return null;
+        return this.checker.getTypeArguments(type)[0];
+    }
+
+    #list(item, input) {
+        if (item.text === null) return item;
+        if (["void", "never"].includes(item.kind)) return refuse("a list of nothing");
+        const own = grouped(item) + "[]";
+        return { text: input ? "Slice<" + held(item) + ">" : own, held: own, kind: "list", convert: { kind: "list", of: item.convert }, copy: false };
+    }
+
+    // An object of the library. The program has a name for it, and reads and changes it with functions.
+    handle(type, at) {
+        const target = type.target ?? type, symbol = this.#named(type), plain = this.isPlain(type), generic = symbol !== null && symbol === type.symbol;
+        if (this.checker.getPropertiesOfType(type).length === 0 && this.checker.getIndexInfosOfType(type).length > 0) return refuse("an object with any keys");
+        if (symbol === null && mentions(this.checker, type, null)) return refuse("a type without a name that contains a type parameter");
+        const generics = generic ? Generics.ofClass(this.checker, target) : new Generics(type), given = [];
+        for (const [index, parameter] of (generic ? target.typeParameters ?? [] : []).entries()) {
+            if (generics.row(parameter).name === undefined) continue;
+            const made = this.take(this.checker.getTypeArguments(type)[index], deeper(at));
+            if (made.text === null) return made;
+            if (["void", "never", "promise"].includes(made.kind)) return refuse(made.text + " as a type argument");
+            given.push(made);
+        }
+        const row = this.homes.type(generic ? target : type, symbol, plain, at);
+        row.generics ??= generics;
+        row.handle = true;
+        const text = mark(row) + (given.length === 0 ? "" : "<" + given.map(held).join(", ") + ">");
+        return { text, kind: "object", convert: same, copy: true };
+    }
+
+    // The declaration that names a type: a class, an interface, or an alias without type arguments.
+    #named(type) {
+        if (type.symbol !== undefined && type.symbol.flags & (S.Class | S.Interface)) return type.symbol;
+        return type.aliasSymbol !== undefined && type.aliasTypeArguments === undefined ? type.aliasSymbol : null;
+    }
+
+    // Whether an object has only fields, such as the options of a call. The program makes such objects itself.
+    isPlain(type) {
+        const members = this.checker.getPropertiesOfType(type), objects = type.isIntersection() ? type.types : [type];
+        return members.length > 0 && type.getCallSignatures().length === 0 && type.getConstructSignatures().length === 0
+            && this.checker.getIndexInfosOfType(type).length === 0
+            && objects.every(item => has(item, F.Object) && !(item.symbol?.flags & S.Class) && !((item.symbol?.flags & S.Interface) && (item.symbol.flags & S.Variable)))
+            && members.every(item => item.flags & S.Property && !(item.flags & (S.Method | S.Accessor)) && !item.name.startsWith("__@"));
+    }
+
+    // The form as an input: one for each part of a union, and what is known about the parts without a form.
+    give(type, at) {
+        const row = at.generics.row(type), none = { forms: [], others: [], empty: null };
+        const other = () => ({ ...none, others: [{ kinds: everything, native: this.native(type) }] });
+        if (at.depth > 6) return other();
+        if (row?.name !== undefined) return { ...none, forms: [{ ...this.#open(row), types: [type], values: null }] };
+        if (row !== undefined) return row.loose ? other() : this.give(row.type, deeper(at));
+        if (has(type, F.TypeParameter) || type.intrinsicName === "error") return other();
+        if (has(type, F.Any | F.Unknown)) return { ...none, forms: [{ text: "Unknown", kind: "unknown", convert: { kind: "unknown" }, copy: true, types: [type], values: null }] };
+        const fixed = { truth: [], text: [], number: [] }, forms = [], others = [], all = parts(type);
+        const bytes = all.some(part => has(part, F.Object | F.Intersection) && !this.isPlain(part) && !this.#isAnything(part) && this.fits(this.probes.bytes, part));
+        for (const part of all) {
+            if (has(part, absent)) continue;
+            const simple = this.#primitive(part);
+            if (literal(part) !== undefined) fixed[simple.kind].push(part);
+            else if (simple?.branded) others.push({ kinds: [simple.kind], native: this.native(part) });
+            else if (simple !== null) forms.push({ text: simple.text, kind: simple.kind, convert: same, copy: true, types: [part], values: null });
+            else for (const made of this.#giveOne(part, at, bytes)) (made.text === undefined ? others : forms).push(made);
+        }
+        if (bytes) forms.push({ text: "Slice<uint8>", held: "uint8[]", kind: "bytes", convert: { kind: "bytes" }, copy: false, types: [this.probes.bytes], values: null });
+        for (const [kind, text] of [["truth", "boolean"], ["text", "string"], ["number", "float64"]]) {
+            const rows = fixed[kind];
+            if (rows.length > 0) forms.push({ text, kind, convert: same, copy: true, types: rows, values: kind === "truth" && rows.length === 2 ? null : rows.map(literal) });
+        }
+        const [none1, none2] = [all.some(part => has(part, F.Null)), all.some(part => has(part, F.Undefined | F.Void))];
+        return { forms, others, empty: none1 && none2 ? "both" : none1 ? "null" : none2 ? "undefined" : null };
+    }
+
+    // The forms of one object type. A row without a text says what is known about it.
+    #giveOne(type, at, bytes) {
+        const form = made => [{ ...made, types: [type], values: null }], other = kinds => [{ kinds, native: this.native(type) }];
+        const row = at.generics.row(type);
+        if (row !== undefined) return row.name === undefined ? other(everything) : form(this.#open(row));
+        if (has(type, F.BigIntLike | F.ESSymbolLike)) return other([]);
+        if (!has(type, F.Object | F.Intersection)) return other(everything);
+        if (this.fits(type, this.probes.error)) return this.fits(this.probes.error, type) ? form({ text: "Error", kind: "error", convert: { kind: "error" }, copy: false }) : other(["object"]);
+        if (this.fits(type, this.probes.anyBytes)) return bytes ? [] : other([]);
+        if (this.checker.isTupleType(type)) return other(["list"]);
+        if (this.checker.isArrayType(type)) {
+            const item = this.giveSingle(this.checker.getTypeArguments(type)[0], inside(at, "item"), false);
+            return item.text === null ? other(["list"]) : form(this.#list(item, true));
+        }
+        const settled = this.#settled(type);
+        if (settled !== null) {
+            const made = has(settled, F.Void | F.Undefined) ? { text: "void", convert: same } : this.giveSingle(settled, inside(at, "value"), false);
+            if (made.text === null) return other(["object"]);
+            const text = "Task<" + held(made) + ">";
+            return form({ text: "owned<" + text + ">", held: text, kind: "promise", convert: { kind: "promise", of: made.convert }, copy: false });
+        }
+        if (type.symbol === this.probes.callable.symbol) return other(["function"]);
+        if (type.getCallSignatures().length > 0) {
+            const made = this.#functionsTo(type, at);
+            return made === null ? other(["function"]) : made.flatMap(form);
+        }
+        if (this.isPlain(type)) return this.#data(type, at).flatMap(item => item.text === undefined ? [item] : form(item));
+        const accepted = ["text", "number", "truth", "list", "function"].filter(kind => this.fits(this.probes[kind], type));
+        const made = accepted.length === 5 ? refuse("anything") : this.handle(type, at);
+        return made.text === null || !this.reached.has(marks(made.text)[0]) ? other([...accepted, "object"]) : form(made);
+    }
+
+    // One form for an input inside of another type. A union stays a union there.
+    giveSingle(type, at, values) {
+        const { forms, others, empty } = this.give(type, { ...at, single: true });
+        if (others.length > 0) return refuse(others[0].native);
+        if (forms.length === 0) return refuse("a type that is always empty");
+        if (forms.some(form => form.values !== null) && (!values || forms.length > 1)) return refuse("a list of values inside of another type");
+        const made = this.#union(forms.map(form => ({ ...form, text: held(form), held: undefined })));
+        if (made.text === null || empty === null || made.kind === "unknown") return made;
+        return nullable(made, empty === "undefined" ? "undefined" : "null");
+    }
+
+    // A function of the program that the library calls. It gets the inputs up to the first one without a form.
+    #functionsTo(type, at) {
+        const [signature, another] = type.getCallSignatures();
+        if (another !== undefined || signature.typeParameters !== undefined || this.checker.getPropertiesOfType(type).length > 0) return null;
+        const inputs = [], names = new Set();
+        for (const [index, symbol] of signature.parameters.entries()) {
+            const rest = symbol.valueDeclaration?.dotDotDotToken !== undefined, made = this.take(this.checker.getTypeOfSymbol(symbol), inside(at, symbol.name));
+            if (made.text === null || ["void", "never", "promise"].includes(made.kind) || (rest && made.kind !== "list")) break;
+            const name = isName(symbol.name) && !names.has(symbol.name) ? symbol.name : "input" + index;
+            names.add(name);
+            inputs.push({ name, form: made, rest });
+        }
+        const result = signature.getReturnType(), given = parts(result).filter(part => !has(part, F.Undefined | F.Void | F.Never | F.Any | F.Unknown)), results = [];
+        if (at.single && given.length > 0) {
+            const made = this.giveSingle(result, inside(at, "result"), false);
+            if (made.text !== null) results.push(made);
+        } else if (given.length < parts(result).length) results.push({ text: "void", convert: same });
+        if (!at.single && given.some(part => !has(part, F.Null))) {
+            const { forms, empty } = this.give(result, inside(at, "result"));
+            for (const row of forms.filter(row => row.values === null)) {
+                const plain = { ...row, text: held(row), held: undefined };
+                results.push(empty === "null" ? nullable(plain, "null") : plain);
+            }
+        }
+        if (results.length === 0) return null;
+        return results.map(row => {
+            const text = "(" + inputs.map(item => item.name + ": " + item.form.text).join(", ") + ") => " + row.text;
+            return { text: "owned<" + text + ">", held: text, kind: "function", copy: false,
+                convert: { kind: "function", inputs: inputs.map(item => item.form.convert), rest: inputs.at(-1)?.rest === true, result: row.convert } };
         });
     }
 
-    field(type) {
-        const { forms, nullable, reason } = this.input(type);
-        if (forms.length === 0) return refuse(reason ?? "always empty");
-        if (forms.length > 1 || reason !== null) return refuse("a union of several types");
-        const [only] = forms;
-        if (only.convert !== null) return refuse("an object inside of another one");
-        return { ...only, text: only.text + (nullable ? " | null" : "") };
-    }
-
-    // The forms of an input: one for each part of a union that has one. The parts without a form are not used.
-    input(type) {
-        const strings = [], numbers = [], truths = [], result = [];
-        let nullable = false, reason = null;
-        for (const part of parts(type)) {
-            if (has(part, absent)) { nullable ||= has(part, F.Null); continue; }
-            if (part.isStringLiteral()) strings.push(part);
-            else if (part.isNumberLiteral()) numbers.push(part);
-            else if (has(part, F.BooleanLiteral)) truths.push(part);
-            else {
-                const made = this.single(part);
-                if (made.text === null) reason ??= made.reason; else result.push(made);
-            }
+    // A function that the library gives. The inputs that can be left out are left out.
+    #functionFrom(type, at) {
+        const [signature, another] = type.getCallSignatures();
+        if (another !== undefined) return refuse("a function with several signatures");
+        if (signature.typeParameters !== undefined) return refuse("a generic function");
+        const inputs = [];
+        for (const [index, symbol] of signature.parameters.entries()) {
+            const node = symbol.valueDeclaration;
+            if (node?.questionToken !== undefined || node?.initializer !== undefined || node?.dotDotDotToken !== undefined) break;
+            const made = this.giveSingle(this.checker.getTypeOfSymbol(symbol), inside(at, symbol.name), false);
+            if (made.text === null) return refuse("a function with an input that has no form");
+            inputs.push({ name: isName(symbol.name) ? symbol.name : "input" + index, form: made });
         }
-        if (truths.length === 2) result.push({ text: "boolean", types: truths, values: null, convert: null, handle: null });
-        else if (truths.length === 1) result.push(constants(truths, "boolean"));
-        if (strings.length > 0) result.push(constants(strings, "string"));
-        if (numbers.length > 0) result.push(constants(numbers, "float64"));
-        return { forms: result, nullable, reason };
+        const result = this.take(signature.getReturnType(), inside(at, "result"));
+        if (result.text === null) return refuse("a function whose result is " + result.reason);
+        return { text: "(" + inputs.map(item => item.name + ": " + item.form.text).join(", ") + ") => " + result.text, kind: "function", copy: true,
+            convert: { kind: "function", inputs: inputs.map(item => item.form.convert), rest: false, result: result.convert } };
     }
 
-    // The form of a result. All parts must have one, because any of them can arrive.
-    result(type) {
-        const texts = new Set(); let nullable = false, convert = null, handle = null;
-        for (const part of parts(type)) {
-            if (has(part, F.Void) && parts(type).length === 1) return { ...form("void", type) };
-            if (has(part, absent)) { nullable = true; continue; }
-            let made;
-            if (part.isStringLiteral()) made = form("string", part);
-            else if (part.isNumberLiteral()) made = form("float64", part);
-            else if (has(part, F.BooleanLiteral)) made = form("boolean", part);
-            else if (this.checker.isArrayType(part)) made = this.list(part);
-            else made = this.single(part);
-            if (made.text === null) return made;
-            texts.add(made.text);
-            if (handle !== null && made.handle !== null && handle.symbol !== made.handle.symbol) return refuse("two types with one name");
-            convert ??= made.convert;
-            handle ??= made.handle;
+    // The class for an object that the program makes, and the object of the library if the program can have one.
+    #data(type, at) {
+        const generic = type.target?.typeParameters !== undefined, symbol = generic ? null : this.#named(type), own = { kinds: ["object"], native: this.native(type) };
+        if (symbol === null && mentions(this.checker, type, null)) return [own];
+        const row = this.homes.type(type, symbol, false, at), found = [];
+        let fields = this.data.get(row);
+        if (fields === undefined) {
+            // A type that contains itself finds this row while its fields are read.
+            this.data.set(row, null);
+            fields = this.checker.getPropertiesOfType(type).map(item => this.#field(item, { ...at, home: row.home, name: row.name, depth: at.depth + 1 }));
+            this.data.set(row, fields);
         }
-        if (texts.size === 0) return refuse("a result that is always empty");
-        if (texts.has("Unknown")) return texts.size === 1 ? form("Unknown", type) : refuse("a union with an unknown type");
-        if (texts.size > 1) return refuse("a union of several types as the result");
-        return { text: [...texts, ...(nullable ? ["null"] : [])].join(" | "), types: [type], values: null, convert, handle };
+        if (fields === null || fields.some(item => item.reason !== null && !item.optional)) found.push(own);
+        else {
+            const used = fields.filter(item => item.form !== null), functions = used.some(item => item.form.text.includes("=>"));
+            row.copy = used.every(item => item.form.copy);
+            found.push({ text: functions ? "owned<" + mark(row) + ">" : mark(row), held: mark(row), kind: "object", convert: { kind: "data", id: row.key }, copy: row.copy });
+        }
+        if (symbol !== null) {
+            const object = this.homes.type(type, symbol, true, at);
+            if (this.reached.has(object.key)) found.push(this.handle(type, at));
+        }
+        return found;
     }
 
-    list(type) {
-        const [item] = this.checker.getTypeArguments(type), made = this.result(item);
-        if (made.text === null) return made;
-        if (!["string", "float64", "boolean"].includes(made.text)) return refuse("an array of " + this.checker.typeToString(item));
-        return form(made.text + "[]", type, { convert: "copy" });
+    #field(symbol, at) {
+        const optional = (symbol.flags & S.Optional) !== 0, type = this.checker.getTypeOfSymbol(symbol), name = symbol.name;
+        const row = { name, optional, form: null, values: null, fixed: undefined, reason: null }, given = parts(type).filter(part => !has(part, absent));
+        if (given.length === 0) return optional ? { ...row, reason: "a field that is always empty" } : { ...row, fixed: null };
+        if (!optional && parts(type).length === 1 && literal(type) !== undefined) return { ...row, fixed: literal(type) };
+        if (!isName(name)) return { ...row, reason: "a field whose name is no identifier" };
+        const made = this.giveSingle(type, inside(at, name), true);
+        if (made.text === null) return { ...row, reason: made.reason };
+        const values = made.values ?? null;
+        if (!optional) return { ...row, form: made, values, convert: made.convert };
+        // A field that can be left out is passed only with a value, so its conversion never meets an empty one.
+        const empty = made.convert.kind === "nullable";
+        return { ...row, form: empty ? made : nullable(made, "undefined"), values, convert: empty ? made.convert.of : made.convert };
     }
 }

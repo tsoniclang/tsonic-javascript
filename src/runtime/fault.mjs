@@ -16,4 +16,7 @@ export function overflow(operation, site, start, end) { fault(RangeError, "Overf
 export function shift(operation, site, start, end) { fault(RangeError, "ShiftRange", operation, site, start, end); }
 export function conversion(operation, site, start, end) { fault(RangeError, "ConversionRange", operation, site, start, end); }
 export function bounds(operation, site, start, end) { fault(RangeError, "Bounds", operation, site, start, end); }
+export function missing(operation, site, start, end) { fault(RangeError, "KeyMissing", operation, site, start, end); }
+export function otherText(operation, site, start, end) { fault(RangeError, "OtherText", operation, site, start, end); }
+export function emptyText(operation, site, start, end) { fault(RangeError, "EmptyText", operation, site, start, end); }
 export function reentry(operation, site, start, end) { fault(Error, "LockReentry", operation, site, start, end); }

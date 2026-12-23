@@ -39,10 +39,18 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
       runtime/                files that a program gets if it uses them
         atomic.mjs
         catalog.ts            the list of all runtime functions
+        bytes.mjs
         fault.mjs
         files.ts              the runtime files that the output uses
+        library.mjs
+        map.mjs
         mutex.mjs
+        position.mjs
+        promise.mjs
         round.mjs
+        sequence.mjs
+        slice.mjs
+        text.mjs
         array.mjs
         shared-worker.mjs
         shared.mjs
@@ -244,7 +252,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 
 | File | Functions | Needs |
 | --- | --- | --- |
-| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. | |
+| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `missing`, `otherText`, `emptyText`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. | |
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
 | array.mjs | `change(array, positions, values)`: puts the values into the array and returns it | for a constant array that is mostly zero |
 | task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
@@ -253,6 +261,16 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
 | worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
+| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `reserveBytes`, `resizeBytes`, and `copyPart(data, start, end)` for a library | |
+| slice.mjs | `checkPart(count, from, to, …)`, `checkSplit(count, at, …)` | fault |
+| map.mjs | `entry(map, key, …)`, `put(map, key, value)`, `take(map, key)` | fault |
+| text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
+| position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
+| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
+| promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
+| sequence.mjs | `startSequence(frame, releaseItem, releaseInputs)`, `Item` | |
+
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. The last eight are written and tested, and `emit` does not use them yet ([values.md](values.md), section 8).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 

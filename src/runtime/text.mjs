@@ -1,0 +1,142 @@
+import { emptyText } from "./fault.mjs";
+
+// The order of the characters. It differs from the order of the units only between U+E000 to U+FFFF and what is above.
+export function compareText(a, b) {
+    if (a === b) return 0;
+    const count = Math.min(a.length, b.length);
+    for (let index = 0; index < count; index += 1) {
+        const first = a.charCodeAt(index), second = b.charCodeAt(index);
+        if (first === second) continue;
+        // Halves of a pair come behind everything else.
+        const one = first >= 0xe000 ? first - 0x800 : first >= 0xd800 ? first + 0x2000 : first;
+        const two = second >= 0xe000 ? second - 0x800 : second >= 0xd800 ? second + 0x2000 : second;
+        return one < two ? -1 : 1;
+    }
+    return a.length < b.length ? -1 : 1;
+}
+
+export function countCharacters(text) {
+    let count = text.length;
+    for (let index = 0; index < text.length; index += 1) if ((text.charCodeAt(index) & 0xfc00) === 0xdc00) count -= 1;
+    return count;
+}
+
+export function countBytes(text) {
+    let count = text.length;
+    for (let index = 0; index < text.length; index += 1) {
+        const unit = text.charCodeAt(index);
+        // Each half of a pair counts two of its four bytes.
+        if (unit >= 0x80) count += unit >= 0x800 && (unit & 0xf800) !== 0xd800 ? 2 : 1;
+    }
+    return count;
+}
+
+// The property White_Space of Unicode. The `trim` of JavaScript takes U+FEFF away too, and leaves U+0085.
+function isSpace(unit) {
+    return unit === 0x20 || (unit >= 0x09 && unit <= 0x0d) || (unit >= 0x85 && (unit === 0x85 || unit === 0xa0 || unit === 0x1680
+        || (unit >= 0x2000 && unit <= 0x200a) || unit === 0x2028 || unit === 0x2029 || unit === 0x202f || unit === 0x205f || unit === 0x3000));
+}
+
+export function trimText(text) {
+    let start = 0, end = text.length;
+    while (start < end && isSpace(text.charCodeAt(start))) start += 1;
+    while (end > start && isSpace(text.charCodeAt(end - 1))) end -= 1;
+    return text.slice(start, end);
+}
+
+export function splitText(text, separator, operation, site, start, end) {
+    if (separator === "") emptyText(operation, site, start, end);
+    return text.split(separator);
+}
+
+const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// A list of uint8 with the text in UTF-8.
+export function encodeText(text) {
+    const data = encoder.encode(text);
+    return { data, count: data.length };
+}
+
+// The text of a part of bytes, or null if they are not valid UTF-8.
+export function decodeText(data, start, end) {
+    try {
+        return decoder.decode(data.subarray(start, end));
+    } catch (error) {
+        if (error instanceof TypeError) return null;
+        throw error;
+    }
+}
+
+export function textOfCode(code) { return code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? null : String.fromCodePoint(code); }
+
+export function showDouble(value) { return value === 0 && 1 / value < 0 ? "-0" : String(value); }
+
+const single = new Float32Array(1), pattern = new Int32Array(single.buffer);
+
+// The shortest digits that give the same float32 again, in the notation of JavaScript.
+export function showSingle(value) {
+    if (value === 0 || !Number.isFinite(value)) return showDouble(value);
+    single[0] = value;
+    // Below a power of two the next number is nearer than above it, so the nearest digits can be on the wrong side.
+    const uneven = (pattern[0] & 0x7fffff) === 0;
+    for (let digits = 0; ; digits += 1) {
+        const near = value.toExponential(digits);
+        if (readSingle(near) === value) return String(Number(near));
+        if (!uneven) continue;
+        const [, sign, head, tail, exponent] = /^(-?)(\d)\.?(\d*)e([+-]\d+)$/.exec(near);
+        const above = sign + (Number(head + tail) + 1) + "e" + (Number(exponent) - digits);
+        if (readSingle(above) === value) return String(Number(above));
+    }
+}
+
+// `low` and `high` are the limits of a type with up to 32 bits.
+export function readInteger(text, low, high) {
+    if (!/^[+-]?[0-9]+$/.test(text)) return null;
+    const value = Number(text);
+    return value < low || value > high ? null : value + 0;
+}
+
+// The same for 64 bits, with limits and result as bigint.
+export function readWide(text, low, high) {
+    const found = /^([+-]?)0*([0-9]+)$/.exec(text);
+    if (found === null || found[2].length > 20) return null;
+    const value = found[1] === "-" ? -BigInt(found[2]) : BigInt(found[2]);
+    return value < low || value > high ? null : value;
+}
+
+const decimal = /^([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/;
+
+export function readDouble(text) {
+    if (!decimal.test(text)) return null;
+    const value = Number(text);
+    return Number.isFinite(value) ? value : null;
+}
+
+// Rounding to 64 bits first can end exactly between two float32. Then the digits decide.
+export function readSingle(text) {
+    const found = decimal.exec(text);
+    if (found === null) return null;
+    const value = Number(text), near = Math.fround(value);
+    if (near === value) return Number.isFinite(near) ? near : null;
+    const largest = 3.4028234663852886e38, size = Math.abs(value), below = size < Math.abs(near) ? step(Math.abs(near), -1) : Math.abs(near);
+    const above = below === largest ? 2 ** 128 : step(below, 1);
+    if (size !== (below + above) / 2) return Number.isFinite(near) ? near : null;
+    const side = compareDigits(found, size), result = side === 0 ? Math.abs(near) : side < 0 ? below : above;
+    return result > largest ? null : value < 0 ? -result : result;
+}
+
+function step(value, by) {
+    single[0] = value;
+    pattern[0] += by;
+    return single[0];
+}
+
+// Compares the size of a decimal text with a number exactly.
+function compareDigits([, , whole, fraction = "", exponent = "0"], value) {
+    let digits = BigInt(whole + fraction), scale = Number(exponent) - fraction.length, shift = 0;
+    while (!Number.isInteger(value)) { value *= 2; shift += 1; }
+    let other = BigInt(value);
+    digits <<= BigInt(shift);
+    if (scale < 0) other *= 10n ** BigInt(-scale); else digits *= 10n ** BigInt(scale);
+    return digits < other ? -1 : digits > other ? 1 : 0;
+}

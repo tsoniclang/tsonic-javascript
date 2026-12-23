@@ -26,7 +26,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 - `uint8` is a `Uint8Array` because of memory, one byte for each element, and because the functions of Node take and give this form. A small one is slow to make, as the first row shows for `int32`.
 - `int64` in large arrays is the one case where the array is clearly slower. Open: whether that matters in a program.
 - Today a fixed array of numbers is the typed array of its element. That changes, also for external functions, for a `Mutex` and for constants.
-- `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes. For 64 bits the value is `0n`. For `new int32[2][3]()` each row is an array of its own, never the same one twice.
+- `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes. For `int64` and `uint64` the value is `0n`, for `float64` it is `0`. For `new int32[2][3]()` each row is an array of its own, never the same one twice.
 - `Atomic` and `Mutex` keep their typed arrays and their layout in shared memory. The form of a value that is loaded from it does not change them.
 - `reserve` does nothing for an array, because JavaScript has no such operation. `resize` and `reserve` work for `uint8`.
 - `pop` and `remove` give the element to the caller, who owns it from then on. `clear`, a `resize` to fewer elements and the end of the list release what they contain. The order is that of the common specification. If growing fails, the list is as before.
@@ -102,9 +102,9 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 - `Unknown` is the value itself. `undefined` becomes `null` where it comes in, because the language has one state for both and `void 0` marks empty storage here.
 - A union with `Unknown` always has tags, also after type arguments are put in. Absence of the union stays `null`, and an `Unknown` that holds nothing is `{ tag, value: null }`. An object of a library that itself has the fields `tag` and `value` is inside such an object and is never read as one.
 - A handle is the object itself.
-- Options and other plain data are a new object with the fields that are not `null`.
-- An array that a library returns is copied into a list, because the library may keep it. For bytes, the visible part is copied with `Uint8Array.prototype.slice`. The `slice` of a `Buffer` would share the memory.
-- A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library.
+- Options and other plain data are a new object with the fields that are not `null`. A result of this kind is a handle, and its fields are read when the program asks.
+- An array that a library returns is copied into a list, because the library may keep it. The other direction is copied too (section 4 of [the reader](libraries.md)). For bytes, the visible part is copied into a new plain `Uint8Array`. The `slice` of a `Buffer` would share the memory, and that of `Uint8Array` would give a `Buffer` again, so the list would have two kinds of storage.
+- A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library. An error that comes later is ignored then. A task that a library gets becomes a `Promise`.
 
 ## 8. Files
 
@@ -117,12 +117,21 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | emit/text | operations of a text and of a position | new |
 | emit/map | operations of a map and a set | new |
 | emit/step | the cursor and the step of a sequence | new |
-| emit/library | a call with its link, and the form of each value on the way in and out | new |
-| runtime/bytes.mjs | a list of `uint8` that grows | new |
-| runtime/text.mjs | what JavaScript does not have: order by characters, numbers of `float32`, a check of a text from outside, UTF-8 | new |
-| runtime/map.mjs | `entry` | new |
-| runtime/sequence.mjs | `AsyncSequence` | new |
-| runtime/promise.mjs | a `Promise` as something a task waits for | new |
+| emit/library | a call with its link, and the conversions of section 7 of [the reader](libraries.md) | new |
+| runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | written |
+| runtime/slice.mjs | the check of the two ends of a part, and of the place of a `split` | written |
+| runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | written |
+| runtime/position.mjs | `Position` | written |
+| runtime/map.mjs | `entry`, `put`, `take` | written |
+| runtime/sequence.mjs | `AsyncSequence` | written |
+| runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
+| runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
+
+*Written* means: with its tests in `test/values.test.mjs`, in the list of the runtime, and not used by `emit` yet, because the frontend does not have these types. None of these files replaces an existing one. The typed arrays of today (section 1) end when `layout/elements` is written.
+
+**Names of the errors.** `fault.mjs` gets two categories: `KeyMissing` for `m[k]` without an entry, and `OtherText` for a position that belongs to another text. A bad part of an array, a list or a text is `Bounds`. An empty separator of `split` is `EmptyText`.
+
+**The state of an `AsyncSequence`.** The body is a generator that yields a task to wait for it, and an object `Item` to give an item. `next()` runs the body until it waits or gives an item. A request that is closed does not close the sequence: an item that arrives then is kept for the next request, and `close()` of the sequence releases it.
 
 ## 9. Proofs
 

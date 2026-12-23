@@ -1,92 +1,274 @@
-import { createHash } from "node:crypto";
 import ts from "typescript";
 import { find } from "./find.mjs";
-import { Forms } from "./forms.mjs";
+import { Forms, inside, isName } from "./forms.mjs";
+import { Generics } from "./generics.mjs";
+import { digest, Homes, marks, unmark } from "./homes.mjs";
 import { open } from "./program.mjs";
-import { calls } from "./signatures.mjs";
+import { calls, required } from "./signatures.mjs";
 
 const S = ts.SymbolFlags;
-const id = (...names) => createHash("sha256").update(JSON.stringify(names)).digest("hex").slice(0, 32);
-const line = call => "(" + call.inputs.map(item => item.name + ": " + item.text).join(", ") + "): " + call.result.text;
+const absent = "absent";
 
 // Describes the exports in `uses`, a list of { library, names }, and the members with a name in `members`.
 export function describe(folder, uses, members) {
-    const program = open(folder, uses.map(row => row.library)), { checker } = program, spelled = new Set(members);
-    return uses.map(({ library, names }) => {
-        const exported = program.exportsOf(library), rows = { declarations: [], facts: [], links: [], omitted: [] };
-        const wanted = new Map(), queue = [];
-        const forms = new Forms(checker);
-        // Only the types of forms that are kept are described.
-        function need(type) {
-            if (type === null || wanted.has(type.symbol)) return;
-            wanted.set(type.symbol, type.symbol.name);
-            queue.push([type.symbol, type]);
-        }
-        const native = [library.package, library.version, library.native];
+    const program = open(uses.map(row => row.library)), spelled = new Set(members);
+    // An input accepts an object of the library only if the program can have one. That is known after a first round.
+    for (let reached = new Set(); ;) {
+        const answer = new Description(program, folder, spelled, reached);
+        for (const { library, names } of uses) answer.library(library, names);
+        const modules = answer.finish();
+        const all = reached.union(answer.objects);
+        if (all.size === reached.size) return modules;
+        reached = all;
+    }
+}
 
-        function form(owner, name, call, kind, prefix) {
-            for (const item of [...call.inputs, call.result]) need(item.handle);
-            const own = id(...native, owner, name, kind, call.signature, call.inputs.map(item => item.text));
-            rows.links.push({ id: own, module: library.native, owner, name, kind, signature: call.signature, inputs: call.inputs.map(item => item.convert), result: call.result.convert });
-            for (const [index, item] of call.inputs.entries()) {
-                if (item.values !== null) rows.facts.push({ id: own, subject: { input: index }, fact: { values: item.values } });
+// The facts for an input that has a list of values.
+const stated = { string: "stateText", number: "stateNumber", boolean: "stateTruth" };
+const values = (id, index, list) => (list ?? []).map(value => [stated[typeof value], id, index, value]);
+
+class Description {
+    objects = new Set();
+    #modules = new Map();
+    #constructors = new Map();
+    #queue = [];
+    #listed = new Set();
+
+    constructor(program, folder, spelled, reached) {
+        this.program = program;
+        this.checker = program.checker;
+        this.spelled = spelled;
+        this.homes = new Homes(program.program, program.checker, folder);
+        this.forms = new Forms(program.checker, program.probes, this.homes, reached);
+    }
+
+    #module(home) {
+        let row = this.#modules.get(home.key);
+        if (row === undefined) {
+            row = { home, items: [], passes: [], facts: [], omitted: [], links: [] };
+            this.#modules.set(home.key, row);
+        }
+        return row;
+    }
+
+    // Only the types that a kept declaration names are described.
+    #need(text) {
+        for (const key of marks(text)) {
+            if (this.#listed.has(key)) continue;
+            this.#listed.add(key);
+            const type = this.homes.byKey.get(key);
+            if (type.handle === true) this.objects.add(key);
+            this.#queue.push(type);
+        }
+    }
+
+    library(library, names) {
+        const exported = this.program.exportsOf(library), row = this.#module(this.homes.ofLibrary(library));
+        for (const name of names) this.#export(row, library.native, exported.get(name), name);
+    }
+
+    #export(row, native, found, name) {
+        const leave = reason => row.omitted.push({ owner: null, name, inputs: null, reason });
+        if (found === undefined) return leave(absent);
+        const { symbol } = found, access = { module: native, ...found.access }, at = { home: row.home, name, depth: 0, generics: new Generics() };
+        if (symbol.flags & (S.Enum | S.EnumMember)) return leave("an enumeration");
+        if (symbol.flags & (S.Class | S.Interface | S.TypeAlias)) this.#type(row, symbol, access, name, at, leave);
+        if (symbol.flags & S.Class || (symbol.flags & (S.Value | S.Accessor)) === 0) {
+            if ((symbol.flags & (S.Class | S.Interface | S.TypeAlias)) === 0) leave(symbol.flags & S.Namespace ? "a namespace" : "no function, type or value");
+            return;
+        }
+        const type = this.checker.getTypeOfSymbol(symbol), made = type.getConstructSignatures(), signatures = type.getCallSignatures();
+        if (made.length > 0) {
+            if (symbol.flags & S.Interface) return;
+            const result = made[0].getReturnType().symbol;
+            if (result?.name === name && result.flags & (S.Class | S.Interface)) return this.#type(row, result, access, name, at, leave, type);
+            return this.#calls(row, null, name, made, "new", access, at);
+        }
+        if (symbol.flags & (S.Interface | S.TypeAlias)) return leave("a value with the name of a type");
+        if (signatures.length > 0) return this.#calls(row, null, name, signatures, "function", access, at);
+        if ((symbol.flags & (S.Variable | S.Property | S.Accessor)) === 0) return leave("a namespace");
+        // Only the object that a module exports as a whole can be written to.
+        this.#value(row, null, name, symbol, type, access, at, access.how === "member" && (symbol.flags & S.Property) !== 0);
+    }
+
+    // A type that a program imports. The module where it is declared describes it.
+    #type(row, symbol, access, name, at, leave, value = null) {
+        const type = this.checker.getDeclaredTypeOfSymbol(symbol), alias = (symbol.flags & S.TypeAlias) !== 0;
+        if (alias && type.symbol !== undefined && type.symbol !== symbol && type.symbol.flags & (S.Class | S.Interface) && this.checker.getTypeArguments(type).length === 0) {
+            return this.#type(row, type.symbol, access, name, at, leave);
+        }
+        const text = this.#declared(type, { ...at, generics: Generics.ofClass(this.checker, type) });
+        if (text === null) return leave("a type without a form: " + this.forms.native(type));
+        this.#need(text);
+        const own = this.homes.byKey.get(marks(text)[0]);
+        if (own.home !== row.home || own.name !== name) row.passes.push({ name, id: own.key });
+        if (own.handle !== true) return;
+        const whole = value ?? (symbol.flags & S.Value ? this.checker.getTypeOfSymbol(symbol) : null);
+        if (whole !== null) this.#constructors.set(own.key, { access, type: whole });
+    }
+
+    // The class for a type that is imported by its name.
+    #declared(type, at) {
+        if ((type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) === 0 || type.getCallSignatures().length > 0) return null;
+        return this.forms.isPlain(type) ? this.forms.give(type, at).forms[0]?.text ?? null : this.forms.handle(type, at).text;
+    }
+
+    // All calls of one name.
+    #calls(row, owner, name, signatures, kind, access, at) {
+        const answer = calls(this.forms, signatures, at);
+        for (const item of answer.omitted) row.omitted.push({ owner: owner?.key ?? null, name, inputs: item.inputs.map(list => list.map(known => this.#known(known))), reason: item.reason });
+        for (const call of answer.calls) this.#operation(row, owner, name, call, kind, access);
+    }
+
+    #known(item) {
+        if (item.text === undefined) return item;
+        this.#need(item.text);
+        return item;
+    }
+
+    // One callable declaration with its facts and its link.
+    #operation(row, owner, name, call, kind, access) {
+        const text = "(" + call.inputs.map(item => item.name + ": " + item.text).join(", ") + ")", result = call.result;
+        this.#need(text + result.text);
+        const id = digest(row.home.key, owner?.name ?? null, name, kind, call.signature, call.inputs.map(item => unmark(item.text, key => key)));
+        const open = call.open.length === 0 ? "" : "<" + call.open.join(", ") + ">";
+        const head = kind === "new" && owner !== null ? "constructor" : (kind === "static" ? "static " : owner === null ? "export declare function " : "") + name + open;
+        this.#add(row, owner, { id, name, text: head + text + (kind === "new" && owner !== null ? "" : ": " + result.text) + ";" });
+        const { facts } = row;
+        facts.push(["stateRequires", id, null, "nothing", null], ["stateThread", id, null]);
+        if (result.text === "never") facts.push(["stateFact", id, "whole", 0, "ends", "no"]);
+        if (result.kind === "promise") facts.push(["stateFact", id, "result", 0, "protocol", "detaches"]);
+        for (const [index, item] of call.inputs.entries()) {
+            facts.push(...values(id, index, item.values));
+            if (item.text.startsWith("Slice<")) facts.push(["stateFact", id, "input", index, "escapes", "no"]);
+            if (item.kind === "function") facts.push(["stateCalls", id, index, true, true, true, false, true], ["stateFact", id, "input", index, "accepts", "native"]);
+        }
+        row.links.push({ id, kind, access, owner: owner?.name ?? null, name, signature: call.signature,
+            types: call.inputs.map(item => item.types.map(type => this.#typeText(type))), inputs: call.inputs.map(item => item.convert), result: result.convert });
+        return id;
+    }
+
+    // The type for messages and tests, complete with its module.
+    #typeText(type) {
+        return this.checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseFullyQualifiedType | ts.TypeFormatFlags.InTypeAlias);
+    }
+
+    #add(row, owner, item) { if (owner === null) row.items.push(item); else owner.item.members.push(item); }
+
+    // A value or a field: a function that reads it, and one for each type that can be written.
+    #value(row, owner, name, symbol, type, access, at, writable) {
+        const read = this.forms.take(type, inside(at, "result"));
+        const call = (inputs, result) => ({ signature: 0, open: [], inputs, result });
+        if (read.text === null || read.text === "never") row.omitted.push({ owner: owner?.key ?? null, name, inputs: [], reason: "it is " + (read.reason ?? "never there") });
+        else if (read.text !== "void") this.#operation(row, owner, name, call([], read), "read", access);
+        if (!writable || ts.getCombinedModifierFlags(symbol.valueDeclaration ?? symbol.declarations?.[0] ?? {}) & ts.ModifierFlags.Readonly) return;
+        if (symbol.flags & S.GetAccessor && !(symbol.flags & S.SetAccessor)) return;
+        const { forms, others } = required(this.forms.give(type, inside(at, "value"))), nothing = { text: "void", kind: "void", convert: { kind: "same" } };
+        for (const form of forms) this.#operation(row, owner, name, call([{ name: "value", ...form }], nothing), "write", access);
+        if (others.length > 0) row.omitted.push({ owner: owner?.key ?? null, name, inputs: [others], reason: "it can be " + others.map(item => item.native).join(" or ") });
+    }
+
+    finish() {
+        while (this.#queue.length > 0) {
+            const type = this.#queue.shift(), row = this.#module(type.home);
+            const names = type.generics?.open.map(item => item.name) ?? [], generic = names.length === 0 ? "" : "<" + names.join(", ") + ">";
+            const copy = type.handle === true || type.copy;
+            type.item = { id: type.key, name: type.name, text: "export declare class " + type.name + generic + (copy ? " implements ImplicitlyCopyable" : ""), members: [] };
+            row.items.push(type.item);
+            if (type.handle === true) this.#handle(row, type); else this.#data(row, type);
+        }
+        return this.#render();
+    }
+
+    #data(row, type) {
+        const inputs = [], fields = [];
+        row.facts.push(["stateFact", type.key, "whole", 0, "category", "value"]);
+        const maker = digest(type.key, "constructor");
+        for (const field of this.forms.data.get(type)) {
+            if (field.fixed !== undefined) { fields.push({ name: field.name, optional: false, fixed: field.fixed, convert: null }); continue; }
+            if (field.optional && !this.spelled.has(field.name)) continue;
+            if (field.form === null) { row.omitted.push({ owner: type.key, name: field.name, inputs: [], reason: field.reason }); continue; }
+            this.#need(field.form.text);
+            const id = digest(type.key, field.name);
+            type.item.members.push({ id, name: field.name, text: field.name + ": " + field.form.text + ";" });
+            row.facts.push(...values(id, 0, field.values));
+            if (!field.optional) { row.facts.push(...values(maker, inputs.length, field.values)); inputs.push(field.name + ": " + field.form.text); }
+            fields.push({ name: field.name, optional: field.optional, convert: field.convert });
+        }
+        type.item.members.push({ id: maker, name: "constructor", text: "constructor(" + inputs.join(", ") + ");" });
+        row.links.push({ id: type.key, kind: "data", name: type.name, fields });
+    }
+
+    #handle(row, type) {
+        const { checker } = this, at = { home: type.home, name: type.name, depth: 0, generics: type.generics }, access = null, open = type.generics.open;
+        const own = { key: type.key, name: type.name, item: type.item };
+        row.facts.push(["stateFact", type.key, "whole", 0, "category", "handle"]);
+        if (open.length === 0) row.facts.push(["stateContains", type.key, "nothing", null]);
+        for (const item of open) row.facts.push(["stateContains", type.key, "type", item.index]);
+        const leave = (name, reason) => row.omitted.push({ owner: type.key, name, inputs: null, reason });
+        const hidden = item => (ts.getCombinedModifierFlags(item.valueDeclaration ?? item.declarations?.[0] ?? {}) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !== 0;
+        const value = this.#constructors.get(type.key);
+        if (value !== undefined) {
+            const made = value.type.getConstructSignatures().filter(item => !(item.declaration && ts.getCombinedModifierFlags(item.declaration) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)));
+            const abstract = value.type.symbol?.valueDeclaration !== undefined && (ts.getCombinedModifierFlags(value.type.symbol.valueDeclaration) & ts.ModifierFlags.Abstract) !== 0;
+            if (made.length === 0 || abstract) leave("constructor", "no constructor that a program can call");
+            else this.#maker(row, own, type, made, value.access, at);
+            for (const item of checker.getPropertiesOfType(value.type)) {
+                if (!this.spelled.has(item.name) || item.flags & S.Prototype || hidden(item)) continue;
+                const shape = checker.getTypeOfSymbol(item), signatures = shape.getCallSignatures();
+                if (signatures.length > 0) this.#calls(row, own, item.name, signatures, "static", value.access, { ...at, name: at.name + "_" + item.name });
+                else leave(item.name, "a value of the class");
             }
-            return { id: own, native: owner === null ? name : owner + "." + name, text: prefix + line(call) + ";" };
         }
-        function several(owner, name, type, at, kind, prefix) {
-            const answer = calls(forms, checker, type.getCallSignatures(), at);
-            for (const item of answer.omitted) rows.omitted.push({ owner, name, ...item });
-            return answer.calls.map(call => form(owner, name, call, kind, prefix));
+        for (const item of checker.getPropertiesOfType(type.type)) {
+            if (!this.spelled.has(item.name) || !isName(item.name) || hidden(item)) continue;
+            const shape = checker.getTypeOfSymbol(item), place = { ...at, name: at.name + "_" + item.name };
+            const present = checker.getNonNullableType(shape), signatures = present.getCallSignatures();
+            if (signatures.length > 0 && present === shape) this.#calls(row, own, item.name, signatures, "method", access, place);
+            else this.#value(row, own, item.name, item, shape, access, place, true);
         }
-        function one(name) {
-            let symbol = exported.get(name);
-            if (symbol === undefined) { rows.omitted.push({ owner: null, name, inputs: null, reason: "absent" }); return; }
-            if (symbol.flags & S.Alias) symbol = checker.getAliasedSymbol(symbol);
-            const at = symbol.valueDeclaration ?? symbol.declarations[0];
-            if (symbol.flags & (S.Class | S.Interface)) { need(checker.getDeclaredTypeOfSymbol(symbol)); return; }
-            const type = checker.getTypeOfSymbolAtLocation(symbol, at);
-            if (type.getCallSignatures().length === 0) { rows.omitted.push({ owner: null, name, inputs: null, reason: "a value that is not a function" }); return; }
-            rows.declarations.push(...several(null, name, type, at, "function", "export declare function " + name));
+        const base = this.spelled.has("asBase") && type.type.isClassOrInterface() ? checker.getBaseTypes(type.type)[0] : undefined;
+        if (base !== undefined) {
+            const made = this.forms.take(base, inside(at, "asBase"));
+            if (made.text === null) leave("asBase", made.reason);
+            else this.#operation(row, own, "asBase", { signature: 0, open: [], inputs: [], result: made }, "base", access);
         }
-        function data(symbol, type) {
-            const name = wanted.get(symbol), own = id(...native, name, "class"), fields = [];
-            for (const row of forms.fields(type)) {
-                if (row.optional && !spelled.has(row.name)) continue;
-                if (row.text === null) { rows.omitted.push({ owner: name, name: row.name, inputs: 0, reason: "it is " + row.reason }); continue; }
-                if (row.values !== null) rows.facts.push({ id: own, subject: { field: row.name }, fact: { values: row.values } });
-                fields.push(row);
+    }
+
+    // The type parameters of a constructor are those of its class.
+    #maker(row, own, type, signatures, access, at) {
+        const place = { ...at, name: at.name + "_constructor" };
+        const fresh = signatures.some(item => item.typeParameters !== undefined && (type.type.typeParameters === undefined || item.typeParameters.length !== type.type.typeParameters.length));
+        if (fresh) { row.omitted.push({ owner: type.key, name: "constructor", inputs: null, reason: "a constructor with type parameters of its own" }); return; }
+        const rows = new Map(type.generics.rows);
+        for (const item of signatures) for (const [index, parameter] of (item.typeParameters ?? []).entries()) rows.set(parameter, type.generics.rows.get(type.type.typeParameters[index]));
+        this.#calls(row, own, "constructor", signatures, "new", access, { ...place, generics: new Generics(type.type, rows) });
+    }
+
+    // Writes the names of the types in each module. A name that the module has already gets a number.
+    #render() {
+        const known = this.homes.byKey, modules = [];
+        for (const row of this.#modules.values()) {
+            const taken = new Set([...row.items, ...row.passes].map(item => item.name)), refers = new Map();
+            const texts = [...row.items.flatMap(item => [item, ...(item.members ?? [])]), ...row.omitted.flatMap(item => (item.inputs ?? []).flat()).filter(item => item.text !== undefined)];
+            const foreign = [...new Set(texts.flatMap(item => marks(item.text)))].map(key => known.get(key)).filter(type => type.home !== row.home);
+            for (const type of foreign.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : 1)) {
+                let name = type.name;
+                for (let count = 2; taken.has(name); count += 1) name = type.name + "_" + count;
+                taken.add(name);
+                refers.set(type.key, name);
             }
-            const needed = fields.filter(row => !row.optional).map(row => row.name + ": " + row.text).join(", ");
-            rows.facts.push({ id: own, subject: "whole", fact: { category: "value" } });
-            rows.links.push({ id: own, module: library.native, owner: name, name: null, kind: "data", fields: fields.map(row => ({ name: row.name, optional: row.optional })) });
-            rows.declarations.push({ id: own, native: name, members: [],
-                text: "export declare class " + name + " implements ImplicitlyCopyable {\n"
-                    + fields.map(row => "    " + row.name + ": " + row.text + ";\n").join("") + "    constructor(" + needed + ");\n}" });
+            for (const item of texts) item.text = unmark(item.text, key => refers.get(key) ?? known.get(key).name);
+            // A program can also import the names of the reader, such as `Name_Object`.
+            const missing = new Set(row.omitted.filter(item => item.reason === absent).map(item => item.name));
+            for (const [id, name] of refers) if (missing.has(name)) row.passes.push({ name, id });
+            const omitted = row.omitted.filter(item => item.reason !== absent || !taken.has(item.name));
+            const { instance, module, native, content } = row.home;
+            modules.push({ instance, module, native, content, items: row.items, refers: [...refers].map(([id, name]) => ({ name, id })),
+                passes: row.passes, facts: row.facts, omitted, links: row.links });
         }
-        function handle(symbol, type) {
-            const name = wanted.get(symbol), own = id(...native, name, "class"), body = [];
-            for (const member of checker.getPropertiesOfType(type)) {
-                if (!spelled.has(member.name)) continue;
-                const at = member.valueDeclaration ?? member.declarations?.[0];
-                if (at === undefined || ts.getCombinedModifierFlags(at) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue;
-                const shape = checker.getTypeOfSymbolAtLocation(member, at);
-                if (shape.getCallSignatures().length > 0) { body.push(...several(name, member.name, shape, at, "method", member.name)); continue; }
-                const read = forms.result(shape);
-                if (read.text === null) { rows.omitted.push({ owner: name, name: member.name, inputs: 0, reason: "it is " + read.reason }); continue; }
-                body.push(form(name, member.name, { signature: 0, inputs: [], result: read }, "read", member.name));
-            }
-            rows.facts.push({ id: own, subject: "whole", fact: { category: "handle" } }, { id: own, subject: "whole", fact: { contains: [] } });
-            rows.declarations.push({ id: own, native: name, members: body,
-                text: "export declare class " + name + " implements ImplicitlyCopyable {\n    private constructor();\n"
-                    + body.map(row => "    " + row.text + "\n").join("") + "}" });
-        }
-        for (const name of names) one(name);
-        while (queue.length > 0) {
-            const [symbol, type] = queue.shift();
-            if (forms.isData(type)) data(symbol, type); else handle(symbol, type);
-        }
-        return { identity: library, ...rows };
-    });
+        return modules;
+    }
 }
 
 export { find };
