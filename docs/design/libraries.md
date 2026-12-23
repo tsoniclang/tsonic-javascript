@@ -2,7 +2,7 @@
 
 How the target js answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
 
-The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([command.md](command.md), sections 4 to 6). What the frontend cannot take, such as classes with type parameters, it leaves out.
+The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([command.md](command.md), sections 4 to 6). What the frontend cannot take, such as plain data with a list in a field, it leaves out.
 
 ## 1. Files
 
@@ -14,6 +14,7 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
 | libraries/types.mjs | what TypeScript knows of a type and has no function for: a type with other types for its parameters, and whether a value can fit it for some of them | forms |
 | libraries/generics.mjs | what a type parameter stands for | forms |
+| libraries/choices.mjs | the types that a class with type parameters is described for: which choices are the same one, the name of each, and the one of the bare name | forms |
 | libraries/forms.mjs | the form of one type in each direction: text, conversion, values, or what is known about a type without a form | which signature is taken |
 | libraries/origins.mjs | which inputs a result can come from, and which inputs are owned for that reason | facts |
 | libraries/inputs.mjs | the places of the inputs of one signature, and whether it can be called with the object that the output calls with | forms |
@@ -93,7 +94,7 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | union | one signature for each part | a union, if the parts can be told apart: text, number, truth value, bytes, list, function, one kind of object without a constructor signature. Bytes and a list of a type parameter cannot, because the parameter can be `uint8`. |
 | type parameter without a bound, or with `{}` | the type parameter | the type parameter |
 | type parameter of a function with another bound | the bound | the bound |
-| type parameter of a class with another bound | left out | the bound |
+| type parameter of a class, if all parameters of the class have another bound | left out | the bound |
 | a type that TypeScript computes, such as `T extends true ? A : B` or `T[K]`, if it depends on a type parameter of a class or on an open one | left out | the smallest type that TypeScript knows for all cases: `A \| B` |
 | tuple, `bigint`, `symbol`, object with any keys, function with several signatures | left out | left out |
 
@@ -109,9 +110,20 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 
 **Classes.** Constructors, static methods, methods, fields and accessors. A field is read with a function without inputs, and written with one that takes the value if it is not `readonly`. `asBase()` gives the same object as its base class, and an object that is a promise and has members of its own, `Promise<T> & { … }`, as a `Task<T>`. A class whose name is not imported has no constructor in the description. `this` as a result is the class itself.
 
+**Classes and interfaces with type parameters.** The program cannot choose the types of such a class. So it is described for the types that the package names, as a class of its own without type parameters: `Box<string>` is `Box_string`. TypeScript puts the types into the members, and their forms follow from that.
+
+- **When.** If one of the type parameters has no bound. If all of them have one, as in `Moment<Valid extends boolean>`, there is one class for all choices, because every result fits the bounds. A result `List<Valid>` of such a class is a `List_boolean`, and its constructor makes the object for the bounds.
+- **The bare name.** `import { Request }` and `new Store()` mean the choice where each type parameter is its default, else its bound, else `unknown`. This class has the name of the declaration, also where the package writes the same types out.
+- **Other choices.** The name gets the short name of each type behind it, up to the last one that is not that of the bare name: `Store_string_float64` for `Store<string, number>`, `Answer_User` for `Answer<User>`, `Box_string_list` for `Box<string[]>`. A type without a name is `object`, `function`, `tuple` or `union`: `Request_object_Body` for `Request<{ id: string }, Body>`. If this part is longer than 60 characters, it is `other`. A name that is taken gets a number, as every other one. A program can import it, if something that it uses needs it. In a finding the class has this name, and the name in the library is the type of TypeScript: `Request<{ id: string; }, Body>`.
+- **The same class.** Two choices with the same types are one class, through whatever import, function or alias they come. Two types without a name are the same if they have the same fields with the same types and each one fits the other. `any` is `unknown` here, because both are an `Unknown` in the program: a `Box<any>` is a `Box`.
+- **Different choices** are two classes, and nothing converts one to the other. TypeScript lets a `Box<string>` be a `Box<unknown>`, and a `Box<any>` be a `Box<string>`. Here an input with one of them does not take the other. It is refused, and never read with the wrong types.
+- **Classes that contain themselves.** `next(): Node<T>` is the class itself. `next(): Node<Node<T>>` is a new class each time, without an end. So a type with more than five types inside of each other is left out with the reason `types inside of each other without an end`.
+- **Base classes.** `asBase()` gives the base class with the types of this choice: for `class Names extends List<string>` it is `List_string`.
+- **Constructors and static methods.** Only the class of the bare name has a constructor and static methods, because the program imports them by this name. A `new Store()` has `unknown` where nothing else is known, so its `set` takes an `Unknown`. A static method that names a type parameter of its own, `of<T>(value: T): Box<T>`, is left out, like every function whose result is a class for a type that the caller chooses. The program cannot say `Box<T>`, and `new Box<string>()` is SIG03. A function without such an input, `make<T>(): Box<T>`, gives the choice for the default.
+
 **Absence and type parameters.** `get(key: K): V | undefined` gives `V | null`. If `V` is itself `string | null`, both kinds of absence are one. That is so in TypeScript too, where `V | undefined` is then one union, so the description loses nothing. `Unknown` can be empty itself, so `{} | undefined` is `Unknown`. If `V` is `Unknown`, the backend keeps the outer absence apart (section 7 of [values.md](values.md)).
 
-**Type parameters.** A class with `K extends string` can be a `Store<"a" | "b">` of the library. Its type here has no place for `"a" | "b"`, so a method cannot take a `K`. A parameter that no used input mentions stands for its default, else for its bound, else for `unknown`. So `setTimeout<T = void>(delay)` gives `Task<void>`. What a parameter of a function stands for is put into the types of the inputs and the result before their forms are asked for, so TypeScript computes them: `addDays<D extends Date>(date: D | string)` takes a `Date`, and a result `Answer<T>` with `T = null` is an `Answer<null>`. `instantiate` in types.mjs does it.
+**Type parameters.** A class whose only parameter is `K extends string` can be a `Store<"a" | "b">` of the library. Its type here has no place for `"a" | "b"`, so a method cannot take a `K`. A parameter that no used input mentions stands for its default, else for its bound, else for `unknown`. So `setTimeout<T = void>(delay)` gives `Task<void>`. What a parameter of a function stands for is put into the types of the inputs and the result before their forms are asked for, so TypeScript computes them: `addDays<D extends Date>(date: D | string)` takes a `Date`, and a result `Answer<T>` with `T = null` is an `Answer<null>`. `instantiate` in types.mjs does it.
 
 ## 5. The inputs of a signature
 

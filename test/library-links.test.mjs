@@ -43,15 +43,15 @@ test("the links of packages do on Node what a direct call does", async context =
     const [, , second] = await texts(make + "split(text: string): Token_Object[];", "ab cd");
     assert.equal(await texts(show("Token_Object"), second, { upper: true, limit: 3 }), "CD@");
     assert.deepEqual([await texts("Token_Object.at(): float64 | null;", second), await texts("Token_Object.kind(): string;", second)], [3, "word"]);
-    // A generic class, whose member gives the object itself.
-    const store = await texts("Store.constructor(first: V);", 1), seen = [];
-    assert.equal(await texts("Store.set(key: K, value: V): Store<K, V>;", store, "b", 2), store);
-    await texts("Store.each(call: owned<(value: V, key: K) => void>): void;", store, (value, key) => { seen.push([key, value]); });
-    assert.deepEqual([await texts("Store.get(this: owned<Store<K, V>>, key: K): V | null;", store, "b"), await texts("Store.get(this: owned<Store<K, V>>, key: K): V | null;", store, "c")], [2, null]);
+    // A class with type parameters, whose member gives the object itself.
+    const store = await texts("Store.constructor(first: Unknown);", 1), seen = [];
+    assert.equal(await texts("Store.set(key: Unknown, value: Unknown): Store;", store, "b", 2), store);
+    await texts("Store.each(call: owned<(value: Unknown, key: Unknown) => void>): void;", store, (value, key) => { seen.push([key, value]); });
+    assert.deepEqual([await texts("Store.get(key: Unknown): Unknown;", store, "b"), await texts("Store.get(key: Unknown): Unknown;", store, "c")], [2, null]);
     assert.deepEqual([seen, await texts("Store.size(): float64;", store), await texts("Store.label(): string | null;", store)], [[["first", 1], ["b", 2]], 2, null]);
     await texts("Store.label(value: string | null): void;", store, "x");
     assert.equal(await texts("Store.label(): string | null;", store), "x");
-    assert.equal((await texts("Store.static named(name: string): Store<string, string>;", "n")).get("first"), "n");
+    assert.equal((await texts("Store.static named(name: string): Store_string_string;", "n")).get("first"), "n");
     // CommonJS: the module is the class.
     const options = { html: true, highlight: (text, language) => language + ":" + text }, made = await page("Page.constructor(options: owned<Options>);", options);
     assert.equal(await page("Page.render(source: string): string;", made, "<a>"), "<p>text:<a></p>");
@@ -87,7 +87,7 @@ test("the links of Node's modules work on Node", async context => {
     assert.equal(await call("crypto", "hash(algorithm: string, data: Slice<uint8>): string;", "md5", data), "49f68a5c8493ec2c0bf489821c21fc3b");
     assert.equal((await call("crypto", "randomBytes(size: float64): uint8[];", 5)).count, 5);
     assert.deepEqual(await settle(await call("timers/promises", "setTimeout(delay: float64): Task<void>;", 1)), { ok: true, value: undefined });
-    const run = await call("child_process", "spawnSync(command: string, args: Slice<string>, options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns_Object<string>;",
+    const run = await call("child_process", "spawnSync(command: string, args: Slice<string>, options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns_string_Object;",
         process.execPath, ["-p", "1 + 1"], { encoding: "utf8" });
-    assert.deepEqual([await carrier.call("node:child_process", "SpawnSyncReturns_Object.stdout(this: owned<SpawnSyncReturns_Object<T>>): T;", [run]), await carrier.call("node:child_process", "SpawnSyncReturns_Object.status(): float64 | null;", [run])], ["2\n", 0]);
+    assert.deepEqual([await carrier.call("node:child_process", "SpawnSyncReturns_string_Object.stdout(): string;", [run]), await carrier.call("node:child_process", "SpawnSyncReturns_string_Object.status(): float64 | null;", [run])], ["2\n", 0]);
 });
