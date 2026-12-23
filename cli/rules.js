@@ -17,10 +17,12 @@ const inputFields = {
     calls: value => listOf(oneOf(...times))(value) && new Set(value).size === value.length,
     requires, values: listOf(value => Object.hasOwn(stated, typeof value)),
 };
+// An input of a function that the operation gives.
+const placeFields = { accepts: inputFields.accepts, calls: inputFields.calls };
 const part = value => Array.isArray(value) && value.every(word => typeof word === "string") && (value[0] === "nothing" ? value.length === 1
     : value[0] === "parameter" ? value.length === 2 : value[0] === "loan" && value.length === 3 && ["read", "mut"].includes(value[2]));
 const wholeFields = {
-    fails: truth, ends: truth, reenters: truth, thread, requires, inputs: Array.isArray, receiver: record,
+    fails: truth, ends: truth, reenters: truth, thread, requires, inputs: Array.isArray, result: Array.isArray, receiver: record,
     category: oneOf("value", "owner", "handle", "view"), identity: truth, sendable: truth, shareable: truth, contains: listOf(part),
 };
 
@@ -41,6 +43,7 @@ export function rulesOf(text, path) {
         test(row, wholeFields, where);
         if (row.receiver !== undefined) test(row.receiver, inputFields, "receiver of " + where);
         for (const [position, input] of (row.inputs ?? []).entries()) test(input, inputFields, "input " + position + " of " + where);
+        for (const [position, place] of (row.result ?? []).entries()) test(place, placeFields, "place " + position + " of the result of " + where);
     }
     return rules;
 }
@@ -59,12 +62,12 @@ function condition(api, project, id, subject, position, value) {
 
 const word = value => typeof value === "boolean" ? value ? "yes" : "no" : value;
 
-// `subject` is "input", or "receiver" with the position 0.
+// `subject` is "input", "result", or "receiver" with the position 0.
 function input(api, project, id, subject, position, row) {
     for (const name of ["keeps", "escapes", "accepts"]) if (row[name] !== undefined) api.stateFact(project, id, subject, position, name, word(row[name]));
     if (row.writes !== undefined) api.stateWrites(project, id, subject, position, ...row.writes);
     if (row.requires !== undefined) condition(api, project, id, subject, position, row.requires);
-    if (row.calls !== undefined) api.stateCalls(project, id, position, ...times.map(name => row.calls.includes(name)));
+    if (row.calls !== undefined) api.stateCalls(project, id, subject, position, ...times.map(name => row.calls.includes(name)));
     for (const value of row.values ?? []) api[stated[typeof value]](project, id, position, value);
 }
 
@@ -72,7 +75,7 @@ function input(api, project, id, subject, position, row) {
 export function stateRules(api, project, { instance, module }, text, rules) {
     api.nameItems(project, instance, module, text);
     for (const name of Object.keys(rules)) api.nameItem(project, name, idOf(instance, module, name));
-    for (const [name, { thread, requires, receiver, inputs = [], contains = [], ...facts }] of Object.entries(rules)) {
+    for (const [name, { thread, requires, receiver, inputs = [], result = [], contains = [], ...facts }] of Object.entries(rules)) {
         const id = idOf(instance, module, name);
         for (const [fact, value] of Object.entries(facts)) api.stateFact(project, id, "whole", 0, fact, word(value));
         if (requires !== undefined) condition(api, project, id, "whole", 0, requires);
@@ -80,5 +83,6 @@ export function stateRules(api, project, { instance, module }, text, rules) {
         for (const [part, name = null, access = null] of contains) api.stateContains(project, id, part, name, access);
         if (receiver !== undefined) input(api, project, id, "receiver", 0, receiver);
         for (const [position, row] of inputs.entries()) input(api, project, id, "input", position, row);
+        for (const [position, row] of result.entries()) input(api, project, id, "result", position, row);
     }
 }

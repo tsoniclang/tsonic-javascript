@@ -227,6 +227,8 @@ A native file gets the values of the program as they are ([embedding](https://gi
       build.test.mjs          `build`: settings, patterns, output, libraries, hints
       describe.test.mjs       the calls for an answer and the comparison of links, with a stand-in for the compiler
       npm.test.mjs            programs that use functions of Node and of packages, compiled and run
+      callbacks.test.mjs      the same for functions that a package gets and gives
+      support/packages.mjs    a project with packages for these tests
       foreign.test.mjs        native files and their rules
       cli.test.mjs            publishing, the declarations of the package
 

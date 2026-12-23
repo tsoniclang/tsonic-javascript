@@ -85,7 +85,7 @@ export class Forms {
         if (new Set(kinds.map(kind => kind === "error" ? "object" : kind)).size !== kinds.length) return refuse("a union of types that cannot be told apart");
         const sorted = forms.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
         return { text: sorted.map(grouped).join(" | "), kind: "union", convert: { kind: "union", of: sorted.map(form => ({ test: form.kind, form: form.convert })) },
-            calls: sorted.some(form => form.calls === true), copy: sorted.every(form => form.copy), values: null };
+            calls: sorted.some(form => form.calls === true), places: sorted.some(form => form.places !== undefined) ? sorted.flatMap(form => form.places ?? []) : undefined, copy: sorted.every(form => form.copy), values: null };
     }
 
     #takeOne(type, at) {
@@ -101,7 +101,7 @@ export class Forms {
         const settled = this.#settled(type);
         if (settled !== null) {
             const made = this.take(settled, inside(at, "value"));
-            return made.text === null ? made : { text: "Task<" + made.text + ">", kind: "promise", convert: { kind: "task", of: made.convert }, copy: false };
+            return made.text === null ? made : { text: "Task<" + made.text + ">", places: made.places, kind: "promise", convert: { kind: "task", of: made.convert }, copy: false };
         }
         if (type.getCallSignatures().length > 0) return this.#functionFrom(type, at);
         return this.handle(type, at);
@@ -118,7 +118,7 @@ export class Forms {
         if (item.text === null) return item;
         if (["void", "never"].includes(item.kind)) return refuse("a list of nothing");
         const own = grouped(item) + "[]";
-        return { text: !input ? own : item.calls ? "owned<" + own + ">" : "Slice<" + held(item) + ">", held: own, calls: item.calls, kind: "list", convert: { kind: "list", of: item.convert }, copy: false };
+        return { text: !input ? own : item.calls ? "owned<" + own + ">" : "Slice<" + held(item) + ">", held: own, calls: item.calls, places: item.places, kind: "list", convert: { kind: "list", of: item.convert }, copy: false };
     }
 
     // An object of the library. The program has a name for it, and reads and changes it with functions.
@@ -241,7 +241,8 @@ export class Forms {
             if (made.text === null || ["void", "never", "promise"].includes(made.kind)) break;
             const name = names.has(item.name) ? "input" + index : item.name;
             names.add(name);
-            inputs.push({ name, form: made, rest });
+            // The program can keep a function that it gets, and so can the library.
+            inputs.push({ name, form: made.places === undefined ? made : { ...made, text: "owned<" + made.text + ">" }, rest });
         }
         const result = signature.getReturnType(), given = parts(result).filter(part => !has(part, F.Undefined | F.Void | F.Never | F.Any | F.Unknown)), results = [];
         if (has(result, F.Never)) results.push({ text: "never", convert: same });
@@ -264,7 +265,8 @@ export class Forms {
         });
     }
 
-    // A function that the library gives. The inputs that can be left out are left out.
+    // A function that the library gives. The inputs that can be left out are left out. `places` has a row for each input of
+    // it and of the functions that it gives, in the order of the text: whether the library gets a function there. Only a form with a function in it has places.
     #functionFrom(type, at) {
         const [signature, another] = type.getCallSignatures();
         if (another !== undefined) return refuse("a function with several signatures");
@@ -275,12 +277,13 @@ export class Forms {
         for (const item of places.slice(0, fewest(places))) {
             const made = this.giveSingle(item.type, inside(at, item.name), false);
             if (made.text === null) return refuse("a function with an input that has no form");
-            inputs.push({ name: item.name, form: made });
+            inputs.push({ name: item.name, form: made.calls === true ? { ...made, text: "owned<" + made.text + ">" } : made });
         }
         const result = this.take(signature.getReturnType(), inside(at, "result"));
         if (result.text === null) return refuse("a function whose result is " + result.reason);
         const { texts, text } = ofLibrary(inputs.map(({ name, form }) => ({ ...form, name })), result, at.generics.open.map(item => item.name));
         return { text: "(" + inputs.map((item, index) => item.name + ": " + texts[index]).join(", ") + ") => " + text, kind: "function", copy: true,
+            places: [...inputs.map(item => item.form.calls === true), ...result.places ?? []],
             convert: { kind: "function", inputs: inputs.map(item => item.form.convert), rest: false, result: result.convert } };
     }
 

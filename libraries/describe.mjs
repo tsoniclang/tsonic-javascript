@@ -31,6 +31,9 @@ const values = (id, index, list) => (list ?? []).map(value => [stated[typeof val
 const operation = (id, thread) => [["stateRequires", id, "whole", 0, "nothing", null], ["stateThread", id, thread, 0]];
 const lent = (id, index, item) => /^\(?(?:owned<|(?:string|float64|boolean|null| \| )+\)?$)/.test(item.text) ? [] : [["stateFact", id, "input", index, "escapes", "no"]];
 
+// A library can call a function at any time and any number of times, on the thread of the program, and its errors can be handled.
+const callable = (id, subject, position) => [["stateCalls", id, subject, position, true, true, true, false, true], ["stateFact", id, subject, position, "accepts", "native"]];
+
 class Description {
     objects = new Set();
     #modules = new Map();
@@ -149,8 +152,9 @@ class Description {
         if (result.text === "never") facts.push(["stateFact", id, "whole", 0, "ends", "no"]);
         for (const [index, item] of call.inputs.entries()) {
             facts.push(...values(id, index, item.values), ...item === origin ? [["stateFact", id, "input", index, "escapes", "result"]] : lent(id, index, { text: texts[index] }));
-            if (item.calls === true) facts.push(["stateCalls", id, index, true, true, true, false, true], ["stateFact", id, "input", index, "accepts", "native"]);
+            if (item.calls === true) facts.push(...callable(id, "input", index));
         }
+        for (const [place, called] of (result.places ?? []).entries()) if (called) facts.push(...callable(id, "result", place));
         row.links.push({ id, kind, access, owner: owner?.name ?? null, name, signature: call.signature,
             types: call.inputs.map(item => [...item.types.map(type => this.#typeText(type)), ...item.absent === undefined ? [] : [item.absent]]), inputs: call.inputs.map(item => item.convert), result: result.convert });
         return id;

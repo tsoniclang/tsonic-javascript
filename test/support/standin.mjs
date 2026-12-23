@@ -92,9 +92,9 @@ export class StandIn {
     stateFact(id, subject, position, fact, value) { this.#state(id, fact, subject, position, null, value); }
     stateRequires(id, subject, position, condition, text) { this.#state(id, "requires", subject, position, null, condition, text); }
     stateThread(id, place, position) { this.#state(id, "thread", "whole", 0, null, place, position); }
-    stateCalls(id, position, ...flags) {
+    stateCalls(id, subject, position, ...flags) {
         assert.ok(flags.length === 5 && flags.every(flag => typeof flag === "boolean"));
-        this.#state(id, "calls", "input", position, null, ...flags);
+        this.#state(id, "calls", subject, position, null, ...flags);
     }
     stateContains(id, ...rest) { this.#state(id, "contains", ...rest); }
 

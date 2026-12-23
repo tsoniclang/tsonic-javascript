@@ -1,30 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { compile, exercise, execute, run, sandbox, text } from "./support/project.mjs";
+import { exercise, execute, run, text } from "./support/project.mjs";
+import { built, project } from "./support/packages.mjs";
 
 // Programs that call functions of Node and of packages. The real compiler checks and writes them, and Node runs them.
-
-// A project with the types of Node and with packages: { name: { types, code } }.
-function project(packages = {}) {
-    const cwd = sandbox();
-    mkdirSync(join(cwd, "node_modules"));
-    symlinkSync(resolve("node_modules/@tsonic/host/node_modules/@types"), join(cwd, "node_modules/@types"));
-    for (const [name, { types, code }] of Object.entries(packages)) {
-        const at = join(cwd, "node_modules", name);
-        mkdirSync(at, { recursive: true });
-        writeFileSync(join(at, "package.json"), JSON.stringify({ name, version: "1.0.0", type: "module", exports: { types: "./index.d.ts", default: "./index.js" } }));
-        writeFileSync(join(at, "index.d.ts"), types);
-        writeFileSync(join(at, "index.js"), code);
-    }
-    return cwd;
-}
-function built(packages, source, names, options) {
-    const cwd = project(packages);
-    writeFileSync(join(cwd, "main.ts"), source);
-    return compile({}, { cwd, names, ...options });
-}
 
 test("a program uses functions of Node", () => {
     const output = built({}, `
@@ -353,43 +334,6 @@ test("values are converted on their way into a library and back", () => {
     `);
 });
 
-test("a function of a library outlives the variables it was made with", () => {
-    const makers = {
-        types: `export declare function log(name: string, loud: boolean): (text: string) => string;
-            export declare function both(lists: string[], more: readonly string[]): () => string;
-            export declare function add(first: number): (second: number, name: string) => (third: number) => string;
-            export declare function maybe(yes: boolean): (() => string) | undefined;
-            export declare function all(count: number): (() => number)[];
-            export declare class Source { reader(prefix: string): () => string; get<T>(value: T, other: T): T; next: () => number; }
-            export declare function open(name: string): Source;`,
-        code: `export const log = (name, loud) => text => name + ":" + (loud ? text.toUpperCase() : text);
-            export const both = (lists, more) => () => [...lists, ...more].join();
-            export const add = first => (second, name) => third => name + (first + second + third);
-            export const maybe = yes => yes ? () => "yes" : undefined;
-            export const all = count => Array.from({ length: count }, (_, index) => () => index);
-            class Source { count = 0; constructor(name) { this.name = name; this.next = () => { this.count += 1; return this.count; }; }
-                reader(prefix) { return () => prefix + this.name; } get(value) { return value; } }
-            export const open = name => new Source(name);`,
-    };
-    const output = built({ makers }, `
-        import { add, all, both, log, maybe, open } from "makers";
-        function logger(): (text: string) => string { const name = "a"; return log(name, true); }
-        function reader(): () => string { const source = open("s"); return source.reader("p"); }
-        export function logged(): string { const call = logger(); return \`\${call("x")}\${call("y")}\`; }
-        export function read(): string { const call = reader(); return \`\${call()}\${open("t").reader("q")()}\`; }
-        export function lists(): string { const own: string[] = ["a"]; const more: string[] = ["b", "c"]; const call = both(own, more); return call(); }
-        export function added(): string { const step = add(1); const last = step(2, "n"); return last(4); }
-        export function some(yes: boolean): string { const call = maybe(yes); return call === null ? "no" : call(); }
-        export function sum(): float64 { const calls = all(4); let total: float64 = 0; for (const call of calls) total += call(); return total; }
-        export function same(): string { return open("s").get<string>("a", "b"); }
-        export function next(): float64 { const source = open("s"); source.next(); return source.next(); }
-    `, ["logged", "read", "lists", "added", "some", "sum", "same", "next"]);
-    exercise(output, `
-        assert.deepEqual([api.logged(), api.read(), api.lists(), api.added(), api.some(true), api.some(false), api.sum(), api.same(), api.next()],
-            ["a:Xa:Y", "psqt", "a,b,c", "n7", "yes", "no", 6, "a", 2]);
-    `);
-});
-
 test("a value of any type is an Unknown, and the program asks what it is", () => {
     const values = {
         types: `export declare function get(name: string): any;
@@ -435,83 +379,6 @@ test("everything that a library throws is an error of the program", () => {
         }
         assert.equal(api.handled(), true);
     `);
-});
-
-test("a library calls the functions of a program", () => {
-    const calls = {
-        types: `export declare function map<T, U>(list: readonly T[], call: (item: T, index: number, list: T[]) => U): U[];
-            export declare function inner(call: (text: string, again: (text: string) => string) => string): string;
-            export declare function nested(call: (depth: number) => string): string;
-            export declare function pass(value: string, call: (value: string, next: (value: string) => void) => void): string;
-            export declare function all(calls: (() => string)[]): string;
-            export declare function keep(call: () => string): void;
-            export declare function kept(): string;
-            export declare function tried(call: () => void): string;
-            export declare function again(depth: number): string;`,
-        code: `export const map = (list, call) => list.map(call);
-            export const inner = call => call("a", text => text + "!");
-            let deep = null;
-            export const nested = call => { deep = call; return call(3); };
-            export const again = depth => deep(depth);
-            export const pass = (value, call) => { let result = "none"; call(value, next => { result = next; }); return result; };
-            export const all = calls => calls.map(call => call()).join();
-            let held; export const keep = call => { held = call; }; export const kept = () => held();
-            export const tried = call => { try { call(); return "none"; } catch (error) { return error.message; } };`,
-    };
-    const output = built({ calls }, `
-        import { again, all, inner, keep, kept, map, nested, pass, tried } from "calls";
-        export function doubled(): float64 { let sum: float64 = 0; for (const n of map<float64, float64>([1, 2, 3], (n, index, list) => n * 2 + index)) sum += n; return sum; }
-        export function named(end: string): string { const tail = end.trim(); return map<string, string>(["a", "b"], move((x, index, list) => \`\${x}\${tail}\`)).join(","); }
-        export function library(): string { return inner((text, call) => call(call(text))); }
-        // The library calls the function again before the first call has returned.
-        export function deep(): string { return nested((depth) => { if (depth === 0) return "."; const before = \`<\${depth}\`; const inside = again(depth - 1); return \`\${before}\${inside}>\`; }); }
-        export function passed(): string { return pass("a", (value, next) => { next(\`\${value}b\`); }); }
-        export function list(): string { return all([() => "a", () => "b"]); }
-        function store(text: string): void { const own = text.trim(); keep(move(() => own)); }
-        export function later(): string { store(" x "); return \`\${kept()}\${kept()}\`; }
-        export function failed(): string { return tried(() => { throw new Error("bad"); }); }
-    `, ["doubled", "named", "library", "deep", "passed", "list", "later", "failed"]);
-    exercise(output, `
-        assert.deepEqual([api.doubled(), api.named(" z "), api.library(), api.deep(), api.passed(), api.list(), api.later(), api.failed()],
-            [15, "az,bz", "a!!", "<3<2<1.>>>", "ab", "a,b", "xx", "bad"]);
-    `);
-    // What the function captures is only read, and a function that the library can keep owns it.
-    const refused = (body, reject) => built({ calls }, 'import { keep, tried } from "calls"; export function go(text: string): void { const own = text.trim(); let count: int32 = 0; ' + body + " }", ["go"], { reject });
-    refused("tried(() => { count += 1; });", /ARROW02/);
-    refused("tried(move(() => { count += 1; }));", /ARROW02/);
-    refused("keep(() => own);", /ORIGIN02/);
-});
-
-test("a library calls an async function of a program again while it waits", () => {
-    const both = {
-        types: `export declare function both(call: (name: string) => Promise<string>): Promise<string>;
-            export declare function wait(turns: number): Promise<void>;`,
-        code: `export const wait = async turns => { for (let turn = 0; turn < turns; turn += 1) await null; };
-            export const both = async call => { const first = call("a"), second = call("b"); return [await second, await first].join(); };`,
-    };
-    const output = built({ both }, `
-        import { both, wait } from "both";
-        export async function main(end: owned<string>): Task<string> {
-            const tail = end.trim();
-            return await both(move(async (name: string) => {
-                const own = tail;
-                const seen = name.trim();
-                await wait(name === "a" ? 6 : 2);
-                return \`\${seen}\${own}\`;
-            }));
-        }
-    `, ["main"]);
-    exercise(output, `
-        const answer = await new Promise((resolve, reject) => api.main("!").take(({ ok, value }) => ok ? resolve(value) : reject(value)));
-        assert.equal(answer, "b!,a!");
-    `);
-    built({ both }, `
-        import { both, wait } from "both";
-        export async function go(end: owned<string>): Task<string> {
-            const tail = end.trim();
-            return await both(move(async (name: string) => { await wait(1); return tail; }));
-        }
-    `, ["go"], { reject: /SUSPEND03/ });
 });
 
 test("a function is a value, and the function that calls the library is written once in a module", () => {

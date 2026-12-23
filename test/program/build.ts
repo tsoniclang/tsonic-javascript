@@ -14,7 +14,7 @@ import { Application, type BodyForm, Closure, Instance, ordinaryForm, sequenceFo
 import { ArmPart, ClassForm, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@core/layout";
 import { ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@core/signature";
-import { ExternalRules, OperationRule, type ParameterRule } from "@source/external";
+import { ExternalRules, InputRules, OperationRule, type ParameterRule, type PlaceRule } from "@source/external";
 import type { ModuleKey } from "@source/project";
 import type { Node } from "@syntax/node";
 import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindMutex, kindNominal, kindShared,
@@ -298,7 +298,7 @@ export function module(builder: mut<Builder>, name: string): void {
 // A function that a module of the platform supplies. The inputs of the draft are its inputs.
 export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, type: uint32, mode: uint32): uint32 {
     const header = signature(builder, draft, type, mode);
-    const rules = new ExternalRules(name, false, new OperationRule(false, true, true, null, null), null, createList<ParameterRule>());
+    const rules = new ExternalRules(name, false, new OperationRule(false, true, true, null, null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
     const position = builder.rows.externals.count();
     const named = definition(builder, name);
     builder.rows.externals.append(new External(named, new Application(null, new Run<TypeRow>(0, 0)), header, move(rules)));
