@@ -40,7 +40,7 @@ export function tick(pixel: mut<Pixel>): int32 {
 npx tsonic-js build
 ```
 
-The compiler reads the files that the named one imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. For a module of Node or a package of npm it reads the types: `import { readFileSync } from "node:fs"` needs the package `@types/node`. What such a library has and Tsonic cannot use yet, for example a class with type parameters, is refused at the call with the reason.
+The compiler reads the files that the named one imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. The libraries [`@tsonic/node-js`](https://github.com/tsoniclang/node-js) and [`@tsonic/globals-js`](https://github.com/tsoniclang/globals-js) have modules of Node and `console`, `Math` and `Date`. For any other module of Node or package of npm the compiler reads the types: `import { readFileSync } from "node:fs"` needs the package `@types/node`. What such a library has and Tsonic cannot use, for example a class with type parameters, is refused at the call with the reason.
 
 The folder `out/js` has the module and `manifest.json`, which names the exported functions. Save this as `call.mjs` and run it with `node call.mjs`:
 
