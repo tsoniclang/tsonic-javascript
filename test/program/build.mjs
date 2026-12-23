@@ -32,15 +32,28 @@ class Code {
     constantPlace(constant, type, ...steps) { return [{ constant, type }, ...steps]; }
     place([root, ...steps]) {
         let type = root.type ?? this.types[root];
-        for (const [kind, first, next] of steps) {
+        for (const [kind, first, next, step] of steps) {
             type = next ?? first;
             if (kind === "field") client.fieldStep(this.draft, first, next);
             else if (kind === "element") client.elementStep(this.draft, first, next);
             else if (kind === "constant") client.constantStep(this.draft, first, next);
             else if (kind === "arm") client.armStep(this.draft, first);
+            else if (kind === "shared") {
+                for (const [member, position] of next) client.memberField(this.draft, member, position);
+                client.sharedStep(this.draft, first, type = step);
+            }
             else client.targetStep(this.draft, first);
         }
         return root.type === undefined ? client.place(this.draft, root, type) : client.constantPlace(this.draft, root.constant, type);
+    }
+
+    stop() { client.stops(this.draft); }
+    unpack(value, parts) { for (const slot of parts) client.part(this.draft, slot); client.unpacks(this.draft, value); return parts; }
+    // `named` has pairs of a position and a slot.
+    unpackList(value, { width, named, count = -1, skipped = -1, tail = -1 }) {
+        for (const [position, slot] of named) client.namedPart(this.draft, position, slot);
+        client.width(this.draft, width);
+        client.unpacksList(this.draft, value, count + 1, skipped + 1, tail + 1);
     }
 
     move(result, place) { client.moves(this.draft, result, this.place(place)); return result; }
@@ -241,6 +254,7 @@ export class Program {
     }
     union(...arms) { for (const arm of [...arms].sort((a, b) => a - b)) client.typeItem(this.builder, arm); return client.union(this.builder); }
     array(element, length) { return client.array(this.builder, element, length); }
+    list(element) { return client.growing(this.builder, element); }
     shared(payload) { return client.shared(this.builder, payload); }
     sequence(payload) { return client.sequence(this.builder, payload); }
     task(payload) { return client.task(this.builder, payload); }
@@ -321,4 +335,6 @@ export const element = (index, type) => ["element", index, type];
 // An element whose index is a constant.
 export const fixed = (constant, type) => ["constant", constant, type];
 export const arm = type => ["arm", type];
+// The field with this name in the member that is active. `members` has pairs of a type and a position.
+export const shared = (name, type, members) => ["shared", name, members, type];
 export const target = type => ["target", type];

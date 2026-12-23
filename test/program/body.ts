@@ -6,13 +6,14 @@ import { BuiltInTarget, Call, SlotTarget, type Target, ValueTarget } from "@core
 import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade, builtWeaken } from "@types/operations";
 import { Arithmetic, Bound, Compare, Convert, Not, Test, Unary } from "@core/compute";
 import type { Constant } from "@core/constant";
-import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
+import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, ReturnExit, Scope, Start, Stop, ThrowExit, Yield } from "@core/control";
 import { Edge, type EdgeWay, wayClosed, wayCompleted, wayFailed, wayLeft, wayNo, wayReleased, wayYes } from "@core/edge";
 import { Block } from "@core/block";
 import type { ClosureKey, DeliveryKey, ExternalKey, InstanceKey, ModuleConstantKey } from "@core/key";
 import { LoopMark, ScopeMark } from "@core/marks";
 import { type Operation, OperationRow } from "@core/operation";
-import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
+import { NamedElement, OtherElements, Unpack, UnpackList } from "@core/parts";
+import { ArmStep, ElementStep, FieldStep, MemberField, SharedStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Pin, Unpin, Write } from "@core/transfer";
 import { always, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, ReleaseList, type ReleaseListId,
@@ -38,6 +39,10 @@ export class Draft {
     steps: IdList<Step>;
     taken: IdList<Taken>;
     captured: IdList<Capture>;
+    members: IdList<MemberField>;
+    parts: IdList<Slot>;
+    named: IdList<NamedElement>;
+    width: uint32;
     inputSlots: IdList<Slot>;
     captureSlots: IdList<Slot>;
     // The scopes that are written now.
@@ -77,6 +82,10 @@ export class Draft {
         this.steps = new IdList<Step>();
         this.taken = new IdList<Taken>();
         this.captured = new IdList<Capture>();
+        this.members = new IdList<MemberField>();
+        this.parts = new IdList<Slot>();
+        this.named = new IdList<NamedElement>();
+        this.width = 0;
         this.inputSlots = new IdList<Slot>();
         this.captureSlots = new IdList<Slot>();
         this.operations = new IdList<OperationRow>();
@@ -122,6 +131,14 @@ export function constantStep(draft: mut<Draft>, index: uint32, type: uint32): vo
     draft.steps.append(draft.code.steps.add(new ElementStep(new Id<Constant>(index), typeAt(type))));
 }
 export function armStep(draft: mut<Draft>, type: uint32): void { draft.steps.append(draft.code.steps.add(new ArmStep(typeAt(type)))); }
+export function memberField(draft: mut<Draft>, member: uint32, position: uint32): void {
+    draft.members.append(draft.code.members.add(new MemberField(typeAt(member), position)));
+}
+export function sharedStep(draft: mut<Draft>, name: string, type: uint32): void {
+    const members = draft.code.pool.run(draft.members);
+    draft.members.clear();
+    draft.steps.append(draft.code.steps.add(new SharedStep(name, typeAt(type), members)));
+}
 export function targetStep(draft: mut<Draft>, type: uint32): void {
     draft.steps.append(draft.code.steps.add(new TargetStep(typeAt(type))));
 }
@@ -267,8 +284,29 @@ export function testsArm(draft: mut<Draft>, result: uint32, source: uint32, arm:
     let arms = new IdList<TypeRow>();
     if (arm !== null) arms.append(typeAt(arm));
     const run = draft.code.pool.run(arms);
-    add(draft, new Test(slotAt(result), placeAt(source), run));
+    add(draft, new Test(slotAt(result), placeAt(source), run, null));
 }
+
+export function stops(draft: mut<Draft>): void { add(draft, new Stop()); }
+
+export function part(draft: mut<Draft>, slot: uint32): void { draft.parts.append(slotAt(slot)); }
+export function unpacks(draft: mut<Draft>, value: uint32): void {
+    const parts = draft.code.pool.run(draft.parts);
+    draft.parts.clear();
+    add(draft, new Unpack(slotAt(value), parts));
+}
+export function namedPart(draft: mut<Draft>, position: uint32, slot: uint32): void {
+    draft.named.append(draft.code.elements.add(new NamedElement(position, slotAt(slot))));
+}
+// A slot that can be missing is one more than its position, or zero. The width was given with `width`.
+export function unpacksList(draft: mut<Draft>, value: uint32, count: uint32, skipped: uint32, tail: uint32): void {
+    const named = draft.code.pool.run(draft.named);
+    draft.named.clear();
+    const others = new OtherElements(skipped === 0 ? null : slotAt(skipped - 1), tail === 0 ? null : slotAt(tail - 1));
+    const positions = draft.width;
+    add(draft, new UnpackList(slotAt(value), count === 0 ? null : slotAt(count - 1), positions, named, others));
+}
+export function width(draft: mut<Draft>, positions: uint32): void { draft.width = positions; }
 
 export function take(draft: mut<Draft>, value: uint32): void { draft.taken.append(draft.code.taken.add(slotAt(value))); }
 export function takeConstant(draft: mut<Draft>, value: uint32): void { draft.taken.append(draft.code.taken.add(new Id<Constant>(value))); }

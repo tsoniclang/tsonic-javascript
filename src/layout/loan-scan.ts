@@ -8,7 +8,7 @@ import { Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { CallableConstant, type Constant } from "@core/constant";
 import type { DeliveryKey, ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
-import { ElementStep, FieldStep, type Place, type PlaceId, type Taken, TargetStep } from "@core/place";
+import { ElementStep, FieldStep, type Place, type PlaceId, SharedStep, type Taken, TargetStep } from "@core/place";
 import { type Slot, SlotUse, CaptureSlot, temporarySlot } from "@core/slot";
 import { Borrow, Move, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
@@ -152,7 +152,7 @@ export class LoanScan {
             const key = this.keys.constant(at.program.rows.fields.at(field).name);
             this.graph.key(node, key);
         } else {
-            const key = is<ElementStep>(last) ? keyVaries : this.keys.constant("value");
+            const key = is<ElementStep>(last) ? keyVaries : this.keys.constant(is<SharedStep>(last) ? last.name : "value");
             this.graph.key(node, key);
         }
     }

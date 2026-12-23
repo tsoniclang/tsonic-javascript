@@ -1,15 +1,17 @@
 import { Id } from "@base/id";
+import type { IdList } from "@base/id-list";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body, BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
 import { Protect } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
+import type { Parts } from "@core/parts";
 import { type PlaceId, selector } from "@core/place";
 import { type Continuation, Release, type ScopeExit } from "@core/release";
 import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
-import { Inputs, resultOf } from "@core/inputs";
+import { Inputs, partSlots, resultOf } from "@core/inputs";
 import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
@@ -64,6 +66,10 @@ function delayed(code: Verified, outline: Outline, literals: Literals): Uint32Ve
         }
         const other = resultOf(operation);
         if (other !== null) result.replace(other.position, 1);
+        if (is<Parts>(operation)) {
+            const parts = partSlots(rows, operation);
+            for (let part: uint32 = 0; part < parts.count(); part += 1) result.replace(parts.at(part).position, 1);
+        }
         if (!is<Write>(operation)) continue;
         const place = rows.places.at(operation.place);
         const root = place.root;
@@ -178,6 +184,10 @@ export class Homes {
         this.mention(slot, levels, spot);
     }
 
+    private fill(this: mut<Homes>, slots: IdList<Slot>, levels: Levels, id: OperationId): void {
+        for (let position: uint32 = 0; position < slots.count(); position += 1) this.write(slots.at(position), levels, id);
+    }
+
     private operations(this: mut<Homes>, source: Source, levels: Levels, uses: mut<Uses>): void {
         const code: borrow<Verified> = source.code;
         const rows: borrow<BodyRows> = code.body.rows;
@@ -198,6 +208,7 @@ export class Homes {
             if (handler !== null) this.errors.replace(handler.error.position, 1);
             const result = resultOf(operation);
             if (result !== null && !this.literals.has(id)) this.write(result, levels, id);
+            if (is<Parts>(operation)) this.fill(partSlots(rows, operation), levels, id);
             if (is<Write>(operation)) {
                 const target = assigned(source, operation.place);
                 if (target !== null) this.write(target, levels, id);

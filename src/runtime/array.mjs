@@ -19,6 +19,24 @@ export function cutList(list, count, release) {
     if (failed) throw last;
 }
 
+// The elements at these positions, as far as the list has them.
+export function gaps(list, positions) {
+    const result = [];
+    for (const position of positions) if (position < list.length) result.push(list[position]);
+    return result;
+}
+
+// Takes the elements at these positions out of the list. The positions rise.
+export function leaveOut(list, positions) {
+    let next = 0, count = 0;
+    for (let index = 0; index < list.length; index += 1) {
+        if (index === positions[next]) next += 1;
+        else list[count++] = list[index];
+    }
+    list.length = count;
+    return list;
+}
+
 // `copy` gives one more value of its own for each new element. `copy` and `release` are null if there is nothing to do.
 export function resizeList(list, count, value, copy, release) {
     while (list.length < count) list.push(copy === null ? value : copy(value));

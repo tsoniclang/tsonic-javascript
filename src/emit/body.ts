@@ -4,10 +4,11 @@ import type { Block } from "@core/block";
 import { type Build, ClosureBuild } from "@core/build";
 import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
-import { Advance, BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start } from "@core/control";
+import { Advance, BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start, Stop } from "@core/control";
 import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/edge";
 import { rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
+import type { Parts } from "@core/parts";
 import type { SlotId } from "@core/slot";
 import { type Transfer, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
@@ -29,6 +30,7 @@ import { type ExpressionId, integer, member, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import type { Outline } from "@program/outline";
+import { takeApart } from "./parts.js";
 import { operand, Stored, taken } from "./place.js";
 import { Plan } from "./plan.js";
 import { finallyForm } from "./regions.js";
@@ -184,6 +186,7 @@ class Writer {
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
         else if (is<ClosureBuild>(operation)) this.closure(operation);
         else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
+        else if (is<Parts>(operation)) takeApart(this.frame, this.source, this.homes, operation);
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
         else if (is<Advance>(operation)) this.advance(id, operation);
         else if (is<Start>(operation)) start(this.frame, this.source, this.exits, id);
@@ -231,6 +234,7 @@ class Writer {
         else if (is<Loop>(operation)) this.loop(id, operation);
         else if (is<Protect>(operation)) this.protect(id, operation);
         else if (is<Leave>(operation)) this.leave(id, operation);
+        else if (is<Stop>(operation)) this.drop();
         else throw new Error("Expected an operation with blocks");
     }
 

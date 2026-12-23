@@ -49,6 +49,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/table | the constructor of the interface values of one class, with its table: the functions of the class and its release | how an interface value is made and read: that is `emit/view` |
 | emit/call | calls, inputs, results, the operations of a resource | the operations of lists and texts |
 | emit/list | the operations of a list ([values.md](values.md), section 1) | how a list is released |
+| emit/parts | `Unpack` and `UnpackList`: the parts of a value in the variables of their slots | the scope of a pattern, defaults and releases: lowering writes them as operations |
 | emit/slice | a slice of the whole and of a part ([values.md](values.md), section 2) | the place of an element: `emit/place` |
 | emit/text | the operations of a text and of a position, and `Join` ([values.md](values.md), section 4) | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
@@ -343,6 +344,27 @@ A check needs its value twice, so the value gets a name:
 A conversion from a float to an integer up to 32 bits uses the same comparison, which also finds NaN and the infinities. For 64 bits the truncated number is compared with the limits of the type.
 
 `Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (LLD 08, section 2 of the compiler). If they cannot, there is no test, and the exact result needs no comparison. Nothing is written for such a `Bound`. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
+
+**A field that several members have.** A `SharedStep` is `x.age`. If the union has tags it is `x.value.age`: a member with a field is never absence, so its object is always in `value`. A loan of the field has this object as its base and the name as its key, as for a `FieldStep`. A write or a loan for change marks every member of the step as changed, because each of them can be the object ([section 2](#2-values), fixed types).
+
+**A value that is taken apart.** The operation owns the value, and each part gets a variable. A part that nothing reads is left out.
+
+| | Output |
+| --- | --- |
+| `Unpack` | `const one = make(); const a = one.a; const b = one.b;`. With a single part that is read, `const a = make().a;`. |
+| a name of an array | `xs[1]` |
+| a name of a list | `xs[1] ?? null`. A list of `Unknown` uses `foundUnknown`, as `pop` does. |
+| a name of a list of bytes | `1 < xs.count ? xs.data[1] : null`, because there can be old bytes behind `count` |
+| the count | `xs.length` or `xs.count`, before anything is taken out |
+| the rest | `xs.splice(0, 2);` and then `xs` itself. For bytes `dropBytes(xs, 2)`. |
+| elements in gaps, beside a rest | `gaps(xs, [1])`, before the rest is made |
+| elements without a name, and no rest | `leaveOut(xs, [0, 2])` |
+
+- The rest keeps the storage of the list, so its elements are not copied. V8 moves the start of a long array and not its elements.
+- **A type whose objects never change** can have several owners for one object ([section 2](#2-values)). Then the rest is `xs.slice(2)`, and the object stays as it is. The parts of such an object are of such types too, so they need no copy. `leaveOut` never meets such an object: its elements have something to release, so they have one owner.
+- The rest of a `Uint8Array` is a list in memory of its own: `makeBytes(xs.slice(2))`.
+
+**`Stop`** writes nothing. The test before it is `false`, so control never gets there. Values that wait for an operation behind it are dropped.
 
 ## 6. Releases
 

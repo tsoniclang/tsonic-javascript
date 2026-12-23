@@ -30,6 +30,12 @@ export function removeByte(list, index) {
 
 export function clearBytes(list) { list.count = 0; }
 
+// Takes away the first bytes, or all if there are fewer.
+export function dropBytes(list, count) {
+    if (count < list.count) list.data.copyWithin(0, count, list.count);
+    list.count = Math.max(0, list.count - count);
+}
+
 export function reserveBytes(list, count) {
     if (count > list.data.length) grow(list, count);
 }

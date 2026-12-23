@@ -17,7 +17,7 @@ import { CallSignature, Definition, Input } from "@core/signature";
 import { ExternalRules, InputRules, OperationRule, type ParameterRule, type PlaceRule } from "@source/external";
 import type { ModuleKey } from "@source/project";
 import type { Node } from "@syntax/node";
-import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindMutex, kindNominal, kindShared,
+import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindList, kindMutex, kindNominal, kindShared,
     kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains";
 import { Types } from "@types/formation";
 import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/origins";
@@ -135,6 +135,7 @@ function resource(builder: mut<Builder>, kind: Kind, payload: uint32): uint32 {
 }
 
 export function shared(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindShared, payload); }
+export function growing(builder: mut<Builder>, element: uint32): uint32 { return resource(builder, kindList, element); }
 export function weak(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindWeak, payload); }
 export function atomic(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindAtomic, payload); }
 export function mutex(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindMutex, payload); }

@@ -8,7 +8,7 @@ import { BuiltInTarget, Call } from "@core/call";
 import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
-import { type Operand, type Place, type PlaceId, TargetStep } from "@core/place";
+import { type Operand, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
@@ -144,7 +144,13 @@ export class FixedTypes {
         const place = body.rows.places.at(id);
         const root = rootType(program, body, place);
         const depth = storageDepth(body.rows, shapes, place, root);
-        if (depth === 0 || is<TargetStep>(stepAt(body.rows, place, depth - 1))) return;
+        if (depth === 0) return;
+        const last = stepAt(body.rows, place, depth - 1);
+        if (is<TargetStep>(last)) return;
+        // Each member can be the object.
+        for (let position: uint32 = 0; is<SharedStep>(last) && position < last.fields.count; position += 1) {
+            this.changed.replace(body.rows.members.at(body.rows.pool.at(last.fields, position)).member.position, 1);
+        }
         this.changed.replace(typeAfter(body.rows, place, depth - 1, root).position, 1);
     }
 
