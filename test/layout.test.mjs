@@ -136,6 +136,25 @@ for (const [name, change] of Object.entries(changes)) test(`a type is not fixed 
     assert.equal(layout.fixed(other), true, "an unrelated type");
 });
 
+// What outside code sees: the declared type decides whether it may change the object.
+const seen = {
+    "a class with readonly fields only": [(program, small) => program.record("Outer", { from: small }, true), true],
+    "a union of such classes": [(program, small) => program.record("Outer", { from: program.union(small, program.absence) }, true), true],
+    "a class with an array in a readonly field": [(program, small) => program.record("Outer", { from: program.array(small, 2) }, true), false],
+    "a class with a field that is not readonly": [(program, small) => program.record("Outer", { from: small }), false],
+    "a class with a changeable value in a readonly field": [(program, small, pixel) => program.record("Outer", { from: pixel, other: small }, true), false],
+};
+for (const [name, [make, fixed]] of Object.entries(seen)) test("outside code sees " + name, () => {
+    const { program, pixel, int32 } = start();
+    const small = program.record("Small", { red: int32 }, true), outer = make(program, small, pixel);
+    const code = program.code();
+    code.input(outer, "read");
+    program.entry("show", code.done("show"));
+    const layout = program.layout();
+    assert.equal(layout.fixed(outer), fixed);
+    assert.equal(layout.fixed(small), true, "what is inside");
+});
+
 test("a write to the outer object leaves the inner type fixed", () => {
     const { program, pixel } = start();
     const line = program.record("Line", { from: pixel, to: pixel });

@@ -88,7 +88,7 @@ export function mutexOf(project: mut<Project>, type: uint32): uint32 { return mu
 export function counted(project: mut<Project>, type: uint32): uint32 { return shared(project.builder, type); }
 export function row(project: mut<Project>, element: uint32, length: uint32): uint32 { return array(project.builder, element, length); }
 export function holder(project: mut<Project>, type: uint32, change: boolean): uint32 {
-    field(project.builder, "value", type, change ? 1 : 2);
+    field(project.builder, "value", type, change ? 1 : 2, false);
     return record(project.builder, "Holder");
 }
 // A class that contains itself, or nothing.
@@ -98,7 +98,7 @@ export function endless(project: mut<Project>): uint32 {
     typeItem(project.builder, nothing);
     typeItem(project.builder, type.position);
     const inside = union(project.builder);
-    field(project.builder, "next", inside, 2);
+    field(project.builder, "next", inside, 2, false);
     layoutOf(project.builder, type, "Endless");
     return type.position;
 }

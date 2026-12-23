@@ -127,6 +127,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | A value that has to be finished and lives across | The body can be closed at each of these points. | case `concurrency/waiting:what-caller-lends-task-sequence-2` |
 | A task whose result has to be finished | The task still makes the value, and nobody is left who finishes it. | case `concurrency/waiting:operand-await-values-task-22` |
 | A moving arrow that uses the payload | The payload stays in the shared storage. The arrow needs an owner of the storage. | the group `concurrency/guards` of the frontend |
+| A changeable loan of only a part of a union | A write through the loan would change the value and not the tag. | case `unions/union:part-of-union-lent-for-change-2` |
 | A yielded value gets the element type | A yielded value goes to the consumer as a returned value goes to the caller. | case `concurrency/waiting:open-types-yielded-values-3` |
 | If the result of an async function depends | The function itself is correct. Only a caller knows how long the loan lasts. | the group `concurrency/suspension` of the frontend |
 | An object with loans that is made from a temporary | An object whose loan is not used later reads nothing that is gone. | case `concurrency/waiting:stores-around-suspension-2` |

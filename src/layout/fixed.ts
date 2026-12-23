@@ -17,9 +17,10 @@ import type { Bodies } from "./bodies.js";
 import { Graph, Marks } from "./graph.js";
 import { written } from "./order.js";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, NumberShape, PlainShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
-// Finds the types whose objects never change after they are complete. Two owners can share such an object.
+// Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
+// outside the program, which may change only what the declared types let it change.
 export class FixedTypes {
     // From a type to the types inside it, and back.
     private inside: Graph;
@@ -41,16 +42,17 @@ export class FixedTypes {
         for (let body: uint32 = 0; body < bodies.count; body += 1) this.body(program, shapes, bodies.code(program, body).body);
         this.views(program);
         this.boundary(program);
-        this.solve(shapes);
+        this.solve(program, shapes);
     }
 
     fixed(type: TypeId): boolean { return this.changed.at(type.position) === 0; }
 
-    private solve(this: mut<FixedTypes>, shapes: Shapes): void {
+    private solve(this: mut<FixedTypes>, program: Program, shapes: Shapes): void {
         this.inside.spread(this.outside);
         for (let position: uint32 = 0; position < this.outside.count(); position += 1) {
             const type = new Id<TypeRow>(position);
-            if (this.outside.at(position) !== 0 && shapes.closed(type) && object(shapes.at(type))) this.changed.set(position, 1);
+            if (this.outside.at(position) === 0 || !shapes.closed(type)) continue;
+            if (open(program, shapes.at(type))) this.changed.set(position, 1);
         }
         this.around.spread(this.changed);
     }
@@ -168,8 +170,16 @@ export class FixedTypes {
     }
 }
 
-// Numbers, texts and functions have no part that could change.
-function object(shape: Shape): boolean { return !is<PlainShape>(shape) && !is<NumberShape>(shape) && !is<FunctionShape>(shape); }
+// Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
+function open(program: Program, shape: Shape): boolean {
+    if (is<ArrayShape>(shape)) return true;
+    if (!is<ClassShape>(shape)) return false;
+    const fields = shape.layout.fields;
+    for (let position: uint32 = 0; position < fields.count; position += 1) {
+        if (!program.rows.fields.at(program.rows.pool.at(fields, position)).frozen) return true;
+    }
+    return false;
+}
 
 function rootType(program: Program, body: Body, place: Place): TypeId {
     const root = place.root;

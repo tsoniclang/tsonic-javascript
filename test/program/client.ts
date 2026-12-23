@@ -200,8 +200,8 @@ export function declared(builder: mut<Builder>, kind: Kind): TypeId {
 
 export function view(builder: mut<Builder>): uint32 { return declared(builder, kindInterface).position; }
 
-export function field(builder: mut<Builder>, name: string, type: uint32, mode: uint32): void {
-    builder.fields.append(builder.rows.fields.add(new Field(origin(), name, typeAt(type), passing(mode))));
+export function field(builder: mut<Builder>, name: string, type: uint32, mode: uint32, frozen: boolean): void {
+    builder.fields.append(builder.rows.fields.add(new Field(origin(), name, typeAt(type), passing(mode), frozen)));
 }
 
 export function record(builder: mut<Builder>, name: string): uint32 {

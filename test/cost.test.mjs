@@ -82,10 +82,9 @@ test("literal names stay ordinary data, including a field named __proto__", () =
     `);
 });
 
-test("private constants stay inside field comparisons even when other uses escape", () => {
-    const source = `
+const escaping = field => `
         class Tag implements ImplicitlyCopyable {
-            readonly code: uint32;
+            ${field}: uint32;
             constructor(code: uint32) { this.code = code; }
             matches(other: Tag): boolean { return this.code === other.code; }
             forward(other: Tag): Tag { return other; }
@@ -95,11 +94,28 @@ test("private constants stay inside field comparisons even when other uses escap
         export function fresh(): Tag { return value; }
         export function through(x: Tag): Tag { return x.forward(value); }
     `;
-    const output = compile({"main.ts": source}, {names:["compare", "fresh", "through"]});
-    // The object is written once, and a comparison reads it without a copy.
+
+// The object is written once, and a comparison reads it without a copy.
+function escaped(field) {
+    const output = compile({"main.ts": escaping(field)}, {names:["compare", "fresh", "through"]});
     const written = text(output, output.modules[0]);
     assert.equal(written.match(/\bcode: 42\b/g)?.length, 1);
     assert.doesNotMatch(written.match(/^function compare\([^]*?^}/m)[0], /copy|code:/);
+    return output;
+}
+
+test("a private constant that outside code may not change is the same object everywhere", () => {
+    exercise(escaped("readonly code"), `
+        const x = api.fresh();
+        assert.equal(api.through(x), x);
+        assert.equal(api.fresh(), x);
+        assert.equal(api.compare(x, { code: 42 }), true);
+        assert.equal(api.compare(x, { code: 7 }), false);
+    `);
+});
+
+test("private constants stay inside field comparisons even when other uses escape", () => {
+    const output = escaped("code");
     exercise(output, `
         const x = api.fresh();
         const y = api.through(x);

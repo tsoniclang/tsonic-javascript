@@ -253,10 +253,11 @@ export class Program {
         for (const input of inputs) { const [type, content] = [input, "value"].flat(); client.parameter(this.builder, type, mode[content]); }
         return client.callable(this.builder, result, mode[content]);
     }
-    record(name, fields) {
+    // A field is a type or [type, content]. All are readonly or none.
+    record(name, fields, frozen = false) {
         for (const [field, input] of Object.entries(fields)) {
             const [type, content] = [input, "value"].flat();
-            client.field(this.builder, field, type, mode[content]);
+            client.field(this.builder, field, type, mode[content], frozen);
         }
         return client.record(this.builder, name);
     }
