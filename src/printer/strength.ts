@@ -3,9 +3,9 @@ import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, 
     Sequence, Unary, YieldValue, type Expression } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral, type Keyword } from "../tree/literal.js";
 import { type Intrinsic } from "../tree/intrinsic.js";
-import { operatorAnd, operatorCoalesce, operatorOr, operatorPower } from "../tree/operator.js";
-import { accessStrength, assignmentStrength, bitOrStrength, choiceStrength, coalesceStrength, primaryStrength,
-    sequenceStrength, unaryStrength } from "../tree/precedence.js";
+import { operatorCoalesce, operatorPower } from "../tree/operator.js";
+import { accessStrength, assignmentStrength, bitOrStrength, choiceStrength, primaryStrength, sequenceStrength,
+    unaryStrength } from "../tree/precedence.js";
 import { floatStrength, integerStrength, wideStrength } from "./numbers.js";
 
 export function strength(row: Expression): uint32 {

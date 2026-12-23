@@ -1,4 +1,3 @@
-import { Arena } from "@base/arena";
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Table } from "@base/table";
@@ -48,7 +47,7 @@ import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type Result
 import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
-import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { is, move, type mut, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { emitModule } from "../../src/emit/module.js";
 import { Layout } from "../../src/layout/layout.js";
@@ -348,7 +347,8 @@ export function copies(draft: mut<Draft>, result: uint32, source: uint32): void 
     add(draft, new Copy(slotAt(result), placeAt(source), false));
 }
 export function lends(draft: mut<Draft>, result: uint32, source: uint32, mode: uint32): void {
-    add(draft, new Borrow(slotAt(result), placeAt(source), passing(mode)));
+    const view = draft.code.places.at(placeAt(source)).type;
+    add(draft, new Borrow(slotAt(result), placeAt(source), passing(mode), view));
 }
 export function writes(draft: mut<Draft>, destination: uint32, value: uint32): void {
     add(draft, new Write(placeAt(destination), slotAt(value)));

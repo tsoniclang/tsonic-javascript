@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arm, element, field, Program, target } from "./program/build.mjs";
+import { element, field, Program, target } from "./program/build.mjs";
 import { run } from "./program/run.mjs";
 
 function start() {
