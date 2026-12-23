@@ -86,6 +86,7 @@ function store(frame: mut<Frame>, source: Source, homes: Homes, operation: Write
 
 // The destination is computed before the value.
 function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Write): void {
+    if (homes.done(id)) return;
     const node = storageNode(source, operation.place);
     if (homes.literal(id)) {
         // The end of the literal takes the values of all fields.
@@ -113,6 +114,17 @@ function put(frame: mut<Frame>, target: Stored, value: Stored): void {
     if (key !== null && next !== null) assign(frame, key, next);
 }
 
+// Whether the value is only read from places of the program, and nothing is computed for it.
+function ownRead(frame: Frame, value: ExpressionId): boolean {
+    let at = value;
+    while (true) {
+        const row: Expression = frame.link.tree.expressions.at(at);
+        if (is<Member>(row)) at = row.object;
+        else if (is<Element>(row) && frame.stable(row.index)) at = row.object;
+        else return is<Reference>(row);
+    }
+}
+
 export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Transfer): void {
     // They only tell the frontend that a place stays the same.
     if (is<Pin>(operation) || is<Unpin>(operation)) return;
@@ -138,6 +150,7 @@ export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: Op
             keepPlace(frame, operation.result, old, lasting(source, homes, operation.place, false));
             return;
         }
+        if (!homes.read(operation.result) && ownRead(frame, old.value)) return;
         const slot = source.slot(operation.result);
         const value = slot.content.owned() ? copied(frame.link, source.layout, slot.type, old.value) : old.value;
         give(frame, source, homes, operation.result, new Stored(value, old.key));

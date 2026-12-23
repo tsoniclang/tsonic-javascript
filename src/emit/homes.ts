@@ -97,6 +97,11 @@ export class Homes {
     private direct: Uint32Vector;
     // One for the error of a handler. The `catch` declares it.
     private errors: Uint32Vector;
+    // One more than the write that takes the slot as its value, or zero.
+    private takers: Uint32Vector;
+    // For a part that has no variable one more than the slot that gets it, or zero, and one for the write that is left out.
+    private names: Uint32Vector;
+    private passed: Uint32Vector;
 
     constructor(source: Source, outline: Outline, exits: Exits, levels: Levels) {
         const code: borrow<Verified> = source.code;
@@ -110,11 +115,15 @@ export class Homes {
         this.literals = new Literals(source, outline, exits, levels);
         this.direct = zeros(slots);
         this.errors = zeros(slots);
+        this.takers = zeros(slots);
+        this.names = zeros(slots);
+        this.passed = zeros(code.body.rows.operations.count());
         let uses = new Uses(source.releases.lists());
         this.operations(source, levels, uses);
         leaving(source, exits, levels, uses);
         this.releases(source, levels, uses);
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(code, levels, position)) this.starts.replace(position, 1);
+        this.pass(source, levels);
         const late = delayed(code, outline, this.literals);
         for (let position: uint32 = 0; position < slots; position += 1) {
             if (!isResult(code.body.rows.slots.at(new Id<Slot>(position)))) continue;
@@ -133,6 +142,45 @@ export class Homes {
         const written = levels.operation(id);
         return written.block + 1 === this.blocks.at(slot) && written.position === this.positions.at(slot);
     }
+
+    // Looks for parts that only one write uses, and gives them to the slot of this write.
+    private pass(this: mut<Homes>, source: Source, levels: Levels): void {
+        const rows: borrow<BodyRows> = source.code.body.rows;
+        for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
+            const id = new Id<OperationRow>(position);
+            const operation = rows.operations.at(id).operation;
+            if (!is<Parts>(operation)) continue;
+            const parts = partSlots(rows, operation);
+            for (let part: uint32 = 0; part < parts.count(); part += 1) this.shorten(source, levels, id, parts.at(part));
+        }
+    }
+
+    private shorten(this: mut<Homes>, source: Source, levels: Levels, id: OperationId, part: SlotId): void {
+        const taker = this.takers.at(part.position);
+        if (taker === 0 || this.reads.at(part.position) !== 1 || source.addressed(part)) return;
+        const rows: borrow<BodyRows> = source.code.body.rows;
+        const write = rows.operations.at(new Id<OperationRow>(taker - 1)).operation;
+        const place = is<Write>(write) ? rows.places.at(write.place) : null;
+        if (place === null || place.steps.count !== 0) return;
+        const root = place.root;
+        if (!is<Id<Slot>>(root) || isResult(rows.slots.at(root))) return;
+        const spot = levels.operation(id);
+        if (this.starts.at(root.position) === 0 || this.writers.at(root.position) !== taker) return;
+        if (this.blocks.at(root.position) !== spot.block + 1) return;
+        this.names.replace(part.position, root.position + 1);
+        this.passed.replace(taker - 1, 1);
+        this.writers.replace(root.position, id.position + 1);
+        this.positions.replace(root.position, spot.position);
+    }
+
+    // The slot that gets this part of a value.
+    receiver(part: SlotId): SlotId {
+        const name = this.names.at(part.position);
+        return name === 0 ? part : new Id<Slot>(name - 1);
+    }
+
+    // Whether the slot of this write has its value already.
+    done(id: OperationId): boolean { return this.passed.at(id.position) !== 0; }
 
     // Whether the operation is a part of an object that is written as one literal.
     literal(id: OperationId): boolean { return this.literals.has(id); }
@@ -167,7 +215,8 @@ export class Homes {
 
     // A loan that only names a place reads that place.
     private use(this: mut<Homes>, source: Source, slot: SlotId, levels: Levels, spot: Spot): void {
-        this.reads.replace(slot.position, 1);
+        const count = this.reads.at(slot.position) + 1;
+        this.reads.replace(slot.position, count);
         this.mention(slot, levels, spot);
         const named = source.named(slot);
         if (named !== null) this.place(source, levels, named, spot);
@@ -212,6 +261,8 @@ export class Homes {
             if (is<Write>(operation)) {
                 const target = assigned(source, operation.place);
                 if (target !== null) this.write(target, levels, id);
+                const value = operation.value;
+                if (is<Id<Slot>>(value)) this.takers.replace(value.position, position + 1);
                 uses.add(levels, source.releases.of(code.facts.operations.at(id).previous), spot);
             }
         }

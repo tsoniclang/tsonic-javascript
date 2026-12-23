@@ -4,14 +4,14 @@ import test from "node:test";
 import ts from "typescript";
 import { describe, find } from "../libraries/describe.mjs";
 import { settings } from "../libraries/find.mjs";
-import { fields, host, installed, members, needed, one, packages, project, sample, wanted } from "./libraries/projects.mjs";
+import { fields, host, installed, members, needed, one, outside, packages, project, sample, wanted } from "./libraries/projects.mjs";
 
 const texts = answer => answer.items.map(row => row.members === undefined ? row.text : row.text + " { " + row.members.map(one => one.text).join(" ") + " }");
 const short = answer => texts(answer).map(text => text.replace(/^export declare /, "").replace(" implements ImplicitlyCopyable", ""));
 const reasons = answer => answer.omitted.map(row => [row.name, row.inputs?.length ?? null, row.reason]);
 
 test("a name that is not installed, or has no types, says so", context => {
-    const at = project(context, one("export {};"));
+    const at = outside(context);
     assert.deepEqual(find("other", at), { found: false, reason: "There is no package other in node_modules." });
     assert.match(find("node:fs", at).reason, /@types\/node/);
 });
