@@ -131,36 +131,36 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | What a finalizer changes holds after the `try` | The finalizer runs last. The fact from before it can be wrong. | cases `failure/facts:finalizer-changes-holds-afterwards-5` and `-7` |
 | `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver-points-to-unknown-escapes-and-the-first` and `-2` |
 | A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/retention:function-can-keep-view-only-1` |
-| While a sequence or a task is being closed | Nobody asks the body for a value or gives it one while it is closed. | case `concurrency/waiting:no-suspension-while-sequence-closed-2` |
+| While a sequence or a task is being closed | Nobody asks the body for a value or gives it one while it is closed. | case `concurrency/waiting-loans:no-suspension-while-sequence-closed-2` |
 | A value that a generator yields | The consumer can keep the value longer than the generator exists. | case `concurrency/waiting:task-sequence-as-value-6` |
-| Closing a task or a sequence can fail | Closing runs finalizers and hooks of the body. | case `concurrency/waiting:closing-task-sequence-can-fail-1` |
+| Closing a task or a sequence can fail | Closing runs finalizers and hooks of the body. | case `concurrency/waiting-sequences:closing-task-sequence-can-fail-1` |
 | A function cannot return a closure whose release uses a loan | The type of a function does not say what its release reads, so a caller could change that value too early. | `test/verify` of the compiler; no older test returns such a closure |
-| A captured value that is missing at the end of an arrow | The end of the body is the point where the captures have to be whole again. | cases `closures/captures:capture-whole-after-each-call-4` and `closure-without-move-cannot-take-2` |
+| A captured value that is missing at the end of an arrow | The end of the body is the point where the captures have to be whole again. | cases `closures/capture-lifetimes:capture-whole-after-each-call-4` and `closure-without-move-cannot-take-2` |
 | If the value of a local was refused | The second finding only follows from the first. | cases `closures/arrow-control:loop-rechecks-delayed-constant-demand-2` and `concurrency/suspension:task-frame-cannot-retain-borrowed` |
 | Returning an arrow that changes a local | Types are checked before ownership, and a function with a finding there is not checked for ownership. | cases `closures/captures:move-takes-every-used-variable-8` and `ownership/terminal-ownership:mandatory-owner-cannot-be-captured` |
-| A generic function can put a value of an unknown type | Whether nobody could finish the value depends on the type argument. The same function is correct for a number. | cases `closures/captures:finish-in-closure-9` and `interfaces/choices:interface-of-generic-class-1` of the frontend |
+| A generic function can put a value of an unknown type | Whether nobody could finish the value depends on the type argument. The same function is correct for a number. | cases `closures/capture-lifetimes:finish-in-closure-9` and `interfaces/interface-duties:interface-of-generic-class-1` of the frontend |
 | FINISH02 for a value in shared storage | The class with the `@finish` method says what is missing. | cases `ownership/open-ownership:finish-in-shared-storage-1` to `-4` of the frontend |
 | FINISH02 for a value that is overwritten | The declaration says what is lost. The write is already the place of the finding. | cases `ownership/terminal-ownership:mandatory-owner-cannot-be-overwritten` and `classes/hook-declarations:finish-method-cannot-replace-receiver-2` |
 | DROP03 for a hook that hands its receiver on | The place shows the value that has to change. | cases `ownership/terminal-ownership:active-drop-receiver-cannot-be-more-more` and `-more-more-more` |
 | If a place may not be written | The place and the value are two mistakes. A trial of an arrow needs the type of the value. | the group `syntax/recovery` of the frontend |
 | A generic body is refused for an origin only | The body is correct for each `U` without a loan. Only an application knows more. | the group `closures/contextual-calls` of the frontend |
 | An arrow with more parameters | The arrow has to change, and not the choice of the function. | the group `closures/contextual-calls` of the frontend |
-| A hole in the receiver of a method call | The place is the expression with the hole and nothing else. | cases `ownership/nested-fields:nested-field-holes-reject-ancestor-3` and `loans/access:lifetime-runs-through-all-arguments-4` |
+| A hole in the receiver of a method call | The place is the expression with the hole and nothing else. | cases `ownership/nested-fields:nested-field-holes-reject-ancestor-3` and `loans/argument-order:lifetime-runs-through-all-arguments-4` |
 | An access in a branch that never returns | No path has both the access and the call. | cases `ownership/owned-choices:prior-exclusive-grant-blocks-only-8` and `inactive-call-still-checks-own-2` |
 | The thread rule decides a closed type | Whether a value may change its thread depends on the methods that really run. | `test/program` of the compiler |
-| Each type argument that relies on a method | Each type argument needs its own repair. | the group `concurrency/threads` of the frontend |
-| A value that has to be finished and lives across | The body can be closed at each of these points. | case `concurrency/waiting:what-caller-lends-task-sequence-2` |
+| Each type argument that relies on a method | Each type argument needs its own repair. | the files `concurrency/thread-bounds` and `concurrency/threads` of the frontend |
+| A value that has to be finished and lives across | The body can be closed at each of these points. | case `concurrency/waiting-loans:what-caller-lends-task-sequence-2` |
 | A task whose result has to be finished | The task still makes the value, and nobody is left who finishes it. | case `concurrency/waiting:operand-await-values-task-22` |
-| A moving arrow that uses the payload | The payload stays in the shared storage. The arrow needs an owner of the storage. | the group `concurrency/guards` of the frontend |
+| A moving arrow that uses the payload | The payload stays in the shared storage. The arrow needs an owner of the storage. | the file `concurrency/storage-operands` of the frontend |
 | A changeable loan of only a part of a union | A write through the loan would change the value and not the tag. | case `unions/union:part-of-union-lent-for-change-2` |
-| A yielded value gets the element type | A yielded value goes to the consumer as a returned value goes to the caller. | case `concurrency/waiting:open-types-yielded-values-3` |
+| A yielded value gets the element type | A yielded value goes to the consumer as a returned value goes to the caller. | case `concurrency/waiting-sequences:open-types-yielded-values-3` |
 | If the result of an async function depends | The function itself is correct. Only a caller knows how long the loan lasts. | the group `concurrency/suspension` of the frontend |
-| An object with loans that is made from a temporary | An object whose loan is not used later reads nothing that is gone. | case `concurrency/waiting:stores-around-suspension-2` |
+| An object with loans that is made from a temporary | An object whose loan is not used later reads nothing that is gone. | case `concurrency/waiting-sequences:stores-around-suspension-2` |
 | A loan that a suspension has ended | The use is the place that has to change. | case `concurrency/suspension:view-remains-borrowed-through-owned` |
 | An input that waits for the next one | The loan stays only if it surely refers to one temporary of the frame. | case `concurrency/suspension:temporary-waits-2` |
 | An owner of an open type that lives across | The value may not live there at all, so its thread is a second question. | case `concurrency/waiting:owners-live-across-suspension-7` |
 | A task and a sequence stay on the thread that started them | No other thread can go on with a body that waits, so nothing in it changes its thread. | the group `concurrency/one-thread` of the frontend |
-| `await` of something that is not a task | The type of the operand is checked before ownership. | case `concurrency/guards:operands-members-library-types-3` |
+| `await` of something that is not a task | The type of the operand is checked before ownership. | case `concurrency/storage-operands:operands-members-library-types-3` |
 | A constructor that calls a method before | The method can read each field. | `test/verify` of the compiler |
 | For `const x = true || input` | The input is what makes the value unknown. | the group `constants/comptime` of the frontend |
 | If neither operand fits a declared operator | Both operands are wrong, and each can be corrected. | the group `classes/declared-operators` of the frontend |
