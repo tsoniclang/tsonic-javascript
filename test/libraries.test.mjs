@@ -334,7 +334,7 @@ test("TypeScript takes the same signatures of packages", context => {
 test("a type is described in its module, and every name of a text is known there", context => {
     const answer = wanted(installed(context), packages, fields), known = new Set(["string", "float64", "boolean", "void", "never", "Unknown", "Slice", "uint8", "owned", "Task", "Error", "ImplicitlyCopyable"]);
     assert.deepEqual(answer.map(row => [row.native, row.refers.map(item => item.name), row.passes.map(item => item.name)]), [["texts/index.d.ts", [], []],
-        ["page/lib/index.d.ts", ["Token_Object"], []], ["tree/dist/index.d.ts", ["Node_Object", "Walk"], ["Node", "Walker"]], ["tree/dist/types.d.ts", [], []]]);
+        ["page/lib/index.d.ts", ["Token_Object"], []], ["tree/made/index.d.ts", ["Node_Object", "Walk"], ["Node", "Walker"]], ["tree/made/types.d.ts", [], []]]);
     const ids = new Set(answer.flatMap(row => row.items).flatMap(row => [row, ...row.members ?? []]).map(row => row.id));
     assert.equal(ids.size, answer.flatMap(row => row.items).flatMap(row => [row, ...row.members ?? []]).length);
     const left = answer.flatMap(row => row.omitted.map(item => item.id));
