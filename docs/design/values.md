@@ -1,0 +1,125 @@
+# Low-level design: lists, slices, text, maps and sequences
+
+How the values of parts 15, 17 and 18 of the [design of the compiler](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) look in JavaScript. [From Program to the tree](layout-and-emit.md) describes all other values.
+
+State: proposed. Nothing in this file is built. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. They are measured again in whole programs when the part is built.
+
+## 1. Arrays and lists
+
+| Element | `T[N]` | `T[]` |
+| --- | --- | --- |
+| `uint8` | `Uint8Array` | an object `{ data, count }` with a `Uint8Array` that grows by doubling |
+| every other type | an array | an array |
+
+One form for each type of element, so that a function with a `Slice<T>` sees only one kind of storage. A function that got both kinds took 1.0 ms where one kind took 0.5 to 0.6 ms.
+
+| Case | Array | Typed array |
+| --- | ---: | ---: |
+| 200,000 times `int32[2]`, made and read | 0.1 ms | 10.4 ms |
+| `int32[4096]`, 60 times made, filled and read | 0.5 ms | 0.7 ms |
+| `float64[4096]`, the same | 0.8 ms | 1.3 ms |
+| 1,000,000 `int32`, made, filled and read | 1.9 ms | 3.1 ms |
+| 1,000,000 times `add` of a `uint8` | 3.7 ms | 2.6 ms |
+| 100,000 times `int64[2]`, made and read | 0.3 ms | 9.7 ms |
+| `int64[4096]`, made, filled and read | 0.11 ms | 0.03 ms |
+
+- `uint8` is a `Uint8Array` because of memory, one byte for each element, and because the functions of Node take and give this form. A small one is slow to make, as the first row shows for `int32`.
+- `int64` in large arrays is the one case where the array is clearly slower. Open: whether that matters in a program.
+- Today a fixed array of numbers is the typed array of its element. That changes, also for external functions, for a `Mutex` and for constants.
+- `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes.
+- `reserve` does nothing for an array, because JavaScript has no such operation. `resize` and `reserve` work for `uint8`.
+- `pop`, `remove` and `clear` release the elements that end, with the function of their type.
+
+## 2. Slices
+
+| Where | Form |
+| --- | --- |
+| input of a function | three inputs: storage, start, end |
+| result, field, capture, element | one object `{ data, start, end }` |
+
+    function checksum(data, start, end) { … data[i] … }
+    checksum(page, 0, 200);          // page.slice(0, 200)
+    checksum(page, 0, page.length);  // the whole array
+
+| 200,000 calls with a part of 16 elements | |
+| --- | ---: |
+| three inputs | 1.4 ms |
+| one object | 1.6 ms |
+| copy of the part | 4.3 ms |
+| `subarray` | 5.4 ms |
+
+- An index of the program is checked against `end - start` and then added to `start`.
+- `slice` checks both ends once, before the call.
+- The storage cannot change while the slice lives, so `data` of a list of `uint8` can be passed.
+- A loan with an address has the same split into several inputs (section 3 of [the other file](layout-and-emit.md)). `layout/loan` answers the form for both.
+
+## 3. Loops
+
+| Goes on by | Output |
+| --- | --- |
+| a number | the loop with an index that one would write by hand. No check, except for `at` of a class. |
+| cursor in a text | `codePointAt(i)`, then one or two units on. 0.2 ms for a text of 80,000 units, where the iterator of JavaScript took 0.9 ms. |
+| cursor in a map or a set | the iterator of `values()` |
+| step of a sequence | `next()` of the generator |
+
+## 4. Text and positions
+
+- `string` is the text of JavaScript. A text from outside that contains half of a surrogate pair is refused where it comes in.
+- `Position` is an object `{ text, at }` with a number in UTF-16. It never changes. A walk through a text with one object for each step took 0.3 ms, with plain numbers 0.2 ms.
+- Where the program says that a position belongs to the text, the check is left out. Else it compares the two texts with `!==`.
+- Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.
+- `join` on a list and `+=` in a loop took the same time for 200,000 parts, so `+=` needs no other form.
+- Numbers as text: `String(x)` for whole numbers and `float64`. `float32` needs the shortest digits for its own width, from a runtime file.
+
+## 5. Maps and sets
+
+| | Form |
+| --- | --- |
+| `Map<K, V>` | a `Map` from the key to an entry `{ key, value }` |
+| `Set<K>` | a `Set` |
+
+- **Reason for the entry:** the value has a place. A loan for change of a whole value is the entry with the key `"value"`, like every other loan with an address. `entry.key` and `entry.value` of a loop are read from it, and no pair is made. A change of a value looks the key up once.
+- Counting 200,000 words took 3.9 ms with an object for each entry and 4.4 ms with `get` and `set`. The object needs more memory. That has to be measured with a large map.
+- JavaScript keeps the order of adding, and a removed entry leaves no gap for the program. A loop over 2,000 entries that were left of 200,000 took 0.01 ms.
+- `m[k]` is `entry(m, k, site, start, end)` from a runtime file, which fails if there is none.
+- `has` followed by `m[k]` uses one lookup where the program says that nothing changes in between.
+
+## 6. Sequences, tasks and errors
+
+- `Sequence` stays a generator. An item is `next().value`, the end is `next().done`, so an item `null` is not the end.
+- `AsyncSequence` is an object of a new runtime file with `next()`, which gives a task, and `close()`. It keeps the state from the table in part 15, section 3. For a caller in JavaScript it also has `Symbol.asyncIterator`.
+- An `async` method is a function with `startTask`, as an async function is.
+- `error.message` is the field of the JavaScript error. What a library throws can be any value. It becomes an `Error` with a text where it arrives.
+
+## 7. Values of a library
+
+- `Unknown` is the value itself. In a union it always has a tag, because it can look like every other arm.
+- A handle is the object itself.
+- Options and other plain data are a new object with the fields that are not `null`.
+- An array that a library returns is copied into a list, because the library may keep it. For a `Uint8Array` the bytes are copied.
+- A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library.
+
+## 8. Files
+
+| File | Owns | State |
+| --- | --- | --- |
+| layout/elements | the form of arrays, lists and slices for each element | new |
+| layout/shape, layout/union, layout/loan | the new types in their answers | change |
+| emit/list | operations of a list | new |
+| emit/slice | the three values of a slice, `slice` and `split` | new |
+| emit/text | operations of a text and of a position | new |
+| emit/map | operations of a map and a set | new |
+| emit/step | the cursor and the step of a sequence | new |
+| emit/library | a call with its link, and the form of each value on the way in and out | new |
+| runtime/bytes.mjs | a list of `uint8` that grows | new |
+| runtime/text.mjs | what JavaScript does not have: order by characters, numbers of `float32`, a check of a text from outside, UTF-8 | new |
+| runtime/map.mjs | `entry` | new |
+| runtime/sequence.mjs | `AsyncSequence` | new |
+| runtime/promise.mjs | a `Promise` as something a task waits for | new |
+
+## 9. Proofs
+
+1. Every operation in the comparison with the interpreter of the frontend, with random programs.
+2. Loans of elements, parts, halves and entries, in the test of the loans (every loan is an address there).
+3. The texts of part 18, section 4.
+4. Each table above again as a cost test, and a program written by hand beside it.
