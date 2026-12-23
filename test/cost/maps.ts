@@ -22,6 +22,20 @@ export function walked(n: uint32): int32 {
     return sum;
 }
 
+// The same for a map in which 64 of 4096 entries are left.
+export function thinned(n: uint32): int32 {
+    let rows = new Map<int32, int32>();
+    for (let i: int32 = 0; i < 4096; i += 1) rows.set(i, i);
+    for (let i: int32 = 0; i < 4096; i += 1) {
+        if ((i & 63) !== 0) rows.remove(i);
+    }
+    let sum: int32 = 0;
+    for (let done: uint32 = 0; done < n; done += 64) {
+        for (const entry of rows) sum += entry.key ^ entry.value ^ int32(done);
+    }
+    return sum;
+}
+
 export function collected(n: uint32): int32 {
     let seen = new Set<int32>();
     let twice: int32 = 0;

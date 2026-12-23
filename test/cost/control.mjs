@@ -197,6 +197,17 @@ export function walked(n) {
     return sum;
 }
 
+export function thinned(n) {
+    const rows = new Map();
+    for (let i = 0; i < 4096; i++) rows.set(i, i);
+    for (let i = 0; i < 4096; i++) if ((i & 63) !== 0) rows.delete(i);
+    let sum = 0;
+    for (let done = 0; done < n; done += 64) {
+        for (const [key, value] of rows) sum = (sum + (key ^ value ^ done)) | 0;
+    }
+    return sum;
+}
+
 export function collected(n) {
     const seen = new Set();
     let twice = 0;
