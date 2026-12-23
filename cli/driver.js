@@ -87,8 +87,8 @@ async function compile({ worker, count, build, ...given }) {
     for (const name of names) api.selectName(options, position(api, program, owner.instance, roots[0].module), name);
     const findings = await link(options, program, realFolder(resolve(directory)), sources, described);
     if (findings.length > 0) return findings;
-    const { project: output, diagnostic } = api.emitJavaScript(program, options);
-    if (diagnostic !== null) return [emissionReport(diagnostic)];
+    const emission = api.emitJavaScript(program, options), { project: output, diagnostic } = emission;
+    if (diagnostic !== null) return [emissionReport(emission)];
     for (const path of await publish(directory, output, { replace: build })) console.log(path);
     return [];
 }

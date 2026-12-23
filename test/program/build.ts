@@ -11,16 +11,23 @@ import { createList } from "@platform/list";
 import { Delivery } from "@core/delivery";
 import { Entry, External, Module, ModuleConstant } from "@program/boundary";
 import { Application, type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/function";
-import { ArmPart, ClassForm, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@core/layout";
+import { ArmPart, ClassForm, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart, RecordLayout } from "@core/layout";
+import { Counter } from "@diagnostics/counter";
+import { budgetWork } from "@diagnostics/dimensions";
+import { Reports } from "@diagnostics/reports";
 import { ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@core/signature";
-import { ExternalRules, OperationRule, type ParameterRule } from "@source/external";
-import type { ModuleKey } from "@source/project";
+import { ExternalRules, InputRules, OperationRule, type ParameterRule, type PlaceRule } from "@source/external";
+import { AnalysisLimits, EvaluationLimits, ProjectLimits, SourceLimits } from "@source/limits";
+import { ModuleKey } from "@source/project";
+import { Span } from "@source/span";
 import type { Node } from "@syntax/node";
-import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindMutex, kindNominal, kindShared,
+import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindList, kindMutex, kindNominal, kindShared,
     kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains";
 import { Types } from "@types/formation";
 import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/origins";
+import { RecordFields } from "@types/records";
+import type { LoanStep } from "@types/steps";
 import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
 import { NumericBits } from "@platform/bits";
 import { Scalar } from "@types/value";
@@ -135,6 +142,7 @@ function resource(builder: mut<Builder>, kind: Kind, payload: uint32): uint32 {
 }
 
 export function shared(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindShared, payload); }
+export function growing(builder: mut<Builder>, element: uint32): uint32 { return resource(builder, kindList, element); }
 export function weak(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindWeak, payload); }
 export function atomic(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindAtomic, payload); }
 export function mutex(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindMutex, payload); }
@@ -148,7 +156,7 @@ function resultBinding(builder: mut<Builder>, mode: uint32): ResultBindingId {
     if (mode === 2) return builder.types.ownedBinding();
     const access = mode === 1 ? mutableMode : readMode;
     let binding = new ResultBinding(access);
-    binding.append(0, new IdList<Declaration>(), new Provider(0, false, null), access, leafOrigin);
+    binding.append(0, new IdList<LoanStep>(), new Provider(0, false, null), access, leafOrigin);
     return builder.types.internBinding(move(binding));
 }
 
@@ -173,10 +181,31 @@ export function field(builder: mut<Builder>, name: string, type: uint32, mode: u
 }
 
 export function record(builder: mut<Builder>, name: string): uint32 {
+    const declaration = new Id<Declaration>(builder.declarations);
+    builder.rows.addName(declaration, name);
     const type = declared(builder, kindNominal);
     layoutOf(builder, type, name);
     return type.position;
 }
+
+// A record type of the gathered fields, whose names stand in their order.
+export function shape(builder: mut<Builder>): uint32 {
+    const limits = new ProjectLimits(new SourceLimits(1, 4096, 1024, 50), new AnalysisLimits(128, 10000, 100), new EvaluationLimits(100, 100, 100));
+    let reports = new Reports(limits, new Counter(budgetWork, 10000));
+    let names = new RecordFields();
+    for (let position: uint32 = 0; position < builder.fields.count(); position += 1) {
+        const field = builder.rows.fields.at(builder.fields.at(position));
+        names.append(field.name, field.type);
+    }
+    const type = builder.types.record(names, reports, new Span(new ModuleKey("app", "main"), 0, 0));
+    if (type === null) throw new Error("Too many fields");
+    const fields = builder.rows.pool.run(builder.fields);
+    builder.fields.clear();
+    builder.rows.addRecord(new RecordLayout(type, fields));
+    return type.position;
+}
+
+export function uncopied(builder: mut<Builder>, type: uint32): void { builder.rows.addCopy(typeAt(type), false); }
 
 // Gives the fields to a class that is declared.
 export function layoutOf(builder: mut<Builder>, type: TypeId, name: string): void {
@@ -298,7 +327,7 @@ export function module(builder: mut<Builder>, name: string): void {
 // A function that a module of the platform supplies. The inputs of the draft are its inputs.
 export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, type: uint32, mode: uint32): uint32 {
     const header = signature(builder, draft, type, mode);
-    const rules = new ExternalRules(name, false, new OperationRule(false, true, true, null, null), null, createList<ParameterRule>());
+    const rules = new ExternalRules(name, false, new OperationRule(false, true, true, null, null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
     const position = builder.rows.externals.count();
     const named = definition(builder, name);
     builder.rows.externals.append(new External(named, new Application(null, new Run<TypeRow>(0, 0)), header, move(rules)));

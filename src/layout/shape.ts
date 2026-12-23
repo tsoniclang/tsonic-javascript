@@ -1,10 +1,11 @@
 import { Id } from "@base/id";
-import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
+import { ClassType, InterfaceType, LibraryType, Primitive, RecordType, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
 import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryMap,
     libraryMatch, libraryPosition, libraryRegExp, librarySet, librarySlice,
-    NumericDomain } from "@names/standard";
+    libraryUnknown, NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
-import type { ClassLayout } from "@core/layout";
+import type { ClassForm, Field } from "@core/layout";
+import type { Run } from "@core/run";
 import { categoryHandle } from "@source/facts";
 import type { Program } from "@program/program";
 import { type Kind, kindAbsence, kindBoolean, kindEntry, kindString } from "@types/domains";
@@ -28,6 +29,8 @@ export const formBoolean = new Form("boolean");
 export const formString = new Form("string");
 export const formFunction = new Form("function");
 export const formObject = new Form("object");
+// An `Unknown` can be anything, so no test tells it apart.
+const formUnknown = new Form("unknown");
 
 // A truth value, a text, an index or absence, or an object of the runtime that never changes: a position, a pattern, a match.
 // An entry of a map is one too.
@@ -48,10 +51,22 @@ export class NumberShape implements ImplicitlyCopyable {
     constructor(domain: NumericDomain) { this.domain = domain; }
 }
 
-export class ClassShape implements ImplicitlyCopyable {
-    readonly layout: ClassLayout;
+// An object with fields that the program names: a class or a record type.
+export class ObjectShape implements ImplicitlyCopyable {
+    readonly fields: Run<Field>;
+    // Null for a record type.
+    readonly form: ClassForm | null;
 
-    constructor(layout: ClassLayout) { this.layout = layout; }
+    constructor(fields: Run<Field>, form: ClassForm | null) {
+        this.fields = fields;
+        this.form = form;
+    }
+
+    // The id that a target gave to the type of a library, or null.
+    external(): string | null {
+        const form = this.form;
+        return form === null ? null : form.external;
+    }
 }
 
 export class ArrayShape implements ImplicitlyCopyable {
@@ -89,11 +104,15 @@ export class MapShape implements ImplicitlyCopyable {
 // An object with a part of an array: its storage, the first index and the number of elements.
 export class SliceShape implements ImplicitlyCopyable {
     readonly element: TypeId;
+    readonly packed: boolean;
 
-    constructor(element: TypeId) { this.element = element; }
+    constructor(element: TypeId, packed: boolean) {
+        this.element = element;
+        this.packed = packed;
+    }
 }
 
-// An object of a library, which the program only passes on.
+// An object of a library, or an `Unknown`. The program only passes it on.
 export class HandleShape implements ImplicitlyCopyable {
     constructor() {}
 }
@@ -131,12 +150,15 @@ export class UnionShape implements ImplicitlyCopyable {
     }
 }
 
-export type Shape = PlainShape | NumberShape | HandleShape | ClassShape | ArrayShape | ListShape | MapShape | SliceShape | FunctionShape | ViewShape
+export type Shape = PlainShape | NumberShape | HandleShape | ObjectShape | ArrayShape | ListShape | MapShape | SliceShape | FunctionShape | ViewShape
     | ResourceShape | UnionShape;
 
 function formOf(type: Type): Form {
     if (is<Primitive>(type)) return plainForm(type.domain);
-    if (is<LibraryType>(type)) return type.family.same(libraryIndex) ? formNumber : formObject;
+    if (is<LibraryType>(type)) {
+        if (type.family.same(libraryUnknown)) return formUnknown;
+        return type.family.same(libraryIndex) ? formNumber : formObject;
+    }
     return is<Signature>(type) ? formFunction : formObject;
 }
 
@@ -164,13 +186,14 @@ function nullable(types: Types, union: TypeId): boolean {
     return false;
 }
 
-// Two arms with the same form need a tag.
+// Two arms with the same form need a tag, and so does every arm beside an `Unknown`.
 function ambiguous(types: Types, union: TypeId): boolean {
     const count = types.alternativeCount(union);
     for (let left: uint32 = 1; left < count; left += 1) {
         const form = formOf(types.at(types.alternative(union, left)).shape);
         for (let right: uint32 = 0; right < left; right += 1) {
-            if (formOf(types.at(types.alternative(union, right)).shape).same(form)) return true;
+            const other = formOf(types.at(types.alternative(union, right)).shape);
+            if (other.same(form) || other.same(formUnknown) || form.same(formUnknown)) return true;
         }
     }
     return false;
@@ -184,12 +207,13 @@ function bytes(types: Types, element: TypeId): boolean {
 function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     if (library.same(libraryIndex)) return new PlainShape(formNumber, library.name);
     if (library.same(libraryPosition) || library.same(libraryRegExp) || library.same(libraryMatch)) return new PlainShape(formObject, library.name);
+    if (library.same(libraryUnknown)) return new HandleShape();
     if (library.arity === 0) return new ResourceShape(library, null);
     if (library.same(librarySet)) return new MapShape(null);
     if (library.same(libraryMap)) return new MapShape(types.argument(type, 1));
     const payload = types.argument(type, 0);
     if (library.same(libraryList)) return new ListShape(payload, bytes(types, payload));
-    if (library.same(librarySlice)) return new SliceShape(payload);
+    if (library.same(librarySlice)) return new SliceShape(payload, bytes(types, payload));
     if (!library.same(libraryArray)) return new ResourceShape(library, payload);
     const length = types.size(types.extent(type));
     if (length === null) throw new Error("Open array length");
@@ -215,11 +239,15 @@ function shapeOf(program: Program, type: TypeId): Shape | null {
     if (is<UnionType>(shape)) return new UnionShape(types.alternativeCount(type), ambiguous(types, type), nullable(types, type));
     if (is<Signature>(shape)) return new FunctionShape();
     if (is<InterfaceType>(shape)) return new ViewShape();
+    if (is<RecordType>(shape)) {
+        const record = program.rows.recordLayout(type);
+        return record === null ? null : new ObjectShape(record.fields, null);
+    }
     if (!is<ClassType>(shape)) return null;
     const layout = program.rows.classLayout(type);
     if (layout === null) return null;
     const category = layout.form.category;
-    return category !== null && category.same(categoryHandle) ? new HandleShape() : new ClassShape(layout);
+    return category !== null && category.same(categoryHandle) ? new HandleShape() : new ObjectShape(layout.fields, layout.form);
 }
 
 // The JavaScript form of each closed type of a program.

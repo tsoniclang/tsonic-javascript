@@ -14,6 +14,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
 | libraries/generics.mjs | what a type parameter stands for | forms |
 | libraries/forms.mjs | the form of one type in each direction: text, conversion, values, or what is known about a type without a form | which signature is taken |
+| libraries/origins.mjs | which inputs a result can come from, and which inputs are owned for that reason | facts |
 | libraries/inputs.mjs | the places of the inputs of one signature, and whether it can be called with the object that the output calls with | forms |
 | libraries/signatures.mjs | the calls of a function with several signatures | text of a module |
 | libraries/describe.mjs | the answer: modules, declarations, facts, links, omissions | the rules of the checker |
@@ -67,7 +68,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | object that has only fields | a class of the category `value` | a handle with a function to read each field |
 | `A & B` of objects | as one object with the members of both | the same |
 | function with one signature | `owned<(x: string) => void>` | a function |
-| union | one signature for each part | a union, if the parts can be told apart: text, number, truth value, bytes, list, function, one kind of object without a constructor signature |
+| union | one signature for each part | a union, if the parts can be told apart: text, number, truth value, bytes, list, function, one kind of object without a constructor signature. Bytes and a list of a type parameter cannot, because the parameter can be `uint8`. |
 | type parameter without a bound, or with `{}` | the type parameter | the type parameter |
 | type parameter of a function with another bound | the bound | the bound |
 | type parameter of a class with another bound | left out | the bound |
@@ -79,7 +80,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 
 **Copies.** Lists and bytes are copied in both directions, because `.d.ts` files do not say whether a library keeps or changes them. What a library writes into bytes that it got as an input does not reach the program. The value classes are made new for each call. A handle, a text and a number are passed as they are.
 
-**Functions as inputs.** They are `owned`, because a library can keep them. The contract says that they can be called during the call and later, often, and again before they have returned, on the same thread. The library can handle their errors. All inputs of the function are passed. If one of them has no form, it and those behind it are not passed. `...args` is one list. Where the library ignores the result (`void`, `any`, `unknown`), the result is `void`. A result with several parts, such as `boolean | void`, gives one signature for each part. In a field or a list there can only be one form, so there it is `boolean | null`.
+**Functions as inputs.** They are `owned`, because a library can keep them. The contract says that they can be called during the call and later, often, and again before they have returned, on the same thread. The library can handle their errors. A list of functions and an object with a function in a field are `owned` too, and say the same about the functions in them. All inputs of the function are passed. If one of them has no form, it and those behind it are not passed. `...args` is one list. Where the library ignores the result (`void`, `any`, `unknown`), the result is `void`. A result with several parts, such as `boolean | void`, gives one signature for each part. In a field or a list there can only be one form, so there it is `boolean | null`.
 
 **Functions as results** have only the inputs that are required. A function whose number of inputs is not known, or that needs an object as `this`, is left out.
 
@@ -127,7 +128,23 @@ If the kinds are not known, the first six are in the list. `null` is there if th
 
 **A type without a form beside one with a form.** An input of one signature can be `string | Iterable<…>`. A text is passed as a text, whatever other part of the union it also fits, so `text` is no kind of the other parts then. The same holds for `number` and `truth`. It holds for `list` only if no later signature takes this number of inputs: the program can have a list that only the part without a form takes, and it must not reach a later signature. **Example:** `writeFile` of `fs/promises` takes `string | Uint8Array | Iterable<string | Uint8Array>`. Without this rule every call with a text would be refused.
 
-**`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan.
+**`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan. For an input that the result names as its origin it is `result`.
+
+**The origin of a result.** The frontend asks which inputs a result can come from if it is a function or has an open type, because such a value can hold a loan. JavaScript holds its values itself, and the library gets no loan: texts and numbers are values, a list is copied, and an object of the library is another name for it. So every answer is true, and `libraries/origins` takes the one that restricts a program least:
+
+| Input | Text for such a result |
+| --- | --- |
+| a value that is copied when it is given: a text, a number, a truth value, an `Unknown`, an object of the library, `null` | `owned<…>`. A program gives it in the same way, and the result does not depend on its variable. |
+| the object of a method | `this: owned<C>`, for the same reason. So `open().reader()` works, and the function can outlive the variable. |
+| a task that the library gets | as always. It holds no loan. |
+| a function of the program | It is `owned` already and holds no loan, because the library can keep it. It is the origin if there is one. |
+| a list, bytes, an error, a `T` | If there is no function, the first one is the origin, and one with a type parameter goes before the others. Then the result cannot outlive this variable. |
+
+So `log(name: string): (text: string) => void` becomes `log(name: owned<string>): (text: string) => void`, and `map<T, U>(list: T[], call: (x: T) => U): U[]` becomes `map<T, U>(list: T[], call: owned<(x: T) => U>): origins<U[], call>`. A `Task<T>` needs no origin.
+
+**Functions as inputs of functions.** An input that contains a function is `owned` on both sides: where the library calls a function of the program, and where the program calls a function of the library. So `cors(): (url: string, next: owned<() => void>) => void` fits `use(layer: owned<(url: string, next: owned<() => void>) => void>)`, the library can keep `next`, and a function of the program can use its `next` after an `await`. The reader counts the inputs of the functions in a result in the order of the text that it writes (part 14, section 9 of the specification), and states `calls` and `accepts` for each one that contains a function.
+
+A function that the library gives has its text from the same rules. For a function of the program that the library calls, the result names all inputs, `(a: T, b: T) => origins<T, a | b>`, because the program decides which one it gives back.
 
 ## 8. Conversions
 
@@ -149,14 +166,18 @@ A link has the native module, how the export is reached, the kind (`function`, `
 | type (index) | that of the type argument | the same |
 | union (of) | by the part of the union | the first part whose test fits |
 
+`Unknown | null` has two empty states, and JavaScript has two empty values. If the type of the library says `undefined` for "nothing", only `undefined` is the absence, and `null` is an `Unknown` that holds nothing. If it says `null`, or both, each of them is the absence.
+
 The conversion of a type argument follows from the type that the program has there: text for `string`, bytes for `uint8[]`, and so on. It is the same for every read and call of that object.
 
 ## 9. Tests
 
     test/
       libraries.test.mjs      the forms, the choice of signatures, the names, Node's modules and the packages below
+      library-links.test.mjs  the links of the packages and of Node's modules, carried out on Node
       libraries/
         carry.mjs             carries out the links with the conversions of section 8, on Node itself
+        projects.mjs          makes projects with packages, and what the tests ask of them
         packages/             packages that the test copies into a node_modules folder
           texts/              ESM: generics, callbacks, promises, live exports, signatures chosen by a field
           page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`

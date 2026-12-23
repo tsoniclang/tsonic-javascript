@@ -40,7 +40,7 @@ test("the catalog lists every function and every import of the files", async () 
         // A file can also import what the one that it needs imports itself.
         const near = needs === undefined ? [] : [files.get(needs)], known = near.concat(near.flatMap(file => file.needs === undefined ? [] : [files.get(file.needs)]));
         assert.ok(near.every(file => imports.includes(file.name)) && imports.every(row => known.some(file => file.name === row)), name);
-        const internal = name === "fault.mjs" ? ["group", "missing", "order", "reentry", "separator"] : [];
+        const internal = { "fault.mjs": ["group", "missing", "order", "reentry", "separator"], "reader.mjs": ["readMistake", "readPattern"] }[name] ?? [];
         assert.deepEqual([...functions, ...internal].sort(), Object.keys(await import(new URL(name, folder))).sort(), name);
     }
 });
@@ -51,7 +51,7 @@ test("a fault carries its category, operation and place", () => {
         divisor: ["ZeroDivisor", "Division by zero"], overflow: ["Overflow", "The result does not fit the type"],
         shift: ["ShiftRange", "The shift count is out of range"], conversion: ["ConversionRange", "The value does not fit the type"],
         bounds: ["Bounds", "The index is out of range"], foreign: ["Foreign", "The position belongs to another text"],
-        order: ["Order", "The end is before the start"], separator: ["Separator", "The separator is empty"], missing: ["KeyMissing", "The map has no such key"],
+        order: ["Order", "The end is before the start"], separator: ["Separator", "The separator is empty"], missing: ["Key", "The key is not in the map"],
     };
     for (const [name, [category, message]] of Object.entries(failures)) {
         assert.throws(() => fault[name]("Operation", site, 4, 9), error => {

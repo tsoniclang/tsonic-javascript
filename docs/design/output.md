@@ -76,6 +76,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         view.ts               the names in an interface value
       selection/              what is emitted, into which file, under which name
         diagnostic.ts         why a program cannot be emitted
+        entries.ts            whether code outside can call them
         exports.ts            the functions that the caller can use
         conversion.ts         what happens to a value between the program and a library
         library.ts            how the output reaches functions without a body, and plain data
@@ -106,6 +107,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         library.ts            a function of a library, and an object of plain data
         link.ts               bindings for what a module refers to
         list.ts               the operations of a list
+        parts.ts              a value that is taken apart: an object, an array, a list
         map.ts                the operations of a map and a set
         pattern.ts            patterns and matches
         slice.ts              a slice of the whole and of a part
@@ -132,6 +134,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         text.ts               the operations of a text and of a position
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
+        unknown.ts            the operations of an `Unknown`
         variable.ts           the declarations before an operation or a `try`
         view.ts               interface values
       project/                from modules to files
@@ -261,28 +264,28 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 
 | File | Functions | Needs |
 | --- | --- | --- |
-| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `foreign`, `order`, `separator`, `missing`, `group`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. The message is the text of the language, and `category` the name of the failure. | |
+| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `foreign`, `order`, `separator`, `missing`, `group`, `reentry` `(operation, site, start, end)`, and `uncopied()` for a mistake in the output: the failures of the language. Each throws and never returns. The message is the text of the language, and `category` the name of the failure. | |
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
-| array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. | |
+| array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. `gaps(list, positions)`: a new array with the elements at these positions, as far as the list has them. `leaveOut(list, positions)`: closes the gaps of these elements in the list itself, in one pass, and returns it. | |
 | task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
 | atomic.mjs | `createAtomic(Kind, value)` | |
 | mutex.mjs | `createMutex(size, store, value)`, `lock(mutex, load, operation, site, start, end)`, `unlock(guard, store)` | fault |
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
 | worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
-| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `reserveBytes`, `resizeBytes`, and `copyPart(data, start, end)` and `bytesFrom(data)` for a library | |
+| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `dropBytes(list, count)` for the first bytes, `reserveBytes`, `resizeBytes`, and for a library `copyPart(data, start, end)` and `bytesFrom(data)`, and `copyNumbers(data, start, end)` and `bytesOfNumbers(list)` where it has a list of a type parameter | |
 | slice.mjs | `checkPart(count, from, to, …)`, `joinPart(part, separator)` | fault |
 | map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, and for a loop `first(map)`, `following(cursor)` | fault |
 | pattern.mjs | `test(pattern, text)`, `search(pattern, text, from)`, `matches(pattern, text)`, `swap`, `swapAll`, `rewrite`, `rewriteAll` `(text, pattern, by)`, `divide(text, pattern)`, `matchStart(match)`, `matchEnd(match)`, `groupText`, `groupStart`, `groupEnd` `(match, number, …)`, `namedText`, `namedStart`, `namedEnd` `(match, name, …)` | position |
 | pattern-text.mjs | `createPattern(text, flags)` | reader |
-| reader.mjs | `readPattern(text)`, `readFlags(text)`: the reader of the frontend. It is made when this repository is built ([values.md](values.md), section 10). | |
+| reader.mjs | `readPattern(text)`, `readMistake(flags)`: the reader of the frontend. Each gives a mistake or null. It is made when this repository is built ([values.md](values.md), section 10). | |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
-| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
+| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
 | sequence.mjs | `startSequence(frame, release)`, `Item` | |
 
-`…` stands for `operation, site, start, end`, as in `fault.mjs`. The readers for an `Unknown` are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. `emit/unknown` uses the readers for an `Unknown` ([values.md](values.md), section 8).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 
@@ -315,6 +318,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | selection/options.ts | what the caller selects, one choice after the other: exports, links, main thread or worker | whether the selection is valid |
 | selection/diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
 | selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
+| selection/entries.ts | whether the types of an exported function can be used from outside; code JS_ENTRY | which functions are exported |
 | selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
 | selection/library.ts | a function without a body and the export that implements it, with the form of the call; the fields of plain data; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
@@ -342,8 +346,11 @@ Every step before `emit` is finished for the whole program first. If one of them
 | JS_NAME | Several concrete entries for export N | the name matches several functions |
 | JS_NAME | Several selected entries export N | one module would export N twice |
 | JS_NAME | Export then under a different name for safe dynamic import | the result of `import()` is a module object, and a promise calls its `then` |
+| JS_ENTRY | Code outside cannot tell the members of T apart | an input or the result has a union whose members look the same, such as `int32 \| float64` or two record types |
 
-The last two name the declaration of the function as the place. The others come from the options and have no place.
+The last three name the declaration of the function as the place. The others come from the options and have no place.
+
+**Entries.** Code outside builds the values of an input and reads the result. It cannot say which member of `{ x: int32 } | { x: float64 }` an object is, and it does not know the numbers with which the output says so. So an exported function whose types show such a union is refused. A union is seen directly, in the fields of a record, in the elements of an array, a list or a map, in a `Task` or a sequence, and in the inputs and the result of a function type. It is not seen inside a class, a `Shared` or a `Mutex`: the caller only passes on an object that the program has made.
 
 **What is emitted.** `Program` contains what any root can reach. The output contains what the selected exports reach, so a function that nobody selected needs no link. `Reach` of the frontend, which gets the exports, starts there and reads each body once, in the order in which bodies are found. A body needs
 1. the functions that it calls and the external functions that it calls;
@@ -380,7 +387,7 @@ A static function has a second name behind the access: the class is reached as a
 
 | Conversion | Parts | Meaning ([libraries.md](libraries.md), section 8) |
 | --- | ---: | --- |
-| `same` | 0 | the value |
+| `same` | 0 | the value, also one whose type is a type parameter of the function |
 | `text` | 0 | a text |
 | `null`, `undefined` | 1 | absence, and what the library gets for it |
 | `error` | 0 | an error |
@@ -430,7 +437,7 @@ The names for the caller come first and are never changed. A linked function tha
 | `functions.at(id)` | the `FunctionLink` of a function without a body |
 | `exports(file)` | rows `ExportLink { target, name }`. A target in the module becomes an `Export`. A function of another module becomes a `Reexport` of its `ImportLink`. |
 
-**Result.** `JavaScriptEmission { project, diagnostic }`, where one is null. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only.
+**Result.** `JavaScriptEmission { project, diagnostic, internal }`, where the project or the diagnostic is null. `internal { diagnostic, cause }` is there for a mistake in this repository. The caller adds the text of `cause`, because Tsonic 0.2.0 cannot read it. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only.
 
 The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
 

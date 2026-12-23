@@ -7,7 +7,8 @@ import { LibraryType } from "@types/type-rows";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
-import { JavaScriptDiagnostic } from "../selection/diagnostic.js";
+import { InternalError, JavaScriptDiagnostic } from "../selection/diagnostic.js";
+import { checkEntries } from "../selection/entries.js";
 import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/library.js";
 import { Links } from "../selection/links.js";
@@ -50,18 +51,20 @@ export class JavaScriptProject {
     }
 }
 
-// One of the two is null.
+// Either the project or the diagnostic is null. `internal` is there if a mistake in this repository is the reason.
 export class JavaScriptEmission {
     readonly project: JavaScriptProject | null;
     readonly diagnostic: JavaScriptDiagnostic | null;
+    readonly internal: InternalError | null;
 
-    constructor(project: owned<JavaScriptProject | null>, diagnostic: JavaScriptDiagnostic | null) {
+    constructor(project: owned<JavaScriptProject | null>, diagnostic: JavaScriptDiagnostic | null, internal: owned<InternalError | null>) {
+        this.internal = move(internal);
         this.project = move(project);
         this.diagnostic = diagnostic;
     }
 }
 
-function refused(diagnostic: JavaScriptDiagnostic): JavaScriptEmission { return new JavaScriptEmission(null, diagnostic); }
+function refused(diagnostic: JavaScriptDiagnostic): JavaScriptEmission { return new JavaScriptEmission(null, diagnostic, null); }
 
 function runtimeNames(runtime: RuntimeFiles): List<string> {
     let names = createList<string>();
@@ -70,11 +73,12 @@ function runtimeNames(runtime: RuntimeFiles): List<string> {
 }
 
 // The output files, or the first problem.
-function translate(program: Program, layout: Layout, links: Links, runtime: mut<RuntimeFiles>): List<JavaScriptFile> | JavaScriptDiagnostic {
+function translate(program: Program, layout: Layout, links: Links, runtime: mut<RuntimeFiles>): List<JavaScriptFile> | JavaScriptDiagnostic | InternalError {
     let files = createList<JavaScriptFile>();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
         const tree = emitModule(program, layout, links, file, runtime);
         if (is<JavaScriptDiagnostic>(tree)) return tree;
+        if (is<InternalError>(tree)) return move(tree);
         appendRow(files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
     }
     return move(files);
@@ -91,9 +95,15 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     const layout = new Layout(program, options.profile.same(profileWorker));
     const lock = checkLocks(program, layout, reach, options.profile);
     if (lock !== null) return refused(lock);
+    const entry = checkEntries(program, layout, publications.rows);
+    if (entry !== null) return refused(entry);
     let runtime = new RuntimeFiles();
     let files = translate(program, layout, links, runtime);
     if (is<JavaScriptDiagnostic>(files)) return refused(files);
+    if (is<InternalError>(files)) {
+        const diagnostic = files.diagnostic;
+        return new JavaScriptEmission(null, diagnostic, move(files));
+    }
     const exports = exportRows(program, layout, links, publications.rows);
     const application = program.main !== null;
     if (application) {
@@ -105,5 +115,5 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     }
     const startup = new Startup(options.profile, application ? launcherPath : null);
     const bindings = bindingRows(program, reach.externals, links.functions.rows);
-    return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null);
+    return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null, null);
 }

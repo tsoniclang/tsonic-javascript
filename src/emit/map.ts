@@ -20,6 +20,7 @@ import { copied } from "./helper.js";
 import { operand, placeValue } from "./place.js";
 import { emptied, releaser } from "./release.js";
 import { faultSite, type Source } from "./source.js";
+import { orNothing } from "./unknown.js";
 
 // new Map() or new Set()
 export function newMap(frame: mut<Frame>, source: Source, type: TypeId): ExpressionId {
@@ -57,8 +58,9 @@ function foundEntry(frame: mut<Frame>, source: Source, entry: Taken, value: Expr
 }
 
 // An independent value, or null if the map has no such key.
-function get(frame: mut<Frame>, source: Source, operation: Call, inputs: IdList<Expression>): ExpressionId {
-    const value = frame.link.invoke(runtimeGet, inputs);
+function get(frame: mut<Frame>, source: Source, operation: Call, element: TypeId, inputs: IdList<Expression>): ExpressionId {
+    const found = frame.link.invoke(runtimeGet, inputs);
+    const value = orNothing(frame, source, element, found);
     const result = operation.result;
     return result === null ? value : copied(frame.link, source.layout, source.slot(result).type, value);
 }
@@ -77,9 +79,6 @@ export function mapCall(frame: mut<Frame>, source: Source, operation: Call, targ
     // The entry is a cursor, which knows its map.
     if (wanted.same(builtFollowing)) return frame.link.invoke1(runtimeFollowing, inputs.at(1));
     if (wanted.same(builtCount)) return member(frame.link.tree, map, "size");
-    if (wanted.same(builtGet)) return get(frame, source, operation, inputs);
-    if (wanted.same(builtReplace)) return frame.link.invoke(runtimeReplace, inputs);
-    if (wanted.same(builtTake)) return frame.link.invoke(runtimeTake, inputs);
     if (wanted.same(builtInclude)) return frame.link.invoke(runtimeInclude, inputs);
     if (wanted.same(builtExclude)) {
         let key = new IdList<Expression>();
@@ -89,9 +88,14 @@ export function mapCall(frame: mut<Frame>, source: Source, operation: Call, targ
     const shape = source.layout.shapes.at(target.type);
     if (!is<MapShape>(shape)) throw new Error("Expected a map or a set");
     if (wanted.same(builtClear)) return clear(frame, source, target.type, shape, map);
-    if (wanted.same(builtPut)) {
-        const value = shape.value;
+    const value = shape.value;
+    if (wanted.same(builtPut) || wanted.same(builtGet) || wanted.same(builtReplace) || wanted.same(builtTake)) {
         if (value === null) throw new Error("Expected a map");
+        if (wanted.same(builtGet)) return get(frame, source, operation, value, inputs);
+        if (!wanted.same(builtPut)) {
+            const old = frame.link.invoke(wanted.same(builtTake) ? runtimeTake : runtimeReplace, inputs);
+            return orNothing(frame, source, value, old);
+        }
         inputs.append(releaser(frame.link, source.program, source.layout, value));
         return frame.link.invoke(runtimePut, inputs);
     }

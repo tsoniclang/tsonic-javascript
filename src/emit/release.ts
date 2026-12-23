@@ -9,7 +9,7 @@ import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, FunctionShape, ListShape, MapShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
+import { ArrayShape, ObjectShape, FunctionShape, ListShape, MapShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
 import { runtimeClearMap, runtimeCutList, runtimeUnlock } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
@@ -101,7 +101,7 @@ export function released(link: mut<Link>, program: Program, layout: Layout, type
 export function releaser(link: mut<Link>, program: Program, layout: Layout, type: TypeId): ExpressionId {
     if (!layout.releasing.has(type)) return nothing(link.tree);
     const shape = layout.shapes.at(type);
-    if (is<ClassShape>(shape)) {
+    if (is<ObjectShape>(shape)) {
         const cleanup = cleanupOf(program, type);
         const hook = cleanup.hook;
         if (hook !== null && !partsMatter(program, layout, cleanup) && !boxes(program, layout, hook)) {
@@ -163,7 +163,7 @@ function boxed(link: mut<Link>, chain: mut<Chain>, value: ExpressionId): Express
 function releaseClass(link: mut<Link>, program: Program, layout: Layout, type: TypeId, value: ExpressionId): IdList<Statement> {
     const cleanup = cleanupOf(program, type);
     const shape = layout.shapes.at(type);
-    if (!is<ClassShape>(shape)) throw new Error("Expected a class");
+    if (!is<ObjectShape>(shape)) throw new Error("Expected a class");
     let chain = new Chain();
     const hook = cleanup.hook;
     let object = value;
@@ -184,7 +184,7 @@ function releaseClass(link: mut<Link>, program: Program, layout: Layout, type: T
     for (let position: uint32 = 0; position < cleanup.parts.count; position += 1) {
         const part = program.rows.parts.at(program.rows.pool.at(cleanup.parts, position));
         if (!is<FieldPart>(part) || !layout.releasing.has(part.type)) continue;
-        const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, part.position));
+        const field = program.rows.fields.at(program.rows.pool.at(shape.fields, part.position));
         const inside = member(link.tree, object, field.name);
         const call = released(link, program, layout, part.type, inside);
         chain.add(link.tree, new Evaluate(call), layout.releasing.throws(part.type));
@@ -287,7 +287,7 @@ export function writeRelease(link: mut<Link>, program: Program, layout: Layout, 
     const value = reference(link.tree, input);
     const shape = layout.shapes.at(type);
     let statements = new IdList<Statement>();
-    if (is<ClassShape>(shape)) statements = releaseClass(link, program, layout, type, value);
+    if (is<ObjectShape>(shape)) statements = releaseClass(link, program, layout, type, value);
     else if (is<UnionShape>(shape)) statements = releaseUnion(link, program, layout, type, value);
     else if (is<ArrayShape>(shape)) statements = releaseElements(link, program, layout, shape.element, value);
     else if (is<ListShape>(shape)) statements = releaseElements(link, program, layout, shape.element, value);

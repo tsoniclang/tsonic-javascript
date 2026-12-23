@@ -8,7 +8,7 @@ import { rulesOf } from "./rules.js";
 
 // The package of the command. Without settings its sources are in the folder itself.
 export function application(folder) {
-    const found = settings(folder) ?? { name: null, main: null, targets: [target], source: folder, files: "{path}.{target}", native: "{path}", output: null };
+    const found = settings(folder) ?? { name: null, main: null, targets: [target], source: folder, files: "{path}.{target}", native: "{path}", output: null, ambient: [] };
     if (!found.targets.includes(target)) throw new Error("This package is not made for " + target + ": " + folder);
     return { ...found, instance: "project", folder, library: false };
 }
@@ -45,12 +45,13 @@ export class Sources {
         return bytes;
     }
 
-    #load(instance, module, { path, restricted }) {
+    #load(instance, module, { path, restricted, common }) {
         const key = JSON.stringify([instance, module]);
         let row = this.#loaded.get(key);
         if (row === undefined) {
             const bytes = this.#read(path);
-            row = { instance, module, path: shown(path), bytes, restricted, named: this.#rules(instance, path, bytes) };
+            row = { instance, module, path: shown(path), bytes, restricted, named: this.#rules(instance, path, bytes),
+                form: common === null ? null : { path: shown(common), bytes: this.#read(common) } };
             this.#loaded.set(key, row);
         }
         return row;
@@ -71,6 +72,9 @@ export class Sources {
         const { source, native } = this.#libraries.package(instance);
         return join(source, native.replace("{target}", target).replace("{path}", () => module.slice(0, -".ts".length)) + ".mjs");
     }
+
+    // The ambient modules of a package: { specifier, path, start, end } for each.
+    ambient(instance) { return this.#libraries.package(instance).ambient; }
 
     source(instance, module) {
         const file = locate(this.#libraries.package(instance), module);

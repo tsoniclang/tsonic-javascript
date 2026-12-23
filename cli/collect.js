@@ -5,11 +5,12 @@ import { addSource, limit } from "./project.js";
 // `roots` are sources as `addSource` takes them. `supply` finds the others:
 //   source(instance, module)      the source of a module in the package that asks, or null
 //   library(instance, specifier)  { sources } for a name of a Tsonic library, { reason }, or null for any other name
+//   ambient(instance)             { specifier, path, start, end } for each ambient module of a package, with its place
 //   others(rows, members)         { modules, answers } for the names that are left, in a promise: described modules, and for
 //                                 each name { instance, module } of one of them or { reason }
 // The result has the project and the described modules.
 export async function collect(api, { application, diagnostics, roots }, supply) {
-    const project = api.createProject(application), added = new Set();
+    const project = api.createProject(application), added = new Set(), packages = new Set();
     let described = [];
     limit(api, project, diagnostics);
     const add = source => {
@@ -17,6 +18,9 @@ export async function collect(api, { application, diagnostics, roots }, supply) 
         if (added.has(key)) return;
         added.add(key);
         addSource(api, project, source);
+        if (packages.has(source.instance)) return;
+        packages.add(source.instance);
+        for (const { specifier, path, start, end } of supply.ambient(source.instance)) api.useAmbient(project, source.instance, specifier, path, start, end);
     };
     for (const source of roots) {
         add(source);

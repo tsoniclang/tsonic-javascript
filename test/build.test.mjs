@@ -55,7 +55,6 @@ test("the settings can name the output for all targets or for one", () => {
         assert.ok(existsSync(join(at, place, "manifest.json")), place);
     }
     assert.match(refused(folder({ ...program, targets: { js: { project: "a" } } }, files)), /Unknown field targets\.js\.project/);
-    assert.match(refused(folder({ ...program, ambient: ["js:globals"] }, files)), /Ambient modules are not supported yet: js:globals/);
     assert.match(refused(folder({ ...program, native: "{target}" }, files)), /Wrong field native in /);
     assert.match(refused(folder(program, files), "src/main.ts"), /^Usage: tsonic-js build/);
     assert.match(run(folder(program, files), [driver, "build", "--out", "x"], { status: 1 }).stderr, /^Usage: tsonic-js build/);
@@ -82,7 +81,7 @@ test("a file in the folder of a target stands for the original", () => {
     const settings = { ...program, files: "{target}/{path}" }, at = folder(settings, files);
     build(at);
     run(at, ["out/js/start.mjs"]);
-    assert.match(refused(folder(settings, { ...files, "src/text/words.ts": one })), /one for all targets is not supported yet: .*src\/js\/text\/words\.ts/);
+    assert.match(refused(folder(settings, { ...files, "src/text/words.ts": one })), /^src\/js\/text\/words\.ts:3:\d+ LINK08 /);
     assert.match(refused(folder(settings, { ...files, "src/js/text/words.ts": "export function text(): int32 { return true; }" })), /^src\/js\/text\/words\.ts:1:/);
 });
 

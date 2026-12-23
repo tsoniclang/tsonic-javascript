@@ -33,7 +33,19 @@ function pattern(text, ...names) {
     return inner(text) && found.length === names.length && names.every(name => found.includes(name)) && !/[{}]/.test(text.replace(/\{[^{}]*\}/g, ""));
 }
 
-// The settings in the `tsonic.json` of a folder: { name, main, targets, source, files, native, output }, or null without
+// The places of the ambient modules in the text of the settings.
+function placed(names, path) {
+    const text = readFileSync(path, "utf8");
+    let from = text.indexOf('"ambient"') + '"ambient"'.length;
+    return names.map(specifier => {
+        const word = JSON.stringify(specifier), at = text.indexOf(word, from), start = Buffer.byteLength(text.slice(0, at));
+        if (at < 0) throw new Error("Write the name " + word + " without escapes in " + path);
+        from = at + word.length;
+        return { specifier, path: relative(process.cwd(), path).replaceAll("\\", "/"), start, end: start + Buffer.byteLength(word) };
+    });
+}
+
+// The settings in the `tsonic.json` of a folder: { name, main, targets, source, files, native, output, ambient }, or null without
 // such a file. `source` and `output` are folders, and `output` is the one for this target.
 export function settings(folder) {
     const path = join(folder, "tsonic.json");
@@ -47,9 +59,8 @@ export function settings(folder) {
     if (!inner(source)) throw wrong("source");
     if (!pattern(files, "path", "target")) throw wrong("files");
     if (!Array.isArray(ambient) || !ambient.every(label)) throw wrong("ambient");
-    if (ambient.length > 0) throw new Error("Ambient modules are not supported yet: " + ambient[0] + " in " + path);
     if (!pattern(native, "path") && !pattern(native, "path", "target")) throw wrong("native");
-    const row = { name, main, targets: targetsOf(targets, wrong), source: resolve(folder, source), files, native };
+    const row = { name, main, targets: targetsOf(targets, wrong), source: resolve(folder, source), files, native, ambient: placed(ambient, path) };
     const own = record(targets) && Object.hasOwn(targets, target) ? targets[target] : {};
     if (!record(own)) throw wrong("targets." + target);
     for (const field of Object.keys(own)) if (field !== "output") throw new Error("Unknown field targets." + target + "." + field + " in " + path);

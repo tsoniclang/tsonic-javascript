@@ -1,7 +1,8 @@
 import { explanation } from "./messages.js";
 
+// A place in the settings has no line, because the compiler does not have their text.
 function place({ path, line, column }) {
-    return path + ":" + (line + 1) + ":" + (column + 1);
+    return line === null ? path : path + ":" + (line + 1) + ":" + (column + 1);
 }
 
 function invalid({ code, field, item, module, path }) {
@@ -37,6 +38,6 @@ export function checkReport({ issue, limit, diagnostics }, hint = () => null) {
 }
 
 // The line for an emission without a project.
-export function emissionReport({ code, message, site }) {
-    return (site === null ? "" : site.source + "@" + site.start + " ") + code + " " + message;
+export function emissionReport({ diagnostic: { code, message, site }, internal }) {
+    return (site === null ? "" : site.source + "@" + site.start + " ") + code + " " + message + (internal ? ": " + internal.cause.message : "");
 }

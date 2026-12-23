@@ -1,20 +1,23 @@
 import { Id } from "@base/id";
 import { Table } from "@base/table";
 import type { InstanceKey } from "@core/key";
+import { hidden, resource } from "@core/layout";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { Site } from "@program/boundary";
 import { Program, ProgramRows } from "@program/program";
 import type { Lines } from "@source/position";
 import type { ModuleKey } from "@source/project";
 import type { Node } from "@syntax/node";
+import { insideAt, type Kind, kindShared, kindWeak } from "@types/domains";
 import { Types } from "@types/formation";
+import type { TypeRow } from "@types/type-rows";
 import { is, move, type owned, type uint32 } from "tsonic/core";
 import { emitModule } from "../../src/emit/module.js";
 import { Layout } from "../../src/layout/layout.js";
 import { concat, decimal } from "../../src/platform/format.js";
 import { printModule } from "../../src/printer/module.js";
 import { SuppliedLinks } from "../../src/selection/library.js";
-import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
+import { InternalError, JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
 import { connect } from "./links.js";
@@ -27,11 +30,20 @@ export function program(builder: owned<Builder>): Program {
     const noRows = new ProgramRows();
     const types = move(builder.types);
     builder.types = move(noTypes);
-    const rows = move(builder.rows);
+    let rows = move(builder.rows);
     builder.rows = move(noRows);
+    for (let position: uint32 = 0; position < types.count(); position += 1) {
+        const type = new Id<TypeRow>(position);
+        if (rows.layoutCopies(type) === null) rows.addCopy(type, copied(types.kind(type)));
+    }
     let sites = new Table<Node, Site>();
     sites.append(new Site(new Id<ModuleKey>(0), 3, 7));
     return new Program(move(types), move(rows), move(sites), createList<Lines>(), null);
+}
+
+// A class of a test has a copy unless the test says that it has none.
+function copied(kind: Kind): boolean {
+    return kind.same(kindShared) || kind.same(kindWeak) || (insideAt(kind) === null && !hidden(kind) && !resource(kind));
 }
 
 // The output of a test program, or why there is none. One of `files` and `diagnostic` is empty.
@@ -39,11 +51,14 @@ export class Output {
     files: List<JavaScriptFile>;
     runtime: RuntimeFiles;
     diagnostic: JavaScriptDiagnostic | null;
+    // The tests read its text.
+    internal: InternalError | null;
 
     constructor() {
         this.files = createList<JavaScriptFile>();
         this.runtime = new RuntimeFiles();
         this.diagnostic = null;
+        this.internal = null;
     }
 }
 
@@ -61,6 +76,11 @@ export function print(builder: owned<Builder>): Output {
         const tree = emitModule(whole, layout, links, file, output.runtime);
         if (is<JavaScriptDiagnostic>(tree)) {
             output.diagnostic = tree;
+            return move(output);
+        }
+        if (is<InternalError>(tree)) {
+            output.diagnostic = tree.diagnostic;
+            output.internal = move(tree);
             return move(output);
         }
         appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));

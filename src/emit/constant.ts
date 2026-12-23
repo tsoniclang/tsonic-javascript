@@ -10,7 +10,7 @@ import type { TypeId } from "@types/type-rows";
 import type { Scalar } from "@types/value";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, formString, ListShape, UnionShape, wide, width } from "../layout/shape.js";
+import { ArrayShape, ObjectShape, formString, ListShape, UnionShape, wide, width } from "../layout/shape.js";
 import { runtimeChange } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
@@ -128,10 +128,10 @@ function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: 
         const arm = armOf(program, layout, constant);
         return inUnion(link.tree, layout, constant.type, arm, parts.at(0));
     }
-    if (!is<ClassShape>(shape)) throw new Error("Expected a constant with parts");
+    if (!is<ObjectShape>(shape)) throw new Error("Expected a constant with parts");
     let fields = new IdList<FieldValue>();
     for (let position: uint32 = 0; position < parts.count(); position += 1) {
-        const name = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position)).name;
+        const name = program.rows.fields.at(program.rows.pool.at(shape.fields, position)).name;
         fields.append(link.tree.fields.add(new FieldValue(name, parts.at(position))));
     }
     return object(link.tree, fields);

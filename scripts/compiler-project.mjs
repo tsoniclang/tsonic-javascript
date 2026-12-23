@@ -22,7 +22,7 @@ export async function compilerProject(api, input, combined) {
     const declared = new Map(spec.modules.map(row => [row.source, row]));
     if (declared.size !== spec.modules.length) throw new Error("Duplicate platform declaration");
     const roots = [], mappings = new Map();
-    const add = (owner, path, bytes, named) => roots.push({ instance: owner, module: path, path, bytes, restricted: false, named });
+    const add = (owner, path, bytes, named) => roots.push({ instance: owner, module: path, path, bytes, restricted: false, form: null, named });
     for (const path of spec.sources) {
         if (!/^(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path)) throw new Error("Invalid portable root " + path);
         add(host, path, await readFile(join(input, "src", path)), declared.get(path) ?? null);
@@ -35,6 +35,7 @@ export async function compilerProject(api, input, combined) {
     }
     // Every file is a root, so the only questions are the names `@folder/name` of the frontend.
     const { project } = await collect(api, { application: false, diagnostics: 10000, roots }, {
+        ambient: () => [],
         source: () => null,
         library: (owner, specifier) => owner === instance && mappings.has(specifier) ? { sources: [mappings.get(specifier)] } : null,
         others: rows => ({ modules: [], answers: rows.map(row => ({ reason: "The compiler has no file " + row.specifier + "." })) }),

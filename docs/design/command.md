@@ -32,7 +32,7 @@ Every other source is read when a module imports it. There is no list of sources
 | `output` | a folder inside of the package, for all targets or for one: `"targets": { "js": { "output": "build" } }`. It must not contain the sources. |
 | settings of `js` | only `output`. Any other field is an error. Those of other targets are not read. |
 | `native` | where a native file is: `{path}`, the default, or a path with `{target}` in addition, such as `{target}/{path}`. See section 9. |
-| `ambient` | see section 10 |
+| `ambient` | the names of library modules whose names need no import in this package. `package.js` gives the place of each one in the file, and `collect` calls `useAmbient` for each when the first source of the package is added. A finding at such a place shows the file without a line, because the frontend does not have its text. |
 
 ## 2. Files
 
@@ -76,7 +76,7 @@ The backend takes part in step 6 only. It gets the checked program and does not 
 
 | Row | Found | Answer |
 | --- | --- | --- |
-| `path` is a text | a file | `addModule`, `nameModule` with the logical path and the path that messages show, and `restrictModule` if there is only a file for `js` |
+| `path` is a text | a file | `addModule`, `nameModule` with the logical path and the path that messages show, `restrictModule` if there is only a file for `js`, and `addForm` with `nameModule` if there is one for all targets too |
 | | no file | `answerMissing` (LINK01) |
 | `path` is `null`, the name belongs to an installed Tsonic library | its module | the module is added as above if it is not there yet, then `mapModule` |
 | | the library does not have the module, or is not made for `js` | `answerUnknown` with this reason (LINK07) |
@@ -109,7 +109,7 @@ The compiler asks with the logical path, for example `text/words.ts`, for `./tex
 | --- | --- |
 | only `words.ts` | this file |
 | only the one for `js` | this file, and `restrictModule` (LINK09 in a module for all targets) |
-| both | the command ends with an error, see section 10 |
+| both | the one for `js`, and the other one with `addForm`. The frontend compares them (LINK08). Its key is the logical path with ` for all targets` behind it, which no file has. |
 | none, or a folder with this name | `answerMissing` |
 
 - **The file of a target stands for the original.** The key and the logical path of the module are `text/words.ts` in every case, so its relative imports start at the place of the original. In `js/text/words.ts`, `./shared.ts` is `text/shared.ts` and `../main.ts` is `main.ts`. Messages show the file that was read, from the folder of the command.
@@ -161,14 +161,15 @@ An export that the library does not have is not an omission. Neither declared no
 
 | Field | Today | Meaning |
 | --- | --- | --- |
-| `generics` | no | functions and classes with type parameters |
+| `classes` | no | classes with type parameters. The frontend refuses them too ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 7). |
 | `data` | no | plain data with parts that are not copied, and a list of values for a field |
-| `results` | no | a function as the result of a function with inputs. The compiler takes it as something that holds a loan of an input, and a description cannot say that it holds none. |
 | `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned`, `Slice`, `uint8`, `[]`, `Error`, `Task` | the names that the text of a declaration can use, besides the types that the answer declares |
 
-A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: Unknown`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
+A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: type parameters`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
 
-**Classes.** A class with type parameters is left out like a function with them. The compiler copies plain data field by field, so today each field has to be a value that it can copy. From this follows:
+**Type parameters of functions** are declared as they are. A program chooses the types, and each choice is checked like a declaration with the types written out. The frontend refuses a type with a loan or with something to release. A function as a `T` is refused too: an input with the type `T` is lent, and a library could keep the function that it gets there. An input that contains a function by its type is `owned` and says how it is called.
+
+**Classes.** A class with type parameters is left out. The compiler copies plain data field by field, so today each field has to be a value that it can copy. From this follows:
 
 - An optional field that cannot be declared is left out alone, and the output never passes it.
 - A required field that cannot be declared leaves the whole class out, because no object can be made without it. What uses the class is left out then too, and this is repeated until nothing changes.
@@ -217,9 +218,7 @@ A native file gets the values of the program as they are ([embedding](https://gi
 
 | Missing | What happens now |
 | --- | --- |
-| functions and classes with type parameters, `Unknown`, plain data with a list or a function in it | `support.js` leaves them out with a reason (section 7) |
-| `addForm` (LINK08) | A module with a file for `js` and one for all targets is an error of the command. If the command took one of the two, nobody would compare them. |
-| `useAmbient` | `ambient` with a name in it is an error of the command, which names it |
+| classes with type parameters, plain data with a list or a function in it | `support.js` leaves them out with a reason (section 7) |
 
 ## 11. Tests
 
@@ -228,6 +227,8 @@ A native file gets the values of the program as they are ([embedding](https://gi
       build.test.mjs          `build`: settings, patterns, output, libraries, hints
       describe.test.mjs       the calls for an answer and the comparison of links, with a stand-in for the compiler
       npm.test.mjs            programs that use functions of Node and of packages, compiled and run
+      callbacks.test.mjs      the same for functions that a package gets and gives
+      support/packages.mjs    a project with packages for these tests
       foreign.test.mjs        native files and their rules
       cli.test.mjs            publishing, the declarations of the package
 

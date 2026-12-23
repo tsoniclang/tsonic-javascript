@@ -16,8 +16,8 @@ const [{ build, compiler }, { caseFolder }, { judge }, { projectOf, readCases }]
 async function emit(program, root, names) {
     const options = api.createOptions(false);
     for (const name of names) api.selectName(options, root, name);
-    const { project, diagnostic } = api.emitJavaScript(program, options);
-    if (diagnostic !== null) return { failed: emissionReport(diagnostic) };
+    const emission = api.emitJavaScript(program, options), { project, diagnostic } = emission;
+    if (diagnostic !== null) return { failed: emissionReport(emission) };
     const folder = join(await caseFolder(), "out");
     await publish(folder, project, { source: fileURLToPath(new URL("../dist/runtime/", import.meta.url)) });
     return { folder, exports: project.exports };
@@ -45,6 +45,15 @@ function opened(content) {
     return Array.isArray(source) ? { ...content, source: source.map(open), library: true } : null;
 }
 
+// The entries as one output, or each in its own if code outside cannot call one of them.
+function* emissions(program, positions) {
+    const options = api.createOptions(false);
+    for (const position of positions) api.selectEntry(options, position);
+    const emission = api.emitJavaScript(program, options);
+    if (emission.diagnostic?.code !== "JS_ENTRY") yield emission;
+    else if (positions.length > 1) for (const position of positions) yield* emissions(program, [position]);
+}
+
 test("every function of the accepted cases has an output that can be parsed", async () => {
     const agreed = new Set((await readFile(new URL("agreed.txt", cases), "utf8")).split("\n"));
     const refused = /^(?:JS_NAME|JS_ROOT|JS_PROVIDER Synchronous mutex)/, wrong = [];
@@ -52,14 +61,13 @@ test("every function of the accepted cases has an output that can be parsed", as
     for (const { name, content } of await readCases()) {
         const row = agreed.has(name) && content.accepted !== undefined ? opened(content) : null;
         if (row === null) continue;
-        const options = api.createOptions(false);
         try {
             const { program } = api.checkSource(build(api, projectOf(row)));
             if (program === null) continue;
-            for (const position of api.programEntries(program).keys()) api.selectEntry(options, position);
-            const { project, diagnostic } = api.emitJavaScript(program, options);
-            if (diagnostic === null) for (const file of project.files) parsed(file.text);
-            else if (!refused.test(diagnostic.code + " " + diagnostic.message)) wrong.push(name + " " + diagnostic.message);
+            for (const { project, diagnostic } of emissions(program, [...api.programEntries(program).keys()])) {
+                if (diagnostic === null) for (const file of project.files) parsed(file.text);
+                else if (!refused.test(diagnostic.code + " " + diagnostic.message)) wrong.push(name + " " + diagnostic.message);
+            }
             emitted += 1;
         } catch (error) { wrong.push(name + " " + error.message); }
     }

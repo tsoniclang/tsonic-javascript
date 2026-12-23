@@ -20,16 +20,17 @@ export function original({ targets, files }, path) {
     return null;
 }
 
-// The file in force for a module of a package that is made for this target: { path, restricted }, or null. `module` is
-// the logical path, `a/b.ts`. `restricted` says that the module exists for this target only.
+// The file in force for a module of a package that is made for this target: { path, restricted, common }, or null. `module`
+// is the logical path, `a/b.ts`. `restricted` says that the module exists for this target only. `common` is the file for all
+// targets if it is not in force, or null.
 export function locate(owner, module) {
     if (!module.endsWith(ending) || original(owner, module) !== null) return null;
     const { source, targets, files, library } = owner, name = module.slice(0, -ending.length);
     const common = join(source, module), own = join(source, files.replace("{target}", target).replace("{path}", () => name) + ending);
-    if (!isFile(own)) return isFile(common) ? { path: common, restricted: false } : null;
+    if (!isFile(own)) return isFile(common) ? { path: common, restricted: false, common: null } : null;
     if (library && targets.length > 1) throw new Error("A library for several targets has a file for one target: " + shown(own));
-    if (isFile(common)) throw new Error("A module with a file for one target and one for all targets is not supported yet: " + shown(own));
-    return { path: own, restricted: true };
+    const both = isFile(common);
+    return { path: own, restricted: !both, common: both ? common : null };
 }
 
 // All modules of a package that exist for this target, in the order of their paths.

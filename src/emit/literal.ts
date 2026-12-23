@@ -13,7 +13,7 @@ import { Inputs } from "@core/inputs";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { written } from "@program/order";
-import { ClassShape } from "../layout/shape.js";
+import { ObjectShape } from "../layout/shape.js";
 import type { Exits } from "./exits.js";
 import type { Levels } from "./levels.js";
 import type { Outline } from "@program/outline";
@@ -22,7 +22,7 @@ import type { Source } from "./source.js";
 // The number of fields of a class.
 function width(layout: Layout, begin: Begin): uint32 {
     const shape = layout.shapes.at(begin.type);
-    return is<ClassShape>(shape) ? shape.layout.fields.count : 0;
+    return is<ObjectShape>(shape) ? shape.fields.count : 0;
 }
 
 // The object whose construction ends with the operation, or null. A return ends the one of a constructor. In another

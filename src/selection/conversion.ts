@@ -25,6 +25,8 @@ export const convertSame = new ConversionForm("same", 0, false);
 export const convertText = new ConversionForm("text", 0, false);
 export const convertError = new ConversionForm("error", 0, false);
 export const convertBytes = new ConversionForm("bytes", 0, false);
+// Any value. Both states without one become `null`.
+export const convertUnknown = new ConversionForm("unknown", 0, false);
 export const convertData = new ConversionForm("data", 0, false);
 export const convertNull = new ConversionForm("null", 1, false);
 export const convertUndefined = new ConversionForm("undefined", 1, false);
@@ -44,6 +46,7 @@ function formNamed(text: string): ConversionForm {
     if (text === convertText.label) return convertText;
     if (text === convertError.label) return convertError;
     if (text === convertBytes.label) return convertBytes;
+    if (text === convertUnknown.label) return convertUnknown;
     if (text === convertData.label) return convertData;
     if (text === convertNull.label) return convertNull;
     if (text === convertUndefined.label) return convertUndefined;

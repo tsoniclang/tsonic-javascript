@@ -36,7 +36,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | `[a, b]` | `[a, b]` | `makeBytes(new Uint8Array([a, b]))` |
 | `count` | `x.length` | `x.count` |
 | `add(v)` | `x.push(v)` | `addByte(x, v)` |
-| `pop()` | `x.pop() ?? null` | `popByte(x)` |
+| `pop()` | `x.pop() ?? null`, for an `Unknown` `foundUnknown(x.pop(), tag)` | `popByte(x)` |
 | `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
 | `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |
 | `reserve(n)` | nothing, because JavaScript has no such operation. `n` is still computed. | `reserveBytes(x, n)` |
@@ -140,14 +140,14 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | `m.count` | `m.size` |
 | `m.has(k)` | `m.has(k)`. The `Find` gives the truth value, and the question whether it found something is this value. |
 | `m[k]` | `entry(m, k, …)`, which fails if there is none, and then `.value`. The entry is what the slot of the `Find` holds. |
-| `m.get(k)` | `get(m, k)`, then a copy if the type of the result needs one |
+| `m.get(k)` | `get(m, k) ?? null`, then a copy if the type of the result needs one |
 | `m.set(k, v)` | `put(m, k, v, release)`. `release` is `null` if a value needs none. |
-| `m.replace(k, v)`, `m.remove(k)` | `replace(m, k, v)`, `take(m, k)`: the old value, or `null` |
+| `m.replace(k, v)`, `m.remove(k)` | `replace(m, k, v) ?? null`, `take(m, k) ?? null` |
 | `s.add(k)`, `s.remove(k)` | `include(s, k)`, `s.delete(k)` |
 | `m.clear()` | `m.clear()`, or `clearMap(m, release)` if the values have something to release. A map releases itself in the same way. |
 | `m.reserve(n)` | nothing |
 
-- Whether a key is there is asked of the entry, never of the value, which can be empty itself.
+- Whether a key is there is asked of the entry, never of the value, which can be empty itself. `get`, `replace` and `take` give `undefined` if there is no entry, and no value is that. For values of the type `Unknown` the result is `foundUnknown(get(m, k), tag)`, because `Unknown | null` has two empty states.
 - **`put`** stores the new value and then releases the old one. The rule of the language is the other way round. The difference cannot be seen: what runs during the release has no way to the map, because `set` has it for change. In this order the map is complete also if the release fails. Replacing keeps the entry and its place.
 - **`clearMap`** takes the values out, empties the map, and releases from the last to the first. It goes on after an error and throws the last one, as `cutList` does.
 
@@ -174,6 +174,8 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | Value | From the library | To the library |
 | --- | --- | --- |
 | list | `value.slice()`, or `value.map(item => …)` if the elements change | the same, for a slice `v.data.slice(v.start, v.start + v.count)` |
+| list of `T`, if `T` is `uint8` | `bytesOfNumbers(value)`. The library has an array of numbers and the program the storage of bytes. | `copyNumbers(v.data, 0, v.count)`, for a slice with its start and end |
+| value of type `T` | the value itself, in both directions. The library got it from the program and knows nothing about it. | |
 | bytes | `bytesFrom(value)`, a list of `uint8` with a copy | `copyPart(v.data, 0, v.count)`, for a slice `copyPart(v.data, v.start, v.start + v.count)` |
 | plain data | does not occur | a function of the module for each class, below |
 | task | `awaitPromise(value, receive)` | `promiseOf(value, give)`, each with an arrow that converts the result, or `null` |
@@ -224,6 +226,7 @@ It is used for every call and wherever the program uses the function as a value.
 | emit/slice | a slice of the whole and of a part | written |
 | emit/map | operations of a map and a set | written |
 | emit/pattern | patterns and matches (section 10) | written |
+| emit/unknown | the operations of an `Unknown`: a test and a reading for each type | written |
 | emit/body | the step of a sequence, because it contains a block | written |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | written |
 | emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written |
@@ -237,7 +240,7 @@ It is used for every call and wherever the program uses the function as a value.
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
 
-*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. Only the methods for an `Unknown` in `library.mjs` are not used yet, because the frontend does not have this type.
+*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime.
 
 **Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
 

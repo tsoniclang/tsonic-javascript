@@ -49,6 +49,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/table | the constructor of the interface values of one class, with its table: the functions of the class and its release | how an interface value is made and read: that is `emit/view` |
 | emit/call | calls, inputs, results, the operations of a resource | the operations of lists and texts |
 | emit/list | the operations of a list ([values.md](values.md), section 1) | how a list is released |
+| emit/parts | `Unpack` and `UnpackList`: the parts of a value in the variables of their slots | the scope of a pattern, defaults and releases: lowering writes them as operations |
 | emit/slice | a slice of the whole and of a part ([values.md](values.md), section 2) | the place of an element: `emit/place` |
 | emit/text | the operations of a text and of a position, and `Join` ([values.md](values.md), section 4) | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
@@ -80,6 +81,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | boolean, text | the same |
 | absence | `null` |
 | class | an object literal with the written field names, always all fields and in the same order |
+| record type | the same, with the fields in the order of the type. Both are an `ObjectShape` in layout/shape. |
 | handle of a library | the object of the library itself ([values.md](values.md), section 7) |
 | array of `uint8` | `Uint8Array` |
 | other array | array |
@@ -109,6 +111,8 @@ An object with a constructor is the ordinary form of JavaScript, and Node recogn
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
 
 `emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A list has no copy. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
+
+A union can have an arm without a copy, for example a class with a list, and the program can still copy it where a test has excluded this arm. The core operation has the type of the whole union. So the function for the union has a test for such an arm that calls `uncopied`, which throws: it never gives the object itself back. Whether a type has a copy is `copies` of `Program`, by the rule of the check. `layout/fixed` only says how the copy is made: an object that never changes can stay the same. A loan for reading in a field stays the same loan in the copy. The other functions for types have no such arms: every type can be released, and `memory` has only types that a worker can use.
 
 **Test of an arm.** The arms of a generic union can have become one type. Then the place has no arm to test, and the answer is written as `true` or `false`: whether the operation names that type. A test can also name no arm at all, because none of the wanted types is left in the instance. Then the answer is `false`, for a union as well. A value that was computed only for a test with a known answer is still computed. Otherwise the place is a union. In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
 
@@ -342,6 +346,27 @@ A conversion from a float to an integer up to 32 bits uses the same comparison, 
 
 `Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (LLD 08, section 2 of the compiler). If they cannot, there is no test, and the exact result needs no comparison. Nothing is written for such a `Bound`. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
 
+**A field that several members have.** A `SharedStep` is `x.age`. If the union has tags it is `x.value.age`: a member with a field is never absence, so its object is always in `value`. A loan of the field has this object as its base and the name as its key, as for a `FieldStep`. A write or a loan for change marks every member of the step as changed, because each of them can be the object ([section 2](#2-values), fixed types).
+
+**A value that is taken apart.** The operation owns the value, and each part gets a variable. A part that nothing reads is left out.
+
+| | Output |
+| --- | --- |
+| `Unpack` | `const one = make(); const a = one.a; const b = one.b;`. With a single part that is read, `const a = make().a;`. |
+| a name of an array | `xs[1]` |
+| a name of a list | `xs[1] ?? null`. A list of `Unknown` uses `foundUnknown`, as `pop` does. |
+| a name of a list of bytes | `1 < xs.count ? xs.data[1] : null`, because there can be old bytes behind `count` |
+| the count | `xs.length` or `xs.count`, before anything is taken out |
+| the rest | `xs.splice(0, 2);` and then `xs` itself. For bytes `dropBytes(xs, 2)`. |
+| elements in gaps, beside a rest | `gaps(xs, [1])`, before the rest is made |
+| elements without a name, and no rest | `leaveOut(xs, [0, 2])` |
+
+- The rest keeps the storage of the list, so its elements are not copied. V8 moves the start of a long array and not its elements.
+- **A type whose objects never change** can have several owners for one object ([section 2](#2-values)). Then the rest is `xs.slice(2)`, and the object stays as it is. The parts of such an object are of such types too, so they need no copy. `leaveOut` never meets such an object: its elements have something to release, so they have one owner.
+- The rest of a `Uint8Array` is a list in memory of its own: `makeBytes(xs.slice(2))`.
+
+**`Stop`** writes nothing. The test before it is `false`, so control never gets there. Values that wait for an operation behind it are dropped.
+
 ## 6. Releases
 
 A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
@@ -523,6 +548,8 @@ Three limits are reported as `JS_LIMIT`, with a place in the source. Nothing of 
 The parser accepts 128 levels, but a chain of `else if` is one block deeper for each test, and a constant that the compiler evaluated can have any depth. A test writes and runs functions with the largest depth. Closures need the most stack: 512 of them inside each other took about 70 % of the default stack of Node, so the limit is lower.
 
 An expression has no limit, because a part of it gets a name (section 5).
+
+**A mistake in this repository** is reported as `JS_INTERNAL`, with the place and the name of the function or the constant that was written, and the type if it was a function for a type. `emit/module` catches every error of the emission for this.
 
 ## 10. Tests
 

@@ -5,7 +5,7 @@ import { AbsentConstant, AggregateConstant, CallableConstant, type ChangedElemen
 import type { Delivery } from "@core/delivery";
 import type { Closure, Instance } from "@core/function";
 import type { ClosureId, DeliveryId, InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
-import type { ClassLayout, Cleanup, CleanupPart, Field } from "@core/layout";
+import type { Cleanup, CleanupPart, Field } from "@core/layout";
 import type { Run } from "@core/run";
 import type { Verified } from "@core/verified";
 import { Account } from "@evaluate/account";
@@ -36,7 +36,11 @@ class Rows implements Source, ConstantRows {
     closure(id: ClosureId): borrow<Closure, this> { return this.builder.rows.closures.at(id); }
     constant(id: ModuleConstantId): ConstantId | null { return this.builder.rows.moduleConstants.at(id).value; }
     value(id: ConstantId): Constant { return this.builder.rows.constants.at(id); }
-    layout(type: TypeId): ClassLayout | null { return this.builder.rows.classLayout(type); }
+    fieldsOf(type: TypeId): Run<Field> | null { return this.builder.rows.fieldsOf(type); }
+    shared(type: TypeId): boolean {
+        const layout = this.builder.rows.classLayout(type);
+        return layout !== null && layout.form.reference;
+    }
     cleanup(type: TypeId): Cleanup | null { return this.builder.rows.cleanup(type); }
     delivery(id: DeliveryId): Delivery { return this.builder.rows.deliveries.at(id); }
     field(run: Run<Field>, position: uint32): Field { return this.builder.rows.fields.at(this.builder.rows.pool.at(run, position)); }

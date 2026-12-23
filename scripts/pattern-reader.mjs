@@ -6,7 +6,17 @@ import { position } from "../cli/project.js";
 import { checkReport, emissionReport } from "../cli/report.js";
 import { join } from "./join.mjs";
 
-const wanted = [["patterns/reader.ts", "readPattern"], ["patterns/flags.ts", "readFlags"]];
+// `readFlags` gives the flags or a mistake, which code outside cannot tell apart.
+const mistakes = { path: "patterns/mistakes.ts", bytes: Buffer.from(`import { is } from "../platform/core.js";
+import { readFlags } from "./flags.js";
+import { PatternMistake } from "./pattern.js";
+
+export function readMistake(text: string): PatternMistake | null {
+    const flags = readFlags(text);
+    return is<PatternMistake>(flags) ? flags : null;
+}
+`) };
+const wanted = [["patterns/reader.ts", "readPattern"], [mistakes.path, "readMistake"]];
 
 // The files of the frontend that these ones import, and themselves.
 function closure(files, first) {
@@ -19,10 +29,11 @@ function closure(files, first) {
 
 async function program(api, { files, spec }) {
     const named = new Map(spec.modules.map(row => [row.source, row]));
-    const roots = closure(files, wanted.map(([path]) => path)).map(({ path, bytes }) => ({
-        instance: spec.packageInstance, module: path, path, bytes, restricted: false, named: named.get(path) ?? null,
+    const roots = closure([...files, mistakes], wanted.map(([path]) => path)).map(({ path, bytes }) => ({
+        instance: spec.packageInstance, module: path, path, bytes, restricted: false, form: null, named: named.get(path) ?? null,
     }));
     const { project } = await collect(api, { application: false, diagnostics: 100, roots }, {
+        ambient: () => [],
         source: () => null, library: () => null,
         others: rows => ({ modules: [], answers: rows.map(row => ({ reason: "The reader has no file " + row.specifier + "." })) }),
     });
@@ -41,8 +52,8 @@ export async function patternReader(directory, frontend) {
         if (roots.some((row, index) => row === root && wanted[index][1] === name)) api.selectEntry(options, entry);
     }
     for (const { id, name } of api.externals(checked)) api.linkFunction(options, id, "native", "./platform.mjs", "named", name);
-    const { project, diagnostic } = api.emitJavaScript(checked, options);
-    if (diagnostic !== null) throw new Error(emissionReport(diagnostic));
+    const emission = api.emitJavaScript(checked, options), { project, diagnostic } = emission;
+    if (diagnostic !== null) throw new Error(emissionReport(emission));
     const emitted = new Map(project.files.map(row => [row.path, row.text]));
     const read = path => emitted.get(path) ?? readFile(at(directory, path.startsWith("runtime/") ? "" : "compiler", path), "utf8");
     const exported = project.exports.map(row => [row.module, [row.name]]);

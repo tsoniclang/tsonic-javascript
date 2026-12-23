@@ -30,6 +30,12 @@ export function removeByte(list, index) {
 
 export function clearBytes(list) { list.count = 0; }
 
+// Takes away the first bytes, or all if there are fewer.
+export function dropBytes(list, count) {
+    if (count < list.count) list.data.copyWithin(0, count, list.count);
+    list.count = Math.max(0, list.count - count);
+}
+
 export function reserveBytes(list, count) {
     if (count > list.data.length) grow(list, count);
 }
@@ -45,3 +51,7 @@ export function copyPart(data, start, end) { return new Uint8Array(data.subarray
 
 // A list with a copy of the bytes that a library gives.
 export function bytesFrom(data) { return makeBytes(copyPart(data, 0, data.length)); }
+
+// The same for a library that has a list of any type. It knows an array of numbers and no bytes.
+export function copyNumbers(data, start, end) { return Array.from(data.subarray(start, end)); }
+export function bytesOfNumbers(list) { return makeBytes(Uint8Array.from(list)); }

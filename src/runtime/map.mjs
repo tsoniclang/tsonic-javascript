@@ -7,9 +7,10 @@ export function entry(map, key, operation, site, start, end) {
     return found;
 }
 
+// The value of an entry. Without one these functions give `undefined`, which no value is.
 export function get(map, key) {
     const found = map.get(key);
-    return found === undefined ? null : found.value;
+    return found === undefined ? undefined : found.value;
 }
 
 // Adds a value, or replaces one and keeps its place in the order. `release` drops the old value, or is null if it needs none.
@@ -25,12 +26,12 @@ export function put(map, key, value, release) {
     if (release !== null) release(old);
 }
 
-// The same, but gives the old value, or null.
+// The same, but gives the old value.
 export function replace(map, key, value) {
     const found = map.get(key);
     if (found === undefined) {
         map.set(key, { key, value });
-        return null;
+        return undefined;
     }
     const old = found.value;
     found.value = value;
@@ -39,16 +40,16 @@ export function replace(map, key, value) {
 
 export function take(map, key) {
     const found = map.get(key);
-    if (found === undefined) return null;
+    if (found === undefined) return undefined;
     map.delete(key);
     return found.value;
 }
 
 // Whether the key is new.
 export function include(set, key) {
-    const count = set.size;
+    if (set.has(key)) return false;
     set.add(key);
-    return set.size !== count;
+    return true;
 }
 
 // Empties the map and releases the values, the last one first. After an error the others are released too, and the last

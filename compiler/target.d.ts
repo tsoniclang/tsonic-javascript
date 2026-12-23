@@ -2,7 +2,7 @@ export type JavaScriptOptions = Handle<"JavaScriptOptions">;
 
 export type TargetProfile = "Node" | "NodeWorker";
 export type TargetPassing = "Direct" | "Location";
-export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_PROVIDER" | "JS_LIMIT";
+export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_ENTRY" | "JS_PROVIDER" | "JS_LIMIT" | "JS_INTERNAL";
 export type LinkForm = "native" | "native new" | "function" | "new" | "read" | "write" | "base" | "make";
 export type LinkAccess = "named" | "member" | "default" | "object";
 export type LinkConversion = "same" | "text" | "error" | "bytes" | "data" | "null" | "undefined" | "list" | "task" | "promise" | "function" | "rest" | "union";
@@ -42,9 +42,11 @@ export interface JavaScriptDiagnostic {
     readonly message: string;
     readonly site: { readonly source: string; readonly start: number } | null;
 }
+// A mistake in this repository. The diagnostic says what was written.
+export interface InternalError { readonly diagnostic: JavaScriptDiagnostic; readonly cause: Error }
 export type JavaScriptEmission =
-    | { readonly project: JavaScriptProject; readonly diagnostic: null }
-    | { readonly project: null; readonly diagnostic: JavaScriptDiagnostic };
+    | { readonly project: JavaScriptProject; readonly diagnostic: null; readonly internal: null }
+    | { readonly project: null; readonly diagnostic: JavaScriptDiagnostic; readonly internal: InternalError | null };
 
 export function createOptions(worker: boolean): JavaScriptOptions;
 export function selectName(options: JavaScriptOptions, root: number, name: string): void;

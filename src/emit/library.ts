@@ -2,7 +2,7 @@ import { IdList } from "@base/id-list";
 import type { ExternalId } from "@core/key";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
-import { ClassShape } from "../layout/shape.js";
+import { ObjectShape } from "../layout/shape.js";
 import { accessMember, accessObject, type FieldLink, formBase, formMake, formNativeNew, formNew, formRead, formWrite, type FunctionLink,
     places } from "../selection/library.js";
 import { Binding } from "../tree/binding.js";
@@ -114,9 +114,9 @@ function called(link: mut<Link>, types: Closed, row: FunctionLink, result: Passa
     return guarded(link, types, result, call);
 }
 
-function dataShape(types: Closed, type: TypeId): ClassShape {
+function dataShape(types: Closed, type: TypeId): ObjectShape {
     const shape = types.layout.shapes.at(type);
-    if (!is<ClassShape>(shape)) throw new Error("Expected plain data");
+    if (!is<ObjectShape>(shape)) throw new Error("Expected plain data");
     return shape;
 }
 
@@ -125,8 +125,8 @@ function made(link: mut<Link>, types: Closed, id: ExternalId): Routine {
     const shape = dataShape(types, types.program.rows.externals.at(id).signature.result);
     let parameters = new IdList<Binding>();
     let fields = new IdList<FieldValue>();
-    for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-        const name = types.program.rows.fields.at(types.program.rows.pool.at(shape.layout.fields, position)).name;
+    for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
+        const name = types.program.rows.fields.at(types.program.rows.pool.at(shape.fields, position)).name;
         if (fieldOf(link, shape, name).optional) {
             const empty = nothing(link.tree);
             fields.append(link.tree.fields.add(new FieldValue(name, empty)));
@@ -143,8 +143,8 @@ function made(link: mut<Link>, types: Closed, id: ExternalId): Routine {
     return new Routine(run, body);
 }
 
-function fieldOf(link: Link, shape: ClassShape, name: string): FieldLink {
-    const row = link.links.functions.object(shape.layout.form.external);
+function fieldOf(link: Link, shape: ObjectShape, name: string): FieldLink {
+    const row = link.links.functions.object(shape.external());
     for (let position = row.first; position < row.last; position += 1) {
         const field = link.links.functions.field(position);
         if (field.name === name) return field;
@@ -152,16 +152,16 @@ function fieldOf(link: Link, shape: ClassShape, name: string): FieldLink {
     throw new Error("A field of plain data without a link");
 }
 
-function typeOf(types: Closed, shape: ClassShape, name: string): TypeId {
-    for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-        const field = types.program.rows.fields.at(types.program.rows.pool.at(shape.layout.fields, position));
+function typeOf(types: Closed, shape: ObjectShape, name: string): TypeId {
+    for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
+        const field = types.program.rows.fields.at(types.program.rows.pool.at(shape.fields, position));
         if (field.name === name) return field.type;
     }
     throw new Error("A link for a field that plain data does not have");
 }
 
 // The value of a field for the library, or its fixed value.
-function fieldValue(link: mut<Link>, types: Closed, shape: ClassShape, field: FieldLink, value: ExpressionId): ExpressionId {
+function fieldValue(link: mut<Link>, types: Closed, shape: ObjectShape, field: FieldLink, value: ExpressionId): ExpressionId {
     const fixed = field.fixed;
     if (fixed !== null) return link.tree.expressions.add(fixed);
     const own = member(link.tree, value, field.name);
@@ -185,7 +185,7 @@ function whenPresent(link: mut<Link>, field: FieldLink, value: ExpressionId, tar
 // The function that makes an object for a library from plain data.
 export function writeObject(link: mut<Link>, types: Closed, type: TypeId): void {
     const shape = dataShape(types, type);
-    const row = link.links.functions.object(shape.layout.form.external);
+    const row = link.links.functions.object(shape.external());
     const input = link.tree.bindings.add(new Binding("value"));
     const value = reference(link.tree, input);
     const name = link.tree.bindings.add(new Binding("made"));

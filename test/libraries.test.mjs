@@ -1,47 +1,14 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { describe, find } from "../libraries/describe.mjs";
 import { settings } from "../libraries/find.mjs";
-import { startTask } from "../src/runtime/task.mjs";
-import { Carrier } from "./libraries/carry.mjs";
+import { fields, host, installed, members, needed, one, packages, project, sample, wanted } from "./libraries/projects.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url)), host = join(root, "node_modules/@tsonic/host");
-mkdirSync(join(root, ".temp"), { recursive: true });
-
-function folder(context) {
-    const made = mkdtempSync(join(root, ".temp/libraries-"));
-    context.after(() => rmSync(made, { recursive: true }));
-    return made;
-}
-
-// A project with packages: { "place": { name, version, types } }.
-function project(context, packages) {
-    const made = folder(context);
-    for (const [place, { name, version, types }] of Object.entries(packages)) {
-        const at = join(made, place);
-        mkdirSync(at, { recursive: true });
-        writeFileSync(join(at, "package.json"), JSON.stringify({ name, version, type: "module", exports: { types: "./index.d.ts", default: "./index.js" } }));
-        writeFileSync(join(at, "index.d.ts"), types);
-    }
-    return made;
-}
-// A project with the packages of test/libraries/packages.
-function installed(context) {
-    const made = folder(context);
-    cpSync(new URL("libraries/packages/", import.meta.url), join(made, "node_modules"), { recursive: true });
-    return made;
-}
-const one = (types, version = "1.0.0") => ({ "node_modules/sample": { name: "sample", version, types } });
 const texts = answer => answer.items.map(row => row.members === undefined ? row.text : row.text + " { " + row.members.map(one => one.text).join(" ") + " }");
 const short = answer => texts(answer).map(text => text.replace(/^export declare /, "").replace(" implements ImplicitlyCopyable", ""));
 const reasons = answer => answer.omitted.map(row => [row.name, row.inputs?.length ?? null, row.reason]);
-const wanted = (from, uses, members = []) => describe(from, uses.map(([name, names]) => ({ library: find(name, from), names })), members);
-const sample = (context, types, names, members) => wanted(project(context, one(types)), [["sample", names]], members)[0];
 
 test("a name that is not installed, or has no types, says so", context => {
     const at = project(context, one("export {};"));
@@ -281,7 +248,7 @@ test("a type parameter with a bound stands for the bound", context => {
         export declare class Store<K extends string, V extends {}> { constructor(); set(key: K, value: V): this; keys(): K[]; get(key: string): V | undefined }`,
     ["f", "g", "Store"], ["set", "keys", "get"]);
     assert.deepEqual(short(answer), ["function f(x: string): string | float64;", "function f(x: float64): string | float64;", "function g(x: g_x): g_result;",
-        "class g_x { size: float64; constructor(size: float64); }", "class g_result {  }", "class Store<V> { constructor(); keys(): string[]; get(key: string): V | null; }"]);
+        "class g_x { size: float64; constructor(size: float64); }", "class g_result {  }", "class Store<V> { constructor(); keys(): string[]; get(this: owned<Store<V>>, key: owned<string>): V | null; }"]);
     assert.deepEqual(reasons(answer), [["set", 2, "the input key can be K"]]);
 });
 
@@ -302,25 +269,6 @@ test("options are plain data, and only the fields that are set are passed", cont
         ["mode", true, undefined], ["count", false, undefined], ["kind", false, "fixed"], ["done", true, undefined], ["name", true, undefined]]);
 });
 
-// The functions of node-js, with the calls that its programs make. Node's own modules have to offer all of them.
-const text = "string", bytes = "Slice<uint8>", needed = {
-    "node:path": { basename: ["path: string", "path: string, suffix: string"], dirname: ["path: string"], extname: ["path: string"], isAbsolute: ["path: string"],
-        join: ["paths0: string, paths1: string"], normalize: ["path: string"], relative: ["from: string, to: string"], resolve: ["paths0: string, paths1: string"], sep: [""] },
-    "node:os": { EOL: [""], arch: [""], availableParallelism: [""], homedir: [""], hostname: [""], platform: [""], tmpdir: [""] },
-    "node:process": { argv: [""], cwd: [""], exit: ["code: float64"], pid: [""], platform: [""], stderr: [""], stdout: [""] },
-    "node:fs": { appendFileSync: ["path: string, data: string"], copyFileSync: ["src: string, dest: string"], existsSync: ["path: string"], lstatSync: ["path: string"],
-        mkdirSync: ["path: string", "path: string, options: mkdirSync_options"], mkdtempSync: ["prefix: string"], readFileSync: ["path: string", "path: string, options: string"],
-        readdirSync: ["path: string"], realpathSync: ["path: string"], renameSync: ["oldPath: string, newPath: string"], rmSync: ["path: string", "path: string, options: RmOptions"],
-        statSync: ["path: string"], symlinkSync: ["target: string, path: string"], unlinkSync: ["path: string"], writeFileSync: [`file: string, data: ${text}`, `file: string, data: ${bytes}`] },
-    "node:crypto": { hash: [`algorithm: string, data: ${text}`, `algorithm: string, data: ${bytes}`], randomBytes: ["size: float64"], randomUUID: [""], createHash: ["algorithm: string"] },
-    "node:child_process": { spawnSync: ["command: string, args: Slice<string>", "command: string, args: Slice<string>, options: SpawnSyncOptionsWithStringEncoding"] },
-    "node:fs/promises": { copyFile: ["src: string, dest: string"], mkdir: ["path: string"], mkdtemp: ["prefix: string"], readFile: ["path: string", "path: string, options: string"],
-        readdir: ["path: string"], rename: ["oldPath: string, newPath: string"], rm: ["path: string"], stat: ["path: string"], writeFile: [`file: string, data: ${text}`, `file: string, data: ${bytes}`],
-        unlink: ["path: string"] },
-    "node:timers/promises": { setTimeout: ["delay: float64"] },
-};
-const members = ["recursive", "force", "encoding", "size", "mtimeMs", "isFile", "isDirectory", "isSymbolicLink", "write", "status", "stdout", "stderr", "error", "update", "digest"];
-
 test("Node's modules offer every function of node-js", () => {
     const answer = wanted(host, Object.entries(needed).map(([name, calls]) => [name, Object.keys(calls)]), members);
     for (const [name, calls] of Object.entries(needed)) {
@@ -333,7 +281,7 @@ test("Node's modules offer every function of node-js", () => {
     assert.equal(all.length < 300, true, "the number of declarations: " + all.length);
     for (const part of ["size(): float64;", "mtimeMs(): float64;", "isFile(): boolean;", "isDirectory(): boolean;", "isSymbolicLink(): boolean;"]) assert.ok(named("node:fs", "Stats").includes(part), part);
     assert.ok(named("node:fs", "RmOptions").includes("force: boolean | null; ") && named("node:fs", "RmOptions").includes("recursive: boolean | null; "));
-    assert.ok(named("node:child_process", "SpawnSyncReturns_Object<T>").includes("stdout(): T;"));
+    assert.ok(named("node:child_process", "SpawnSyncReturns_Object<T>").includes("stdout(this: owned<SpawnSyncReturns_Object<T>>): T;"));
     assert.ok(answer.find(row => row.module === "node:fs/promises").refers.some(row => row.name === "Stats"));
     const { facts, items } = answer.find(row => row.module === "node:process"), exit = items.find(row => row.name === "exit");
     assert.ok(facts.some(row => row[1] === exit.id && row[4] === "ends" && row[5] === "no"));
@@ -383,11 +331,6 @@ test("TypeScript takes the same signatures of packages", context => {
     assert.equal(taken(installed(context), uses, ["enter", "upper", "as", "limit"]), 29);
 });
 
-const packages = [["texts", ["Store", "Token", "Settings", "Token_Object", "count", "version", "increase", "map", "longest", "later", "failing", "split", "show", "read", "sum", "waiting", "compile", "rule", "check", "none"]],
-    ["page", ["Page"]], ["tree", ["grow", "walk", "same", "Node", "Walker"]]];
-const fields = ["most", "named", "size", "label", "values", "set", "get", "each", "kind", "text", "at", "accept", "name", "upper", "limit", "as", "rules", "names", "render", "parse",
-    "use", "html", "highlight", "value", "children", "parent", "enter", "order"];
-
 test("a type is described in its module, and every name of a text is known there", context => {
     const answer = wanted(installed(context), packages, fields), known = new Set(["string", "float64", "boolean", "void", "never", "Unknown", "Slice", "uint8", "owned", "Task", "Error", "ImplicitlyCopyable"]);
     assert.deepEqual(answer.map(row => [row.native, row.refers.map(item => item.name), row.passes.map(item => item.name)]), [["texts/index.d.ts", [], []],
@@ -405,94 +348,11 @@ test("a type is described in its module, and every name of a text is known there
         const names = new Set([...row.items.map(item => item.name), ...row.refers.map(item => item.name)]);
         (function visit(node, open) {
             const inner = node.typeParameters === undefined ? open : [...open, ...node.typeParameters.map(item => item.name.text)];
+            // The names behind the type are inputs.
+            if (ts.isTypeReferenceNode(node) && node.typeName.text === "origins") { visit(node.typeArguments[0], inner); return; }
             if (ts.isTypeReferenceNode(node)) assert.ok(known.has(node.typeName.text) || names.has(node.typeName.text) || inner.includes(node.typeName.text), node.typeName.text);
             node.forEachChild(child => visit(child, inner));
         })(tree, []);
     }
     assert.deepEqual(answer[0].absent, ["none"]);
-});
-
-const task = frame => startTask(frame, null), settle = task => new Promise(resolve => task.take(resolve));
-
-test("the links of packages do on Node what a direct call does", async context => {
-    const at = installed(context), answer = wanted(at, packages, fields);
-    const load = name => import(pathToFileURL(createRequire(join(at, "main.js")).resolve(name)).href), carrier = new Carrier(answer, load);
-    const texts = (text, ...inputs) => carrier.call("index.d.ts", text, inputs), page = (text, ...inputs) => carrier.call("lib/index.d.ts", text, inputs);
-    const tree = (text, ...inputs) => carrier.call("dist/index.d.ts", text, inputs), node = (text, ...inputs) => carrier.call("dist/types.d.ts", text, inputs);
-    const make = "export declare function ";
-    // A live export is read each time.
-    assert.equal(await texts(make + "count(): float64;"), 0);
-    await texts(make + "increase(by: float64): void;", 3);
-    assert.equal(await texts(make + "count(): float64;"), 3);
-    assert.equal(await texts(make + "version(): string;"), "2.1.0");
-    // Generic functions, functions as inputs and results, absence.
-    assert.deepEqual(await texts(make + "map<T, U>(list: Slice<T>, call: owned<(item: T, index: float64) => U>): U[];", ["a", "b"], (item, index) => item + index), ["a0", "b1"]);
-    assert.equal(await texts(make + "longest(list: Slice<string>): string | null;", ["a", "bcd", "ef"]), "bcd");
-    assert.equal(await texts(make + "longest(list: Slice<string>): string | null;", []), null);
-    assert.equal((await texts(make + "compile(pattern: string): (text: string) => boolean;", "b"))("abc"), true);
-    // Tasks in both directions, and an error that is no error.
-    const own = {};
-    assert.deepEqual(await settle(await texts(make + "later<T>(milliseconds: float64, value: T): Task<T>;", 1, own)), { ok: true, value: own });
-    assert.deepEqual(await settle(await texts(make + "waiting(work: owned<() => Task<float64>>): Task<float64>;", () => task((function* () { return 4; })()))), { ok: true, value: 5 });
-    const failed = await settle(await texts(make + "failing(value: Unknown): Task<string>;", "bad"));
-    assert.deepEqual([failed.ok, failed.value instanceof Error, failed.value.message], [false, true, "bad"]);
-    // Bytes, and results that a field of the options decides.
-    assert.deepEqual(await settle(await texts(make + "sum(bytes: Slice<uint8>): Task<float64>;", { data: new Uint8Array([1, 2, 3, 9]), count: 3 })), { ok: true, value: 6 });
-    const buffer = await texts(make + "read(text: string, options: read_options): uint8[];", "hé", {});
-    assert.deepEqual([buffer.data.constructor, buffer.count, [...buffer.data]], [Uint8Array, 3, [104, 195, 169]]);
-    assert.equal(await texts(make + "read(text: string, options: read_options_2): string;", "a", { upper: true }), "A");
-    assert.equal((await texts(make + "read(text: string, options: read_options_3): string | uint8[];", "ab", { as: "bytes", upper: null })).count, 2);
-    // An object that the program makes, without the fields that are empty, and one of the library.
-    const show = kind => make + `show(token: ${kind}, settings: Settings): string;`, set = { upper: true, limit: null };
-    assert.equal(await texts(show("Token"), { kind: "word", text: "ab", at: null }, set), "AB");
-    const [, , second] = await texts(make + "split(text: string): Token_Object[];", "ab cd");
-    assert.equal(await texts(show("Token_Object"), second, { upper: true, limit: 3 }), "CD@");
-    assert.deepEqual([await texts("Token_Object.at(): float64 | null;", second), await texts("Token_Object.kind(): string;", second)], [3, "word"]);
-    // A generic class, whose member gives the object itself.
-    const store = await texts("Store.constructor(first: V);", 1), seen = [];
-    assert.equal(await texts("Store.set(key: K, value: V): Store<K, V>;", store, "b", 2), store);
-    await texts("Store.each(call: owned<(value: V, key: K) => void>): void;", store, (value, key) => { seen.push([key, value]); });
-    assert.deepEqual([await texts("Store.get(key: K): V | null;", store, "b"), await texts("Store.get(key: K): V | null;", store, "c")], [2, null]);
-    assert.deepEqual([seen, await texts("Store.size(): float64;", store), await texts("Store.label(): string | null;", store)], [[["first", 1], ["b", 2]], 2, null]);
-    await texts("Store.label(value: string | null): void;", store, "x");
-    assert.equal(await texts("Store.label(): string | null;", store), "x");
-    assert.equal((await texts("Store.static named(name: string): Store<string, string>;", "n")).get("first"), "n");
-    // CommonJS: the module is the class.
-    const options = { html: true, highlight: (text, language) => language + ":" + text }, made = await page("Page.constructor(options: owned<Options>);", options);
-    assert.equal(await page("Page.render(source: string): string;", made, "<a>"), "<p>text:<a></p>");
-    const plain = await page("Page.constructor(mode: string, options: owned<Options>);", "plain", { html: null, highlight: null });
-    let used = null;
-    assert.equal(await page("Page.use(plugin: owned<(page: Page) => void>): Page;", plain, page => { used = page; }), plain);
-    assert.deepEqual([used, await page("Page.render(source: string): string;", plain, "<a>")], [plain, "&lt;a>"]);
-    assert.deepEqual(await page("Rules_Object.names(): string[];", await page("Page.rules(): Rules_Object;", plain)), ["code"]);
-    // A default export, data that contains itself, and a function in a field.
-    const top = await tree(make + "grow(depth: float64): Node_Object;", 2), [left, right] = await node("Node_Object.children(): Node_Object[];", top);
-    assert.deepEqual([await node("Node_Object.parent(): Node_Object | null;", left), await node("Node_Object.parent(): Node_Object | null;", top)], [top, null]);
-    assert.equal(await tree(make + "same(a: Node_Object, b: Node_Object): boolean;", left, right), false);
-    assert.equal(await tree(make + "walk(node: Node_Object, walk: owned<Walk>): float64;", top, { order: "before", enter: node => node !== left && null }), 1 + 3);
-});
-
-test("the links of Node's modules work on Node", async context => {
-    const at = folder(context), answer = wanted(host, Object.entries(needed).map(([name, calls]) => [name, Object.keys(calls)]), members), carrier = new Carrier(answer, name => import(name));
-    const call = (module, text, ...inputs) => carrier.call("node:" + module, "export declare function " + text, inputs), file = join(at, "a.txt"), data = { data: new Uint8Array([104, 105, 0]), count: 2 };
-    await call("fs", "writeFileSync(file: string, data: Slice<uint8>): void;", file, data);
-    assert.equal(await call("fs", "readFileSync(path: string, options: string): string;", file, "utf8"), "hi");
-    const read = await call("fs", "readFileSync(path: string): uint8[];", file);
-    assert.deepEqual([read.data.constructor, [...read.data]], [Uint8Array, [104, 105]]);
-    const { ok, value: stats } = await settle(await call("fs/promises", "stat(path: string): Task<Stats>;", file));
-    assert.deepEqual([ok, await carrier.call("node:fs", "Stats.size(): float64;", [stats]), await carrier.call("node:fs", "Stats.isDirectory(): boolean;", [stats])], [true, 2, false]);
-    const missing = await settle(await call("fs/promises", "readFile(path: string): Task<uint8[]>;", join(at, "none")));
-    assert.deepEqual([missing.ok, missing.value.code], [false, "ENOENT"]);
-    await call("fs", "mkdirSync(path: string, options: mkdirSync_options): string | null;", join(at, "x/y"), {});
-    await call("fs", "rmSync(path: string, options: RmOptions): void;", join(at, "x"), { recursive: true, force: null });
-    assert.deepEqual(await call("fs", "readdirSync(path: string): string[];", at), ["a.txt"]);
-    assert.equal(await call("path", "join(paths0: string, paths1: string): string;", "a", "../b"), "b");
-    assert.equal(await call("process", "cwd(): string;"), process.cwd());
-    assert.equal((await call("process", "argv(): string[];")).length, process.argv.length);
-    assert.equal(await call("crypto", "hash(algorithm: string, data: Slice<uint8>): string;", "md5", data), "49f68a5c8493ec2c0bf489821c21fc3b");
-    assert.equal((await call("crypto", "randomBytes(size: float64): uint8[];", 5)).count, 5);
-    assert.deepEqual(await settle(await call("timers/promises", "setTimeout(delay: float64): Task<void>;", 1)), { ok: true, value: undefined });
-    const run = await call("child_process", "spawnSync(command: string, args: Slice<string>, options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns_Object<string>;",
-        process.execPath, ["-p", "1 + 1"], { encoding: "utf8" });
-    assert.deepEqual([await carrier.call("node:child_process", "SpawnSyncReturns_Object.stdout(): T;", [run]), await carrier.call("node:child_process", "SpawnSyncReturns_Object.status(): float64 | null;", [run])], ["2\n", 0]);
 });

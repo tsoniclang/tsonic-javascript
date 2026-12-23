@@ -8,7 +8,7 @@ import { BuiltInTarget, Call } from "@core/call";
 import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
-import { type Operand, type Place, type PlaceId, TargetStep } from "@core/place";
+import { type Operand, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
@@ -21,7 +21,7 @@ import { is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import { written } from "@program/order";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
 // outside the program, which may change only what the declared types let it change.
@@ -61,7 +61,7 @@ export class FixedTypes {
         this.around.spread(this.changed);
     }
 
-    // The object of the outer type contains one of the inner type.
+    // The object of the outer type leads to one of the inner type.
     private contain(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
         this.inside.connect(outer.position, inner.position);
         this.around.connect(inner.position, outer.position);
@@ -69,8 +69,8 @@ export class FixedTypes {
 
     private parts(this: mut<FixedTypes>, program: Program, shapes: Shapes, type: TypeId): void {
         const shape = shapes.at(type);
-        if (is<ClassShape>(shape)) {
-            const fields = shape.layout.fields;
+        if (is<ObjectShape>(shape)) {
+            const fields = shape.fields;
             for (let position: uint32 = 0; position < fields.count; position += 1) {
                 this.contain(type, program.rows.fields.at(program.rows.pool.at(fields, position)).type);
             }
@@ -134,7 +134,13 @@ export class FixedTypes {
         const place = body.rows.places.at(id);
         const root = rootType(program, body, place);
         const depth = storageDepth(body.rows, shapes, place, root);
-        if (depth === 0 || is<TargetStep>(stepAt(body.rows, place, depth - 1))) return;
+        if (depth === 0) return;
+        const last = stepAt(body.rows, place, depth - 1);
+        if (is<TargetStep>(last)) return;
+        // Each member can be the object.
+        for (let position: uint32 = 0; is<SharedStep>(last) && position < last.fields.count; position += 1) {
+            this.changed.replace(body.rows.members.at(body.rows.pool.at(last.fields, position)).member.position, 1);
+        }
         this.changed.replace(typeAfter(body.rows, place, depth - 1, root).position, 1);
     }
 
@@ -193,8 +199,8 @@ export class FixedTypes {
 // Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
 function open(program: Program, shape: Shape): boolean {
     if (is<ArrayShape | ListShape | MapShape | SliceShape>(shape)) return true;
-    if (!is<ClassShape>(shape)) return false;
-    const fields = shape.layout.fields;
+    if (!is<ObjectShape>(shape)) return false;
+    const fields = shape.fields;
     for (let position: uint32 = 0; position < fields.count; position += 1) {
         if (!program.rows.fields.at(program.rows.pool.at(fields, position)).frozen) return true;
     }

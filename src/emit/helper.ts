@@ -5,12 +5,13 @@ import { libraryShared, libraryWeak } from "@names/standard";
 import type { Program } from "@program/program";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, ResourceShape, UnionShape } from "../layout/shape.js";
+import { runtimeUncopied } from "../runtime/catalog.js";
+import { ArrayShape, ObjectShape, ResourceShape, UnionShape } from "../layout/shape.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js";
 import { FunctionItem } from "../tree/module.js";
 import { plainRoutine, Routine } from "../tree/routine.js";
-import { If, Return, type Statement } from "../tree/statement.js";
+import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { Closed } from "./closed.js";
 import { writeConstant } from "./constant.js";
 import { type ExpressionId, integer, invoke, invoke1, member, nothing, reference } from "./expression.js";
@@ -32,7 +33,7 @@ function same(layout: Layout, type: TypeId): boolean {
 // The function that copies a value which is not its own copy.
 function copier(link: mut<Link>, layout: Layout, type: TypeId): ExpressionId {
     const shape = layout.shapes.at(type);
-    if (is<ClassShape>(shape) || is<UnionShape>(shape) || is<ArrayShape>(shape)) {
+    if (is<ObjectShape>(shape) || is<UnionShape>(shape) || is<ArrayShape>(shape)) {
         const own = link.copy(type);
         return reference(link.tree, own);
     }
@@ -63,10 +64,10 @@ export function copied(link: mut<Link>, layout: Layout, type: TypeId, value: Exp
 }
 
 // A new object with the same fields. A loan in a field stays the same loan.
-function copyClass(link: mut<Link>, program: Program, layout: Layout, shape: ClassShape, value: ExpressionId): ExpressionId {
+function copyClass(link: mut<Link>, program: Program, layout: Layout, shape: ObjectShape, value: ExpressionId): ExpressionId {
     let fields = new IdList<FieldValue>();
-    for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-        const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position));
+    for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
+        const field = program.rows.fields.at(program.rows.pool.at(shape.fields, position));
         if (field.content.mutable()) throw new Error("A loan for change has no copy");
         const old = member(link.tree, value, field.name);
         const next = field.content.owned() ? copied(link, layout, field.type, old) : old;
@@ -97,18 +98,29 @@ function copyArm(link: mut<Link>, layout: Layout, union: TypeId, arm: TypeId, va
     return link.tree.addStatement(new If(test, block, null));
 }
 
+// The program copies a union with such an arm only where a test has excluded it.
+function refuseArm(link: mut<Link>, layout: Layout, union: TypeId, arm: TypeId, value: ExpressionId): Id<Statement> {
+    const test = active(link.tree, layout, union, value, arm);
+    const stop = link.invoke(runtimeUncopied, new IdList<Expression>());
+    let yes = new IdList<Statement>();
+    yes.append(link.tree.addStatement(new Evaluate(stop)));
+    const block = link.tree.block(yes);
+    return link.tree.addStatement(new If(test, block, null));
+}
+
 function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: TypeId): void {
     const input = link.tree.bindings.add(new Binding("value"));
     const value = reference(link.tree, input);
     const shape = layout.shapes.at(type);
     let statements = new IdList<Statement>();
     let result = value;
-    if (is<ClassShape>(shape)) result = copyClass(link, program, layout, shape, value);
+    if (is<ObjectShape>(shape)) result = copyClass(link, program, layout, shape, value);
     else if (is<ArrayShape>(shape)) result = copied(link, layout, type, value);
     else if (is<UnionShape>(shape)) {
         for (let position: uint32 = 0; position < shape.count; position += 1) {
             const arm = program.types.alternative(type, position);
-            if (!same(layout, arm)) statements.append(copyArm(link, layout, type, arm, value));
+            if (!program.copies(arm)) statements.append(refuseArm(link, layout, type, arm, value));
+            else if (!same(layout, arm)) statements.append(copyArm(link, layout, type, arm, value));
         }
     }
     statements.append(link.tree.addStatement(new Return(result)));

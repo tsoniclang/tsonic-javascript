@@ -1,30 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { compile, exercise, execute, run, sandbox, text } from "./support/project.mjs";
+import { exercise, execute, run, text } from "./support/project.mjs";
+import { built, project } from "./support/packages.mjs";
 
 // Programs that call functions of Node and of packages. The real compiler checks and writes them, and Node runs them.
-
-// A project with the types of Node and with packages: { name: { types, code } }.
-function project(packages = {}) {
-    const cwd = sandbox();
-    mkdirSync(join(cwd, "node_modules"));
-    symlinkSync(resolve("node_modules/@tsonic/host/node_modules/@types"), join(cwd, "node_modules/@types"));
-    for (const [name, { types, code }] of Object.entries(packages)) {
-        const at = join(cwd, "node_modules", name);
-        mkdirSync(at, { recursive: true });
-        writeFileSync(join(at, "package.json"), JSON.stringify({ name, version: "1.0.0", type: "module", exports: { types: "./index.d.ts", default: "./index.js" } }));
-        writeFileSync(join(at, "index.d.ts"), types);
-        writeFileSync(join(at, "index.js"), code);
-    }
-    return cwd;
-}
-function built(packages, source, names, options) {
-    const cwd = project(packages);
-    writeFileSync(join(cwd, "main.ts"), source);
-    return compile({}, { cwd, names, ...options });
-}
 
 test("a program uses functions of Node", () => {
     const output = built({}, `
@@ -241,6 +222,49 @@ test("a program waits for a promise of a library, and a library for a task", () 
     `);
 });
 
+const generic = {
+    types: `export declare function first<T>(list: T[]): T | undefined;
+        export declare function same<T>(value: T): T;
+        export declare function groups<T>(list: T[], size: number): T[][];
+        export declare function after<T>(ms: number, value: T): Promise<T>;
+        export declare function either<T>(list: T[], whole: boolean): T[] | string;`,
+    code: `export const seen = [];
+        export const first = list => list[0];
+        export const same = value => { seen.push(value); return value; };
+        export const groups = (list, size) => { const made = []; while (list.length > 0) made.push(list.splice(0, size)); return made; };
+        export const after = (ms, value) => new Promise(resolve => setTimeout(resolve, ms, value));
+        export const either = (list, whole) => whole ? list : "none";`,
+};
+
+test("a program chooses the types of a function of a library", () => {
+    const output = built({ generic }, `
+        import { after, either, first, groups, same } from "generic";
+        export function wide(): string { let list: int64[] = [1, 2, 3]; const all = groups(list, 2); list.add(4); return \`\${all.count}\${all[1][0]}\`; }
+        export function one(empty: boolean): string { let list: string[] = []; if (!empty) list.add("x"); return first(list) ?? "none"; }
+        export function whole(): string { const big: int64 = 5; const flag: boolean = same(true); return \`\${same(big)}\${flag}\${same("text")}\`; }
+        export function bytes(): string {
+            const list: uint8[] = [1, 2, 3, 4, 5];
+            const all = groups(list, 2);
+            const part = groups(list.slice(1, 3), 2);
+            const back = either(list, true);
+            const size: uint32 = is<string>(back) ? 0 : back.count;
+            return \`\${all.count}\${all[0].count}\${all[2][0]} \${part[0].count}\${part[0][1]} \${size}\${first(list) ?? 9}\`;
+        }
+        export function text(): string { const list: uint8[] = [1]; const back = either(list, false); return is<string>(back) ? back : "list"; }
+        export async function later(): Task<int32> { const seven: int32 = 7; return (await after(1, seven)) + 1; }
+    `, ["wide", "one", "whole", "bytes", "text", "later"]);
+    exercise(output, `
+        import { seen } from "generic";
+        assert.equal(api.wide(), "23");
+        assert.deepEqual([api.one(false), api.one(true)], ["x", "none"]);
+        assert.equal(api.whole(), "5truetext"); assert.deepEqual(seen, [true, 5n, "text"]);
+        assert.equal(api.bytes(), "325 23 51"); assert.equal(api.text(), "none");
+        assert.deepEqual(await new Promise(resolve => api.later().take(resolve)), { ok: true, value: 8 });
+    `);
+    // The types do not say whether the library calls a function that is a T.
+    built({ generic }, 'import { same } from "generic"; export function main(): void { const call = same<() => void>(() => { }); }', null, { reject: /LINK10 "same"/ });
+});
+
 test("what plain data and a slice cannot say is refused with its reason", () => {
     const refused = (source, reject) => built({ shapes }, source, null, { reject });
     refused('import { maybe } from "shapes"; export function main(): void { maybe(null); }', /LINK10 "maybe" .*can be null/);
@@ -263,13 +287,26 @@ test("a text and bytes mean their own part of a union, also if another part take
     refused('const list: string[] = ["a"]; either(list);', /LINK10 "either"/);
 });
 
-// A-447. Functions of a program cannot be given to a library yet, so only the choice of the signature is tested.
+test("a whole text belongs to the first signature that takes any text", () => {
+    const made = types => ({ sample: { types, code: "export const f = value => value.length;" } });
+    const [any, own] = ["export declare function f(x: string | Iterable<string>): number;", "export declare function f(x: string): string;"];
+    const source = 'import { f } from "sample"; export function count(): float64 { return f("abc"); }';
+    exercise(built(made(any + own), source, ["count"]), "assert.equal(api.count(), 3);");
+    // Here the first signature takes the text too, but no declaration has it. The second one is not what TypeScript takes.
+    for (const first of ["Iterable<string>", '"b" | Iterable<string>', "`a${string}` | Iterable<string>"]) {
+        const text = 'import { f } from "sample"; export function main(): void { const value = f("abc"); }';
+        built(made("export declare function f(x: " + first + "): number;" + own), text, null, { reject: /LINK10 "f"/ });
+    }
+});
+
+// A-447.
 test("a function that never returns selects its own signature", () => {
     const never = "export declare function invoke(run: () => never): never;", other = "export declare function invoke(run: () => void): void;";
-    const refused = (types, input, reject) => built({ sample: { types, code: "export const invoke = run => run();" } }, 'import { invoke } from "sample"; function named(): void {} export function main(): void { invoke(' + input + "); named(); }", null, { reject });
+    const sample = types => ({ sample: { types, code: "export const invoke = run => run();" } });
+    const source = input => 'import { invoke } from "sample"; function named(): void {} export function main(): void { invoke(' + input + "); named(); }";
     for (const input of ["named", "() => {}"]) {
-        refused(never + other, input, /LINK10 "invoke" .*calls can overlap is not supported yet/);
-        refused(never, input, /BODY01|CALL0\d/);
+        exercise(built(sample(never + other), source(input), ["main"]), "api.main();");
+        built(sample(never), source(input), null, { reject: /BODY01|CALL0\d/ });
     }
 });
 
@@ -297,6 +334,35 @@ test("values are converted on their way into a library and back", () => {
     `);
 });
 
+test("a value of any type is an Unknown, and the program asks what it is", () => {
+    const values = {
+        types: `export declare function get(name: string): any;
+            export declare function kind(value: unknown): string;
+            export declare function maker(): (value: any) => unknown;`,
+        code: `const values = { text: "a", half: "\\ud800", number: 3, big: 12n, none: undefined, empty: null, list: [1], yes: true, tagged: { tag: 2, value: "x" } };
+            export const get = name => values[name];
+            export const kind = value => value === null ? "null" : typeof value;
+            export const maker = () => value => value === null ? undefined : value;`,
+    };
+    const output = built({ values }, `
+        import { get, kind, maker } from "values";
+        export function text(name: string): string | null { return get(name).asString(); }
+        export function number(name: string): int32 | null { return get(name).asNumber<int32>(); }
+        export function truth(name: string): boolean | null { return get(name).asBoolean(); }
+        export function absent(name: string): boolean { return get(name).isAbsent(); }
+        export function kinds(): string { return \`\${kind(Unknown.from("a"))} \${kind(Unknown.from(1))} \${kind(Unknown.from(null))} \${kind(get("none"))} \${kind(get("list"))}\`; }
+        export function through(): boolean { const call = maker(); return call(Unknown.from(null)).isAbsent(); }
+    `, ["text", "number", "truth", "absent", "kinds", "through"]);
+    exercise(output, `
+        assert.deepEqual(["text", "half", "number", "none", "list"].map(api.text), ["a", null, null, null, null]);
+        assert.deepEqual(["number", "big", "text"].map(api.number), [3, 12, null]);
+        assert.deepEqual([api.truth("yes"), api.truth("text")], [true, null]);
+        assert.deepEqual(["none", "empty", "text", "list"].map(api.absent), [true, true, false, false]);
+        assert.equal(api.kinds(), "string number null null object");
+        assert.equal(api.through(), true);
+    `);
+});
+
 test("everything that a library throws is an error of the program", () => {
     const output = built({ words }, `
         import { broken, half, next } from "words";
@@ -313,11 +379,6 @@ test("everything that a library throws is an error of the program", () => {
         }
         assert.equal(api.handled(), true);
     `);
-});
-
-// The compiler refuses this until it can prove that calls of a function of the program do not overlap.
-test("a function of the program cannot be given to a library yet, and the message says so", () => {
-    built({ words }, 'import { run } from "words"; export function main(): void { run((text, count) => "a"); }', null, { reject: /LINK10 "run" .*calls can overlap is not supported yet/ });
 });
 
 test("a function is a value, and the function that calls the library is written once in a module", () => {

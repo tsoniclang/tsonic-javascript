@@ -38,8 +38,8 @@ export async function generate(api, program, { declarations, interfaces }, { dir
     // The frontend alone does not use the functions on text.
     if (interfaces.length === 1) for (const name of Object.keys(formats().rules)) unused.delete(name);
     if (unused.size !== 0) throw new Error("Unexpected platform exports " + [...unused].join(", "));
-    const { project, diagnostic } = api.emitJavaScript(program, options);
-    if (diagnostic !== null) throw new Error(emissionReport(diagnostic));
+    const emission = api.emitJavaScript(program, options), { project, diagnostic } = emission;
+    if (diagnostic !== null) throw new Error(emissionReport(emission));
     await publish(destination, project, { source: fileURLToPath(new URL("../src/runtime/", import.meta.url)), extra: files });
     console.log("Emitted", project.files.length, "modules", project.bindings.length, "required bindings");
 }
