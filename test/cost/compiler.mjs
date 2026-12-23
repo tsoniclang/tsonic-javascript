@@ -1,48 +1,64 @@
-import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import { performance } from "node:perf_hooks";
-import { getHeapStatistics } from "node:v8";
-import { describe } from "../../cli/project.js";
+// Measures two compilers on the source of this compiler: 0.2.0, and a folder that this compiler wrote for itself. Each
+// sample is a process of its own, and the compilers take turns.
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { publish } from "../../cli/publish.js";
 import { loadCompiler } from "../../scripts/load-compiler.mjs";
-import { compile } from "../../scripts/compiler-project.mjs";
 
-const [compiler, input] = process.argv.slice(2);
-if (!input) throw Error("Usage: node test/cost/compiler.mjs COMPILER INPUT");
-const start = performance.now();
-const api = compiler === "--package" ? await import("@tsonic/javascript") : await loadCompiler(resolve(compiler));
-const loaded = performance.now();
-const allocated = () => getHeapStatistics().total_allocated_bytes;
-const before = allocated();
-await compile(api, resolve(input), true);
-assert.ok(!process.exitCode, "The compiler project must pass before timing conversions");
-console.log(JSON.stringify({compiler, loadMs:loaded-start, checkMs:performance.now()-loaded, bytes:allocated()-before}));
+const backend = fileURLToPath(new URL("../..", import.meta.url));
+// The frontend keeps the project and the adapters for both compilers.
+const load = name => import(new URL("../test/projects/" + name, import.meta.resolve("@tsonic/host/build")));
+const kinds = ["released", "rebuilt"];
 
-function fixture(count) {
-    const source = `
-        class View implements Copyable {
-            value: borrow<int8, x>;
-            constructor(x: int8) { this.value = x; }
-        }
-        type Forward = (v: owned<View>) => View;
-        function pass(v: owned<View>): View { return move(v); }
-        ${Array.from({length:count}, (_,i) => "function f"+i+"():void { const forward:Forward = pass; }").join("\n")}
-        export function main(): void {}
-    `;
-    return describe(api, { application: true, prelude: true, diagnostics: 200, roots: [["cost", "convert.ts"]],
-        modules: [{ instance: "cost", module: "convert.ts", path: "convert.ts", bytes: Buffer.from(source), contract: null }] });
+async function compiler(kind, folder) {
+    if (kind === "released") return (await load("released.mjs")).released(folder);
+    const { adapted } = await load("current.mjs"), source = join(backend, "src/runtime");
+    return adapted(await loadCompiler(folder), (path, project) => publish(path, project, { source }));
 }
 
-for (const conversions of [256, 2048]) {
-    const project = fixture(conversions);
-    const samples = [];
-    for (let i=0; i<8; i++) {
-        const bytes = allocated();
-        const t = performance.now();
-        const { program } = api.checkSource(project);
-        const elapsed = performance.now()-t;
-        const used = allocated()-bytes;
-        assert.ok(program !== null, "The fixture must pass");
-        if (i>=3) samples.push({ms:elapsed, bytes:used});
+// The sample of one process. Its time begins when the process begins.
+async function sample(kind, folder, destination) {
+    const { check, prepare, accepted, emit } = await compiler(kind, folder), { catalog, read } = await load("catalog.mjs");
+    const project = await read(await catalog({ backend, tsumo: null }), "compilers/backend"), input = prepare(project);
+    const begin = performance.now(), checked = check(input), middle = performance.now();
+    if (!accepted(checked)) throw new Error("The source is not accepted");
+    const output = emit(checked, project), end = performance.now();
+    if (output.refused !== undefined) throw new Error(output.message);
+    await output.publish(destination);
+    return { check: middle - begin, emit: end - middle, total: performance.now(), peak: process.resourceUsage().maxRSS / 1024 };
+}
+
+function measured(kind, folder, destination) {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "sample", kind, folder, destination], { encoding: "utf8" });
+    if (status !== 0) throw new Error(stderr);
+    return JSON.parse(stdout.trim().split("\n").at(-1));
+}
+
+function summary(samples, key) {
+    const values = samples.map(row => row[key]).sort((a, b) => a - b);
+    return [values[values.length >> 1], values[0], values.at(-1)].map(value => Math.round(value));
+}
+
+const [mode, ...words] = process.argv.slice(2);
+if (mode === "sample") console.log(JSON.stringify(await sample(...words)));
+else {
+    const folders = [mode, words[0]], rounds = Number(words[1] ?? 9);
+    if (words.length === 0 || words.length > 2 || !Number.isInteger(rounds) || rounds < 1) {
+        throw new Error("Usage: node test/cost/compiler.mjs RELEASED REBUILT [ROUNDS]");
     }
-    console.log(JSON.stringify({conversions,warmup:3,samples}));
+    await mkdir(".temp", { recursive: true });
+    const work = await mkdtemp(resolve(".temp/compiler-")), samples = { released: [], rebuilt: [] };
+    for (let round = 0; round < rounds; round += 1) {
+        for (const turn of [round % 2, 1 - round % 2]) {
+            samples[kinds[turn]].push(measured(kinds[turn], resolve(folders[turn]), join(work, kinds[turn] + round)));
+        }
+    }
+    for (const kind of kinds) {
+        for (const key of ["check", "emit", "total", "peak"]) {
+            const [median, least, most] = summary(samples[kind], key);
+            console.log(kind.padEnd(10) + key.padEnd(7) + median + " [" + least + "–" + most + "] " + (key === "peak" ? "MB" : "ms"));
+        }
+    }
 }
