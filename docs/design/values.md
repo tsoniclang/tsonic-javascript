@@ -255,7 +255,7 @@ It is used for every call and wherever the program uses the function as a value.
 
 ## 9. Proofs
 
-Named cases from the review of Codex (A-404): `-0` in both widths, in a template and as a constant; an element used after `pop` is released once, after that use; a list of 3 bytes with room for 8; a part of a part; a map entry that is missing and one with an empty `Unknown`; a `Buffer` that shows a part of a larger one; an external function that expects a typed array.
+Named cases: `-0` in both widths, in a template and as a constant; an element used after `pop` is released once, after that use; a list of 3 bytes with room for 8; a part of a part; a map entry that is missing and one with an empty `Unknown`; a `Buffer` that shows a part of a larger one; an external function that expects a typed array.
 
 1. Every operation in the comparison with the interpreter of the frontend, with random programs.
 2. Loans of elements, parts, halves and entries, in the test of the loans (every loan is an address there).
