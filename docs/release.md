@@ -44,9 +44,9 @@ This writes the four archives into the new folder `../archives` and checks them.
 - `dist` was not built from the sources that are there;
 - an archive has no licence or no README, or a file that is not needed to use the package;
 - a package is private, or needs something without an exact version;
-- the archives do not work together. They are installed in an empty folder outside of the repositories. There the command makes, checks and builds a program with `node:fs` and `js:globals`, the program runs, the programming interface is loaded, and `tsumo` makes a small site.
+- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, the program runs, the programming interface is loaded, and `tsumo` makes a small site.
 
-Packages of others, such as `typescript`, come from npm. At the end the script prints the sizes and the commands for the next step.
+Packages of others, such as `typescript`, come from the registry that npm is set to. At the end the script prints the sizes and the commands for the next step.
 
 ## 4. Publish
 
