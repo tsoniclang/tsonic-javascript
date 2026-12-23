@@ -146,7 +146,7 @@ test("a call that could mean something left out, and a name that is not there, a
 
 test("the output has to load the package that was described", () => {
     const cwd = project({ words });
-    writeFileSync(join(cwd, "main.ts"), 'import { Error } from "tsonic/resources"; import { version } from "words"; export function main(): void { if (version() !== "1.2") throw new Error("other"); }');
+    writeFileSync(join(cwd, "main.ts"), 'import { version } from "words"; export function main(): void { if (version() !== "1.2") throw new Error("other"); }');
     // Another copy of the package is nearer to this output.
     const at = join(cwd, "inner/node_modules/words"), driver = resolve("dist/driver.js");
     mkdirSync(at, { recursive: true });

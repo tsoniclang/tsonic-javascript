@@ -8,8 +8,8 @@ import { addSource, limit } from "./project.js";
 //   others(rows, members)         { modules, answers } for the names that are left, in a promise: described modules, and for
 //                                 each name { instance, module } of one of them or { reason }
 // The result has the project and the described modules.
-export async function collect(api, { application, prelude, diagnostics, roots }, supply) {
-    const project = api.createProject(application, prelude), added = new Set();
+export async function collect(api, { application, diagnostics, roots }, supply) {
+    const project = api.createProject(application), added = new Set();
     let described = [];
     limit(api, project, diagnostics);
     const add = source => {

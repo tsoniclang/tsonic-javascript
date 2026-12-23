@@ -10,7 +10,7 @@ export function formats() {
     const text = declared.map(([name, inputs]) => "export declare function " + name + "(" + inputs.join(", ") + "): string;\n").join("");
     const rules = Object.fromEntries(declared.map(([name, inputs]) => [name,
         { fails: true, reenters: false, thread: "any", requires: "nothing", inputs: inputs.map(() => ({ escapes: "no" })) }]));
-    return { source: "src/platform/format.ts", text: 'import type { uint32 } from "tsonic/core";\n' + text, rules };
+    return { source: "src/platform/format.ts", text, rules };
 }
 
 // Every file of `src` as a module of this repository. `add` gets the path, the bytes and { text, rules } or null, and `map`

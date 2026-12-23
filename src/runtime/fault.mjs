@@ -1,7 +1,8 @@
-// The failures of the language. Generated code tests in place and calls one of these only when the test fails.
+// The failures of the language. Generated code tests in place and calls one of these only when the test fails. The message is
+// the text of the language, and `category` the name of the failure.
 // `site` names the package and the source file; `start` and `end` are the position of the operation in the source.
-function fault(Kind, category, operation, site, start, end) {
-    const error = new Kind(category);
+function fault(Kind, category, text, operation, site, start, end) {
+    const error = new Kind(text);
     error.category = category;
     error.operation = operation;
     error.packageInstance = site.packageInstance;
@@ -11,12 +12,13 @@ function fault(Kind, category, operation, site, start, end) {
     throw error;
 }
 
-export function divisor(operation, site, start, end) { fault(RangeError, "ZeroDivisor", operation, site, start, end); }
-export function overflow(operation, site, start, end) { fault(RangeError, "Overflow", operation, site, start, end); }
-export function shift(operation, site, start, end) { fault(RangeError, "ShiftRange", operation, site, start, end); }
-export function conversion(operation, site, start, end) { fault(RangeError, "ConversionRange", operation, site, start, end); }
-export function bounds(operation, site, start, end) { fault(RangeError, "Bounds", operation, site, start, end); }
-export function missing(operation, site, start, end) { fault(RangeError, "KeyMissing", operation, site, start, end); }
-export function otherText(operation, site, start, end) { fault(RangeError, "OtherText", operation, site, start, end); }
-export function emptyText(operation, site, start, end) { fault(RangeError, "EmptyText", operation, site, start, end); }
-export function reentry(operation, site, start, end) { fault(Error, "LockReentry", operation, site, start, end); }
+export function divisor(operation, site, start, end) { fault(RangeError, "ZeroDivisor", "Division by zero", operation, site, start, end); }
+export function overflow(operation, site, start, end) { fault(RangeError, "Overflow", "The result does not fit the type", operation, site, start, end); }
+export function shift(operation, site, start, end) { fault(RangeError, "ShiftRange", "The shift count is out of range", operation, site, start, end); }
+export function conversion(operation, site, start, end) { fault(RangeError, "ConversionRange", "The value does not fit the type", operation, site, start, end); }
+export function bounds(operation, site, start, end) { fault(RangeError, "Bounds", "The index is out of range", operation, site, start, end); }
+export function foreign(operation, site, start, end) { fault(RangeError, "Foreign", "The position belongs to another text", operation, site, start, end); }
+export function order(operation, site, start, end) { fault(RangeError, "Order", "The end is before the start", operation, site, start, end); }
+export function separator(operation, site, start, end) { fault(RangeError, "Separator", "The separator is empty", operation, site, start, end); }
+export function missing(operation, site, start, end) { fault(RangeError, "KeyMissing", "The map has no such key", operation, site, start, end); }
+export function reentry(operation, site, start, end) { fault(Error, "LockReentry", "The lock is already held", operation, site, start, end); }

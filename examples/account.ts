@@ -1,4 +1,3 @@
-import { Mutex } from "tsonic/resources";
 
 class Account {
     balance: int64;

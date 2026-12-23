@@ -81,7 +81,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         modules.ts            which module becomes which file
         options.ts            what the caller selects
       emit/                   from operations to the tree
-        array.ts              fixed arrays
+        array.ts              arrays and lists from elements, and with zeros
         body.ts               one body, operation by operation
         build.ts              objects, and which file builds the other values
         call.ts               calls
@@ -99,6 +99,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         levels.ts             blocks and `try` blocks as one tree
         library.ts            a function of a library, and what it takes and gives
         link.ts               bindings for what a module refers to
+        list.ts               the operations of a list
         literal.ts            which objects are written as one literal
         memory.ts             load and store in shared memory
         module.ts             one output module
@@ -118,6 +119,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         suspend.ts            tasks and sequences
         table.ts              the constructor of the interface values of a class, with its table
         tails.ts              lists of releases as statements that several exits share
+        text.ts               the operations of a text and of a position
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
         view.ts               interface values
@@ -248,9 +250,9 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 
 | File | Functions | Needs |
 | --- | --- | --- |
-| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `missing`, `otherText`, `emptyText`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. | |
+| fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `foreign`, `order`, `separator`, `missing`, `reentry` `(operation, site, start, end)`: the failures of the language. Each throws and never returns. The message is the text of the language, and `category` the name of the failure. | |
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
-| array.mjs | `change(array, positions, values)`: puts the values into the array and returns it | for a constant array that is mostly zero |
+| array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. | |
 | task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
 | atomic.mjs | `createAtomic(Kind, value)` | |
 | mutex.mjs | `createMutex(size, store, value)`, `lock(mutex, load, operation, site, start, end)`, `unlock(guard, store)` | fault |
@@ -266,7 +268,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
 | sequence.mjs | `startSequence(frame, releaseItem, releaseInputs)`, `Item` | |
 
-`…` stands for `operation, site, start, end`, as in `fault.mjs`. Of the last eight, `emit` uses `textFrom` and `errorFrom` of `library.mjs`. The others are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. `slice.mjs`, `map.mjs`, `promise.mjs` and the readers for an `Unknown` are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 
@@ -381,7 +383,7 @@ A module that uses such a function imports it itself. The module that declares i
 | JS_PROVIDER | Synchronous mutex operations require the Node worker profile | output for the main thread |
 | JS_PROVIDER | Worker mutex needs finite inline storage | a class that contains itself, or more than 128 types inside each other |
 | JS_PROVIDER | Worker mutex cannot transfer a loan or an unresolved field | a field holds a loan |
-| JS_PROVIDER | Worker mutex has no transferable layout for K | a text, a function, an interface or a resource |
+| JS_PROVIDER | Worker mutex has no transferable layout for K | a text, a position, a list, a function, an interface or a resource |
 | JS_LIMIT | Worker mutex payload exceeds the supported buffer size | more than 2^32 - 8 bytes |
 
 **Output modules.** A module becomes a file if a selected export belongs to it or if it defines a function or a module constant that is needed. The files are `module0.mjs`, `module1.mjs` and so on in the order of the program.
@@ -456,7 +458,7 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for links in `library
 3. **Names.** Reserved words, invalid identifiers, roots of intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones or temporaries, an arrow that refers to a later binding of an enclosing block.
    **Shared statements.** Blocks at several depths that end with random `Tail` rows, compared with the same blocks with copies of the statements.
 4. **Runtime.** Each file directly in Node, including two threads for `mutex` and `shared-worker`.
-5. **Catalog.** Equal to the exports of the files.
+5. **Catalog.** Equal to the exports of the files. The texts and names of the failures are equal to those of the frontend.
 6. **Project.** Programs built by hand, each with only what the rule is about: every message of section 5, what is reached and what is not, link names that collide, exports of another module, and the manifest. The files are loaded in Node.
 7. **Whole programs.** The other tests in `test/*.test.mjs` use the command and run its output.
 8. **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)) that its `agreed.txt` lists. It reads the files beside the installed `@tsonic/host`. A second test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
@@ -485,3 +487,6 @@ Differences from 0.2.0 that are intended. The comparison of both compilers names
 3. 0.2.0 had a third convention for a `mut` parameter, `Cell`: an array with one element. Such a parameter is `Location` now, or `Direct` if the function changes the object and never puts another one in its place.
 4. An object that is fixed by the rules for a copy ([layout and emit](layout-and-emit.md), **Copy**) can be shared with the caller instead of copied, also if it comes from a module constant. A `readonly` field with a changeable object in it does not make an object fixed. So two results can be the same object. If the caller changes a `readonly` field of it, the program sees that. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md#ownership) says that a caller must not.
 5. 0.2.0 took contracts by the offset of a declaration, with a revision, and providers with evidence that loading them does nothing. Now a function without a body has an id. Its rules are in a file beside the declaration and its code in a native file beside both ([command.md](command.md), section 9), or it belongs to a library. There is no revision, no evidence, no profile of a provider and no choice of a convention, so no program is refused because of them, and a row of `bindings` in the manifest has other fields.
+6. An array of numbers is an ordinary array for a native file and for a caller, and no longer an `Int32Array` or another typed array. Only an array of `uint8` is a `Uint8Array`. The reasons are in [values.md](values.md), section 1.
+7. The message of a failure of the language is a text, such as `Division by zero`. 0.2.0 had the name of the failure there. The name is still in `category`.
+8. An array whose elements are released is empty afterwards. In 0.2.0 it kept the released elements.

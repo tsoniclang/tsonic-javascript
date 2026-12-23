@@ -5,7 +5,7 @@ import type { Program } from "@program/program";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, ClassShape, formNull, formNumber, formString, FunctionShape, NumberShape, PlainShape, ResourceShape,
+import { ArrayShape, ClassShape, formNull, formNumber, formObject, formString, FunctionShape, ListShape, NumberShape, PlainShape, ResourceShape,
     type Shape, type Shapes, UnionShape, width } from "./shape.js";
 
 // The largest value beside the word of the lock.
@@ -34,7 +34,9 @@ export function armBytes(arms: uint32): uint32 {
 function nameOf(shape: Shape): string {
     if (is<FunctionShape>(shape)) return "Callable";
     if (is<ResourceShape>(shape)) return shape.library.name;
-    return is<PlainShape>(shape) && shape.form.same(formString) ? "String" : "Interface";
+    if (is<ListShape>(shape)) return "List";
+    if (!is<PlainShape>(shape)) return "Interface";
+    return shape.form.same(formString) ? "String" : "Position";
 }
 
 function joined(left: uint32, right: uint32): uint32 | MemoryProblem {
@@ -123,7 +125,7 @@ function locked(shape: Shape, library: Library): TypeId | null {
 }
 
 function plain(shape: Shape): uint32 | MemoryProblem {
-    if (!is<PlainShape>(shape) || shape.form.same(formString)) return new Unstored(nameOf(shape));
+    if (!is<PlainShape>(shape) || shape.form.same(formString) || shape.form.same(formObject)) return new Unstored(nameOf(shape));
     if (shape.form.same(formNull)) return 0;
     return shape.form.same(formNumber) ? 4 : 1;
 }

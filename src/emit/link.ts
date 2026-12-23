@@ -22,6 +22,7 @@ import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/exp
 import { TextLiteral } from "../tree/literal.js";
 import { ConstantItem, Import, type ModuleItem } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
+import { invoke, reference } from "./expression.js";
 
 const deepest: uint32 = 256;
 
@@ -188,6 +189,19 @@ export class Link {
         appendRow(this.runtimeFiles, needed.file);
         appendRow(this.imports, new Import(runtimeSpecifier(needed.file), needed.name, binding));
         return binding;
+    }
+
+    // The call of a runtime function.
+    invoke(this: mut<Link>, needed: RuntimeFunction, inputs: IdList<Expression>): Id<Expression> {
+        const binding = this.runtime(needed);
+        const callee = reference(this.tree, binding);
+        return invoke(this.tree, callee, inputs);
+    }
+
+    invoke1(this: mut<Link>, needed: RuntimeFunction, input: Id<Expression>): Id<Expression> {
+        let inputs = new IdList<Expression>();
+        inputs.append(input);
+        return this.invoke(needed, inputs);
     }
 
     // The package and the source path, for the failures of the language.

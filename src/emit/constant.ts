@@ -10,14 +10,14 @@ import type { TypeId } from "@types/type-rows";
 import type { Scalar } from "@types/value";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, formString, UnionShape, wide, width } from "../layout/shape.js";
+import { ArrayShape, ClassShape, formString, ListShape, UnionShape, wide, width } from "../layout/shape.js";
 import { runtimeChange } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { ConstantItem } from "../tree/module.js";
 import type { Tree } from "../tree/tree.js";
 import { arrayOf, zeroArray } from "./array.js";
-import { type ExpressionId, integer, invoke, list, nothing, object, reference, text } from "./expression.js";
+import { type ExpressionId, integer, list, nothing, object, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";
 import { inUnion } from "./union.js";
@@ -104,15 +104,13 @@ function filled(link: mut<Link>, program: Program, layout: Layout, constant: Fil
         positions.append(integer(link.tree, change.position));
         values.append(part(link, program, layout, change.value, depth));
     }
-    const zeros = zeroArray(link.tree, shape, layout.shapes.at(shape.element));
+    const zeros = zeroArray(link.tree, layout.shapes, shape);
     if (positions.count() === 0) return zeros;
-    const binding = link.runtime(runtimeChange);
-    const change = reference(link.tree, binding);
     let inputs = new IdList<Expression>();
     inputs.append(zeros);
     inputs.append(list(link.tree, positions));
     inputs.append(list(link.tree, values));
-    return invoke(link.tree, change, inputs);
+    return link.invoke(runtimeChange, inputs);
 }
 
 function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: AggregateConstant, depth: uint32): ExpressionId {
@@ -121,7 +119,7 @@ function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: 
     for (let position: uint32 = 0; position < constant.components.count; position += 1) {
         parts.append(part(link, program, layout, program.rows.pool.at(constant.components, position), depth));
     }
-    if (is<ArrayShape>(shape)) return arrayOf(link.tree, shape, parts);
+    if (is<ArrayShape | ListShape>(shape)) return arrayOf(link, shape, parts);
     if (is<UnionShape>(shape)) {
         const arm = armOf(program, layout, constant);
         return inUnion(link.tree, layout, constant.type, arm, parts.at(0));

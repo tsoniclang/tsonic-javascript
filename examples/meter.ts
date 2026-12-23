@@ -1,4 +1,3 @@
-import { Atomic, Shared, Weak } from "tsonic/resources";
 
 export function meter(initial: int32): Shared<Atomic<int32>> {
     return new Shared<Atomic<int32>>(new Atomic<int32>(initial));

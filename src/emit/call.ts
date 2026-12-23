@@ -1,33 +1,40 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, BuiltInTarget, builtUpgrade,
-    builtWeaken, type Call, SlotTarget, type Target, ValueTarget } from "@core/call";
+import { BuiltInTarget, type Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { CallableConstant } from "@core/constant";
 import type { ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import type { Taken } from "@core/place";
 import type { Slot } from "@core/slot";
+import { type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade,
+    builtWeaken, familyList, familyText } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
 import { formBoolean, NumberShape, ResourceShape } from "../layout/shape.js";
-import { type RuntimeFunction, runtimeCreateAtomic, runtimeCreateMutex, runtimeLock } from "../runtime/catalog.js";
+import { runtimeCreateAtomic, runtimeCreateMutex, runtimeLock } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicAtomicsLoad, intrinsicAtomicsStore, intrinsicError, intrinsicUint8Array } from "../tree/intrinsic.js";
 import { operatorNotEqual } from "../tree/operator.js";
-import { Evaluate } from "../tree/statement.js";
 import { packed } from "./array.js";
-import { binary, create1, type ExpressionId, integer, invoke, member, reference, text } from "./expression.js";
+import { faultSite } from "./compute.js";
+import { binary, create1, type ExpressionId, integer, invoke, member, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
+import { listCall, reusesList } from "./list.js";
 import { Address, content, handed, incoming, slotAddress, Stored, taken } from "./place.js";
 import { give } from "./result.js";
 import { share, upgrade } from "./shared.js";
 import type { Source } from "./source.js";
+import { reusesText, textCall } from "./text.js";
 import { memberName, receiver } from "./view.js";
 
 // Whether the operation uses a value that it takes more than once. Then all open expressions get names first.
-export function reusesInput(operation: Call): boolean { return is<SlotTarget>(operation.target); }
+export function reusesInput(operation: Call): boolean {
+    const target = operation.target;
+    if (is<BuiltInTarget>(target)) return reusesList(target.operation) || reusesText(target.operation);
+    return is<SlotTarget>(target);
+}
 
 function inputAt(source: Source, operation: Call, position: uint32): Taken {
     return source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
@@ -83,7 +90,8 @@ function add(inputs: mut<IdList<Expression>>, value: Stored): void {
     if (key !== null) inputs.append(key);
 }
 
-// A function or an interface value that is called. It can be behind a loan with an address.
+// What the call is made with: a function, an interface value or the receiver of an operation. It can be behind a loan with an
+// address.
 function behind(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
     if (!is<Id<Slot>>(value) || !source.addressed(value)) return taken(frame, source, value);
     const address = slotAddress(frame, source, value);
@@ -147,19 +155,13 @@ function payloadOf(source: Source, type: TypeId): TypeId {
     return payload;
 }
 
-function runtime(frame: mut<Frame>, needed: RuntimeFunction, inputs: IdList<Expression>): ExpressionId {
-    const binding = frame.link.runtime(needed);
-    const target = reference(frame.link.tree, binding);
-    return invoke(frame.link.tree, target, inputs);
-}
-
 // createAtomic(Int32Array, value). A boolean is a byte.
 function createAtomic(frame: mut<Frame>, source: Source, type: TypeId, value: ExpressionId): ExpressionId {
     const shape = source.layout.shapes.at(payloadOf(source, type));
     let inputs = new IdList<Expression>();
     inputs.append(frame.link.tree.expressions.add(is<NumberShape>(shape) ? packed(shape.domain) : intrinsicUint8Array));
     inputs.append(value);
-    return runtime(frame, runtimeCreateAtomic, inputs);
+    return frame.link.invoke(runtimeCreateAtomic, inputs);
 }
 
 function createMutex(frame: mut<Frame>, source: Source, type: TypeId, value: ExpressionId): ExpressionId {
@@ -169,22 +171,17 @@ function createMutex(frame: mut<Frame>, source: Source, type: TypeId, value: Exp
     inputs.append(integer(frame.link.tree, source.layout.memory.size(payload)));
     inputs.append(reference(frame.link.tree, store));
     inputs.append(value);
-    return runtime(frame, runtimeCreateMutex, inputs);
+    return frame.link.invoke(runtimeCreateMutex, inputs);
 }
 
 // lock(mutex, load, "Lock", site, start, end)
 function lock(frame: mut<Frame>, source: Source, id: OperationId, type: TypeId, mutex: ExpressionId): ExpressionId {
     const load = frame.link.load(payloadOf(source, type));
-    const module = frame.link.site();
-    const site = source.program.site(source.code.body.rows.operations.at(id).origin);
     let inputs = new IdList<Expression>();
     inputs.append(mutex);
     inputs.append(reference(frame.link.tree, load));
-    inputs.append(text(frame.link.tree, "Lock"));
-    inputs.append(reference(frame.link.tree, module));
-    inputs.append(integer(frame.link.tree, site.start));
-    inputs.append(integer(frame.link.tree, site.end));
-    return runtime(frame, runtimeLock, inputs);
+    frame.locate(inputs, faultSite(source, id, "Lock"));
+    return frame.link.invoke(runtimeLock, inputs);
 }
 
 // Atomics.load(cell, 0), or Atomics.store(cell, 0, value)
@@ -202,18 +199,23 @@ function atomic(frame: mut<Frame>, source: Source, type: TypeId, inputs: mut<IdL
     return binary(frame.link.tree, operatorNotEqual, value, zero);
 }
 
-function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId {
+// The call of an operation of the language, or null if nothing is left to do.
+function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId | null {
     let inputs = new IdList<Expression>();
-    for (let position: uint32 = 0; position < operation.inputs.count; position += 1) {
+    inputs.append(behind(frame, source, inputAt(source, operation, 0)));
+    for (let position: uint32 = 1; position < operation.inputs.count; position += 1) {
         inputs.append(incoming(frame, source, inputAt(source, operation, position), null).value);
     }
     const first = inputs.at(0);
     const wanted: BuiltIn = target.operation;
+    if (wanted.family.same(familyList)) return listCall(frame, source, id, target.type, wanted, inputs);
+    if (wanted.family.same(familyText)) return textCall(frame, source, id, target.type, wanted, inputs);
     if (wanted.same(builtShared)) return share(frame.link, source.layout, target.type, first);
     if (wanted.same(builtUpgrade)) return upgrade(frame.link, source.layout, target.type, first);
     if (wanted.same(builtAtomic)) return createAtomic(frame, source, target.type, first);
     if (wanted.same(builtMutex)) return createMutex(frame, source, target.type, first);
     if (wanted.same(builtError)) return create1(frame.link.tree, intrinsicError, first);
+    if (wanted.same(builtErrorText)) return member(frame.link.tree, first, "message");
     if (wanted.same(builtWeaken)) return first;
     if (wanted.same(builtLoad) || wanted.same(builtStore)) return atomic(frame, source, target.type, inputs);
     if (!wanted.same(builtLock)) throw new Error("Unknown operation of a resource");
@@ -223,9 +225,10 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
 export function call(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Call): void {
     const target = operation.target;
     const value = is<BuiltInTarget>(target) ? builtIn(frame, source, id, operation, target) : invocation(frame, source, operation);
+    if (value === null) return;
     const result = operation.result;
     if (result === null || !homes.read(result)) {
-        frame.statement(new Evaluate(value));
+        frame.effect(value);
         return;
     }
     const stored = returned(frame, source, operation, value);

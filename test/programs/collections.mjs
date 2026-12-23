@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const imports = 'import { FixedArray, Fin } from "tsonic/collections";\n';
+const imports = '\n';
 
 const shapes = `class A { n:int32; constructor(){this.n=5;} }
 class B { n:int32; constructor(){this.n=6;} }
@@ -34,24 +34,24 @@ const arrays = imports + `function next(count:mut<uint32>):uint32 {
 }
 export function run(i:uint32):int32 {
     let count:uint32=0;
-    let row=new FixedArray<int32,3>(2,3,4);
+    let row:int32[3]=[2,3,4];
     row[next(count)] += 8;
-    const proof=Fin.from<3>(i);
+    const proof=Index.from<3>(i);
     return proof===null ? -1 : row[proof]*10 + int32(count);
 }`;
 
 const fill = imports + `export function run(i:uint32):int32 {
-    let values=new FixedArray<int32|null,2>();
-    let numbers=new FixedArray<int32,2>();
-    let flags=new FixedArray<boolean,2>();
+    let values=new (int32|null)[2]();
+    let numbers=new int32[2]();
+    let flags=new boolean[2]();
     values[1]=5;
     return flags[i] ? 0 : numbers[i]+(values[i]??9);
 }`;
 
 const nested = imports + `function swap(x:mut<int32>,y:mut<int32>):void { const old=x;x=y;y=old; }
 export function run(i:uint32):int32 {
-    let matrix=new FixedArray<FixedArray<int32,2>,2>(
-        new FixedArray<int32,2>(1,2),new FixedArray<int32,2>(3,4));
+    let matrix:int32[2][2]=[
+        [1,2],[3,4]];
     swap(matrix[0][0],matrix[1][0]);
     return matrix[i][0]*10+matrix[i][1];
 }`;
@@ -97,7 +97,7 @@ export function run():int32 {
     let a=new Log();
     let b=new Log();
     {
-        let pair=new FixedArray<Stamp,2>(new Stamp(a),new Stamp(b));
+        let pair:Stamp[2]=[new Stamp(a),new Stamp(b)];
     }
     return a.n*10+b.n;
 }`;
@@ -122,7 +122,7 @@ export function collectionPrograms(library) {
         assert.equal(run(true), 71);
         assert.equal(run(false), 43);
     });
-    test("a compound assignment saves its index and a Fin proof has the same extent", async () => {
+    test("a compound assignment saves its index and an Index has the same extent", async () => {
         const { run } = await library(arrays);
         assert.deepEqual([0, 1, 2, 3, 0xffffffff].map(i => run(i)), [101, 31, 41, -1, -1]);
     });

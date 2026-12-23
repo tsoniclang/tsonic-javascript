@@ -1,4 +1,3 @@
-import { Mutex } from "tsonic/resources";
 
 type Reading = int32 | float64 | null;
 

@@ -12,7 +12,7 @@ import { FunctionItem } from "../tree/module.js";
 import { plainRoutine, Routine } from "../tree/routine.js";
 import { If, Return, type Statement } from "../tree/statement.js";
 import { writeConstant } from "./constant.js";
-import { type ExpressionId, integer, invoke, invoke1, member, reference } from "./expression.js";
+import { type ExpressionId, integer, invoke, invoke1, member, nothing, reference } from "./expression.js";
 import { writeLibrary } from "./library.js";
 import type { Link } from "./link.js";
 import { writeLoad, writeStore } from "./memory.js";
@@ -37,6 +37,11 @@ function copier(link: mut<Link>, layout: Layout, type: TypeId): ExpressionId {
     }
     if (!is<ResourceShape>(shape) || !shape.library.same(libraryShared)) throw new Error("The type has no copy");
     return retainer(link, layout, type);
+}
+
+// The function that copies a value of the type, or `null` if the copy can be the value itself.
+export function copierOf(link: mut<Link>, layout: Layout, type: TypeId): ExpressionId {
+    return same(layout, type) ? nothing(link.tree) : copier(link, layout, type);
 }
 
 // An independent value, or one more owner of a `Shared`.

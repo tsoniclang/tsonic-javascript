@@ -153,7 +153,7 @@ test("the rules of a class are read, and a program that uses the class is refuse
 
 test("a native file can have a place of its own, with any characters in its path", () => {
     const files = moduleOf("a b#%", [{ declaration: "seven(): int32" }]), cwd = sandbox({ "tsonic.json": JSON.stringify({ targets: ["js"], main: "main.ts", source: ".", native: "{path}.{target}", output: "made" }),
-        ...files, "main.ts": 'import { Error } from "tsonic/resources"; import { seven } from "./a b#%"; export function main(): void { if (seven() !== 7) throw new Error("not seven"); }', "a b#%.js.mjs": "export const seven = () => 7;" });
+        ...files, "main.ts": 'import { seven } from "./a b#%"; export function main(): void { if (seven() !== 7) throw new Error("not seven"); }', "a b#%.js.mjs": "export const seven = () => 7;" });
     const { manifest } = compile({}, { cwd });
     assert.deepEqual(manifest.bindings.map(row => row.specifier), ["../a%20b%23%25.js.mjs"]);
     assert.equal(execute(cwd, 'await import("./out/start.mjs");').stdout, "");

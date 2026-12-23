@@ -44,7 +44,7 @@ function noted(rounds, answers) {
 // Collects and checks a project of a folder. `modules` are the paths of an accepted program.
 async function gather(at, { root = "main.ts", limit = 1 << 20 } = {}) {
     const rounds = [], answers = [], owner = application(at), sources = new Sources(owner, limit);
-    const { project } = await collect(noted(rounds, answers), { application: true, prelude: true, diagnostics: 20,
+    const { project } = await collect(noted(rounds, answers), { application: true, diagnostics: 20,
         roots: [sources.root(moduleOf(owner, join(at, root)))] }, sources);
     const check = api.checkSource(project);
     const modules = check.program === null ? null : api.programModules(check.program).map(row => row.instance + " " + row.module);
@@ -189,7 +189,7 @@ test("the question for npm has what the reader needs", async () => {
     const asked = [], owner = application(at), sources = new Sources(owner, new Map(), 1 << 20);
     mkdirSync(join(at, "node_modules"));
     symlinkSync(types, join(at, "node_modules/@types"));
-    await collect(api, { application: true, prelude: true, diagnostics: 20, roots: [sources.root("main.ts")] }, {
+    await collect(api, { application: true, diagnostics: 20, roots: [sources.root("main.ts")] }, {
         source: () => null, library: () => null,
         async others(rows, members) {
             asked.push(await question(rows, members, () => at));

@@ -21,8 +21,7 @@ const condition = (own, value) => {
 const chosen = (own, body) => own.slice(1).map(arm => `if (${condition([arm], "v")}) return ${body(arm)};`).join(" ") + ` return ${body(own[0])};`;
 const made = own => own.slice(1).map(arm => `if (kind === ${arm}) return ${arms[arm].value};`).join(" ") + ` return ${arms[own[0]].value};`;
 
-const common = 'import { type int32, type ImplicitlyCopyable, is, move } from "tsonic/core";\nimport { FixedArray } from "tsonic/collections";\n'
-    + "class A implements ImplicitlyCopyable { readonly n: int32; constructor(n: int32) { this.n = n; } }\n"
+const common = "class A implements ImplicitlyCopyable { readonly n: int32; constructor(n: int32) { this.n = n; } }\n"
     + "class B implements ImplicitlyCopyable { readonly m: int32; constructor(m: int32) { this.m = m; } }\n"
     + unions.map((own, name) => `type U${name} = ${typed(own)};
 class Hold${name} { readonly held: U${name}; constructor(held: U${name}) { this.held = held; } }
@@ -34,7 +33,7 @@ const uses = {
     argument: to => `return code${to}(v);`,
     local: to => `const other: U${to} = v; return code${to}(other);`,
     field: to => `const hold = new Hold${to}(v); return code${to}(hold.held);`,
-    element: to => `const array = new FixedArray<U${to}, 1>(v); return code${to}(array[0]);`,
+    element: to => `const array: U${to}[1] = [v]; return code${to}(array[0]);`,
     capture: to => `const other: U${to} = v; const f = (): int32 => code${to}(other); return f();`,
     branch: to => `return code${to}(n === 9 ? make${to}(n) : v);`,
     result: null,
@@ -80,7 +79,6 @@ test("an arm that is a type parameter can be a union itself", () => {
 
 test("an owner goes from one union into the other", () => {
     traced(`
-        import { type int32, is, move, type owned } from "tsonic/core";
         class A { n: int32; constructor(n: int32) { this.n = n; } @drop end(this: mut<A>): void { note(this.n); } }
         class B { m: int32; constructor(m: int32) { this.m = m; } @drop end(this: mut<B>): void { note(this.m); } }
         function make(kind: int32): A | B | null { return kind === 0 ? null : kind === 1 ? new A(1) : new B(2); }

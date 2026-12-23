@@ -44,10 +44,12 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/number | arithmetic, comparison, conversion and their checks | places |
 | emit/build | objects, arrays, and which file builds the other values | |
 | emit/closure | the expression for each capture, and the release of a closure | the body of the closure |
-| emit/array | an array from its elements, or with the zero value of its type | |
+| emit/array | an array or a list from its elements, an array with the zero value of its type, the typed array of a number type | |
 | emit/view | interface values, the names in their tables, and how a function gets the value inside | |
 | emit/table | the constructor of the interface values of one class, with its table: the functions of the class and its release | how an interface value is made and read: that is `emit/view` |
-| emit/call | calls, inputs, results | |
+| emit/call | calls, inputs, results, the operations of a resource | the operations of lists and texts |
+| emit/list | the operations of a list ([values.md](values.md), section 1) | how a list is released |
+| emit/text | the operations of a text and of a position, and `Join` ([values.md](values.md), section 4) | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/releases | the lists of a body without the releases that do nothing: a number for each list, its first step, the rest, and whether one list is the end of another | when a list applies |
 | emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
@@ -63,7 +65,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
 | emit/library | the function of a module for a function of a library: conversions, the call, the error ([values.md](values.md), section 7) | which link a function has |
 | emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
-| emit/body | one body: operations in order | |
+| emit/body | one body: operations in order, and the operations with blocks | |
 | emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
 
 `layout` imports `Program` and nothing from `emit`. In `emit`, `body` knows the other files, and they know `frame`, `place` and `link`.
@@ -72,13 +74,16 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 
 | Type | JavaScript |
 | --- | --- |
-| integers up to 32 bits, floats, `Fin` | number |
+| integers up to 32 bits, floats, an index | number |
 | `int64`, `uint64` | bigint |
 | boolean, text | the same |
 | absence | `null` |
 | class | an object literal with the written field names, always all fields and in the same order |
-| `FixedArray` of numbers | the typed array of the element type |
-| other `FixedArray` | array |
+| array of `uint8` | `Uint8Array` |
+| other array | array |
+| list of `uint8` | an object `{ data, count }` of the runtime |
+| other list | array |
+| position in a text | an object `{ text, at }` of the runtime, which never changes |
 | function | function. If the closure owns something that has to be released, it has a property `release`. |
 | interface | an object with the field `value`, made by a constructor. There is one constructor for each class and interface. Its prototype is the **table**, with a function for each member and `release`, which is a function or `null`. |
 | `Shared`, `Weak`, `Atomic`, `Mutex`, guard, task | the objects of the runtime files |
@@ -95,16 +100,16 @@ An object with a constructor is the ordinary form of JavaScript, and Node recogn
 **Copy.** Three cases, by the closed type:
 1. Numbers, text and other values without parts that change: the value itself.
 2. A class whose objects never change: the same object. `layout/fixed` finds these types by looking at every operation of the program: no `Write` and no `Borrow` for change goes through a field or an element of the type once an object is complete, no `Compare` asks for the identity of two of them, and code outside the program cannot change one. A write through a loan or a capture counts, because it begins with a `Borrow` of the place. The parts must be such values as well. An object of a temporary is complete at its `Complete`. The object of a constructor, `body.result`, is under construction in the whole body, because a finalizer can still write a field after a `return`. If the constructor hands out the object as a whole, by a copy or a loan, a write of a field in this body counts as a change.
-   Outside code sees a type that is part of the signature of an external function or of an export, also inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. It may change only what the declared types let it change. So a type that it sees is changeable if it is a class with a field that is not `readonly` (`Field.frozen`), an array, whose elements can always be assigned, or a resource. A type that contains a changeable one by value is changeable too, also through a `readonly` field, a union or a type argument, because somebody else can have the inner object. A class with only `readonly` fields down to the last one is shared with outside code. This holds in both directions: for an argument or a result that outside code keeps, and for an object that it has made and that the program keeps. That two values are the same object can be observed only outside.
+   Outside code sees a type that is part of the signature of an external function or of an export, also inside another type there. If an interface is part of it, so are the classes behind the interface and the types of its members. It may change only what the declared types let it change. So a type that it sees is changeable if it is a class with a field that is not `readonly` (`Field.frozen`), an array or a list, whose elements can always be assigned, or a resource. A type that contains a changeable one by value is changeable too, also through a `readonly` field, a union or a type argument, because somebody else can have the inner object. A class with only `readonly` fields down to the last one is shared with outside code. This holds in both directions: for an argument or a result that outside code keeps, and for an object that it has made and that the program keeps. That two values are the same object can be observed only outside.
 3. Everything else: a function for the type that builds a new object, or `.slice()` for an array of values of case 1 or 2. For `Shared` the function counts one more owner.
 
-`emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
+`emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A list has no copy. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
 
 **Test of an arm.** The arms of a generic union can have become one type. Then the place has no arm to test, and the answer is written as `true` or `false`: whether the operation names that type. A test can also name no arm at all, because none of the wanted types is left in the instance. Then the answer is `false`, for a union as well. A value that was computed only for a test with a known answer is still computed. Otherwise the place is a union. In a tagged union it is `value.tag === 3`, with `value !== null` before it if the union has absence. In an untagged union it is a comparison with `null` or a `typeof`. If absence is the only other arm, `value !== null` is enough. `Widen` of an untagged union into a tagged one tests its arms and adds the tag of the active one.
 
 **Constants.** A `StaticConstant` belongs to a template and never reaches this compiler. If one is there, the program is broken and the compiler stops with an error. A function is used by its binding. A number, a text and a union without a tag that holds one of these are written in place. An object, an array or a union with a tag is one constant of the module in cases 1 and 2, with the wanted name `constant`; objects inside it are written inside its literal. In case 3 every use builds a new object. A constant of the source is always one constant of its own module, and its value is written in its declaration. A filled array is written as in `ArrayFill`; if some elements differ, `change` of the runtime sets them, as in `change(new Uint8Array(1000), [5, 9], [1, 2])`.
 
-**Fixed arrays.** From elements: `new Int32Array([a, b])` or `[a, b]`. With the zero value: `new Int32Array(4)`, `new Array(4).fill(false)`, or `fill(null)` for a type with absence. No other type has a zero value.
+**Arrays and lists.** From elements: `[a, b]`, for `uint8` `new Uint8Array([a, b])`. With the zero value: `new Uint8Array(4)`, `new Array(4).fill(0)`, and `0n`, `false` or `null` for 64 bits, a boolean or a type with absence. An array of arrays gets a new array for each element: `new Array(3).fill(null).map(() => new Array(2).fill(0))`. No other type has a zero value. A list is changed by its operations and not only through a place, so `layout/fixed` counts a call of an operation that takes the list for change like a `Write`. The forms and the operations are in [values.md](values.md).
 
 **Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `value`, `key`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
 
@@ -116,7 +121,7 @@ An object with a constructor is the ordinary form of JavaScript, and Node recogn
 
 `value` is the object of the class. There is one exception: if a function behind the interface replaces its receiver as a whole, it needs an address. Then `value` is the base in every value of this interface, and the key is a second field `key`, unless the loan graph knows it. A value that is not a loan for change is put into an array with one element and has the key 0. The object is then `shape.value[shape.key]`.
 
-**Shared memory.** The value of a `Mutex` is stored without gaps, little endian: numbers in their width, a boolean in 1 byte, a `Fin` in 4, the fields of a class and the elements of an array one after the other. A union has the position of its arm in 1 byte (2 for more than 256 arms, 4 for more than 65536), then the arm; its size is that of the largest arm. For each type with parts there are two functions, `load(view, offset)` and `store(view, offset, value)`. A type that does not have a fixed size is refused before anything is emitted (see `locks` in [output.md](output.md)).
+**Shared memory.** The value of a `Mutex` is stored without gaps, little endian: numbers in their width, a boolean in 1 byte, an index in 4, the fields of a class and the elements of an array one after the other. A union has the position of its arm in 1 byte (2 for more than 256 arms, 4 for more than 65536), then the arm; its size is that of the largest arm. For each type with parts there are two functions, `load(view, offset)` and `store(view, offset, value)`. A type that does not have a fixed size is refused before anything is emitted (see `locks` in [output.md](output.md)).
 
 **Owners of a `Shared`.** `layout/thread` selects one of three ways for each type inside a `Shared` or a `Weak`:
 
@@ -170,7 +175,7 @@ A direct loan never goes into an address, because then its own node would need o
 | End of the place | Base | Key |
 | --- | --- | --- |
 | field | object | name |
-| element | array | index |
+| element | array, or `data` of a list of `uint8` | index |
 | arm of a tagged union | the union object | `"value"` |
 | absence, arm of an untagged union, arm that is a tagged union itself | as the place before it | |
 | value in a `Shared` or a guard | the runtime object | `"value"` |
@@ -202,6 +207,8 @@ In the graph such a loan passes on what it needs without needing it: if the whol
 | `weaken`, `upgrade` | the same object, `upgrade(handle)` |
 | `load`, `store` | `Atomics.load(cell, 0)`, with `!== 0` for a boolean; `Atomics.store(cell, 0, value)` |
 | `lock` | `lock(mutex, load, "Lock", site, start, end)` |
+| `message` of an error | `error.message` |
+| of a list or a text | [values.md](values.md), sections 1 and 4 |
 
 If the function returns a loan with a passed key, it gets the array for the key also if the result is not used.
 
@@ -279,6 +286,14 @@ There is no recursion over expressions. The printer does recurse, so an expressi
 - The step is translated before the body. If it has only expressions, it goes into the head. If it needs a statement, the body gets a label, `ContinueExit` is a `break` of that label, and the step follows the body.
 - If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
 - `break` and `continue` name a label only if another loop is in between.
+
+**Steps of a sequence.** `Advance` asks for the next item and has a block for the end:
+
+    const next = numbers.next();
+    if (next.done) break;
+    const item = next.value;
+
+It is written like an operation that can fail: the numbers and flags of its `failed` edge come before the call and are taken back after it. The block follows inside the `if`, with the flags of the edge `ended`. It always leaves, so the numbers of the regions are afterwards those from before it. The result is never an open expression.
 
 **Returns.** A body can have several result slots (LLD 08, section 4 of the compiler), and a `ReturnExit` names one. If every write of a result slot is followed by the `Leave`, the value is written in the `return`, and the slot has no variable. If a release comes in between, the value gets a name first. The object of a constructor that is one literal ends at the `Leave`, so it is written in the `return` too.
 
@@ -369,6 +384,7 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 - If a `return`, `break` or `continue` goes through the `finally` of an inner scope, the scopes around it release in a `finally` as well. In place they would release before the inner one.
 - If a release in place can throw and is inside the `try` of the same scope, the number is set to the empty list before it.
 - If a `Leave` goes out of a written `try` that has a handler, and one of the releases there can throw, the scopes outside of this `try` release in a `finally`. In place, the handler would catch an error of a scope that is outside of it, or it would run after the outer owners are gone.
+- `clear` and `resize` of a list release elements when the rest of the operation is done. If that can throw, the operation has an edge `released` in its own scope, like a `Write` with a previous value. Its numbers are set before the call.
 - The core gives an operation a `released` edge if a release after it can fail. For the scopes around, it is a failure like any other, and their numbers are set before that release. If the closed types have nothing to close there, the edge is left out.
 
 **A return whose releases fail.** Nobody gets the result then, so the root scope has one more exit, `(return, released)`, which releases only the result (LLD 00, section 5 of the compiler). It comes after the list of the `left` edge, also if the release that failed belongs to an inner scope.
@@ -425,7 +441,7 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 | Type | Release |
 | --- | --- |
 | class | the hook, then the fields |
-| array | the elements, the last one first |
+| array, list | the elements, the last one first, each taken out before its release: `while (value.length !== 0) release(value.pop());`. If the release of an element can throw, `cutList(value, 0, release)` of the runtime. |
 | union | the active arm |
 | `Shared` | `if (leave(value))`, then the payload |
 | task, sequence | `value.close()`, `value.return()` |

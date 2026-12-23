@@ -15,6 +15,7 @@ The tests in `test/*.test.mjs` describe the new compiler. They do not know that 
         command.mjs           one process with a time limit, and one run of a compiler
         outcome.mjs           what a compiler does with a case
         translate.mjs         a case of 0.2.0 in the form that this command takes
+        spelling.mjs          a source and a script of 0.2.0 in the present language
         difference.mjs        two outcomes compared, and the differences that are intended
         intended.mjs          the rows of intended differences
         corpus/               one folder for each group, one file for each case
@@ -26,7 +27,7 @@ The tests in `test/*.test.mjs` describe the new compiler. They do not know that 
         recorder.mjs          the program of F03 and its native file
         trace.mjs             a program that notes events
 
-`cases`, `command` and `translate` import nothing of the others. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases`, `translate` and `outcome`.
+`cases`, `command` and `spelling` import nothing of the others, and `translate` only `spelling`. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases`, `translate` and `outcome`.
 
 ## A case
 
@@ -62,6 +63,11 @@ Three groups are written for the comparison, because no test had such a program:
 | `--contracts FILE`: rows with the offset of each function | `<name>.rules.json` beside the module, with the same facts under the names of the functions. The facts are translated as in the comparison of projects in the frontend (`test/projects/providers.mjs`). |
 | `--providers FILE`: rows with a specifier and a symbol | the native file `<name>.mjs` beside the module. If the provider has another name, the native file exports its functions again, because the scripts of the case import the provider. If there are no providers for a module, it has no native file. |
 | rows of `bindings` in the recorded manifest | the row that this command writes for the same function |
+| `import { Shared } from "tsonic/resources"`, and the same for `tsonic/core` and `tsonic/collections` | nothing: the language knows these names. The import is replaced by blanks, so the positions in the messages stay. |
+| `FixedArray<T, N>`, `Fin<N>` | `T[N]`, `Index<N>` |
+| `new FixedArray<T, N>(a, b)`, `new FixedArray<T, N>()` | `[a, b]` with the type `T[N]`, `new T[N]()` |
+| the name of a failure as the message of an error, in the scripts and in the recorded output | the text of the failure |
+| a typed array in a script, as an argument or as an expected result | an ordinary array with the same numbers |
 
 What a contract or a provider says beyond that, such as a revision or evidence, has no place in the new form. A case that 0.2.0 refused only for this reason has a row of intended differences.
 

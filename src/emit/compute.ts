@@ -7,12 +7,12 @@ import type { TypeId } from "@types/type-rows";
 import { resultOf } from "@core/inputs";
 import { typeAfter } from "../layout/place.js";
 import { UnionShape, ViewShape } from "../layout/shape.js";
-import { compareIdentity, NumericOperation, PlainSubject } from "@types/operators";
+import { compareIdentity, NumericOperation, PlainSubject, positions } from "@types/operators";
 import { is, type mut, type uint32 } from "@platform/core";
-import { runtimeBounds } from "../runtime/catalog.js";
+import { runtimeBounds, runtimeForeign } from "../runtime/catalog.js";
 import { Reference } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
-import { operatorGreaterEqual, operatorNot, operatorOr } from "../tree/operator.js";
+import { operatorGreaterEqual, operatorNot, operatorNotEqual, operatorOr } from "../tree/operator.js";
 import { Evaluate } from "../tree/statement.js";
 import { binary, type ExpressionId, member, unary } from "./expression.js";
 import { FaultSite, type Frame } from "./frame.js";
@@ -85,6 +85,21 @@ export function compute(frame: mut<Frame>, source: Source, homes: Homes, id: Ope
     if (result !== null) give(frame, source, homes, result, new Stored(value, null));
 }
 
+// Two positions by their numbers, if their texts are equal.
+function positionOrder(frame: mut<Frame>, source: Source, id: OperationId, operation: Compare): ExpressionId {
+    const first = operand(frame, source, operation.left);
+    const second = operand(frame, source, operation.right);
+    const left = frame.keep(first, null);
+    const right = frame.keep(second, null);
+    const one = member(frame.link.tree, left, "text");
+    const other = member(frame.link.tree, right, "text");
+    const differs = binary(frame.link.tree, operatorNotEqual, one, other);
+    frame.fault(differs, runtimeForeign, faultSite(source, id, "Compare"));
+    const start = member(frame.link.tree, left, "at");
+    const end = member(frame.link.tree, right, "at");
+    return binary(frame.link.tree, relation(operation.relation), start, end);
+}
+
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
     operation: Arithmetic | Unary | Compare | Not | Convert | Test): ExpressionId {
     if (is<Arithmetic>(operation)) {
@@ -99,6 +114,7 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
         return single(frame, row, value, operation.fails ? faultSite(source, id, operation.operator.label) : null);
     }
     if (is<Compare>(operation)) {
+        if (positions(operation.subject)) return positionOrder(frame, source, id, operation);
         const left = compared(frame, source, operation, operation.left);
         const right = compared(frame, source, operation, operation.right);
         return binary(frame.link.tree, relation(operation.relation), left, right);

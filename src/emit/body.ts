@@ -5,8 +5,8 @@ import type { Block } from "@core/block";
 import { type Build, ClosureBuild } from "@core/build";
 import { Call } from "@core/call";
 import type { Compute } from "@core/compute";
-import { BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start } from "@core/control";
-import { type EdgeWay, wayNo, wayYes } from "@core/edge";
+import { Advance, BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start } from "@core/control";
+import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/edge";
 import { rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
 import { type Slot, type SlotId, SlotUse } from "@core/slot";
@@ -19,7 +19,7 @@ import { type borrow, Error, is, move, type mut, type origins, type owned, type 
 import { Binding, type Label } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
-import { Caught, Evaluate, Finalized, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
+import { Caught, Evaluate, Finalized, If, Protect as Guarded, Raise, Return, type Statement, Variable } from "../tree/statement.js";
 import { build, finish, reusesValue } from "./build.js";
 import { call, reusesInput } from "./call.js";
 import { Closing } from "./closing.js";
@@ -27,7 +27,7 @@ import { type Captured, captured, closureValue, install } from "./closure.js";
 import { compute } from "./compute.js";
 import { afterTest, branch, choice, headTest, Loops, repeat, separated, stepValue } from "./control.js";
 import type { Exits } from "./exits.js";
-import { type ExpressionId, integer, reference } from "./expression.js";
+import { type ExpressionId, integer, invoke, member, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import type { Levels } from "./levels.js";
@@ -206,10 +206,10 @@ class Writer {
         this.frame.take(count);
     }
 
-    // Whether the operation contains blocks or leaves one. An operation that waits can fail or be closed, as a call can fail.
+    // Whether the operation contains blocks or leaves one. Waiting and the step of a sequence can fail, as a call can.
     private structured(id: OperationId): boolean {
         const operation = this.source.code.body.rows.operations.at(id).operation;
-        return is<Control>(operation) && !waits(operation);
+        return is<Control>(operation) && !waits(operation) && !is<Advance>(operation);
     }
 
     private operation(this: mut<Writer>, id: OperationId): void {
@@ -249,8 +249,27 @@ class Writer {
         else if (is<ClosureBuild>(operation)) this.closure(operation);
         else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
+        else if (is<Advance>(operation)) this.advance(id, operation);
         else if (is<Start>(operation)) start(this.frame, this.source, this.exits, id);
         else suspend(this.frame, this.source, this.homes, this.closing, id);
+    }
+
+    // const next = sequence.next(); if (next.done) { … } and then next.value. The block leaves in every case.
+    private advance(this: mut<Writer>, id: OperationId, operation: Advance): void {
+        const sequence = taken(this.frame, this.source, operation.sequence);
+        const callee = member(this.frame.link.tree, sequence, "next");
+        const call = invoke(this.frame.link.tree, callee, new IdList<Expression>());
+        const next = this.frame.keep(call, "next");
+        this.scopes.flags.restore(this.frame);
+        const before = this.scopes.numbersHere();
+        const end = this.part(id, wayEnded, operation.end);
+        this.scopes.restore(before);
+        const test = member(this.frame.link.tree, next, "done");
+        const block = this.frame.link.tree.block(end.statements);
+        this.frame.statement(new If(test, block, null));
+        if (!this.homes.read(operation.result)) return;
+        const value = member(this.frame.link.tree, next, "value");
+        give(this.frame, this.source, this.homes, operation.result, new Stored(value, null));
     }
 
     // The body of a closure has a frame of its own and uses the variables of this one.

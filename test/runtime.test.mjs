@@ -38,23 +38,28 @@ test("the catalog lists every function and every import of the files", async () 
         const text = await readFile(new URL(name, folder), "utf8");
         const imports = Array.from(text.matchAll(/from "\.\/([^"]+)"/g), match => match[1]);
         assert.deepEqual(imports, needs === undefined ? [] : [files.get(needs).name], name);
-        const internal = name === "fault.mjs" ? ["emptyText", "missing", "otherText", "reentry"] : [];
+        const internal = name === "fault.mjs" ? ["missing", "order", "reentry", "separator"] : [];
         assert.deepEqual([...functions, ...internal].sort(), Object.keys(await import(new URL(name, folder))).sort(), name);
     }
 });
 
 test("a fault carries its category, operation and place", () => {
     const site = { packageInstance: "project", source: "main.ts" };
-    const categories = { divisor: "ZeroDivisor", overflow: "Overflow", shift: "ShiftRange", conversion: "ConversionRange", bounds: "Bounds" };
-    for (const [name, category] of Object.entries(categories)) {
+    const failures = {
+        divisor: ["ZeroDivisor", "Division by zero"], overflow: ["Overflow", "The result does not fit the type"],
+        shift: ["ShiftRange", "The shift count is out of range"], conversion: ["ConversionRange", "The value does not fit the type"],
+        bounds: ["Bounds", "The index is out of range"], foreign: ["Foreign", "The position belongs to another text"],
+        order: ["Order", "The end is before the start"], separator: ["Separator", "The separator is empty"], missing: ["KeyMissing", "The map has no such key"],
+    };
+    for (const [name, [category, message]] of Object.entries(failures)) {
         assert.throws(() => fault[name]("Operation", site, 4, 9), error => {
             assert.ok(error instanceof RangeError);
             assert.deepEqual({ ...error, message: error.message },
-                { message: category, category, operation: "Operation", packageInstance: "project", source: "main.ts", start: 4, end: 9 });
+                { message, category, operation: "Operation", packageInstance: "project", source: "main.ts", start: 4, end: 9 });
             return true;
         });
     }
-    assert.throws(() => fault.reentry("Lock", site, 1, 2), error => !(error instanceof RangeError) && error.category === "LockReentry");
+    assert.throws(() => fault.reentry("Lock", site, 1, 2), error => !(error instanceof RangeError) && error.category === "LockReentry" && error.message === "The lock is already held");
 });
 
 test("a 64-bit integer is rounded once to float32, ties to even", () => {
@@ -194,7 +199,7 @@ test("a lock excludes the other threads", async () => {
 
 test("a second lock in one thread fails, and a failed load frees the lock", async () => {
     const [{ twice, broken, owner }] = await threads({ job: "reenter", mutex: createMutex(8, store, 1) });
-    assert.deepEqual(twice, { message: "LockReentry", category: "LockReentry", operation: "Lock", packageInstance: "project",
+    assert.deepEqual(twice, { message: "The lock is already held", category: "LockReentry", operation: "Lock", packageInstance: "project",
         source: "main.ts", start: 3, end: 9 });
     assert.equal(broken.message, "Broken load");
     assert.equal(owner, 0);

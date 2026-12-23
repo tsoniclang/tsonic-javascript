@@ -76,7 +76,7 @@ async function compile({ worker, count, build, ...given }) {
     const { application: runs, directory, file, names } = build ? planned(owner) : given;
     const sources = new Sources(owner, maxBytes), roots = file === null ? sources.all() : [sources.root(key(file))];
     if (roots.length === 0) throw new Error("There is no source in " + owner.source);
-    const { project, described } = await collect(api, { application: runs, prelude: true, diagnostics: count, roots }, sources);
+    const { project, described } = await collect(api, { application: runs, diagnostics: count, roots }, sources);
     const check = api.checkSource(project), { program } = check;
     if (program === null) return checkReport(check, row => sources.hint(row));
     if (directory === null) {

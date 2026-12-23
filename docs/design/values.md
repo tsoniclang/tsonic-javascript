@@ -2,7 +2,7 @@
 
 How the values of parts 15, 17 and 18 of the [design of the compiler](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) look in JavaScript. [From Program to the tree](layout-and-emit.md) describes all other values.
 
-State: the runtime files of section 8 are written and tested, and calls of functions of a library are emitted for the values of section 7 that the frontend has. The rest is proposed, because it needs the new types of the frontend. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
+State: arrays, lists, texts, positions and sequences are emitted, and calls of functions of a library for the values of section 7 that the frontend has. The runtime files of section 8 are written and tested. Slices, maps, sets and async sequences are proposed, because they need types that the frontend does not have yet. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
 
 ## 1. Arrays and lists
 
@@ -25,11 +25,27 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 
 - `uint8` is a `Uint8Array` because of memory, one byte for each element, and because the functions of Node take and give this form. A small one is slow to make, as the first row shows for `int32`.
 - `int64` in large arrays is the one case where the array is clearly slower. Open: whether that matters in a program.
-- Today a fixed array of numbers is the typed array of its element. That changes, also for external functions, for a `Mutex` and for constants.
-- `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes. For `int64` and `uint64` the value is `0n`, for `float64` it is `0`. For `new int32[2][3]()` each row is an array of its own, never the same one twice.
+- The form is the same everywhere, also for an external function, for the value of a `Mutex` and for a constant.
+- `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes. For `int64` and `uint64` the value is `0n`, for `float64` it is `0`. For `new int32[2][3]()` each row is an array of its own, never the same one twice: `new Array(3).fill(null).map(() => new Array(2).fill(0))`.
 - `Atomic` and `Mutex` keep their typed arrays and their layout in shared memory. The form of a value that is loaded from it does not change them.
-- `reserve` does nothing for an array, because JavaScript has no such operation. `resize` and `reserve` work for `uint8`.
 - `pop` and `remove` give the element to the caller, who owns it from then on. `clear`, a `resize` to fewer elements and the end of the list release what they contain. The order is that of the common specification. If growing fails, the list is as before.
+
+| Operation | List in an array | List of `uint8` |
+| --- | --- | --- |
+| element | `x[i]` | `x.data[i]` |
+| `[a, b]` | `[a, b]` | `makeBytes(new Uint8Array([a, b]))` |
+| `count` | `x.length` | `x.count` |
+| `add(v)` | `x.push(v)` | `addByte(x, v)` |
+| `pop()` | `x.pop() ?? null` | `popByte(x)` |
+| `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
+| `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |
+| `reserve(n)` | nothing, because JavaScript has no such operation. `n` is still computed. | `reserveBytes(x, n)` |
+| `resize(n, v)` | `resizeList(x, n, v, copy, release)` | `resizeBytes(x, n, v)` |
+
+- `x.pop()` gives `undefined` only for an empty list, because an element is never `undefined`. An element that can be `null` has no `pop` in the language.
+- `copy` and `release` are the functions of the element type, or `null` if a copy is the value or nothing has to be released. Each new element is a copy of its own.
+- **Release.** An array or a list is released from its last element to the first. The element is taken out first: `while (value.length !== 0) release(value.pop());`. If the release of an element can throw, `cutList(value, 0, release)` of the runtime does the same, goes on after an error and throws the last one at the end. So an array that is released is empty afterwards, and nobody can release an element twice. `resizeList` ends with the same function.
+- `clear` and `resize` can end with such an error. The operation then has an edge `released`, as a `Write` has for the value before it.
 
 ## 2. Slices
 
@@ -66,13 +82,44 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | cursor in a map or a set | the iterator of `values()` |
 | step of a sequence | `next()` of the generator |
 
+The frontend writes the first two with operations that exist: a comparison, a loan of the element, an addition. Only the step of a sequence is an operation of its own, `Advance`:
+
+    for (;;) {
+        const next = numbers.next();
+        if (next.done) break;
+        const item = next.value;
+        …
+    }
+
+The block of the end is written inside the `if`. It leaves in every case, so what follows needs no `else`. The sequence stays in its variable. On the edges `failed` and `ended` it is gone, so nothing closes it there. `yield*` is the same loop with a `yield` in it.
+
 ## 4. Text and positions
 
 - `string` is the text of JavaScript. A text from outside that contains half of a surrogate pair is refused where it comes in.
 - `Position` is an object `{ text, at }` with a number in UTF-16. It never changes. A walk through a text with one object for each step took 0.3 ms, with plain numbers 0.2 ms.
-- Where the program says that a position belongs to the text, the check is left out. Else it compares the two texts with `!==`.
+- An operation with a position of another text fails. The check compares the two texts with `!==`, which is quick for the same object. A comparison of two positions checks this too and then compares the numbers. It can be left out where the program says that the position belongs to the text; the frontend does not say it yet.
 - Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.
 - `join` on a list and `+=` in a loop took the same time for 200,000 parts, so `+=` needs no other form.
+- **Joining.** Core joins all parts at once (`Join`). The output is `a + b + c`. If neither of the first two parts is a text, it begins with `""`, because `+` would add two numbers. A truth value, a whole number and a text are written as they are. A `float64` is `showDouble(x)` and a `float32` is `showSingle(x)`.
+
+| Operation | Output |
+| --- | --- |
+| `isEmpty`, `contains`, `startsWith`, `endsWith` | `x === ""`, `x.includes(y)`, `x.startsWith(y)`, `x.endsWith(y)` |
+| `byteCount`, `characterCount`, `compare`, `trim` | `countBytes(x)`, `countCharacters(x)`, `compareText(x, y)`, `trimText(x)` |
+| `upper`, `lower` | `x.toUpperCase()`, `x.toLowerCase()` |
+| `split(y)` | `x.split(y)` if `y` is a constant that is not empty, else `splitText(x, y, …)` |
+| `join` of a list | `x.join(y)` |
+| `toBytes`, `fromBytes` | `encodeText(x)`, `decodeText(b.data, 0, b.count)` |
+| `start`, `end`, `find`, `findLast` | `startOf(x)`, `endOf(x)`, `findText(x, y, 0)`, `findLast(x, y)` |
+| `find` from `p` | `findText(x, y, placeIn(x, p, …))` |
+| `slice(p)`, `slice(p, q)` | `x.slice(placeIn(x, p, …))`, `sliceText(x, placeIn(x, p, …), placeIn(x, q, …), …)` |
+| `offset16`, `at16` | `placeIn(x, p, …)`, `placeAt(x, n)` |
+| `after`, `next`, `previous`, `code` of a position | `afterText(p, y)`, `nextPlace(p)`, `previousPlace(p)`, `codeAt(p)` |
+| `parse` | `readInteger(x, low, high)`, `readWide(x, low, high)`, `readDouble(x)`, `readSingle(x)` by the type |
+| `fromCode` | `textOfCode(n)` |
+| in a loop over characters | `x.length`, `x.codePointAt(i)`, `code > 0xffff ? 2 : 1` |
+
+`…` stands for `operation, site, start, end`. The texts of a `slice` are both checked before the order of the positions.
 - Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before `float32`, which needs the shortest digits for its own width, from a runtime file. Constants from the compiler have the same text.
 - Measured for the runtime file, 200,000 texts: `String(x)` 100 ns for each, the text of a `float32` 230 ns, reading a `float32` 125 ns and `Number(text)` 45 ns. The order by characters takes 27 ns for a text of 10 characters, and `<` 12 ns.
 
@@ -96,7 +143,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 - `Sequence` stays a generator. An item is `next().value`, the end is `next().done`, so an item `null` is not the end.
 - `AsyncSequence` is an object of a new runtime file with `next()`, which gives a task, and `close()`. It keeps the state from the table in part 15, section 3. For a caller in JavaScript, `Symbol.asyncIterator` gives another object: its `next()` gives a `Promise` of `{ done, value }`, and its `return()` closes the sequence once. Both share the state, so `SequenceBusy` holds for both.
 - An `async` method is a function with `startTask`, as an async function is.
-- `error.message` is the field of the JavaScript error. What a library throws can be any value. It becomes an `Error` with a text where it arrives.
+- `error.message` is the field of the JavaScript error. For a failure of the language it is the text that the common specification gives, and `error.category` has the name of the failure. What a library throws can be any value. It becomes an `Error` with a text where it arrives.
 
 ## 7. Values of a library
 
@@ -132,13 +179,15 @@ It is used for every call and wherever the program uses the function as a value.
 
 | File | Owns | State |
 | --- | --- | --- |
-| layout/elements | the form of arrays, lists and slices for each element | new |
-| layout/shape, layout/union, layout/loan | the new types in their answers | change |
-| emit/list | operations of a list | new |
-| emit/slice | the three values of a slice, `slice` and `split` | new |
-| emit/text | operations of a text and of a position | new |
-| emit/map | operations of a map and a set | new |
-| emit/step | the cursor and the step of a sequence | new |
+| layout/shape | the form of an array, a list, an index and a position | written |
+| layout/union, layout/loan | slices, maps and sets in their answers | proposed |
+| emit/array | arrays and lists from their elements or with zeros, and the typed array of a number type | written |
+| emit/list | operations of a list | written |
+| emit/text | operations of a text and of a position, and `Join` | written |
+| emit/slice | the three values of a slice, `slice` and `split` | proposed |
+| emit/map | operations of a map and a set | proposed |
+| emit/body | the step of a sequence, because it contains a block | written |
+| runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | written |
 | emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written for functions and values, not for members, lists, bytes, tasks and plain data |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | written |
 | runtime/slice.mjs | the check of the two ends of a part, and of the place of a `split` | written |
@@ -149,9 +198,9 @@ It is used for every call and wherever the program uses the function as a value.
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
 
-*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. Only `library.mjs` is used by `emit`, because the frontend does not have the types of the others. None of these files replaces an existing one. The typed arrays of today (section 1) end when `layout/elements` is written.
+*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. `emit` uses `array.mjs`, `bytes.mjs`, `text.mjs`, `position.mjs` and `library.mjs`. The frontend does not have the types of the others.
 
-**Names of the errors.** `fault.mjs` gets two categories: `KeyMissing` for `m[k]` without an entry, and `OtherText` for a position that belongs to another text. A bad part of an array, a list or a text is `Bounds`. An empty separator of `split` is `EmptyText`.
+**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. A bad part of an array or a list is `Bounds`. `LockReentry` is a lock that its own thread holds. `KeyMissing`, for `m[k]` without an entry, waits for the maps of the frontend.
 
 **The state of an `AsyncSequence`.** The body is a generator that yields a task to wait for it, and an object `Item` to give an item. `next()` runs the body until it waits or gives an item. A request that is closed does not close the sequence: an item that arrives then is kept for the next request, and `close()` of the sequence releases it.
 

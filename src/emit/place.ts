@@ -7,6 +7,7 @@ import type { Field } from "@core/layout";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
+import { ListShape } from "../layout/shape.js";
 import { concat, decimal } from "../platform/format.js";
 import { Element, Reference } from "../tree/expression.js";
 import type { Tree } from "../tree/tree.js";
@@ -137,11 +138,18 @@ function walk(frame: mut<Frame>, source: Source, place: Place, count: uint32): R
     return reached;
 }
 
+// The array with the elements. A list of bytes has it in a field.
+function elements(frame: mut<Frame>, source: Source, type: TypeId, object: ExpressionId): ExpressionId {
+    const shape = source.layout.shapes.at(type);
+    return is<ListShape>(shape) && shape.packed ? member(frame.link.tree, object, "data") : object;
+}
+
 function follow(frame: mut<Frame>, source: Source, step: Step, type: TypeId, object: ExpressionId): ExpressionId {
     if (is<FieldStep>(step)) return member(frame.link.tree, object, fieldRow(source, type, step.position).name);
     if (is<ElementStep>(step)) {
+        const base = elements(frame, source, type, object);
         const index = taken(frame, source, step.index);
-        return frame.link.tree.expressions.add(new Element(object, index));
+        return frame.link.tree.expressions.add(new Element(base, index));
     }
     if (is<ArmStep>(step)) return armValue(frame, source, type, step.type, object);
     return member(frame.link.tree, object, "value");
@@ -270,7 +278,10 @@ export function placeAddress(frame: mut<Frame>, source: Source, id: PlaceId): Ad
         if (address === null) throw new Error("The loan has no address");
         return address;
     }
-    if (is<ElementStep>(step)) return new Address(reached.value, taken(frame, source, step.index), null);
+    if (is<ElementStep>(step)) {
+        const base = elements(frame, source, typeBefore(source, place, depth - 1), reached.value);
+        return new Address(base, taken(frame, source, step.index), null);
+    }
     if (!is<FieldStep>(step)) return new Address(reached.value, null, "value");
     return new Address(reached.value, null, fieldRow(source, typeBefore(source, place, depth - 1), step.position).name);
 }

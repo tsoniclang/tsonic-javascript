@@ -3,8 +3,8 @@ import { IdList } from "@base/id-list";
 import { Table } from "@base/table";
 import { Body, BodyRows, Result } from "@core/body";
 import { ArrayBuild, ArrayFill, Begin, Capture, ClosureBuild, Complete, InterfaceBuild, Widen } from "@core/build";
-import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, BuiltInTarget, builtUpgrade, builtWeaken,
-    Call, SlotTarget, type Target, ValueTarget } from "@core/call";
+import { BuiltInTarget, Call, SlotTarget, type Target, ValueTarget } from "@core/call";
+import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade, builtWeaken } from "@types/operations";
 import { Arithmetic, Bound, Compare, Convert, Not, Test, Unary } from "@core/compute";
 import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/constant";
 import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit, Yield } from "@core/control";
@@ -39,7 +39,7 @@ import { CallSignature, Definition, Input } from "@core/signature";
 import { ExternalRules, OperationRule, type ParameterRule } from "@source/external";
 import type { ModuleKey } from "@source/project";
 import type { Node } from "@syntax/node";
-import { kindAbsence, kindAtomic, kindBoolean, kindError, kindFixedArray, kindGuard, kindInterface,
+import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface,
     kindMutex, kindNominal, kindShared, kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains";
 import { Types } from "@types/formation";
 import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/origins";
@@ -156,7 +156,7 @@ export function array(builder: mut<Builder>, element: uint32, length: uint32): u
     let actuals = new IdList<TypeRow>();
     actuals.append(typeAt(element));
     actuals.append(size);
-    return builder.types.library(kindFixedArray, actuals).position;
+    return builder.types.library(kindArray, actuals).position;
 }
 
 function resource(builder: mut<Builder>, kind: Kind, payload: uint32): uint32 {

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import { traced } from "./support/trace.mjs";
 
 const tokens = `
-    import { Sequence, Task } from "tsonic/resources";
     class Token {
         id: int32;
         constructor(n: int32) { this.id = n; }
@@ -118,7 +117,6 @@ test("synchronous borrowed prefix, movable state and task failures survive neste
 
 test("a closed guard can precede a yield and the next advance can reacquire", () => {
     traced(tokens + `
-        import { Mutex } from "tsonic/resources";
         export function* sequence():Sequence<int32> {
             const m = new Mutex<int32>(41);
             { using g = m.lock(); g.value += 1; }

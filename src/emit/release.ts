@@ -9,15 +9,15 @@ import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, FunctionShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
-import { runtimeUnlock } from "../runtime/catalog.js";
+import { ArrayShape, ClassShape, FunctionShape, ListShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
+import { runtimeCutList, runtimeUnlock } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { keywordEmpty, keywordNull, TruthLiteral } from "../tree/literal.js";
 import { FunctionItem } from "../tree/module.js";
-import { operatorNotEqual, operatorSubtract } from "../tree/operator.js";
+import { operatorNotEqual } from "../tree/operator.js";
 import { plainRoutine, Routine } from "../tree/routine.js";
-import { Constant, Evaluate, Finalized, If, Protect, Repeat, type Statement, Variable } from "../tree/statement.js";
+import { Constant, Evaluate, Finalized, If, Protect, Repeat, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { binary, type ExpressionId, integer, invoke, invoke1, list, member, nothing, reference } from "./expression.js";
 import type { Flags } from "./flags.js";
@@ -200,38 +200,26 @@ function releaseUnion(link: mut<Link>, program: Program, layout: Layout, type: T
     return move(result);
 }
 
-// The last element first. If one of them throws, the others are released by the next round of a loop in `finally`.
-function releaseArray(link: mut<Link>, program: Program, layout: Layout, shape: ArrayShape, value: ExpressionId): IdList<Statement> {
-    if (layout.releasing.throws(shape.element)) return releaseElements(link, program, layout, shape, value);
-    const position = link.tree.bindings.add(new Binding("position"));
-    const start = integer(link.tree, shape.length);
-    let result = one(link.tree, new Variable(position, start));
-    const counter = reference(link.tree, position);
+// The last element first. Each one is taken out before its release, so nothing can release it again. The runtime goes on
+// after an error.
+function releaseElements(link: mut<Link>, program: Program, layout: Layout, element: TypeId, value: ExpressionId): IdList<Statement> {
     const zero = integer(link.tree, 0);
-    const test = binary(link.tree, operatorNotEqual, counter, zero);
-    const unit = integer(link.tree, 1);
-    const next = binary(link.tree, operatorSubtract, counter, unit);
-    const step = link.tree.expressions.add(new Assign(counter, next));
-    let inside = one(link.tree, new Evaluate(step));
-    const element = link.tree.expressions.add(new Element(value, counter));
-    const call = released(link, program, layout, shape.element, element);
-    inside.append(link.tree.addStatement(new Evaluate(call)));
-    const body = link.tree.block(inside);
-    const statement = new Repeat(null, test, null, body);
-    result.append(link.tree.addStatement(statement));
-    return move(result);
-}
-
-// Each element in a statement of its own, so that the rest can be in a `finally`.
-function releaseElements(link: mut<Link>, program: Program, layout: Layout, shape: ArrayShape, value: ExpressionId): IdList<Statement> {
-    let chain = new Chain();
-    for (let position = shape.length; position > 0; position -= 1) {
-        const index = integer(link.tree, position - 1);
-        const element = link.tree.expressions.add(new Element(value, index));
-        const call = released(link, program, layout, shape.element, element);
-        chain.add(link.tree, new Evaluate(call), true);
+    if (layout.releasing.throws(element)) {
+        const action = releaser(link, program, layout, element);
+        let inputs = new IdList<Expression>();
+        inputs.append(value);
+        inputs.append(zero);
+        inputs.append(action);
+        const all = link.invoke(runtimeCutList, inputs);
+        return one(link.tree, new Evaluate(all));
     }
-    return chain.finish(link.tree);
+    const count = member(link.tree, value, "length");
+    const test = binary(link.tree, operatorNotEqual, count, zero);
+    const last = method(link.tree, value, "pop");
+    const call = released(link, program, layout, element, last);
+    const inside = one(link.tree, new Evaluate(call));
+    const body = link.tree.block(inside);
+    return one(link.tree, new Repeat(null, test, null, body));
 }
 
 // unlock(guard, store) writes the value back and lets the next one in.
@@ -239,12 +227,10 @@ function releaseGuard(link: mut<Link>, shape: ResourceShape, value: ExpressionId
     const payload = shape.payload;
     if (payload === null) throw new Error("A guard without a value");
     const store = link.store(payload);
-    const unlock = link.runtime(runtimeUnlock);
-    const callee = reference(link.tree, unlock);
     let inputs = new IdList<Expression>();
     inputs.append(value);
     inputs.append(reference(link.tree, store));
-    const call = invoke(link.tree, callee, inputs);
+    const call = link.invoke(runtimeUnlock, inputs);
     return one(link.tree, new Evaluate(call));
 }
 
@@ -286,7 +272,8 @@ export function writeRelease(link: mut<Link>, program: Program, layout: Layout, 
     let statements = new IdList<Statement>();
     if (is<ClassShape>(shape)) statements = releaseClass(link, program, layout, type, value);
     else if (is<UnionShape>(shape)) statements = releaseUnion(link, program, layout, type, value);
-    else if (is<ArrayShape>(shape)) statements = releaseArray(link, program, layout, shape, value);
+    else if (is<ArrayShape>(shape)) statements = releaseElements(link, program, layout, shape.element, value);
+    else if (is<ListShape>(shape)) statements = releaseElements(link, program, layout, shape.element, value);
     else if (is<ResourceShape>(shape)) statements = releaseResource(link, program, layout, type, value);
     else if (is<ViewShape>(shape) || is<FunctionShape>(shape)) statements = releaseHidden(link, layout, type, value, is<ViewShape>(shape));
     else throw new Error("A type without a release");

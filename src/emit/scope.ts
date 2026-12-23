@@ -76,6 +76,7 @@ export class Scopes {
     before(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId): void {
         this.on(frame, operation, wayFailed);
         this.on(frame, operation, wayClosed);
+        if (this.exits.shortensThrows(operation)) this.on(frame, operation, wayReleased);
         this.flags.before(frame, operation);
     }
 

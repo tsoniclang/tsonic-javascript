@@ -1,4 +1,4 @@
-import { bounds, otherText } from "./fault.mjs";
+import { foreign, order } from "./fault.mjs";
 
 // A place between two characters of a text, counted in units of UTF-16. It never changes.
 class Position {
@@ -13,7 +13,7 @@ export function endOf(text) { return new Position(text, text.length); }
 
 // The number of a place that has to belong to `text`.
 export function placeIn(text, position, operation, site, start, end) {
-    if (position.text !== text) otherText(operation, site, start, end);
+    if (position.text !== text) foreign(operation, site, start, end);
     return position.at;
 }
 
@@ -48,7 +48,7 @@ export function previousPlace(position) {
 
 // The part between two numbers of `placeIn`.
 export function sliceText(text, from, to, operation, site, start, end) {
-    if (to < from) bounds(operation, site, start, end);
+    if (to < from) order(operation, site, start, end);
     return text.slice(from, to);
 }
 

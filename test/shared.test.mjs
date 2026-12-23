@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { traced } from "./support/trace.mjs";
 
 const handles = `
-    import { Atomic, Shared, Weak } from "tsonic/resources";
     class Item {
         count: Atomic<int32>;
         constructor(n: int32) { this.count = new Atomic<int32>(n); }

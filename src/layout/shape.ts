@@ -1,6 +1,7 @@
 import { Id } from "@base/id";
 import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
-import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryFin, libraryFixedArray, NumericDomain } from "@names/standard";
+import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryPosition,
+    NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassLayout } from "@core/layout";
 import type { Program } from "@program/program";
@@ -26,7 +27,7 @@ export const formString = new Form("string");
 export const formFunction = new Form("function");
 export const formObject = new Form("object");
 
-// A truth value, a text, an index or absence.
+// A truth value, a text, a position in one, an index or absence.
 export class PlainShape implements ImplicitlyCopyable {
     readonly form: Form;
 
@@ -48,12 +49,23 @@ export class ClassShape implements ImplicitlyCopyable {
 export class ArrayShape implements ImplicitlyCopyable {
     readonly element: TypeId;
     readonly length: uint32;
-    // The domain of the typed array, or null if an ordinary array holds the elements.
-    readonly packed: NumericDomain | null;
+    // Whether it is a `Uint8Array`.
+    readonly packed: boolean;
 
-    constructor(element: TypeId, length: uint32, packed: NumericDomain | null) {
+    constructor(element: TypeId, length: uint32, packed: boolean) {
         this.element = element;
         this.length = length;
+        this.packed = packed;
+    }
+}
+
+export class ListShape implements ImplicitlyCopyable {
+    readonly element: TypeId;
+    // Whether the elements are in the field `data` of an object of the runtime, which is a `Uint8Array`.
+    readonly packed: boolean;
+
+    constructor(element: TypeId, packed: boolean) {
+        this.element = element;
         this.packed = packed;
     }
 }
@@ -91,11 +103,12 @@ export class UnionShape implements ImplicitlyCopyable {
     }
 }
 
-export type Shape = PlainShape | NumberShape | ClassShape | ArrayShape | FunctionShape | ViewShape | ResourceShape | UnionShape;
+export type Shape = PlainShape | NumberShape | ClassShape | ArrayShape | ListShape | FunctionShape | ViewShape | ResourceShape
+    | UnionShape;
 
 function formOf(type: Type): Form {
     if (is<Primitive>(type)) return plainForm(type.domain);
-    if (is<LibraryType>(type)) return type.family.same(libraryFin) ? formNumber : formObject;
+    if (is<LibraryType>(type)) return type.family.same(libraryIndex) ? formNumber : formObject;
     return is<Signature>(type) ? formFunction : formObject;
 }
 
@@ -135,15 +148,21 @@ function ambiguous(types: Types, union: TypeId): boolean {
     return false;
 }
 
+function bytes(types: Types, element: TypeId): boolean {
+    const subject = types.kind(element).subject;
+    return is<NumericDomain>(subject) && subject.same(domainUInt8);
+}
+
 function libraryShape(types: Types, type: TypeId, library: Library): Shape {
-    if (library.same(libraryFin)) return new PlainShape(formNumber);
+    if (library.same(libraryIndex)) return new PlainShape(formNumber);
+    if (library.same(libraryPosition)) return new PlainShape(formObject);
     if (library.arity === 0) return new ResourceShape(library, null);
     const payload = types.argument(type, 0);
-    if (!library.same(libraryFixedArray)) return new ResourceShape(library, payload);
+    if (library.same(libraryList)) return new ListShape(payload, bytes(types, payload));
+    if (!library.same(libraryArray)) return new ResourceShape(library, payload);
     const length = types.size(types.extent(type));
     if (length === null) throw new Error("Open array length");
-    const element = types.kind(payload).subject;
-    return new ArrayShape(payload, length, is<NumericDomain>(element) ? element : null);
+    return new ArrayShape(payload, length, bytes(types, payload));
 }
 
 function plainShape(kind: Kind): Shape | null {

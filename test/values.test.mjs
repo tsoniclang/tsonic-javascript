@@ -79,7 +79,7 @@ test("texts are compared, counted and cut by characters", () => {
     assert.equal(text.decodeText(new Uint8Array([0xc3, 0x28]), 1, 2), "(");
     assert.deepEqual([0x41, 0x1f600, 0xd800, 0xdfff, 0x110000].map(text.textOfCode), ["A", "\u{1f600}", null, null, null]);
     assert.deepEqual(text.splitText("a,b,", ",", ...at), ["a", "b", ""]);
-    fails("EmptyText", () => text.splitText("a", "", ...at));
+    fails("Separator", () => text.splitText("a", "", ...at));
 });
 
 // The number of a pattern of bits, and the nearest float32 to digits * 10^scale by exact arithmetic.
@@ -161,7 +161,7 @@ test("a position moves over whole characters and belongs to its text", () => {
     assert.equal(place.sliceText(source, 1, 4, ...at), "\u{1f600}é");
     fails("Bounds", () => place.sliceText(source, 4, 1, ...at));
     assert.equal(place.placeIn(["a\u{1f600}", "é\u{1f600}"].join(""), places[2], ...at), 3);
-    fails("OtherText", () => place.placeIn("b", places[0], ...at));
+    fails("Foreign", () => place.placeIn("b", places[0], ...at));
 });
 
 test("values of a library are checked where they come in", () => {

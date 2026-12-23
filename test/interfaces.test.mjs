@@ -2,7 +2,6 @@ import { test } from "node:test";
 import { traced } from "./support/trace.mjs";
 
 const common = `
-    import { type int32, type ImplicitlyCopyable, is, move, type mut, type owned } from "tsonic/core";
     interface Shape { area(): int32; scaled(by: int32): int32; }
     interface Counter { next(this: mut<this>): int32; }
     interface Source<T> { read(): T; }

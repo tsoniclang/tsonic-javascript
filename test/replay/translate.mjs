@@ -1,4 +1,6 @@
 // A case of 0.2.0 as the command takes it now. The files of the cases stay as they were recorded.
+import { respelled, respelledScript } from "./spelling.mjs";
+
 const { namesOf } = await import(new URL("statements.mjs", import.meta.resolve("@tsonic/host/build")));
 
 // The arguments without the sources after the root and its exports, and without the files of external functions.
@@ -30,11 +32,14 @@ function bindingOf({ source, symbol }) {
     return { id: "project/" + source + "#" + symbol, name: symbol, specifier: "../" + stem(source) + ".mjs" };
 }
 
+const spelled = ([name, text]) => [name, typeof text !== "string" ? text : name.endsWith(".ts") ? respelled(text) : name.endsWith(".mjs") ? respelledScript(text) : text];
+
 export function translated({ arguments: words, files, runs, recorded }) {
     const modules = rowsOf(files, "contracts.json", "modules"), bindings = rowsOf(files, "providers.json", "bindings");
     const { "contracts.json": _, "providers.json": __, ...others } = files;
     const result = recorded?.manifest === undefined ? recorded : { ...recorded, manifest: { ...recorded.manifest, bindings: recorded.manifest.bindings.map(bindingOf) } };
     // Without providers a module has no native file, also if the case has a file with that name.
     for (const { source } of modules) if (!bindings.some(row => row.source === source)) delete others[stem(source) + ".mjs"];
-    return { arguments: wordsOf(words), files: Object.assign(others, ...modules.map(module => named(module, bindings))), runs, recorded: result };
+    const all = Object.assign(others, ...modules.map(module => named(module, bindings)));
+    return { arguments: wordsOf(words), files: Object.fromEntries(Object.entries(all).map(spelled)), runs, recorded: result };
 }

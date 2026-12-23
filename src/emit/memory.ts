@@ -89,7 +89,7 @@ function delegate(tree: mut<Tree>, at: Access, own: Id<Binding>, value: Expressi
     return invoke(tree, callee, inputs);
 }
 
-// The value of a type without parts, or null. A `Fin` is a number of 4 bytes.
+// The value of a type without parts, or null. An index is a number of 4 bytes.
 function plainName(shape: Shape): string | null {
     if (is<NumberShape>(shape)) return accessor(shape.domain);
     if (!is<PlainShape>(shape)) return null;

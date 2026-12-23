@@ -1,4 +1,4 @@
-import { emptyText } from "./fault.mjs";
+import { separator as noSeparator } from "./fault.mjs";
 
 // The order of the characters. It differs from the order of the units only between U+E000 to U+FFFF and what is above.
 export function compareText(a, b) {
@@ -45,7 +45,7 @@ export function trimText(text) {
 }
 
 export function splitText(text, separator, operation, site, start, end) {
-    if (separator === "") emptyText(operation, site, start, end);
+    if (separator === "") noSeparator(operation, site, start, end);
     return text.split(separator);
 }
 

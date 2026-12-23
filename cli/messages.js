@@ -83,6 +83,7 @@ const messages = {
     INDEX02: "Use an index type valid for this collection and length.",
     LOOP01: "This jump has no enclosing loop in the current function.",
     LOOP02: "Loop-dependent choices do not converge on a consistent operation.",
+    LOOP03: "Only an array, a list, a text or a sequence can stand after `of`.",
     CONST01: "Constant type inference depends on itself.",
     CONST02: "Evaluating this constant requires its own unfinished value.",
     CONST03: "This operation or result is unavailable during compile-time evaluation.",

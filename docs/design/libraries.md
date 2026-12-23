@@ -109,8 +109,9 @@ A signature whose places are not known is left out without its inputs, so it rul
 TypeScript takes the first signature that accepts the arguments. For each signature in its order, each number of inputs and each choice of parts of the unions there is one candidate:
 
 1. An earlier signature that accepts the same inputs is the one that TypeScript takes. Then this candidate is never called and is dropped. Values of a fixed list are tested one by one, and only those that are left stay.
-2. Two candidates with the same inputs in Tsonic: the first one stays, with its values.
-3. If an earlier signature would accept some of the inputs and it cannot be said which, the candidate is left out with this reason. An open type parameter is such a case.
+2. Two candidates with the same inputs in Tsonic: the first one stays, with its values. The second one is left out with the reason `another signature has the same inputs in Tsonic` and with its own values. So `f(x: "a"): string` and `f(x: "b"): number` give `f` for `"a"`, and the call with `"b"` is refused with that reason. If the result of a candidate has no form, that is its reason, also if its inputs are the same as those of another one.
+3. `null` is a value of its own in these tests. A candidate whose input is `T | null` is accepted by an earlier signature only if that one accepts both.
+4. If an earlier signature would accept some of the inputs and it cannot be said which, the candidate is left out with this reason. An open type parameter is such a case.
 
 ## 7. What is known about something left out
 
@@ -121,7 +122,7 @@ An omitted signature has one entry for each input. Each entry is a list of what 
 | `{ text, kind, values }` | a type of Tsonic, what kind of value it is, and the values if there is a list |
 | `{ kinds, native }` | a type without a form. `kinds` says which arguments could be meant: `text`, `number`, `truth`, `list`, `function`, `object`, `null`. An empty list means none. |
 
-If the kinds are not known, the first six are in the list. `null` is there if the input can be `null` and no other row has a type with it. [command.md](command.md), section 7, says which calls these rows become. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
+If the kinds are not known, the first six are in the list. `null` is there if the input can be `null` and no other row has a type with it. An input that can only be `null` or left empty (`null`, `undefined`, `void`) has no type in Tsonic, so its one row is `null`: the candidate is left out, and a later signature that takes `null` does not pass over it. [command.md](command.md), section 7, says which calls these rows become. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
 
 **`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan.
 

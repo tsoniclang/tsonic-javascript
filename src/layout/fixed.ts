@@ -4,6 +4,7 @@ import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Body } from "@core/body";
 import { Begin, ClosureBuild, Complete } from "@core/build";
+import { BuiltInTarget, Call } from "@core/call";
 import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
@@ -13,12 +14,14 @@ import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
+import { familyList } from "@types/operations";
 import { compareIdentity, PlainSubject } from "@types/operators";
+import { mutablePassing } from "@types/type-rows";
 import { is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import { written } from "@program/order";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ClassShape, FunctionShape, ListShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
 // outside the program, which may change only what the declared types let it change.
@@ -72,6 +75,7 @@ export class FixedTypes {
                 this.contain(type, program.rows.fields.at(program.rows.pool.at(fields, position)).type);
             }
         } else if (is<ArrayShape>(shape)) this.contain(type, shape.element);
+        else if (is<ListShape>(shape)) this.contain(type, shape.element);
         else if (is<UnionShape>(shape)) {
             for (let position: uint32 = 0; position < shape.count; position += 1) {
                 this.contain(type, program.types.alternative(type, position));
@@ -109,7 +113,15 @@ export class FixedTypes {
             } else if (is<Borrow>(operation)) {
                 if (operation.access.mutable()) this.change(program, shapes, body, operation.place);
             } else if (is<Compare>(operation)) this.compare(program, body, operation);
+            else if (is<Call>(operation)) this.call(operation);
         }
+    }
+
+    // A list is changed by its operations.
+    private call(this: mut<FixedTypes>, call: Call): void {
+        const target = call.target;
+        if (!is<BuiltInTarget>(target) || !target.operation.family.same(familyList)) return;
+        if (target.operation.inputs.at(0).same(mutablePassing)) this.changed.replace(target.type.position, 1);
     }
 
     // The object that directly contains the storage of the place.
@@ -173,7 +185,7 @@ export class FixedTypes {
 
 // Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
 function open(program: Program, shape: Shape): boolean {
-    if (is<ArrayShape>(shape)) return true;
+    if (is<ArrayShape | ListShape>(shape)) return true;
     if (!is<ClassShape>(shape)) return false;
     const fields = shape.layout.fields;
     for (let position: uint32 = 0; position < fields.count; position += 1) {

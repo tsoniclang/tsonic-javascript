@@ -10,7 +10,7 @@ const instance = "@tsonic/javascript";
 // text and rules.
 async function inventory(input) {
     const spec = JSON.parse(await readFile(join(input, "project.json"), "utf8"));
-    if (JSON.stringify(spec.sources) !== JSON.stringify(spec.roots) || spec.prelude !== false || spec.packageInstance !== "@tsonic/host") {
+    if (JSON.stringify(spec.sources) !== JSON.stringify(spec.roots) || spec.packageInstance !== "@tsonic/host") {
         throw new Error("Invalid portable inventory");
     }
     return spec;
@@ -34,7 +34,7 @@ export async function compilerProject(api, input, combined) {
             (specifier, path) => mappings.set(specifier, { instance: host, module: path }));
     }
     // Every file is a root, so the only questions are the names `@folder/name` of the frontend.
-    const { project } = await collect(api, { application: false, prelude: false, diagnostics: 10000, roots }, {
+    const { project } = await collect(api, { application: false, diagnostics: 10000, roots }, {
         source: () => null,
         library: (owner, specifier) => owner === instance && mappings.has(specifier) ? { sources: [mappings.get(specifier)] } : null,
         others: rows => ({ modules: [], answers: rows.map(row => ({ reason: "The compiler has no file " + row.specifier + "." })) }),

@@ -78,7 +78,7 @@ node out/js/start.mjs
 ```js
 import * as js from "@tsonic/javascript";
 
-const project = js.createProject(false, true);
+const project = js.createProject(false);
 js.limitSource(project, 8, 65536, 10000, 20);
 js.limitAnalysis(project, 256, 1000000, 256);
 js.limitEvaluation(project, 10000, 64, 1000000);

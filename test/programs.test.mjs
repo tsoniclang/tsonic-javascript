@@ -41,7 +41,6 @@ async function library(text, dependency = null) {
 
 test("an expression ends at a call that never returns, and the values before it are computed", async () => {
     const { run } = await library(`
-        import { Error } from "tsonic/resources";
         function stop(): never { throw new Error("stop"); }
         function next(count: mut<int32>): int32 { count += 1; return count; }
         function two(a: int32, b: int32): int32 { return a * 10 + b; }
