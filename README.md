@@ -120,9 +120,12 @@ A checked program belongs to the compiler that made it. Use one copy of this pac
 Put the repositories [`tsonic`](https://github.com/tsoniclang/tsonic) and [`node-js`](https://github.com/tsoniclang/node-js) beside this one and build `tsonic` first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
 
 ```sh
-npm ci
+(cd ../node-js && npm ci --ignore-scripts)
+npm ci --ignore-scripts
 npm test
 ```
+
+`node-js` is a link here, so npm does not install its dependency `@types/node` for it. The first line does.
 
 | Document | Contents |
 | --- | --- |

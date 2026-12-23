@@ -25,6 +25,8 @@ Put `tsonic`, `tsonic-js`, `node-js`, `globals-js` and `tsumo` beside each other
 cd tsonic
 npm ci --ignore-scripts
 npm test
+cd ../node-js
+npm ci --ignore-scripts
 cd ../tsonic-js
 npm ci --ignore-scripts
 npm test
