@@ -159,7 +159,7 @@ export class Scopes {
     // Begins the `try` of a scope. Its statements follow until `leave`.
     enter(this: mut<Scopes>, frame: mut<Frame>, scope: ScopeId, region: Region): void {
         const cases = this.numbers.cases(this.source.releases, scope, region);
-        const nothing = cases.number(0);
+        const nothing = cases.number(0, 0);
         let state: Id<Binding> | null = null;
         let known: uint32 = 0;
         frame.flush();
@@ -187,7 +187,7 @@ export class Scopes {
         let releases = this.select(frame, cases, open.state);
         if (open.region.form.same(finallyForm)) {
             const end = frame.link.tree.block(releases);
-            frame.statement(new Protect(inside, new Finalized(end)));
+            this.abandoned(frame, cases, open.state, new Protect(inside, new Finalized(end)));
             return;
         }
         const error = frame.link.tree.bindings.add(new Binding("error"));
@@ -195,6 +195,40 @@ export class Scopes {
         releases.append(frame.link.tree.addStatement(new Raise(thrown)));
         const handler = frame.link.tree.block(releases);
         frame.statement(new Protect(inside, new Caught(error, handler, null)));
+    }
+
+    // The statement, with a handler for the results of the returns whose releases have failed.
+    private abandoned(frame: mut<Frame>, cases: Cases, state: Id<Binding> | null, whole: Protect): void {
+        frame.enter();
+        for (let position: uint32 = 0; position < cases.count(); position += 1) this.case(frame, cases.late(position), position, state);
+        let releases = frame.leave();
+        if (releases.count() === 0) {
+            frame.statement(whole);
+            return;
+        }
+        const error = frame.link.tree.bindings.add(new Binding("error"));
+        const thrown = reference(frame.link.tree, error);
+        releases.append(frame.link.tree.addStatement(new Raise(thrown)));
+        const handler = frame.link.tree.block(releases);
+        let inside = new IdList<Statement>();
+        inside.append(frame.link.tree.addStatement(whole));
+        const body = frame.link.tree.block(inside);
+        frame.statement(new Protect(body, new Caught(error, handler, null)));
+    }
+
+    // The releases of a list if the number is this one.
+    private case(frame: mut<Frame>, list: uint32, position: uint32, state: Id<Binding> | null): void {
+        if (list === 0) return;
+        const inside = releaseList(frame, this.source, this.flags, list, true);
+        if (state === null) {
+            for (let row: uint32 = 0; row < inside.count(); row += 1) frame.include(inside.at(row));
+            return;
+        }
+        const block = frame.link.tree.block(inside);
+        const number = reference(frame.link.tree, state);
+        const wanted = integer(frame.link.tree, position);
+        const test = binary(frame.link.tree, operatorEqual, number, wanted);
+        frame.statement(new If(test, block, null));
     }
 
     // The releases of the case that the number names.
@@ -217,6 +251,11 @@ export class Scopes {
         let list = cases.at(least);
         while (list !== 0) {
             const shorter: uint32 = least === 0 ? 0 : cases.at(least - 1);
+            // Two cases can differ only in what they release after an error.
+            if (list === shorter) {
+                least -= 1;
+                continue;
+            }
             let group = new IdList<ReleaseStep>();
             let throws = false;
             while (list !== shorter) {
@@ -244,15 +283,7 @@ export class Scopes {
 
     // One branch for each list.
     private branches(frame: mut<Frame>, cases: Cases, state: Id<Binding>): void {
-        for (let position: uint32 = 0; position < cases.count(); position += 1) {
-            if (cases.at(position) === 0) continue;
-            const inside = releaseList(frame, this.source, this.flags, cases.at(position), true);
-            const block = frame.link.tree.block(inside);
-            const number = reference(frame.link.tree, state);
-            const wanted = integer(frame.link.tree, position);
-            const test = binary(frame.link.tree, operatorEqual, number, wanted);
-            frame.statement(new If(test, block, null));
-        }
+        for (let position: uint32 = 0; position < cases.count(); position += 1) this.case(frame, cases.at(position), position, state);
     }
 
     // The end of a scope: its last operation has completed.
@@ -289,7 +320,6 @@ export class Scopes {
         this.flags.on(frame, operation, wayLeft);
         this.on(frame, operation, wayLeft);
         const throws = this.exits.endThrows(operation);
-        if (throws) this.on(frame, operation, wayReleased);
         let steps = new IdList<ReleaseStep>();
         let next = this.exits.first(operation);
         while (next !== null) {
@@ -300,8 +330,9 @@ export class Scopes {
             const own = this.source.releases.all(this.source.releases.of(exit.releases));
             for (let position: uint32 = 0; position < own.count(); position += 1) steps.append(own.at(position));
             const scope = exit.scope;
-            if (throws) this.empty(frame, scope);
+            if (throws && this.exits.late(this.source.code.facts, id) === null) this.empty(frame, scope);
         }
+        if (throws) this.on(frame, operation, wayReleased);
         this.inPlace(frame, steps);
     }
 
@@ -311,6 +342,40 @@ export class Scopes {
         if (place === 0) return;
         const nothing = rowAt(this.open, place - 1).nothing;
         if (nothing !== null) this.set(frame, place - 1, nothing);
+    }
+
+    // At the beginning of a finalizer: for each open region the variable with the number that the finalizer would replace, or null.
+    save(this: mut<Scopes>, frame: mut<Frame>, protect: OperationId, finalizer: uint32): List<Id<Binding> | null> {
+        let result = createList<Id<Binding> | null>();
+        for (let place: uint32 = 0; place < rowCount(this.open); place += 1) {
+            const open = rowAt(this.open, place);
+            const restored = open.state === null ? null : this.numbers.restored(open.scope, protect, finalizer);
+            let saved: Id<Binding> | null = null;
+            if (open.state !== null && restored !== null && restored.number === null) {
+                const binding = frame.link.tree.bindings.add(new Binding("before"));
+                const value = reference(frame.link.tree, open.state);
+                frame.statement(new Variable(binding, value));
+                saved = binding;
+            }
+            appendRow<Id<Binding> | null>(result, saved);
+        }
+        return move(result);
+    }
+
+    // At the end of the finalizer, if control gets there. What waits goes on with its own number.
+    giveBack(this: mut<Scopes>, frame: mut<Frame>, protect: OperationId, finalizer: uint32, saved: List<Id<Binding> | null>): void {
+        for (let place: uint32 = 0; place < rowCount(saved); place += 1) {
+            const open = rowAt(this.open, place);
+            const restored = open.state === null ? null : this.numbers.restored(open.scope, protect, finalizer);
+            if (open.state === null || restored === null) continue;
+            const before = rowAt(saved, place);
+            if (restored.number !== null) this.set(frame, place, restored.number);
+            else if (before !== null) {
+                const target = reference(frame.link.tree, open.state);
+                const value = reference(frame.link.tree, before);
+                assign(frame, target, value);
+            }
+        }
     }
 
     previousThrows(operation: OperationId): boolean { return this.exits.replacedThrows(operation); }

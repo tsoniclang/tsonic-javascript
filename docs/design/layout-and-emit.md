@@ -363,9 +363,34 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 - If a `Leave` goes out of a written `try` that has a handler, and one of the releases there can throw, the scopes outside of this `try` release in a `finally`. In place, the handler would catch an error of a scope that is outside of it, or it would run after the outer owners are gone.
 - The core gives an operation a `released` edge if a release after it can fail. For the scopes around, it is a failure like any other, and their numbers are set before that release. If the closed types have nothing to close there, the edge is left out.
 
+**A return whose releases fail.** Nobody gets the result then, so the root scope has one more exit, `(return, released)`, which releases only the result (LLD 00, section 5 of the compiler). It comes after the list of the `left` edge, also if the release that failed belongs to an inner scope.
+- If the root releases in place, the `left` lists of all scopes are one sequence before the `return`, in which each release runs even if one before it has failed. The `try` of the root contains the `return`, and before the sequence its number is set to the case of the result.
+- If the root has a `finally`, one number stands for both lists of the return. The `finally` releases the first list. A handler around this `try` releases the second one, because an error can only come out of the `finally` after its list:
+
+      try {
+          try {
+              state = 1;
+              return result;
+          } finally {
+              if (state > 0) close(task);     // can throw
+              close(file);
+          }
+      } catch (error) {
+          if (state === 1) drop(result);
+          throw error;
+      }
+
 **Values across the `try`.** Open expressions get their names before the `try`. A value that is computed inside and used after it gets a `let` before the `try` and an assignment at its end.
 
 **The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone. A loop, and a written `try`, forget the number only if an operation inside has another one.
+
+**The number after a written finalizer.** A return or an error that waits for a finalizer still has its number when the finalizer ends, and the scopes around it release by this number. An operation in the finalizer can set another one:
+
+    const x = open(1);
+    try { const y = open(2); }        // an error waits with the list x
+    finally { step(); close(move(x)); more(); }   // `more()` can fail when nothing is left
+
+So a finalizer that contains an exit of the scope gives the number back at its end. If all edges that wait (`OperationFacts.continuations`) have the same number, this is an assignment of the constant. Otherwise the variable is saved at the beginning of the finalizer.
 
 **A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. `layout/release` marks the types that contain one. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 

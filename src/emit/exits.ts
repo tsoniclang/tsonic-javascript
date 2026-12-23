@@ -1,10 +1,10 @@
 import { Id } from "@base/id";
-import { Leave, ThrowExit } from "@core/control";
+import { Leave, ReturnExit, ThrowExit } from "@core/control";
 import { type Edge, wayCompleted, wayFailed, wayLeft, wayReleased } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
-import type { ScopeExit } from "@core/release";
-import type { Verified } from "@core/verified";
+import type { ReleaseListId, ScopeExit } from "@core/release";
+import type { Facts, Verified } from "@core/verified";
 import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import type { Outline } from "./outline.js";
@@ -30,6 +30,7 @@ export class Exits {
     private previous: Marks;
     // The operation ends scopes, and a release of them can fail.
     private ending: Marks;
+    private returns: Marks;
     // The exits whose edge exists with the closed types of this program.
     private real: Marks;
 
@@ -42,10 +43,13 @@ export class Exits {
         this.needs = new Marks(exits);
         this.previous = new Marks(operations);
         this.ending = new Marks(operations);
+        this.returns = new Marks(operations);
         this.real = new Marks(exits);
         for (let position: uint32 = 0; position < operations; position += 1) {
             const facts = code.facts.operations.at(new Id<OperationRow>(position));
             if (source.releases.throws(source.releases.of(facts.previous))) this.previous.set(position, 1);
+            const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
+            if (is<Leave>(operation) && is<ReturnExit>(operation.exit)) this.returns.set(position, 1);
         }
         // A block has a larger number than the one around it, so the inner scopes come to the front of each list.
         for (let block: uint32 = 0; block < outline.count(); block += 1) {
@@ -78,8 +82,9 @@ export class Exits {
         if (!exit.edge.way.same(wayReleased)) return true;
         const operation = exit.edge.operation;
         if (this.previous.at(operation.position) !== 0) return true;
-        // For the scope of the operation itself the edge belongs to the previous value.
-        return this.ending.at(operation.position) !== 0 && outline.spot(operation).block !== outline.scope(exit.scope);
+        // For the scope of the operation itself the edge belongs to the previous value, or to the result of a return.
+        const inner = outline.spot(operation).block !== outline.scope(exit.scope);
+        return this.ending.at(operation.position) !== 0 && (inner || this.returns.at(operation.position) !== 0);
     }
 
     first(operation: OperationId): ExitId | null { return this.known(this.firsts.at(operation.position)); }
@@ -89,6 +94,26 @@ export class Exits {
     happens(exit: ExitId): boolean { return this.real.at(exit.position) !== 0; }
     // Whether the edge exists and something has to be released on it.
     matters(exit: ExitId): boolean { return this.happens(exit) && this.needs.at(exit.position) !== 0; }
+
+    // Whether the exit releases the result of a return after a release that has failed.
+    abandons(facts: Facts, exit: ExitId): boolean {
+        const edge = facts.exits.at(exit).edge;
+        return edge.way.same(wayReleased) && this.returns.at(edge.operation.position) !== 0;
+    }
+
+    // The list for the result if a release fails after a return, or null.
+    late(facts: Facts, exit: ExitId): ReleaseListId | null {
+        const row = facts.exits.at(exit);
+        if (!row.edge.way.same(wayLeft)) return null;
+        let next = this.first(row.edge.operation);
+        while (next !== null) {
+            const id: ExitId = next;
+            next = this.after(id);
+            const other = facts.exits.at(id);
+            if (other.scope.same(row.scope) && other.edge.way.same(wayReleased) && this.happens(id)) return other.releases;
+        }
+        return null;
+    }
 
     replacedThrows(operation: OperationId): boolean { return this.previous.at(operation.position) !== 0; }
     endThrows(operation: OperationId): boolean { return this.ending.at(operation.position) !== 0; }

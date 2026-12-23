@@ -32,7 +32,7 @@ import { type ExpressionId, integer, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import type { Levels } from "./levels.js";
-import type { Spot } from "./outline.js";
+import type { Outline, Spot } from "./outline.js";
 import { operand, Stored, taken } from "./place.js";
 import { Plan } from "./plan.js";
 import { finallyForm } from "./regions.js";
@@ -112,6 +112,7 @@ class Writer {
     frame: mut<Frame, frame>;
     private readonly source: borrow<Source, source>;
     private readonly exits: borrow<Exits, plan>;
+    private readonly outline: borrow<Outline, plan>;
     private scopes: origins<Scopes, source | plan>;
     private closing: Closing;
     private readonly homes: borrow<Homes, plan>;
@@ -125,6 +126,7 @@ class Writer {
         this.frame = frame;
         this.source = source;
         this.exits = plan.exits;
+        this.outline = plan.outline;
         this.homes = plan.homes;
         this.declarations = new Declarations(source, plan.levels, plan.homes);
         this.scopes = new Scopes(source, plan.outline, plan.exits, plan.regions);
@@ -446,7 +448,7 @@ class Writer {
             handled = this.frame.leave();
             this.scopes.meet(id, before);
         }
-        const last = finalizer === null ? new IdList<Statement>() : this.statements(finalizer.body);
+        const last = finalizer === null ? new IdList<Statement>() : this.finalizer(id, finalizer.body, handler !== null);
         this.scopes.meet(id, before);
         const end = this.frame.link.tree.block(last);
         if (handler === null) {
@@ -455,6 +457,16 @@ class Writer {
         }
         const caught = this.frame.link.tree.block(handled);
         this.frame.statement(new Guarded(body, new Caught(binding, caught, finalizer === null ? null : end)));
+    }
+
+    private finalizer(this: mut<Writer>, id: OperationId, block: Block, handled: boolean): IdList<Statement> {
+        const before: uint32 = handled ? 2 : 1;
+        const number = this.outline.inside(id) + before;
+        this.frame.enter();
+        const saved = this.scopes.save(this.frame, id, number);
+        this.block(block);
+        if (this.completes(block)) this.scopes.giveBack(this.frame, id, number, saved);
+        return this.frame.leave();
     }
 
     private leave(this: mut<Writer>, id: OperationId, leave: Leave): void {
