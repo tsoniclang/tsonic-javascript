@@ -110,6 +110,14 @@ export function taken(frame: mut<Frame>, source: Source, value: Taken): Expressi
     return is<Id<Slot>>(value) ? slotValue(frame, source, value) : constantValue(frame.link, source.program, source.layout, value);
 }
 
+// What an operation works on: a function, an interface value, or the receiver of an operation. It can be behind a loan with an
+// address.
+export function behind(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
+    if (!is<Id<Slot>>(value) || !source.addressed(value)) return taken(frame, source, value);
+    const address = slotAddress(frame, source, value);
+    return content(frame.link.tree, address);
+}
+
 export function operand(frame: mut<Frame>, source: Source, value: Operand): ExpressionId {
     return is<Id<Constant>>(value) ? constantValue(frame.link, source.program, source.layout, value) : placeValue(frame, source, value);
 }

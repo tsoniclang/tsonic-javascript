@@ -10,6 +10,7 @@ import { rootScope, type ScopeId } from "@core/marks";
 import type { Operation, OperationId } from "@core/operation";
 import type { Parts } from "@core/parts";
 import type { SlotId } from "@core/slot";
+import { Split } from "@core/split";
 import { type Transfer, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import type { List } from "@platform/list";
@@ -170,7 +171,7 @@ class Writer {
     private reuses(operation: Operation): boolean {
         if (is<Transfer>(operation)) return reusesObject(this.source, operation);
         if (is<Build>(operation)) return reusesValue(this.source, operation);
-        return is<Call>(operation) && reusesInput(operation);
+        return is<Split>(operation) || (is<Call>(operation) && reusesInput(operation));
     }
 
     private simple(this: mut<Writer>, id: OperationId): void {
@@ -187,7 +188,7 @@ class Writer {
         else if (is<Compute>(operation)) compute(this.frame, this.source, this.homes, id, operation);
         else if (is<ClosureBuild>(operation)) this.closure(operation);
         else if (is<Build>(operation)) build(this.frame, this.source, this.homes, id, operation);
-        else if (is<Parts>(operation)) takeApart(this.frame, this.source, this.homes, operation);
+        else if (is<Parts>(operation)) takeApart(this.frame, this.source, this.homes, id, operation);
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, operation);
         else if (is<Advance>(operation)) this.advance(id, operation);
         else if (is<Start>(operation)) start(this.frame, this.source, this.exits, id);
