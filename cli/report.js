@@ -17,13 +17,14 @@ function limited({ kind, dimension, operation, used, requested, ceiling, trail }
     return lines;
 }
 
-function refused({ code, site, spelling, production, expected, actual, related }) {
+function refused({ code, site, spelling, production, expected, actual, reason, related }) {
     const parts = [place(site), code];
     if (spelling !== null) parts.push(JSON.stringify(spelling));
     if (production !== null) parts.push("in", production);
     if (expected !== null) parts.push("expected", expected);
     if (actual !== null) parts.push("found", actual);
     parts.push(explanation(code));
+    if (reason !== null) parts.push(reason);
     return [parts.join(" "), ...related.map(row => "  related " + place(row))];
 }
 

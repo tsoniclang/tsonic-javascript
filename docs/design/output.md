@@ -407,8 +407,9 @@ The files of the package that are not compiled:
 
 | File | Owns |
 | --- | --- |
-| cli/driver.js | the arguments, reading sources, the order of the steps, the exit code |
-| cli/project.js | describing a project and its bindings with the functions of the package, from lists; the limits of the command |
+| cli/driver.js | the arguments, the order of the steps, the exit code |
+| cli/collect.js, project.js | making a project in rounds of questions and answers; one module, one binding, the limits of the command |
+| cli/sources.js, package.js, files.js, libraries.js, npm.js | the answers for files on the disk: `tsonic.json`, the file of a module, installed Tsonic libraries, the question to the reader for npm |
 | cli/report.js | the lines that say why a check or an emission has no result |
 | cli/manifests.js | the files for contracts and providers, as data that is checked |
 | cli/messages.js | an explanation for each code |
@@ -416,14 +417,14 @@ The files of the package that are not compiled:
 | runtime/node.json | the platform files that are approved for the compiler itself |
 | scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, `cli`, and the runtime files in `dist/runtime` |
 | scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text, and the files of the frontend that they import as `@folder/name` |
-| scripts/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted |
+| scripts/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted. All files are roots. |
 | scripts/generate.mjs | emitting the compiler with its platform |
 | scripts/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../rebuild.md): the first uses the installed package, the second an emitted compiler |
 | scripts/load-compiler.mjs | the functions of an emitted compiler, by its manifest |
 | scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
 | scripts/check-dist.mjs | that `dist` belongs to the sources, before packing |
 
-The command, the scripts and the tests describe a project with `cli/project.js`. `cli/project.js` and `cli/report.js` get the functions of the compiler as an input, so they work with any generation of it. The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Their bindings go to `./platform.mjs` with the declared name. `locations` and `arity` of each external function are compared with the function that the platform has.
+The command and the scripts make a project with `cli/collect.js`, as [command.md](command.md) describes. `cli/collect.js`, `cli/project.js` and `cli/report.js` get the functions of the compiler as an input, so they work with any generation of it. The compiler as a project selects the functions of `index.ts` of the frontend and of `src/index.ts`. Their bindings go to `./platform.mjs` with the declared name. `locations` and `arity` of each external function are compared with the function that the platform has.
 
 A provider for an external function that the program does not reach is not an error, but its place has to be a declaration in the contracts. So a wrong offset is always reported.
 

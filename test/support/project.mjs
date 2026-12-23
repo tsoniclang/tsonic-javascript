@@ -69,7 +69,6 @@ export function compile(files, options = {}) {
     }
     args.push("--out", "out", names ? "--library" : "--app", root);
     for (const name of names ?? []) args.push("--export", name);
-    args.push(...Object.keys(files).filter(file => file !== root));
     const { stdout, stderr } = run(cwd, args, { status: reject ? 1 : 0 });
     const out = join(cwd, "out");
     if (reject) {

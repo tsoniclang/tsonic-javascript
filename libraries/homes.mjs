@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { relative } from "node:path";
 import ts from "typescript";
-import { packageOf } from "./find.mjs";
+import { instanceOf, packageOf, placeOf } from "./package.mjs";
 import { plainSymbol } from "./program.mjs";
 
 export const digest = (...parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
@@ -33,7 +33,7 @@ export class Homes {
         if (this.#program.isSourceFileDefaultLibrary(file)) return { name: "javascript", version: ts.version, place: "", folder: null };
         const path = realpathSync(file.fileName), owner = packageOf(path);
         if (owner === null) throw new Error("The types in " + path + " belong to no package.");
-        const place = relative(this.#folder, owner.folder).replaceAll("\\", "/");
+        const place = placeOf(owner.folder, this.#folder);
         const known = this.#packages.get(owner.folder) ?? { name: owner.name, version: owner.version, place, folder: owner.folder, bytes: owner.bytes };
         this.#packages.set(owner.folder, known);
         return known;
@@ -49,7 +49,7 @@ export class Homes {
     }
 
     module(owner, name) {
-        const instance = owner.name + "@" + owner.version + (owner.place === "" ? "" : ":" + owner.place), key = instance + "|" + name;
+        const instance = instanceOf(owner), key = instance + "|" + name;
         let row = this.#modules.get(key);
         if (row === undefined) {
             owner.content ??= this.#content(owner);

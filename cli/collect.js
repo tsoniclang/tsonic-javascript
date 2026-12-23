@@ -1,0 +1,46 @@
+import { addSource, limit } from "./project.js";
+
+// Makes a project from its roots and from what they import. `api` has the functions of the compiler, of any generation.
+// `roots` are sources as `addSource` takes them. `supply` finds the others:
+//   source(instance, module)      the source of a module in the package that asks, or null
+//   library(instance, specifier)  { sources } for a name of a Tsonic library, { reason }, or null for any other name
+//   others(rows, members)         a reason for each name that is left, in a promise
+export async function collect(api, { application, prelude, diagnostics, roots }, supply) {
+    const project = api.createProject(application, prelude), added = new Set();
+    limit(api, project, diagnostics);
+    const add = source => {
+        const key = JSON.stringify([source.instance, source.module]);
+        if (added.has(key)) return;
+        added.add(key);
+        addSource(api, project, source);
+    };
+    for (const source of roots) {
+        add(source);
+        api.addRoot(project, source.instance, source.module);
+    }
+    // Answers a row. The result is false for a name that no Tsonic library has.
+    function answer({ instance, specifier, path }) {
+        if (path !== null) {
+            const source = supply.source(instance, path);
+            if (source === null) api.answerMissing(project, instance, path);
+            else add(source);
+            return true;
+        }
+        const found = supply.library(instance, specifier);
+        if (found === null) return false;
+        if (found.sources === undefined) api.answerUnknown(project, instance, specifier, found.reason);
+        else for (const source of found.sources) {
+            add(source);
+            api.mapModule(project, instance, specifier, source.instance, source.module);
+        }
+        return true;
+    }
+    for (;;) {
+        const { state, rows } = api.wantedModules(project);
+        if (state !== "open") return project;
+        // Every row is answered before the next question, so this must not stop at the first one.
+        if (rows.filter(answer).length > 0) continue;
+        const reasons = await supply.others(rows, api.spelledMembers(project));
+        for (const [position, { instance, specifier }] of rows.entries()) api.answerUnknown(project, instance, specifier, reasons[position]);
+    }
+}

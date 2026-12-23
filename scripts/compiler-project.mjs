@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe } from "../cli/project.js";
+import { collect } from "../cli/collect.js";
 import { checkReport } from "../cli/report.js";
 import { targetSources } from "./target-sources.mjs";
 
@@ -20,8 +20,8 @@ export async function compilerProject(api, input, combined) {
     const spec = await inventory(input), host = spec.packageInstance;
     const contracts = new Map(spec.modules.map(row => [row.source, row]));
     if (contracts.size !== spec.modules.length) throw new Error("Duplicate platform declaration");
-    const modules = [], mappings = [];
-    const add = (owner, path, bytes, contract) => modules.push({ instance: owner, module: path, path, bytes, contract });
+    const roots = [], mappings = new Map();
+    const add = (owner, path, bytes, contract) => roots.push({ instance: owner, module: path, path, bytes, restricted: false, contract });
     for (const path of spec.sources) {
         if (!/^(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path)) throw new Error("Invalid portable root " + path);
         add(host, path, await readFile(join(input, "src", path)), contracts.get(path) ?? null);
@@ -30,10 +30,14 @@ export async function compilerProject(api, input, combined) {
     if (contracts.size !== 0) throw new Error("Incomplete platform declarations");
     if (combined) {
         await targetSources((path, bytes, contract) => add(instance, path, bytes, contract),
-            (specifier, path) => mappings.push([instance, specifier, host, path]));
+            (specifier, path) => mappings.set(specifier, { instance: host, module: path }));
     }
-    const project = describe(api, { application: false, prelude: false, diagnostics: 10000, modules,
-        roots: modules.map(row => [row.instance, row.module]), mappings });
+    // Every file is a root, so the only questions are the names `@folder/name` of the frontend.
+    const project = await collect(api, { application: false, prelude: false, diagnostics: 10000, roots }, {
+        source: () => null,
+        library: (owner, specifier) => owner === instance && mappings.has(specifier) ? { sources: [mappings.get(specifier)] } : null,
+        others: rows => rows.map(row => "The compiler has no file " + row.specifier + "."),
+    });
     return { project, declarations: spec.modules, interfaces: combined ? [[host, "index.ts"], [instance, "src/index.ts"]] : [[host, "index.ts"]] };
 }
 

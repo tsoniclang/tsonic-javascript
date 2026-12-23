@@ -1,10 +1,10 @@
-// Describes a project to a compiler. `api` has the functions of the package, of any generation of it.
+// The parts of a project. `api` has the functions of the package, of any generation of it.
 
 // The limits of the command. `diagnostics` is how many of them are reported.
-export const maxModules = 4096;
+const maxModules = 4096;
 export const maxBytes = 64 * 1024 * 1024;
 
-function limit(api, project, diagnostics) {
+export function limit(api, project, diagnostics) {
     api.limitSource(project, maxModules, maxBytes, 4_000_000, diagnostics);
     api.limitAnalysis(project, 512, 500_000_000, 100_000);
     api.limitEvaluation(project, 10_000_000, 256, 32 * 1024 * 1024);
@@ -19,21 +19,15 @@ function addOperation(api, project, { start, failure, affinity, reentrant, param
     if (obligation !== null) api.requireObligation(project, obligation);
 }
 
-// `modules` has rows { instance, module, path, bytes, contract }, `roots` has rows [instance, module], and `mappings` has
-// rows [owner, specifier, instance, module]. A contract is { revision, text, operations } or null.
-export function describe(api, { application, prelude, diagnostics, modules, roots, mappings = [] }) {
-    const project = api.createProject(application, prelude);
-    limit(api, project, diagnostics);
-    for (const { instance, module, path, bytes, contract } of modules) {
-        api.addModule(project, instance, module, bytes);
-        api.nameModule(project, module, path);
-        if (contract === null) continue;
-        api.addContract(project, instance, module, contract.revision, contract.text);
-        for (const operation of contract.operations) addOperation(api, project, operation);
-    }
-    for (const [instance, module] of roots) api.addRoot(project, instance, module);
-    for (const row of mappings) api.mapModule(project, ...row);
-    return project;
+// Adds a source { instance, module, path, bytes, restricted, contract }. `module` is the key and the logical path, and
+// `path` is for messages. A contract is { revision, text, operations } or null.
+export function addSource(api, project, { instance, module, path, bytes, restricted, contract }) {
+    api.addModule(project, instance, module, bytes);
+    api.nameModule(project, module, path);
+    if (restricted) api.restrictModule(project, instance, module);
+    if (contract === null) return;
+    api.addContract(project, instance, module, contract.revision, contract.text);
+    for (const operation of contract.operations) addOperation(api, project, operation);
 }
 
 // The position of a module in the program. The functions that select an export take it as the root.

@@ -34,6 +34,8 @@ export function tick(pixel: mut<Pixel>): int32 {
 npx tsonic-js --out out/pixel --library tick.ts --export tick
 ```
 
+Only the first file is named. The compiler reads the files that it imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. Packages of npm without Tsonic source cannot be imported yet.
+
 The folder `out/pixel` has the module and `manifest.json`, which names the exported functions. Save this as `call.mjs` and run it with `node call.mjs`:
 
 ```js
@@ -78,7 +80,7 @@ if (output.diagnostic !== null) throw new Error(output.diagnostic.message);
 for (const { path, text } of output.project.files) console.log(path, text.length);
 ```
 
-Nothing is read from disk or written to it. The types say what each function takes. The first half describes a project from top to bottom: `addModule`, `addContract` and `addOperation` add a row, and the functions after them complete the last row. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
+Nothing is read from disk or written to it. If a module imports another one, `wantedModules(project)` says which modules are missing. Add them, or say with `answerMissing` and `answerUnknown` that there are none, and ask again until its `state` is not `open`. [The design of the command](docs/design/command.md) shows the steps. The types say what each function takes. The first half describes a project from top to bottom: `addModule`, `addContract` and `addOperation` add a row, and the functions after them complete the last row. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
 
 - `createOptions(worker)` begins the choice of what to emit. For a library, `selectName(options, root, name)` selects an exported function of a module. The root is the position of the module in `programModules(program)`. For an application nothing is selected.
 - If several functions have the same exported name, `selectEntry(options, entry)` selects one by its position in `programEntries(program)`.

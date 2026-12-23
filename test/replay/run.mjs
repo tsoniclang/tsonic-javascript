@@ -22,7 +22,7 @@ for (const name of rows.keys()) if (!names.includes(name)) throw new Error("A ro
 const reports = new Map();
 async function handle(name) {
     const content = await readCase(name);
-    const found = await outcome(content, resolve(driver), join(work, name));
+    const found = await outcome(content, resolve(driver), join(work, name), exact || mode === "record");
     if (mode === "record") await writeCase(name, { ...content, recorded: found });
     else reports.set(name, complaints(content.recorded, found, rows.get(name)));
 }

@@ -2,12 +2,13 @@
 
 How the target js answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
 
-State: the reader is written and tested. It is not connected with the frontend and the backend, because the frontend has no `describeModule` yet.
+State: the reader is written and tested. The command asks it for the package of each name and makes the inputs of `describe` ([command.md](command.md)). It does not call `describe`, because the frontend has no function that takes the answer yet.
 
 ## 1. Files
 
 | File | Owns | Excludes |
 | --- | --- | --- |
+| libraries/package.mjs | the package that a file belongs to, and the identity of an installed package. It needs no TypeScript, because the command uses it for Tsonic libraries too. | names of modules |
 | libraries/find.mjs | from a name and a folder to the installed package: folder, version, file with the types | types |
 | libraries/program.mjs | the TypeScript program for the packages that are asked for, their exports and how each one is reached | Tsonic text |
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
@@ -16,7 +17,7 @@ State: the reader is written and tested. It is not connected with the frontend a
 | libraries/signatures.mjs | the calls of a function with several signatures | text of a module |
 | libraries/describe.mjs | the answer: modules, declarations, facts, links, omissions | the rules of the checker |
 
-`libraries` imports nothing from `src`, and `src` nothing from it.
+`libraries` imports nothing from `src`, and `src` nothing from it. `cli/npm.js` is the only file of the command that uses the reader. It loads it when a program has a name for npm, because loading TypeScript takes about 0.2 seconds.
 
 ## 2. Finding
 
@@ -27,7 +28,7 @@ State: the reader is written and tested. It is not connected with the frontend a
 
 ## 3. The answer
 
-`describe(folder, uses, members)` takes all uses of a program at once. It gives one row for each module, also for those that only a type refers to.
+`describe(folder, uses, members)` takes all uses of a program at once. `folder` is the folder of the application. A use is `{ library, names }`: what `find` returned for the name in the folder of the package that asks, and `names` of the row of `wantedModules`. `members` is the list of `spelledMembers`. It gives one row for each module, also for those that only a type refers to.
 
 | Field | Contents |
 | --- | --- |

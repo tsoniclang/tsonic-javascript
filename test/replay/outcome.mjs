@@ -30,13 +30,22 @@ function resolved(files, written) {
     return Object.fromEntries(scripts.map(([name, content]) => [name, content.replaceAll("./out/@entry", "./out/" + written.entries[0].module)]));
 }
 
-// What the compiler with this driver does with a case. The folder must not exist.
-export async function outcome({ arguments: words, files, runs }, driver, folder) {
+// The arguments without the sources after the root and its exports. Only 0.2.0 needs them.
+function rooted(words) {
+    let end = words.findIndex(word => word === "--app" || word === "--library") + 2;
+    if (end === 1) return words;
+    while (words[end] === "--export") end += 2;
+    return words.slice(0, end);
+}
+
+// What the compiler with this driver does with a case. The folder must not exist. `listed` says that the driver is the
+// one of 0.2.0, which needs every source in its arguments.
+export async function outcome({ arguments: words, files, runs }, driver, folder, listed = false) {
     await mkdir(folder, { recursive: true });
     // Without this file Node reads the package.json of a folder around it.
     await writeFile(join(folder, "package.json"), '{"type":"module","private":true}');
     await store(folder, files);
-    const { status, error } = await node(folder, [driver, ...words]);
+    const { status, error } = await node(folder, [driver, ...(listed ? words : rooted(words))]);
     if (status === 1) {
         const limit = dimension(error), rows = diagnostics(error);
         if (limit !== null) return { result: "limited", dimension: limit };

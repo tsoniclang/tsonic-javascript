@@ -13,7 +13,7 @@ The command prints each difference and ends with status 1 if there is one that [
 
 ## Add a case
 
-Write a file `corpus/<group>/<name>.json` with `arguments`, `files` and `runs`. Then record it with 0.2.0:
+Write a file `corpus/<group>/<name>.json` with `arguments`, `files` and `runs`. The arguments are those of 0.2.0, so they end with every source that the root imports. Then record it with 0.2.0:
 
 ```sh
 mkdir -p .temp/released

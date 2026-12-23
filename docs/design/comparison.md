@@ -33,7 +33,7 @@ A file is `corpus/<group>/<name>.json`. The group is the test file that the prog
 
 | Field | Content |
 | --- | --- |
-| `arguments` | the arguments of the command, without the `node` and the driver before them. The output folder is always `out`. |
+| `arguments` | the arguments of the command of 0.2.0, without the `node` and the driver before them. The output folder is always `out`. |
 | `files` | the files by their name: sources, `contracts.json`, `providers.json`, the module behind external functions, and the scripts that use the output. The value is a text, or `{ "base64": … }` for a file that is not UTF-8. |
 | `runs` | rows `{ arguments, environment }`: what to run with Node in the folder after the output was written |
 | `recorded` | the outcome with 0.2.0 |
@@ -51,7 +51,9 @@ Three groups are written for the comparison, because no test had such a program:
 
 ## An outcome
 
-`outcome(case, driver)` writes the files into a new folder, runs `node driver arguments`, and then the runs, one after the other.
+`outcome(case, driver, folder, listed)` writes the files into a new folder, runs `node driver arguments`, and then the runs, one after the other.
+
+0.2.0 needs every source in its arguments. This command takes the root only and finds the others itself ([command.md](command.md)). So the sources after the root are left out, unless `listed` says that the driver is the one of 0.2.0. `record` and `--exact` do that.
 
 | `result` | When | Further fields |
 | --- | --- | --- |

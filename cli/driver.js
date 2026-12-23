@@ -1,20 +1,13 @@
 #!/usr/bin/env node
-import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { collect } from "./collect.js";
 import * as api from "./index.js";
 import { contracts, pair, providers } from "./manifests.js";
-import { bind, describe, maxBytes, maxModules, position } from "./project.js";
+import { bind, maxBytes, position } from "./project.js";
 import { publish } from "./publish.js";
 import { checkReport, emissionReport } from "./report.js";
+import { application, moduleOf, Sources } from "./sources.js";
 
-const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE] --out DIR (--app FILE | --library FILE --export NAME ...) [SOURCE ...]";
-const instance = "project";
-
-function key(path) {
-    const local = relative(process.cwd(), resolve(path));
-    if (!local || isAbsolute(local) || local.split(sep)[0] === "..") throw new Error("Source outside project: " + path);
-    return local.split(sep).join("/");
-}
+const usage = "Usage: tsonic-js [--worker] [--diagnostics COUNT] [--contracts FILE] [--providers FILE] --out DIR (--app FILE | --library FILE --export NAME ...)";
 
 // The options before `--out`, and where they end.
 function leading(args) {
@@ -43,51 +36,34 @@ function leading(args) {
 
 function parse(args) {
     const { options, offset } = leading(args);
-    const [out, directory, mode, file, ...sources] = args.slice(offset);
+    const [out, directory, mode, file, ...rest] = args.slice(offset);
     if (out !== "--out" || !directory || (mode !== "--library" && mode !== "--app") || !file) throw new Error(usage);
     const names = [];
-    while (sources[0] === "--export") {
-        const name = sources[1];
+    while (rest[0] === "--export") {
+        const name = rest[1];
         if (!name || mode !== "--library") throw new Error(usage);
         names.push(name);
-        sources.splice(0, 2);
+        rest.splice(0, 2);
     }
-    if (mode === "--library" && !names.length) throw new Error(usage);
-    if (sources.length >= maxModules) throw new Error("Too many source modules");
-    return { ...options, directory, application: mode === "--app", names, paths: [file, ...sources] };
+    if (rest.length > 0 || (mode === "--library" && !names.length)) throw new Error(usage);
+    return { ...options, directory, application: mode === "--app", names, file };
 }
 
-// The modules in the order of the command. Every contract belongs to one of them.
-async function read(paths, declared) {
-    const modules = [], left = new Set(declared.keys());
-    let remaining = maxBytes;
-    for (const path of paths) {
-        const module = key(path);
-        const info = await stat(path);
-        if (!info.isFile() || info.size > remaining) throw new Error("Invalid or oversized source: " + path);
-        const bytes = await readFile(path);
-        remaining -= bytes.length;
-        if (remaining < 0) throw new Error("Source byte limit exceeded");
-        modules.push({ instance, module, path, bytes, contract: left.delete(module) ? declared.get(module) : null });
-    }
-    for (const module of left) throw new Error("Contract module missing from sources " + module);
-    return modules;
-}
-
-async function compile({ worker, count, contractFile, providerFile, directory, application, names, paths }) {
+async function compile({ worker, count, contractFile, providerFile, directory, application: runs, names, file }) {
+    const owner = application(process.cwd()), key = path => moduleOf(owner, path), root = key(file);
     const declared = contractFile === null ? new Map() : await contracts(contractFile, key, maxBytes);
-    const modules = await read(paths, declared);
-    const root = modules[0].module;
-    const check = api.checkSource(describe(api, { application, prelude: true, diagnostics: count, modules, roots: [[instance, root]] }));
-    const { program } = check;
+    const sources = new Sources(owner, declared, maxBytes);
+    const project = await collect(api, { application: runs, prelude: true, diagnostics: count, roots: [sources.root(root)] }, sources);
+    const check = api.checkSource(project), { program } = check;
     if (program === null) return checkReport(check);
+    for (const module of sources.unused()) throw new Error("The program does not import the module of a contract: " + module);
     const options = api.createOptions(worker);
-    for (const name of names) api.selectName(options, position(api, program, instance, root), name);
+    for (const name of names) api.selectName(options, position(api, program, owner.instance, root), name);
     const supplied = providerFile === null ? [] : await providers(providerFile, key, maxBytes);
     for (const { external, provider } of pair(supplied, api.externals(program), declared)) bind(api, options, external, provider);
-    const { project, diagnostic } = api.emitJavaScript(program, options);
+    const { project: output, diagnostic } = api.emitJavaScript(program, options);
     if (diagnostic !== null) return [emissionReport(diagnostic)];
-    for (const path of await publish(directory, project)) console.log(path);
+    for (const path of await publish(directory, output)) console.log(path);
     return [];
 }
 

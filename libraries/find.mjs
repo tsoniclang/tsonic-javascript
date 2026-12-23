@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join } from "node:path";
 import ts from "typescript";
+import { packageOf } from "./package.mjs";
 
 export const settings = {
     target: ts.ScriptTarget.ESNext, lib: ["lib.esnext.d.ts"], module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
@@ -9,18 +10,6 @@ export const settings = {
 };
 
 const missing = reason => ({ found: false, reason });
-
-// The package that a file belongs to.
-export function packageOf(file) {
-    for (let folder = dirname(file); ; folder = dirname(folder)) {
-        const path = join(folder, "package.json");
-        if (existsSync(path)) {
-            const bytes = readFileSync(path), { name, version } = JSON.parse(bytes);
-            if (name !== undefined && version !== undefined) return { folder, name, version, bytes };
-        }
-        if (folder === dirname(folder)) return null;
-    }
-}
 
 function resolve(name, folder) {
     const from = join(folder, "tsonic.mts");
