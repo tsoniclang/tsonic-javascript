@@ -100,6 +100,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         library.ts            a function of a library, and what it takes and gives
         link.ts               bindings for what a module refers to
         list.ts               the operations of a list
+        slice.ts              a slice of the whole and of a part
         literal.ts            which objects are written as one literal
         memory.ts             load and store in shared memory
         module.ts             one output module
@@ -260,7 +261,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
 | worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
 | bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `reserveBytes`, `resizeBytes`, and `copyPart(data, start, end)` for a library | |
-| slice.mjs | `checkPart(count, from, to, …)`, `checkSplit(count, at, …)` | fault |
+| slice.mjs | `checkPart(count, from, to, …)`, `joinPart(part, separator)` | fault |
 | map.mjs | `entry(map, key, …)`, `put(map, key, value)`, `take(map, key)` | fault |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
@@ -268,7 +269,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
 | sequence.mjs | `startSequence(frame, releaseItem, releaseInputs)`, `Item` | |
 
-`…` stands for `operation, site, start, end`, as in `fault.mjs`. `slice.mjs`, `map.mjs`, `promise.mjs` and the readers for an `Unknown` are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. `map.mjs`, `promise.mjs` and the readers for an `Unknown` are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 

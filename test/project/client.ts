@@ -296,9 +296,9 @@ function signature(project: mut<Project>, draft: Draft, result: uint32): CallSig
     const run = project.builder.rows.pool.run(inputs);
     const empty = typeAt(nothing(project.builder));
     const binding = project.builder.types.ownedBinding();
-    if (result === 0) return new CallSignature(run, empty, ownedPassing, binding);
+    if (result === 0) return new CallSignature(run, false, empty, ownedPassing, binding);
     const slot = draft.code.slots.at(slotAt(result - 1));
-    return new CallSignature(run, slot.type, slot.content, binding);
+    return new CallSignature(run, false, slot.type, slot.content, binding);
 }
 
 export function instance(project: mut<Project>, draft: owned<Draft>, definition: Definition, result: uint32, task: boolean): uint32 {

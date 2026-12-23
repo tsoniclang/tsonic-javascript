@@ -1,6 +1,6 @@
 import { Id } from "@base/id";
 import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
-import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryPosition,
+import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryPosition, librarySlice,
     NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassLayout } from "@core/layout";
@@ -70,6 +70,13 @@ export class ListShape implements ImplicitlyCopyable {
     }
 }
 
+// An object with a part of an array: its storage, the first index and the number of elements.
+export class SliceShape implements ImplicitlyCopyable {
+    readonly element: TypeId;
+
+    constructor(element: TypeId) { this.element = element; }
+}
+
 export class FunctionShape implements ImplicitlyCopyable {
     constructor() {}
 }
@@ -103,7 +110,7 @@ export class UnionShape implements ImplicitlyCopyable {
     }
 }
 
-export type Shape = PlainShape | NumberShape | ClassShape | ArrayShape | ListShape | FunctionShape | ViewShape | ResourceShape
+export type Shape = PlainShape | NumberShape | ClassShape | ArrayShape | ListShape | SliceShape | FunctionShape | ViewShape | ResourceShape
     | UnionShape;
 
 function formOf(type: Type): Form {
@@ -159,6 +166,7 @@ function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     if (library.arity === 0) return new ResourceShape(library, null);
     const payload = types.argument(type, 0);
     if (library.same(libraryList)) return new ListShape(payload, bytes(types, payload));
+    if (library.same(librarySlice)) return new SliceShape(payload);
     if (!library.same(libraryArray)) return new ResourceShape(library, payload);
     const length = types.size(types.extent(type));
     if (length === null) throw new Error("Open array length");

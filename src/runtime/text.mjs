@@ -58,9 +58,9 @@ export function encodeText(text) {
 }
 
 // The text of a part of bytes, or null if they are not valid UTF-8.
-export function decodeText(data, start, end) {
+export function decodeText({ data, start, count }) {
     try {
-        return decoder.decode(data.subarray(start, end));
+        return decoder.decode(data.subarray(start, start + count));
     } catch (error) {
         if (error instanceof TypeError) return null;
         throw error;

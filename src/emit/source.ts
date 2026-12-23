@@ -14,6 +14,7 @@ import type { Program } from "@program/program";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { temporary } from "../layout/loan-place.js";
+import { throughSlice } from "../layout/place.js";
 import { Releases } from "./releases.js";
 
 // The body that is translated, with the answers about it. Nothing here changes.
@@ -45,6 +46,7 @@ export class Source {
             const named = this.named(new Id<Slot>(position));
             if (named !== null) this.keep(code.body.rows, named);
         }
+        for (let position: uint32 = 0; position < code.body.rows.places.count(); position += 1) this.slices(code.body.rows, new Id<Place>(position));
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
             if (is<ClosureBuild>(operation)) this.captures(code.body.rows, operation);
@@ -60,6 +62,14 @@ export class Source {
             this.captured.replace(value.position, 1);
             this.keep(rows, capture.source);
         }
+    }
+
+    // The expression of an element of a slice uses the slice twice.
+    private slices(this: mut<Source>, rows: BodyRows, id: PlaceId): void {
+        const place = rows.places.at(id);
+        const root = place.root;
+        if (!is<Id<Slot>>(root) || !temporary(rows, root)) return;
+        if (throughSlice(rows, this.layout.shapes, place, rows.slots.at(root).type)) this.kept.replace(root.position, 1);
     }
 
     // The place is written more than once, so the temporaries in it need variables.

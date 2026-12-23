@@ -6,7 +6,7 @@ import { entry, put, take } from "../src/runtime/map.mjs";
 import * as place from "../src/runtime/position.mjs";
 import { awaitPromise, promiseOf } from "../src/runtime/promise.mjs";
 import { Item, startSequence } from "../src/runtime/sequence.mjs";
-import { checkPart, checkSplit } from "../src/runtime/slice.mjs";
+import { checkPart, joinPart } from "../src/runtime/slice.mjs";
 import { startTask } from "../src/runtime/task.mjs";
 import * as text from "../src/runtime/text.mjs";
 import { random } from "./output/generate.mjs";
@@ -41,9 +41,10 @@ test("bytes for a library are a copy in a plain Uint8Array", () => {
 
 test("the ends of a part are checked together", () => {
     for (const [from, to] of [[0, 0], [0, 4], [4, 4], [2, 3]]) checkPart(4, from, to, ...at);
-    for (const [from, to] of [[3, 2], [0, 5], [5, 5]]) fails("Bounds", () => checkPart(4, from, to, ...at));
-    checkSplit(4, 4, ...at);
-    fails("Bounds", () => checkSplit(4, 5, ...at));
+    for (const [from, to] of [[6, 5], [0, 5], [5, 5]]) fails("Bounds", () => checkPart(4, from, to, ...at));
+    for (const [from, to] of [[3, 2], [5, 4]]) fails("Order", () => checkPart(4, from, to, ...at));
+    const data = ["a", "b", "c"];
+    assert.deepEqual([[0, 3], [1, 2], [3, 0]].map(([start, count]) => joinPart({ data, start, count }, "-")), ["a-b-c", "b-c", ""]);
 });
 
 test("a map keeps the order of the first insertion", () => {
@@ -69,14 +70,14 @@ test("texts are compared, counted and cut by characters", () => {
         assert.deepEqual([text.countCharacters(a), text.countBytes(a)], [codes(a).length, Buffer.byteLength(a)]);
         assert.equal(text.trimText(a), a.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ""));
         const bytes = text.encodeText(a);
-        assert.equal(text.decodeText(bytes.data, 0, bytes.count), a);
+        assert.equal(text.decodeText({ ...bytes, start: 0 }), a);
     }
     for (let unit = 0; unit < 0x10000; unit += 1) {
         const one = String.fromCharCode(unit);
         assert.equal(text.trimText(one) === "", /\p{White_Space}/u.test(one), unit.toString(16));
     }
-    assert.equal(text.decodeText(new Uint8Array([0xc3, 0x28]), 0, 2), null);
-    assert.equal(text.decodeText(new Uint8Array([0xc3, 0x28]), 1, 2), "(");
+    assert.equal(text.decodeText({ data: new Uint8Array([0xc3, 0x28]), start: 0, count: 2 }), null);
+    assert.equal(text.decodeText({ data: new Uint8Array([0xc3, 0x28]), start: 1, count: 1 }), "(");
     assert.deepEqual([0x41, 0x1f600, 0xd800, 0xdfff, 0x110000].map(text.textOfCode), ["A", "\u{1f600}", null, null, null]);
     assert.deepEqual(text.splitText("a,b,", ",", ...at), ["a", "b", ""]);
     fails("Separator", () => text.splitText("a", "", ...at));

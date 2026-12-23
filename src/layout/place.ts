@@ -1,11 +1,11 @@
 import type { TypeId } from "@types/type-rows";
 import type { BodyRows } from "@core/body";
-import { ArmStep, type Place, type Step, stepType } from "@core/place";
+import { ArmStep, ElementStep, type Place, type Step, stepType } from "@core/place";
 import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import type { Id } from "@base/id";
 import { Error, is, type uint32 } from "@platform/core";
-import { ClassShape, type Shapes } from "./shape.js";
+import { ClassShape, type Shapes, SliceShape } from "./shape.js";
 
 export function stepAt(rows: BodyRows, place: Place, position: uint32): Step { return rows.steps.at(rows.pool.at(place.steps, position)); }
 
@@ -23,6 +23,14 @@ export function storageDepth(rows: BodyRows, shapes: Shapes, place: Place, rootT
         depth -= 1;
     }
     return depth;
+}
+
+// Whether the place goes through an element of a slice, so that its expression uses the slice twice.
+export function throughSlice(rows: BodyRows, shapes: Shapes, place: Place, rootType: TypeId): boolean {
+    for (let position: uint32 = 0; position < place.steps.count; position += 1) {
+        if (is<ElementStep>(stepAt(rows, place, position)) && is<SliceShape>(shapes.at(typeAfter(rows, place, position, rootType)))) return true;
+    }
+    return false;
 }
 
 export function fieldAt(program: Program, shapes: Shapes, type: TypeId, position: uint32): Id<Field> {

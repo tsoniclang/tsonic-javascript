@@ -2,7 +2,7 @@
 
 How the values of parts 15, 17 and 18 of the [design of the compiler](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) look in JavaScript. [From Program to the tree](layout-and-emit.md) describes all other values.
 
-State: arrays, lists, texts, positions and sequences are emitted, and calls of functions of a library for the values of section 7 that the frontend has. The runtime files of section 8 are written and tested. Slices, maps, sets and async sequences are proposed, because they need types that the frontend does not have yet. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
+State: arrays, lists, slices, texts, positions and sequences are emitted, and calls of functions of a library for the values of section 7 that the frontend has. The runtime files of section 8 are written and tested. Maps, sets and async sequences are proposed, because they need types that the frontend does not have yet. The numbers are from small tests with Node 26.13.1, each case in a process of its own and the middle one of three runs. Some of these arrays may not have been made at all, because Node saw that nobody keeps them. So they are measured again when the part is built: with arrays that are kept, `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
 
 ## 1. Arrays and lists
 
@@ -49,29 +49,28 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 
 ## 2. Slices
 
-| Where | Form |
+A `Slice<T>` is one object `{ data, start, count }` in every place: as an input, a result, in a field, in a capture. It is made where a part or a whole array is lent, and it never changes.
+
+| Tsonic | Output |
 | --- | --- |
-| input of a function | three inputs: storage, start, end |
-| result, field, capture, element | one object `{ data, start, end }` |
+| an array or a list where a slice is wanted | `{ data: row, start: 0, count: row.length }` |
+| the same for a list of `uint8` | `{ data: list.data, start: 0, count: list.count }` |
+| `row.slice(p)` | `checkPart(row.length, 0, p, …);`, then `{ data: row, start: p, count: row.length - p }` |
+| `row.slice(p, q)` | `checkPart(row.length, p, q, …);`, then `{ data: row, start: p, count: q - p }` |
+| a slice where a slice is wanted | the same object |
+| `part.slice(p, q)` | the same with `part.data`, `part.start + p` and `part.count` |
+| `part.count` | `part.count` |
+| `part[i]` | `part.data[part.start + i]`, after the check of `i` against `part.count` |
+| `parts.join(b)` | `joinPart(parts, b)` |
+| `string.fromBytes(part)` | `decodeText(part)` |
 
-    function checksum(data, start, end) { … data[i] … }
-    checksum(page, 0, 200);          // page.slice(0, 200)
-    checksum(page, 0, page.length);  // the whole array
-
-| 200,000 calls with a part of 16 elements | |
-| --- | ---: |
-| three inputs | 1.4 ms |
-| one object | 1.6 ms |
-| copy of the part | 4.3 ms |
-| `subarray` | 5.4 ms |
-
-- The form is the same on every way to a function: direct, as a function value, and through the table of an interface.
-- `start` and `end` count from the beginning of the storage. An index of the program is checked against `end - start` and then added to `start`. A part of a part is checked against the part: `[1, 3)` and in it `[1, 2)` is index 2 of the storage, and index 1 of the last one fails.
-- For a list of `uint8` the end is its `count`, not the size of the storage.
-- A slice that comes as an object, for example as a result, gets a name first and is then read three times.
-- `slice` checks both ends once, before the call.
-- The storage cannot change while the slice lives, so `data` of a list of `uint8` can be passed.
-- A loan with an address has the same split into several inputs (section 3 of [the other file](layout-and-emit.md)). `layout/loan` answers the form for both.
+- An earlier version of this design gave a slice to a function as three inputs. 200,000 calls with a part of 16 elements took 1.4 ms with three inputs and 1.6 ms with an object; a copy of the part took 4.3 ms and `subarray` 5.4 ms. The difference does not pay for a second form, which every function value, table of an interface, closure and result would have to know.
+- `checkPart` looks at the end first and fails with `Bounds`, then at the order and fails with `Order`, as the interpreter does. With `p` alone, `p` is checked as an end.
+- **A loan of a slice is the object itself**, also a loan for change. It never has an address: no operation replaces what such a loan refers to, because a slice cannot be stored by itself. A `TargetStep` to a slice does nothing.
+- **An element of a slice** has the address `part.data` and `part.start + i`. So a loan for change of an element works as for an array.
+- An expression of an element uses the slice twice. So a temporary that is the beginning of such a place gets a variable.
+- The storage cannot change while the slice lives, so `data` of a list of `uint8` can be in it.
+- An array whose elements can be changed through a slice counts as changed for `layout/fixed`, because the part for change is made from it.
 
 ## 3. Loops
 
@@ -179,18 +178,18 @@ It is used for every call and wherever the program uses the function as a value.
 
 | File | Owns | State |
 | --- | --- | --- |
-| layout/shape | the form of an array, a list, an index and a position | written |
-| layout/union, layout/loan | slices, maps and sets in their answers | proposed |
+| layout/shape | the form of an array, a list, a slice, an index and a position | written |
+| layout/union, layout/loan | maps and sets in their answers | proposed |
 | emit/array | arrays and lists from their elements or with zeros, and the typed array of a number type | written |
 | emit/list | operations of a list | written |
 | emit/text | operations of a text and of a position, and `Join` | written |
-| emit/slice | the three values of a slice, `slice` and `split` | proposed |
+| emit/slice | a slice of the whole and of a part | written |
 | emit/map | operations of a map and a set | proposed |
 | emit/body | the step of a sequence, because it contains a block | written |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | written |
 | emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written for functions and values, not for members, lists, bytes, tasks and plain data |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | written |
-| runtime/slice.mjs | the check of the two ends of a part, and of the place of a `split` | written |
+| runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | written |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | written |
 | runtime/position.mjs | `Position` | written |
 | runtime/map.mjs | `entry`, `put`, `take` | written |
@@ -198,9 +197,9 @@ It is used for every call and wherever the program uses the function as a value.
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
 
-*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. `emit` uses `array.mjs`, `bytes.mjs`, `text.mjs`, `position.mjs` and `library.mjs`. The frontend does not have the types of the others.
+*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. `emit` uses `array.mjs`, `bytes.mjs`, `slice.mjs`, `text.mjs`, `position.mjs` and `library.mjs`. The frontend does not have the types of the others.
 
-**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. A bad part of an array or a list is `Bounds`. `LockReentry` is a lock that its own thread holds. `KeyMissing`, for `m[k]` without an entry, waits for the maps of the frontend.
+**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `KeyMissing`, for `m[k]` without an entry, waits for the maps of the frontend.
 
 **The state of an `AsyncSequence`.** The body is a generator that yields a task to wait for it, and an object `Item` to give an item. `next()` runs the body until it waits or gives an item. A request that is closed does not close the sequence: an item that arrives then is kept for the next request, and `close()` of the sequence releases it.
 

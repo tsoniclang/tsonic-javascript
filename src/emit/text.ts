@@ -13,9 +13,9 @@ import { type BuiltIn, builtAfter, builtAt16, builtByteCount, builtCharacterCoun
     builtUpper, builtWidth } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { formString, NumberShape, wide, width } from "../layout/shape.js";
+import { formString, NumberShape, SliceShape, wide, width } from "../layout/shape.js";
 import { type RuntimeFunction, runtimeAfterText, runtimeCodeAt, runtimeCompareText, runtimeCountBytes, runtimeCountCharacters,
-    runtimeDecodeText, runtimeEncodeText, runtimeEndOf, runtimeFindLast, runtimeFindText, runtimeNextPlace, runtimePlaceAt, runtimePlaceIn,
+    runtimeDecodeText, runtimeEncodeText, runtimeEndOf, runtimeFindLast, runtimeFindText, runtimeJoinPart, runtimeNextPlace, runtimePlaceAt, runtimePlaceIn,
     runtimePreviousPlace, runtimeReadDouble, runtimeReadInteger, runtimeReadSingle, runtimeReadWide, runtimeShowDouble, runtimeShowSingle,
     runtimeSliceText, runtimeSplitText, runtimeStartOf, runtimeTextOfCode, runtimeTrimText } from "../runtime/catalog.js";
 import { Choice, type Expression } from "../tree/expression.js";
@@ -31,18 +31,17 @@ import type { Source } from "./source.js";
 
 // Whether the operation uses an input more than once.
 export function reusesText(operation: BuiltIn): boolean {
-    return operation.same(builtFind) || operation.same(builtSlice) || operation.same(builtFromBytes);
+    return operation.same(builtFind) || operation.same(builtSlice);
 }
 
-// The method of a JavaScript string or array that does the same, or null.
+// The method of a JavaScript string that does the same, or null.
 function sameMethod(operation: BuiltIn): string | null {
     if (operation.same(builtContains)) return "includes";
     if (operation.same(builtStartsWith)) return "startsWith";
     if (operation.same(builtEndsWith)) return "endsWith";
     if (operation.same(builtUpper)) return "toUpperCase";
     if (operation.same(builtLower)) return "toLowerCase";
-    if (operation.same(builtCodeAt)) return "codePointAt";
-    return operation.same(builtJoin) ? "join" : null;
+    return operation.same(builtCodeAt) ? "codePointAt" : null;
 }
 
 // The runtime function that takes the same inputs and cannot fail, or null.
@@ -50,6 +49,7 @@ function sameFunction(operation: BuiltIn): RuntimeFunction | null {
     if (operation.same(builtByteCount)) return runtimeCountBytes;
     if (operation.same(builtCharacterCount)) return runtimeCountCharacters;
     if (operation.same(builtCompare)) return runtimeCompareText;
+    if (operation.same(builtFromBytes)) return runtimeDecodeText;
     if (operation.same(builtTrim)) return runtimeTrimText;
     if (operation.same(builtToBytes)) return runtimeEncodeText;
     if (operation.same(builtStart)) return runtimeStartOf;
@@ -111,13 +111,9 @@ function slice(frame: mut<Frame>, inputs: IdList<Expression>, site: FaultSite): 
     return frame.link.invoke(runtimeSliceText, all);
 }
 
-// decodeText(bytes.data, 0, bytes.count)
-function fromBytes(frame: mut<Frame>, bytes: ExpressionId): ExpressionId {
-    let inputs = new IdList<Expression>();
-    inputs.append(member(frame.link.tree, bytes, "data"));
-    inputs.append(integer(frame.link.tree, 0));
-    inputs.append(member(frame.link.tree, bytes, "count"));
-    return frame.link.invoke(runtimeDecodeText, inputs);
+function join(frame: mut<Frame>, source: Source, type: TypeId, inputs: IdList<Expression>): ExpressionId {
+    if (is<SliceShape>(source.layout.shapes.at(type))) return frame.link.invoke(runtimeJoinPart, inputs);
+    return method(frame.link.tree, "join", inputs);
 }
 
 // The smallest and the largest number of an integer type.
@@ -170,7 +166,7 @@ export function textCall(frame: mut<Frame>, source: Source, id: OperationId, tar
     if (operation.same(builtUnits)) return member(frame.link.tree, first, "length");
     if (operation.same(builtWidth)) return widthOf(frame.link.tree, first);
     if (operation.same(builtParse)) return parse(frame, source, target.type, first);
-    if (operation.same(builtFromBytes)) return fromBytes(frame, first);
+    if (operation.same(builtJoin)) return join(frame, source, target.type, inputs);
     if (operation.same(builtIsEmpty)) {
         const empty = text(frame.link.tree, "");
         return binary(frame.link.tree, operatorEqual, first, empty);

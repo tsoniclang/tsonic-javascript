@@ -49,6 +49,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/table | the constructor of the interface values of one class, with its table: the functions of the class and its release | how an interface value is made and read: that is `emit/view` |
 | emit/call | calls, inputs, results, the operations of a resource | the operations of lists and texts |
 | emit/list | the operations of a list ([values.md](values.md), section 1) | how a list is released |
+| emit/slice | a slice of the whole and of a part ([values.md](values.md), section 2) | the place of an element: `emit/place` |
 | emit/text | the operations of a text and of a position, and `Join` ([values.md](values.md), section 4) | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/releases | the lists of a body without the releases that do nothing: a number for each list, its first step, the rest, and whether one list is the end of another | when a list applies |

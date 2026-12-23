@@ -7,12 +7,13 @@ import type { Field } from "@core/layout";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
-import { ListShape } from "../layout/shape.js";
+import { ListShape, SliceShape } from "../layout/shape.js";
 import { concat, decimal } from "../platform/format.js";
 import { Element, Reference } from "../tree/expression.js";
+import { operatorAdd } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
 import { constantValue } from "./constant.js";
-import { type ExpressionId, integer, member, text } from "./expression.js";
+import { binary, type ExpressionId, integer, member, text } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Source } from "./source.js";
 import { untagged } from "./union.js";
@@ -138,17 +139,25 @@ function walk(frame: mut<Frame>, source: Source, place: Place, count: uint32): R
     return reached;
 }
 
-// The array with the elements. A list of bytes has it in a field.
+// The array with the elements. A slice and a list of bytes have it in a field.
 function elements(frame: mut<Frame>, source: Source, type: TypeId, object: ExpressionId): ExpressionId {
     const shape = source.layout.shapes.at(type);
-    return is<ListShape>(shape) && shape.packed ? member(frame.link.tree, object, "data") : object;
+    return is<SliceShape>(shape) || (is<ListShape>(shape) && shape.packed) ? member(frame.link.tree, object, "data") : object;
+}
+
+// The index in that array.
+function indexOf(frame: mut<Frame>, source: Source, step: ElementStep, type: TypeId, object: ExpressionId): ExpressionId {
+    const index = taken(frame, source, step.index);
+    if (!is<SliceShape>(source.layout.shapes.at(type))) return index;
+    const start = member(frame.link.tree, object, "start");
+    return binary(frame.link.tree, operatorAdd, start, index);
 }
 
 function follow(frame: mut<Frame>, source: Source, step: Step, type: TypeId, object: ExpressionId): ExpressionId {
     if (is<FieldStep>(step)) return member(frame.link.tree, object, fieldRow(source, type, step.position).name);
     if (is<ElementStep>(step)) {
         const base = elements(frame, source, type, object);
-        const index = taken(frame, source, step.index);
+        const index = indexOf(frame, source, step, type, object);
         return frame.link.tree.expressions.add(new Element(base, index));
     }
     if (is<ArmStep>(step)) return armValue(frame, source, type, step.type, object);
@@ -279,8 +288,9 @@ export function placeAddress(frame: mut<Frame>, source: Source, id: PlaceId): Ad
         return address;
     }
     if (is<ElementStep>(step)) {
-        const base = elements(frame, source, typeBefore(source, place, depth - 1), reached.value);
-        return new Address(base, taken(frame, source, step.index), null);
+        const type = typeBefore(source, place, depth - 1);
+        const base = elements(frame, source, type, reached.value);
+        return new Address(base, indexOf(frame, source, step, type, reached.value), null);
     }
     if (!is<FieldStep>(step)) return new Address(reached.value, null, "value");
     return new Address(reached.value, null, fieldRow(source, typeBefore(source, place, depth - 1), step.position).name);

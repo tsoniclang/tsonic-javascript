@@ -1,7 +1,7 @@
 import { IdList } from "@base/id-list";
 import type { BuiltInTarget } from "@core/call";
 import type { OperationId } from "@core/operation";
-import { type BuiltIn, builtAdd, builtClear, builtCount, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
+import { type BuiltIn, builtAdd, builtClear, builtCount, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut } from "@platform/core";
 import { ListShape } from "../layout/shape.js";
@@ -14,10 +14,13 @@ import { binary, type ExpressionId, integer, invoke, member, nothing } from "./e
 import type { Frame } from "./frame.js";
 import { copierOf } from "./helper.js";
 import { released, releaser } from "./release.js";
+import { countOf, sliceOf } from "./slice.js";
 import type { Source } from "./source.js";
 
 // Whether the operation uses the list or another input more than once.
-export function reusesList(operation: BuiltIn): boolean { return operation.same(builtRemove); }
+export function reusesList(operation: BuiltIn): boolean { return operation.same(builtRemove) || lends(operation); }
+
+function lends(operation: BuiltIn): boolean { return operation.same(builtPart) || operation.same(builtPartToChange); }
 
 function method(frame: mut<Frame>, list: ExpressionId, name: string, inputs: IdList<Expression>): ExpressionId {
     const callee = member(frame.link.tree, list, name);
@@ -67,7 +70,6 @@ function resize(frame: mut<Frame>, source: Source, element: TypeId, inputs: IdLi
 }
 
 function ofBytes(frame: mut<Frame>, operation: BuiltIn, inputs: IdList<Expression>): ExpressionId {
-    if (operation.same(builtCount)) return member(frame.link.tree, inputs.at(0), "count");
     if (operation.same(builtAdd)) return frame.link.invoke(runtimeAddByte, inputs);
     if (operation.same(builtPop)) return frame.link.invoke(runtimePopByte, inputs);
     if (operation.same(builtClear)) return frame.link.invoke(runtimeClearBytes, inputs);
@@ -76,16 +78,17 @@ function ofBytes(frame: mut<Frame>, operation: BuiltIn, inputs: IdList<Expressio
     throw new Error("Unknown operation of a list");
 }
 
-// The call of an operation of a list of this type, or null if nothing is left to do.
+// The call of an operation of an array, a list or a slice of this type, or null if nothing is left to do.
 export function listCall(frame: mut<Frame>, source: Source, id: OperationId, target: BuiltInTarget, inputs: IdList<Expression>): ExpressionId | null {
     const type = target.type;
     const operation: BuiltIn = target.operation;
+    if (lends(operation)) return sliceOf(frame, source, id, type, inputs);
+    if (operation.same(builtCount)) return countOf(frame, source, type, inputs.at(0));
     const shape = source.layout.shapes.at(type);
     if (!is<ListShape>(shape)) throw new Error("Expected a list");
     if (operation.same(builtRemove)) return remove(frame, source, id, shape.packed, inputs);
     if (shape.packed) return ofBytes(frame, operation, inputs);
     const list = inputs.at(0);
-    if (operation.same(builtCount)) return member(frame.link.tree, list, "length");
     if (operation.same(builtAdd)) {
         const added = others(inputs);
         return method(frame, list, "push", added);
