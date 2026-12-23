@@ -13,7 +13,7 @@ import { StandIn } from "./support/standin.mjs";
 // These tests use a stand-in for the functions that take descriptions. `npm.test.mjs` has the programs.
 
 mkdirSync(".temp", { recursive: true });
-const everything = { members: true, generics: true,
+const everything = { members: true, generics: true, results: true,
     names: [...support.names, "Slice", "uint8", "Unknown", "Task", "Error", "ImplicitlyCopyable", "[]"] };
 
 // A project with the packages of test/libraries/packages and the types of Node, and with a package `sample` of these types.
@@ -83,11 +83,13 @@ test("what the compiler cannot take today is omitted with what is missing", () =
         export declare function first<T>(value: T): T;
         export declare function wait(): Promise<void>;
         export declare function sum(list: number[]): number;
-        export declare function each(call: (index: number) => void): void;`;
-    const standin = given(sample(types, ["Box", "plain", "make", "use", "first", "wait", "sum", "each"], ["size"]), support);
-    assert.deepEqual(texts(standin), ["export declare function plain(text: string | null): float64;", "export declare function each(call: owned<(index: float64) => void>): void;"]);
+        export declare function each(call: (index: number) => void): void;
+        export declare function next(): () => string; export declare function after(name: string): () => string;`;
+    const standin = given(sample(types, ["Box", "plain", "make", "use", "first", "wait", "sum", "each", "next", "after"], ["size"]), support);
+    assert.deepEqual(texts(standin), ["export declare function plain(text: string | null): float64;", "export declare function each(call: owned<(index: float64) => void>): void;",
+        "export declare function next(): () => string;"]);
     assert.deepEqual(left(standin).sort(([a], [b]) => a < b ? -1 : 1), [
-        ["Box", null, "not supported yet: classes"], ["first", ["?"], "not supported yet: type parameters"], ["make", [], "not supported yet: Box"],
+        ["Box", null, "not supported yet: classes"], ["after", ["string"], "not supported yet: a function as the result"], ["first", ["?"], "not supported yet: type parameters"], ["make", [], "not supported yet: Box"],
         ["sum", ["list"], "not supported yet: Slice"], ["use", ["object", "string"], "not supported yet: Box"], ["wait", [], "not supported yet: Task"]]);
     assert.equal(standin.calls.some(([name]) => ["declareMember", "referTo", "stateContains"].includes(name)), false);
 });

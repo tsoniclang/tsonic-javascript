@@ -2,13 +2,13 @@ import { copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compileClient } from "@tsonic/host/build";
-import { target } from "../../scripts/target.mjs";
+import { target as backend } from "../../scripts/target.mjs";
 
 let client, loading;
 
 // Compiles the client once for a test process. A call that comes while this runs waits for it.
 export async function load() {
-    loading ??= compileClient("test/project/client.ts", { contracts: target.contracts, roots: ["src/index.ts"] });
+    loading ??= compileClient("test/project/client.ts", { contracts: backend.contracts, roots: ["src/index.ts"] });
     return client = await loading;
 }
 

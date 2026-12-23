@@ -163,6 +163,7 @@ An export that the library does not have is not an omission. Neither declared no
 | --- | --- | --- |
 | `members` | no | classes with their members, and the facts about them |
 | `generics` | no | functions with type parameters |
+| `results` | no | a function as the result of a function with inputs. The compiler takes it as something that holds a loan of an input, and a description cannot say that it holds none. |
 | `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned` | the names that the text of a declaration can use, besides the types that the answer declares |
 
 A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: Slice`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.

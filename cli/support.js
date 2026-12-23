@@ -4,6 +4,8 @@ export const support = {
     members: false,
     // Functions with type parameters.
     generics: false,
+    // Functions as the result of a function with inputs.
+    results: false,
     // What the text of a declaration can use besides the types of the answer.
     names: ["string", "float64", "boolean", "void", "never", "null", "owned"],
 };
@@ -21,7 +23,7 @@ const parametersOf = item => item.text.match(/^export declare class [\w$]+<([^>]
 const without = (needs, id, owner, name, inputs) => ({ id, owner, name, inputs, reason: "not supported yet: " + needs.join(", ") });
 
 // One module of the answer. `kept` has the ids of the classes that are declared, and `ids` gets everything that is.
-function reduced(row, { members, generics, names }, kept, ids) {
+function reduced(row, { members, generics, results, names }, kept, ids) {
     const refers = row.refers.filter(item => kept.has(item.id)), omitted = [];
     const known = new Set([...names, ...refers.map(item => item.name), ...row.items.filter(item => kept.has(item.id)).map(item => item.name)]);
     const missing = (texts, open) => [...new Set(texts.flatMap(namesIn))].filter(name => !known.has(name) && !open.includes(name));
@@ -29,7 +31,8 @@ function reduced(row, { members, generics, names }, kept, ids) {
     const takes = (item, owner, outer) => {
         const { id, name, inputs, open = [] } = item;
         const texts = inputs === undefined ? [item.text.slice(item.text.indexOf(": ") + 2)] : [...inputs.map(input => input.text), item.result.text];
-        const needs = [...(open.length > 0 && !generics ? ["type parameters"] : []), ...missing(texts, [...outer, ...open])];
+        const held = !results && inputs !== undefined && inputs.length > 0 && item.result.text.includes("=>");
+        const needs = [...(open.length > 0 && !generics ? ["type parameters"] : []), ...(held ? ["a function as the result"] : []), ...missing(texts, [...outer, ...open])];
         if (needs.length === 0) ids.add(id);
         else omitted.push(without(needs, id, owner, name, inputs?.map(input => [input]) ?? null));
         return needs.length === 0;
