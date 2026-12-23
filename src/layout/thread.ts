@@ -5,7 +5,7 @@ import { libraryAtomic, libraryMutex, libraryShared, libraryWeak } from "@names/
 import type { Program } from "@program/program";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
 class Counting implements ImplicitlyCopyable {
     readonly label: string;
@@ -56,7 +56,7 @@ export class Threads {
             const value = shape.value;
             if (value !== null) around.connect(value.position, type.position);
         }
-        else if (is<ClassShape>(shape)) this.fields(program, around, shape, type);
+        else if (is<ObjectShape>(shape)) this.fields(program, around, shape, type);
         else if (is<UnionShape>(shape)) {
             for (let position: uint32 = 0; position < shape.count; position += 1) {
                 around.connect(program.types.alternative(type, position).position, type.position);
@@ -75,9 +75,10 @@ export class Threads {
     }
 
     // The identity of a `@reference` class would be lost, and so would a loan in a field.
-    private fields(this: mut<Threads>, program: Program, around: mut<Graph>, shape: ClassShape, type: TypeId): void {
-        if (shape.layout.form.reference) this.bound.replace(type.position, 1);
-        const fields = shape.layout.fields;
+    private fields(this: mut<Threads>, program: Program, around: mut<Graph>, shape: ObjectShape, type: TypeId): void {
+        const form = shape.form;
+        if (form !== null && form.reference) this.bound.replace(type.position, 1);
+        const fields = shape.fields;
         for (let position: uint32 = 0; position < fields.count; position += 1) {
             const field = program.rows.fields.at(program.rows.pool.at(fields, position));
             if (field.content.owned()) around.connect(field.type.position, type.position);

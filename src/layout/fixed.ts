@@ -22,7 +22,7 @@ import { is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import { written } from "@program/order";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
 // outside the program, which may change only what the declared types let it change.
@@ -79,8 +79,8 @@ export class FixedTypes {
 
     private parts(this: mut<FixedTypes>, program: Program, shapes: Shapes, type: TypeId): void {
         const shape = shapes.at(type);
-        if (is<ClassShape>(shape)) {
-            const fields = shape.layout.fields;
+        if (is<ObjectShape>(shape)) {
+            const fields = shape.fields;
             for (let position: uint32 = 0; position < fields.count; position += 1) {
                 this.contain(type, program.rows.fields.at(program.rows.pool.at(fields, position)).type);
             }
@@ -215,8 +215,8 @@ function unique(shape: Shape): boolean {
 // Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
 function open(program: Program, shape: Shape): boolean {
     if (is<ArrayShape | ListShape | MapShape | SliceShape>(shape)) return true;
-    if (!is<ClassShape>(shape)) return false;
-    const fields = shape.layout.fields;
+    if (!is<ObjectShape>(shape)) return false;
+    const fields = shape.fields;
     for (let position: uint32 = 0; position < fields.count; position += 1) {
         if (!program.rows.fields.at(program.rows.pool.at(fields, position)).frozen) return true;
     }

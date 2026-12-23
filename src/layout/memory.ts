@@ -5,7 +5,7 @@ import type { Program } from "@program/program";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, ClassShape, formNull, formNumber, formObject, formString, FunctionShape, HandleShape, ListShape, MapShape, NumberShape, PlainShape, ResourceShape,
+import { ArrayShape, ObjectShape, formNull, formNumber, formObject, formString, FunctionShape, HandleShape, ListShape, MapShape, NumberShape, PlainShape, ResourceShape,
     type Shape, type Shapes, UnionShape, width } from "./shape.js";
 
 // The largest value beside the word of the lock.
@@ -79,7 +79,7 @@ export class SharedMemory {
         const shape = shapes.at(type);
         let size: uint32 | MemoryProblem = 0;
         if (is<NumberShape>(shape)) size = width(shape.domain) / 8;
-        else if (is<ClassShape>(shape)) size = this.fields(program, shapes, shape, depth);
+        else if (is<ObjectShape>(shape)) size = this.fields(program, shapes, shape, depth);
         else if (is<ArrayShape>(shape)) size = this.elements(program, shapes, shape, depth);
         else if (is<UnionShape>(shape)) size = this.arms(program, shapes, type, depth);
         else size = plain(shape);
@@ -87,10 +87,10 @@ export class SharedMemory {
         return size;
     }
 
-    private fields(this: mut<SharedMemory>, program: Program, shapes: Shapes, shape: ClassShape, depth: uint32): uint32 | MemoryProblem {
+    private fields(this: mut<SharedMemory>, program: Program, shapes: Shapes, shape: ObjectShape, depth: uint32): uint32 | MemoryProblem {
         let total: uint32 = 0;
-        for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-            const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position));
+        for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
+            const field = program.rows.fields.at(program.rows.pool.at(shape.fields, position));
             if (!field.content.owned()) return new HoldsLoan();
             const size = this.measure(program, shapes, field.type, depth + 1);
             if (!is<uint32>(size)) return size;

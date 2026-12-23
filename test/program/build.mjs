@@ -277,6 +277,11 @@ export class Program {
         }
         return client.record(this.builder, name);
     }
+    // A record type. Its fields stand in the order of their names.
+    shape(fields) {
+        for (const name of Object.keys(fields).sort()) client.field(this.builder, name, fields[name], mode.value, false);
+        return client.shape(this.builder);
+    }
     // A class with `@reference`.
     reference(name, fields) {
         client.byReference(this.builder, true);

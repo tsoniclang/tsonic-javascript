@@ -7,7 +7,7 @@ import type { Field } from "@core/layout";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
-import { ListShape, MapShape, SliceShape } from "../layout/shape.js";
+import { ListShape, MapShape, ObjectShape, SliceShape } from "../layout/shape.js";
 import { concat, decimal } from "../platform/format.js";
 import { Element, Reference } from "../tree/expression.js";
 import { operatorAdd } from "../tree/operator.js";
@@ -85,9 +85,9 @@ export function keyField(source: Source, type: TypeId, position: uint32): string
 }
 
 function written(source: Source, type: TypeId, name: string): boolean {
-    const layout = source.program.rows.classLayout(type);
-    if (layout === null) throw new Error("Expected a class");
-    for (let position: uint32 = 0; position < layout.fields.count; position += 1) {
+    const shape = source.layout.shapes.at(type);
+    if (!is<ObjectShape>(shape)) throw new Error("Expected an object with fields");
+    for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
         if (fieldRow(source, type, position).name === name) return true;
     }
     return false;

@@ -5,7 +5,7 @@ import { libraryShared, libraryWeak } from "@names/standard";
 import type { Program } from "@program/program";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, ResourceShape, UnionShape } from "../layout/shape.js";
+import { ArrayShape, ObjectShape, ResourceShape, UnionShape } from "../layout/shape.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild } from "../tree/expression.js";
 import { FunctionItem } from "../tree/module.js";
@@ -32,7 +32,7 @@ function same(layout: Layout, type: TypeId): boolean {
 // The function that copies a value which is not its own copy.
 function copier(link: mut<Link>, layout: Layout, type: TypeId): ExpressionId {
     const shape = layout.shapes.at(type);
-    if (is<ClassShape>(shape) || is<UnionShape>(shape) || is<ArrayShape>(shape)) {
+    if (is<ObjectShape>(shape) || is<UnionShape>(shape) || is<ArrayShape>(shape)) {
         const own = link.copy(type);
         return reference(link.tree, own);
     }
@@ -63,10 +63,10 @@ export function copied(link: mut<Link>, layout: Layout, type: TypeId, value: Exp
 }
 
 // A new object with the same fields. A loan in a field stays the same loan.
-function copyClass(link: mut<Link>, program: Program, layout: Layout, shape: ClassShape, value: ExpressionId): ExpressionId {
+function copyClass(link: mut<Link>, program: Program, layout: Layout, shape: ObjectShape, value: ExpressionId): ExpressionId {
     let fields = new IdList<FieldValue>();
-    for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-        const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position));
+    for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
+        const field = program.rows.fields.at(program.rows.pool.at(shape.fields, position));
         if (field.content.mutable()) throw new Error("A loan for change has no copy");
         const old = member(link.tree, value, field.name);
         const next = field.content.owned() ? copied(link, layout, field.type, old) : old;
@@ -103,7 +103,7 @@ function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: Type
     const shape = layout.shapes.at(type);
     let statements = new IdList<Statement>();
     let result = value;
-    if (is<ClassShape>(shape)) result = copyClass(link, program, layout, shape, value);
+    if (is<ObjectShape>(shape)) result = copyClass(link, program, layout, shape, value);
     else if (is<ArrayShape>(shape)) result = copied(link, layout, type, value);
     else if (is<UnionShape>(shape)) {
         for (let position: uint32 = 0; position < shape.count; position += 1) {

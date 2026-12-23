@@ -5,7 +5,7 @@ import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import type { Id } from "@base/id";
 import { Error, is, type uint32 } from "@platform/core";
-import { ClassShape, type Shapes, SliceShape } from "./shape.js";
+import { ObjectShape, type Shapes, SliceShape } from "./shape.js";
 
 export function stepAt(rows: BodyRows, place: Place, position: uint32): Step { return rows.steps.at(rows.pool.at(place.steps, position)); }
 
@@ -35,6 +35,6 @@ export function throughSlice(rows: BodyRows, shapes: Shapes, place: Place, rootT
 
 export function fieldAt(program: Program, shapes: Shapes, type: TypeId, position: uint32): Id<Field> {
     const shape = shapes.at(type);
-    if (!is<ClassShape>(shape)) throw new Error("Expected a class");
-    return program.rows.pool.at(shape.layout.fields, position);
+    if (!is<ObjectShape>(shape)) throw new Error("Expected a class");
+    return program.rows.pool.at(shape.fields, position);
 }

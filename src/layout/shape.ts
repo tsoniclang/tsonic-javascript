@@ -1,10 +1,11 @@
 import { Id } from "@base/id";
-import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
+import { ClassType, InterfaceType, LibraryType, Primitive, RecordType, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
 import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryMap,
     libraryMatch, libraryPosition, libraryRegExp, librarySet, librarySlice,
     libraryUnknown, NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
-import type { ClassLayout } from "@core/layout";
+import type { ClassForm, Field } from "@core/layout";
+import type { Run } from "@core/run";
 import { categoryHandle } from "@source/facts";
 import type { Program } from "@program/program";
 import { type Kind, kindAbsence, kindBoolean, kindEntry, kindString } from "@types/domains";
@@ -50,10 +51,22 @@ export class NumberShape implements ImplicitlyCopyable {
     constructor(domain: NumericDomain) { this.domain = domain; }
 }
 
-export class ClassShape implements ImplicitlyCopyable {
-    readonly layout: ClassLayout;
+// An object with fields that the program names: a class or a record type.
+export class ObjectShape implements ImplicitlyCopyable {
+    readonly fields: Run<Field>;
+    // Null for a record type.
+    readonly form: ClassForm | null;
 
-    constructor(layout: ClassLayout) { this.layout = layout; }
+    constructor(fields: Run<Field>, form: ClassForm | null) {
+        this.fields = fields;
+        this.form = form;
+    }
+
+    // The id that a target gave to the type of a library, or null.
+    external(): string | null {
+        const form = this.form;
+        return form === null ? null : form.external;
+    }
 }
 
 export class ArrayShape implements ImplicitlyCopyable {
@@ -137,7 +150,7 @@ export class UnionShape implements ImplicitlyCopyable {
     }
 }
 
-export type Shape = PlainShape | NumberShape | HandleShape | ClassShape | ArrayShape | ListShape | MapShape | SliceShape | FunctionShape | ViewShape
+export type Shape = PlainShape | NumberShape | HandleShape | ObjectShape | ArrayShape | ListShape | MapShape | SliceShape | FunctionShape | ViewShape
     | ResourceShape | UnionShape;
 
 function formOf(type: Type): Form {
@@ -226,11 +239,15 @@ function shapeOf(program: Program, type: TypeId): Shape | null {
     if (is<UnionType>(shape)) return new UnionShape(types.alternativeCount(type), ambiguous(types, type), nullable(types, type));
     if (is<Signature>(shape)) return new FunctionShape();
     if (is<InterfaceType>(shape)) return new ViewShape();
+    if (is<RecordType>(shape)) {
+        const record = program.rows.recordLayout(type);
+        return record === null ? null : new ObjectShape(record.fields, null);
+    }
     if (!is<ClassType>(shape)) return null;
     const layout = program.rows.classLayout(type);
     if (layout === null) return null;
     const category = layout.form.category;
-    return category !== null && category.same(categoryHandle) ? new HandleShape() : new ClassShape(layout);
+    return category !== null && category.same(categoryHandle) ? new HandleShape() : new ObjectShape(layout.fields, layout.form);
 }
 
 // The JavaScript form of each closed type of a program.

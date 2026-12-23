@@ -1,7 +1,7 @@
 import { IdList } from "@base/id-list";
 import type { TypeId } from "@types/type-rows";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
-import { ClassShape, formNull, formString, FunctionShape, HandleShape, ListShape, PlainShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
+import { ObjectShape, formNull, formString, FunctionShape, HandleShape, ListShape, PlainShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
 import { runtimeAwaitPromise, runtimeBytesFrom, runtimeBytesOfNumbers, runtimeCopyNumbers, runtimeCopyPart, runtimeErrorFrom, runtimePromiseOf, runtimeTextFrom } from "../runtime/catalog.js";
 import { type ConversionForm, convertBytes, convertData, convertError, convertFunction, convertList, convertNull, convertPromise, convertRest,
     type Conversions, convertSame, convertTask, convertText, convertUndefined, convertUnion, convertUnknown } from "../selection/conversion.js";
@@ -65,7 +65,7 @@ function belongs(shape: Shape, kind: ConversionForm): boolean {
     if (is<PlainShape>(shape)) return kind.same(convertText) && shape.form.same(formString);
     if (is<ListShape>(shape)) return kind.same(convertList) || (shape.packed && kind.same(convertBytes));
     if (is<FunctionShape>(shape)) return kind.same(convertFunction) || kind.same(convertRest);
-    if (is<ClassShape>(shape)) return kind.same(convertData);
+    if (is<ObjectShape>(shape)) return kind.same(convertData);
     return is<ResourceShape>(shape) && kind.same(convertError);
 }
 
