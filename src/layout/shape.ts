@@ -201,4 +201,15 @@ export class Shapes {
         const shape = rowAt(this.rows, type.position);
         return is<UnionShape>(shape) && shape.tagged;
     }
+
+    // Whether the value of this arm is in the field `value`. Absence has no object, and an arm that is a union with tags
+    // is the object itself.
+    encloses(union: TypeId, arm: TypeId): boolean {
+        return this.tagged(union) && !this.tagged(arm) && !this.form(arm).same(formNull);
+    }
+
+    nullable(type: TypeId): boolean {
+        const shape = this.at(type);
+        return is<UnionShape>(shape) ? shape.nullable : this.form(type).same(formNull);
+    }
 }

@@ -89,7 +89,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 
 An interface value was an object with the table as its prototype. Measured with Node 26.13.1: creating one took 90 ns, and with the table in a field 7 ns. A call takes 18 ns and 15 ns.
 
-**Unions.** The arms are told apart by `null` and `typeof` if every arm has a different form. Otherwise the union is `{ tag, value }`, and absence stays `null`. The tag is a small number that belongs to the arm type in the whole program, so a value that goes from one tagged union into another keeps its object. `Widen` adds the tag, or nothing if both unions have the same form. It can start from one arm, from a union with fewer arms, and from a loan for reading, which is the value. Taking an arm out of a tagged union reads `value`.
+**Unions.** The arms are told apart by `null` and `typeof` if every arm has a different form. Otherwise the union is `{ tag, value }`, and absence stays `null`. The tag is a small number that belongs to the arm type in the whole program, so a value that goes from one tagged union into another keeps its object. `Widen` gives a value the form of another type. It can start from one arm, from a union with fewer arms, from a union with more arms of which some are excluded by a test, and from a loan for reading, which is the value. If only the result has a tag, the arm is found first and its tag is added; an arm that the result does not have cannot be there and is not tested. If only the source has a tag, the result is `value.value`. If both have absence, it is `value !== null ? value.value : null`. If both have a tag, or neither, nothing is written. Taking an arm out of a tagged union reads `value`. Absence is `null` in both forms. In an instance of a generic function an arm can be a union itself: for `T | B` with `T = A | C` the arm has a tag as well and is the object of the whole union, and with `T = A | null` it is `value !== null ? value.value : null`. No loan for change can start at an arm that is a type parameter.
 
 **Types that nothing uses.** The type table of a program also has types of definitions that no function reaches: open types, and classes without a layout. Tables with one row for each type are filled once, in the order of the types, and skip them. They are never an error, and they add nothing to the output. Only the numbers of the tags can change with them.
 
@@ -169,7 +169,7 @@ A direct loan never goes into an address, because then its own node would need o
 | field | object | name |
 | element | array | index |
 | arm of a tagged union | the union object | `"value"` |
-| arm of an untagged union | as the place before it | |
+| absence, arm of an untagged union, arm that is a tagged union itself | as the place before it | |
 | value in a `Shared` or a guard | the runtime object | `"value"` |
 | referent of a loan with an address | its base | its key |
 | slot | an array with one element that holds the slot | `0` |
@@ -508,7 +508,8 @@ An expression has no limit, because a part of it gets a name (section 5).
 5. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
 6. **Modules.** `test/module.test.mjs`: exports, imports between modules, runtime files, and each limit with the largest depth that works and one more.
 7. **The interpreter of the frontend.** `test/evaluate.test.mjs` writes random bodies with every operation that the compiler can compute, and with scopes, owners, loops, handlers and finalizers. Each runs in `@evaluate/*` and, emitted, in Node. Events, values and faults must be equal. The test prints its seeds. `test/program/writer.mjs` writes the control and the owners, also for the test of the releases.
-8. **Size and speed.** The cost tests of the package and the compiler itself.
+8. **Unions.** `test/unions.test.mjs`: from every union of two classes, a text, a number and absence into every other one that has an arm of it, as an argument, a local, a field, an element, a capture, the result of a branch and the result of a function, and each of them as the type of a parameter `T` in `T | B`.
+9. **Size and speed.** The cost tests of the package and the compiler itself.
 
 After lowering exists, the tests of the previous backend run against the new one.
 

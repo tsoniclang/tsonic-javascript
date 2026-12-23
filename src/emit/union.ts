@@ -65,7 +65,24 @@ function tagged(tree: mut<Tree>, tag: uint32, value: ExpressionId): ExpressionId
 // Whether `widen` uses the value more than once.
 export function widensByArm(layout: Layout, operation: Widen): boolean {
     const from = layout.shapes.at(operation.from);
-    return is<UnionShape>(from) && !from.tagged && layout.shapes.tagged(operation.to);
+    if (!is<UnionShape>(from) || from.tagged === layout.shapes.tagged(operation.to)) return false;
+    return !from.tagged || (from.nullable && layout.shapes.nullable(operation.to));
+}
+
+// The value of a tagged union without its tag. The union is used twice if it can be absent.
+export function untagged(tree: mut<Tree>, value: ExpressionId, nullable: boolean): ExpressionId {
+    const inside = member(tree, value, "value");
+    if (!nullable) return inside;
+    const there = present(tree, value);
+    const nothing = tree.expressions.add(keywordNull);
+    return tree.expressions.add(new Choice(there, inside, nothing));
+}
+
+function contains(program: Program, type: TypeId, arm: TypeId): boolean {
+    for (let position: uint32 = 0; position < program.types.alternativeCount(type); position += 1) {
+        if (program.types.alternative(type, position).same(arm)) return true;
+    }
+    return false;
 }
 
 function widenArm(tree: mut<Tree>, layout: Layout, arm: TypeId, value: ExpressionId): ExpressionId {
@@ -80,16 +97,22 @@ export function inUnion(tree: mut<Tree>, layout: Layout, union: TypeId, arm: Typ
 }
 
 export function widen(tree: mut<Tree>, program: Program, layout: Layout, operation: Widen, value: ExpressionId): ExpressionId {
-    if (!layout.shapes.tagged(operation.to) || layout.shapes.tagged(operation.from)) return value;
+    const from = layout.shapes.tagged(operation.from);
+    if (from === layout.shapes.tagged(operation.to)) return value;
+    if (from) return untagged(tree, value, widensByArm(layout, operation));
     if (!widensByArm(layout, operation)) return widenArm(tree, layout, operation.from, value);
-    let position = program.types.alternativeCount(operation.from) - 1;
-    let result = widenArm(tree, layout, program.types.alternative(operation.from, position), value);
-    while (position !== 0) {
-        position -= 1;
-        const arm = program.types.alternative(operation.from, position);
-        const test = active(tree, layout, operation.from, value, arm);
+    let result: ExpressionId | null = null;
+    for (let position = program.types.alternativeCount(operation.from); position > 0; position -= 1) {
+        const arm = program.types.alternative(operation.from, position - 1);
+        if (!contains(program, operation.to, arm)) continue;
         const yes = widenArm(tree, layout, arm, value);
+        if (result === null) {
+            result = yes;
+            continue;
+        }
+        const test = active(tree, layout, operation.from, value, arm);
         result = tree.expressions.add(new Choice(test, yes, result));
     }
+    if (result === null) throw new Error("The unions have no arm in common");
     return result;
 }

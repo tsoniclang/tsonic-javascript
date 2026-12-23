@@ -9,12 +9,13 @@ import { Error } from "tsonic/resources";
 import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
 import { concat, decimal } from "../platform/format.js";
-import { Element } from "../tree/expression.js";
+import { Element, Reference } from "../tree/expression.js";
 import type { Tree } from "../tree/tree.js";
 import { constantValue } from "./constant.js";
 import { type ExpressionId, integer, member, text } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Source } from "./source.js";
+import { untagged } from "./union.js";
 
 // `base[key]` is the storage. The key is null if the loan graph knows it, because then it is not passed.
 export class Address implements ImplicitlyCopyable {
@@ -143,8 +144,16 @@ function follow(frame: mut<Frame>, source: Source, step: Step, type: TypeId, obj
         const index = taken(frame, source, step.index);
         return frame.link.tree.expressions.add(new Element(object, index));
     }
-    if (is<ArmStep>(step) && !source.layout.shapes.tagged(type)) return object;
+    if (is<ArmStep>(step)) return armValue(frame, source, type, step.type, object);
     return member(frame.link.tree, object, "value");
+}
+
+// Only a type parameter can be an arm that has absence itself. Then the object is used twice.
+function armValue(frame: mut<Frame>, source: Source, union: TypeId, arm: TypeId, object: ExpressionId): ExpressionId {
+    if (!source.layout.shapes.encloses(union, arm)) return object;
+    if (!source.layout.shapes.nullable(arm)) return member(frame.link.tree, object, "value");
+    const known = is<Reference>(frame.link.tree.expressions.at(object)) ? object : frame.keep(object, null);
+    return untagged(frame.link.tree, known, true);
 }
 
 // What the loan at this position refers to.

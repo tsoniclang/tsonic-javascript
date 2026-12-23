@@ -15,12 +15,12 @@ export function typeAfter(rows: BodyRows, place: Place, count: uint32, rootType:
     return count === 0 ? rootType : stepType(stepAt(rows, place, count - 1));
 }
 
-// The number of steps up to the storage that holds the place. An arm of an untagged union has the storage of the union.
+// The number of steps up to the storage that holds the place. An arm that is not in a field has the storage of the union.
 export function storageDepth(rows: BodyRows, shapes: Shapes, place: Place, rootType: TypeId): uint32 {
     let depth = place.steps.count;
     while (depth !== 0) {
         const step = stepAt(rows, place, depth - 1);
-        if (!is<ArmStep>(step) || shapes.tagged(typeAfter(rows, place, depth - 1, rootType))) return depth;
+        if (!is<ArmStep>(step) || shapes.encloses(typeAfter(rows, place, depth - 1, rootType), step.type)) return depth;
         depth -= 1;
     }
     return depth;
