@@ -1,5 +1,5 @@
 import { Uint32Vector } from "@base/uint32-vector";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import { appendRow, createList, type List, rowAt } from "@platform/list";
 import { Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 
@@ -86,7 +86,6 @@ export class Conversions {
         this.ends = new Uint32Vector(0xffff_ffff);
     }
 
-    count(): uint32 { return rowCount(this.rows); }
     at(position: uint32): Conversion { return rowAt(this.rows, position); }
 
     // The conversion after this one and its parts.

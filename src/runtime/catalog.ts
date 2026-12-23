@@ -9,8 +9,6 @@ class RuntimeFile implements ImplicitlyCopyable {
         this.name = name;
         this.needs = needs;
     }
-
-    same(other: RuntimeFile): boolean { return this.name === other.name; }
 }
 
 class RuntimeFunction implements ImplicitlyCopyable {

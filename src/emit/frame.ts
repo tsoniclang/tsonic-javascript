@@ -157,9 +157,6 @@ export class Frame {
     // The open expressions of this block.
     pending(): uint32 { return this.open.count() - this.base(); }
 
-    // Whether this block has no statement yet.
-    bare(): boolean { return this.statements.count() === this.starts.at(this.starts.count() - 1); }
-
     pop(this: mut<Frame>): ExpressionId {
         const height = this.heights.pop();
         if (height > this.height) this.height = height;

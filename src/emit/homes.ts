@@ -129,7 +129,7 @@ export class Homes {
         leaving(source, exits, levels, uses);
         this.releases(source, levels, uses);
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(code, levels, position)) this.starts.replace(position, 1);
-        this.pass(source, levels);
+        this.pass(source);
         const late = delayed(code, outline, this.literals);
         for (let position: uint32 = 0; position < slots; position += 1) {
             if (!isResult(code.body.rows.slots.at(new Id<Slot>(position)))) continue;
@@ -150,7 +150,7 @@ export class Homes {
     }
 
     // Looks for slots without a name that only pass their value on to one that is declared behind them.
-    private pass(this: mut<Homes>, source: Source, levels: Levels): void {
+    private pass(this: mut<Homes>, source: Source): void {
         const rows: borrow<BodyRows> = source.code.body.rows;
         for (let position: uint32 = 0; position < rows.slots.count(); position += 1) {
             const id = new Id<Slot>(position);
