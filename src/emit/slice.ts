@@ -1,14 +1,14 @@
 import { IdList } from "@base/id-list";
 import type { OperationId } from "@core/operation";
 import type { TypeId } from "@types/type-rows";
-import { is, type mut } from "@platform/core";
+import { type ImplicitlyCopyable, is, type mut } from "@platform/core";
 import { ArrayShape, ListShape, SliceShape } from "../layout/shape.js";
 import { runtimeCheckPart } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { operatorAdd, operatorSubtract } from "../tree/operator.js";
 import { Evaluate } from "../tree/statement.js";
 import { binary, type ExpressionId, integer, member, object } from "./expression.js";
-import type { Frame } from "./frame.js";
+import type { FaultSite, Frame } from "./frame.js";
 import { faultSite, type Source } from "./source.js";
 
 // The number of elements of an array, a list or a slice.
@@ -27,28 +27,62 @@ function view(frame: mut<Frame>, data: ExpressionId, start: ExpressionId, count:
     return object(frame.link.tree, fields);
 }
 
+// The elements of an array, a list or a slice. They are in `data` from `start` on, or from its beginning if that is null.
+// The value is a name already.
+export class Whole implements ImplicitlyCopyable {
+    private readonly data: ExpressionId;
+    private readonly start: ExpressionId | null;
+    private readonly count: ExpressionId;
+
+    constructor(frame: mut<Frame>, source: Source, type: TypeId, value: ExpressionId) {
+        const shape = source.layout.shapes.at(type);
+        const sliced = is<SliceShape>(shape);
+        this.data = sliced || (is<ListShape>(shape) && shape.packed) ? member(frame.link.tree, value, "data") : value;
+        this.start = sliced ? member(frame.link.tree, value, "start") : null;
+        this.count = countOf(frame, source, type, value);
+    }
+
+    // Fails if a part from one position up to the other is not inside.
+    check(frame: mut<Frame>, from: ExpressionId, to: ExpressionId, site: FaultSite): void {
+        let inputs = new IdList<Expression>();
+        inputs.append(this.count);
+        inputs.append(from);
+        inputs.append(to);
+        frame.locate(inputs, site);
+        const checked = frame.link.invoke(runtimeCheckPart, inputs);
+        frame.statement(new Evaluate(checked));
+    }
+
+    // The first elements.
+    before(frame: mut<Frame>, count: ExpressionId): ExpressionId {
+        const start = this.start ?? integer(frame.link.tree, 0);
+        return view(frame, this.data, start, count);
+    }
+
+    // The elements from one position up to the other. Without it, up to the end.
+    after(frame: mut<Frame>, from: ExpressionId, to: ExpressionId | null): ExpressionId {
+        const base = this.start;
+        const start = base === null ? from : binary(frame.link.tree, operatorAdd, base, from);
+        const left = binary(frame.link.tree, operatorSubtract, to ?? this.count, from);
+        return view(frame, this.data, start, left);
+    }
+
+    all(frame: mut<Frame>): ExpressionId { return this.before(frame, this.count); }
+}
+
 // The whole, or the part from the second input up to the third one. The inputs are names already.
 export function sliceOf(frame: mut<Frame>, source: Source, id: OperationId, type: TypeId, inputs: IdList<Expression>): ExpressionId {
     const value = inputs.at(0);
-    const shape = source.layout.shapes.at(type);
-    const sliced = is<SliceShape>(shape);
-    if (sliced && inputs.count() === 1) return value;
-    const data = sliced || (is<ListShape>(shape) && shape.packed) ? member(frame.link.tree, value, "data") : value;
-    const count = countOf(frame, source, type, value);
-    const zero = integer(frame.link.tree, 0);
-    if (inputs.count() === 1) return view(frame, data, zero, count);
+    if (inputs.count() === 1 && is<SliceShape>(source.layout.shapes.at(type))) return value;
+    const whole = new Whole(frame, source, type, value);
+    if (inputs.count() === 1) return whole.all(frame);
     const from = inputs.at(1);
-    const open = inputs.count() === 2;
-    let checked = new IdList<Expression>();
-    checked.append(count);
-    checked.append(open ? zero : from);
-    checked.append(open ? from : inputs.at(2));
     const site = faultSite(source, id, "Slice");
-    frame.locate(checked, site);
-    const check = frame.link.invoke(runtimeCheckPart, checked);
-    frame.statement(new Evaluate(check));
-    const base = sliced ? member(frame.link.tree, value, "start") : zero;
-    const start = sliced ? binary(frame.link.tree, operatorAdd, base, from) : from;
-    const left = binary(frame.link.tree, operatorSubtract, open ? count : inputs.at(2), from);
-    return view(frame, data, start, left);
+    if (inputs.count() === 2) {
+        const zero = integer(frame.link.tree, 0);
+        whole.check(frame, zero, from, site);
+        return whole.after(frame, from, null);
+    }
+    whole.check(frame, from, inputs.at(2), site);
+    return whole.after(frame, from, inputs.at(2));
 }

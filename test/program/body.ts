@@ -19,7 +19,7 @@ import { Borrow, Copy, Move, Pin, Unpin, Write } from "@core/transfer";
 import { always, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, ReleaseList, type ReleaseListId,
     type ReleaseStep, ScopeExit } from "@core/release";
 import { Run } from "@core/run";
-import { Facts, OperationFacts, Verified, WaysOut } from "@core/verified";
+import { Facts, OperationFacts, Verified } from "@core/verified";
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, popRow } from "@platform/list";
 import type { Node } from "@syntax/node";
@@ -413,7 +413,7 @@ function way(name: string): EdgeWay {
 }
 export function exit(draft: mut<Draft>, mark: uint32, operation: uint32, name: string, releases: uint32): void {
     const edge = new Edge(new Id<OperationRow>(operation), way(name));
-    draft.exits.append(draft.facts.exits.add(new ScopeExit(new Id<ScopeMark>(mark), edge, listAt(releases), false)));
+    draft.exits.append(draft.facts.exits.add(new ScopeExit(new Id<ScopeMark>(mark), edge, listAt(releases))));
 }
 // All exits of the next scope are there. The first one is the root scope.
 export function exits(draft: mut<Draft>): void {
@@ -445,7 +445,7 @@ export function operationFacts(draft: mut<Draft>, previous: uint32): void {
 export function plainFacts(facts: mut<Facts>, rows: BodyRows): void {
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
-    while (facts.operations.count() < rows.operations.count()) facts.operations.append(new OperationFacts(new WaysOut(true, true, false), null, live, continuations));
+    while (facts.operations.count() < rows.operations.count()) facts.operations.append(new OperationFacts(true, true, null, live, continuations));
     const exits = facts.pool.run(new IdList<ScopeExit>());
     while (facts.scopes.count() < rows.scopes.count()) facts.scopes.append(exits);
 }
@@ -467,7 +467,7 @@ export function finish(draft: owned<Draft>, result: uint32): Verified {
     const continuations = facts.pool.run(new IdList<Continuation>());
     for (let position: uint32 = 0; position < draft.previous.count(); position += 1) {
         const previous = listAt(draft.previous.at(position));
-        facts.operations.append(new OperationFacts(new WaysOut(true, true, false), previous, live, continuations));
+        facts.operations.append(new OperationFacts(true, true, previous, live, continuations));
     }
     plainFacts(facts, body.rows);
     return new Verified(move(body), move(facts));

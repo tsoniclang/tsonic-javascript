@@ -107,10 +107,10 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         library.ts            a function of a library, and an object of plain data
         link.ts               bindings for what a module refers to
         list.ts               the operations of a list
-        parts.ts              a value that is taken apart: an object, an array, a list
+        parts.ts              a value that is taken apart: an object, an array, a list, and the halves of a split
         map.ts                the operations of a map and a set
         pattern.ts            patterns and matches
-        slice.ts              a slice of the whole and of a part
+        slice.ts              a slice of the whole, of a part and of what is before or after a position
         literal.ts            which objects are written as one literal
         memory.ts             load and store in shared memory
         module.ts             one output module

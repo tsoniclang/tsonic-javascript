@@ -271,6 +271,7 @@ export class Homes {
         let inputs = new Inputs();
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
+            if (source.spared(id)) continue;
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
             inputs.read(rows, operation);

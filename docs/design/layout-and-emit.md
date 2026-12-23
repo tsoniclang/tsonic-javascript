@@ -366,6 +366,8 @@ A conversion from a float to an integer up to 32 bits uses the same comparison, 
 - **A type whose objects never change** can have several owners for one object ([section 2](#2-values)). Then the rest is `xs.slice(2)`, and the object stays as it is. The parts of such an object are of such types too, so they need no copy. `leaveOut` never meets such an object: its elements have something to release, so they have one owner.
 - The rest of a `Uint8Array` is a list in memory of its own: `makeBytes(xs.slice(2))`.
 
+**`Split`** gives two slices of the same storage ([values.md](values.md), section 2). Nothing is copied. The position is checked as that of a slice, with "Split" as the operation of the error, and not at all if the frontend has proved it. A half that nothing reads is not made. The loan can have an address, and the value behind it is read after the position was computed. If the halves can change, the type of the source counts as changed, as for a part ([section 2](#2-values), fixed types).
+
 ## 6. Releases
 
 A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.

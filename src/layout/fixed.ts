@@ -10,6 +10,7 @@ import type { DeliveryKey, ExternalKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import { type Operand, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { isResult, type Slot, type SlotId } from "@core/slot";
+import { Split } from "@core/split";
 import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
@@ -119,6 +120,7 @@ export class FixedTypes {
                 if (operation.access.mutable()) this.change(program, shapes, body, operation.place);
             } else if (is<Compare>(operation)) this.compare(program, shapes, body, operation);
             else if (is<Call>(operation)) this.call(operation);
+            else if (is<Split>(operation)) this.split(body, operation);
         }
     }
 
@@ -127,6 +129,14 @@ export class FixedTypes {
         const target = call.target;
         if (!is<BuiltInTarget>(target) || !(target.operation.family.same(familyList) || target.operation.family.same(familyMap))) return;
         if (target.operation.inputs.at(0).same(mutablePassing)) this.changed.replace(target.type.position, 1);
+    }
+
+    // The halves are loans of the elements.
+    private split(this: mut<FixedTypes>, body: Body, split: Split): void {
+        const source = split.source;
+        if (!is<Id<Slot>>(source)) return;
+        const row = body.rows.slots.at(source);
+        if (row.content.mutable()) this.changed.replace(row.type.position, 1);
     }
 
     // The object that directly contains the storage of the place.

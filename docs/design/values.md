@@ -59,6 +59,8 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 | `row.slice(p, q)` | `checkPart(row.length, p, q, …);`, then `{ data: row, start: p, count: q - p }` |
 | a slice where a slice is wanted | the same object |
 | `part.slice(p, q)` | the same with `part.data`, `part.start + p` and `part.count` |
+| `const [low, high] = row.split(p)` | `checkPart(row.length, 0, p, …);`, then `low = { data: row, start: 0, count: p }` and `high = { data: row, start: p, count: row.length - p }` |
+| `part.split(p)` | the same with `part.data`, `part.start` and `part.count` |
 | `part.count` | `part.count` |
 | `part[i]` | `part.data[part.start + i]`, after the check of `i` against `part.count` |
 | `parts.join(b)` | `joinPart(parts, b)` |

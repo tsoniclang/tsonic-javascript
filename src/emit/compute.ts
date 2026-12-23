@@ -49,7 +49,7 @@ function test(frame: mut<Frame>, source: Source, operation: Test): ExpressionId 
     const arms = operation.arms;
     if (arms.count === 0 || !is<UnionShape>(source.layout.shapes.at(union))) {
         const root = place.root;
-        // A place that is only read has no effect. A nested value is computed here.
+        // The answer is known. A nested value is computed here.
         if (is<Id<Slot>>(root) && source.nested(root) && !frame.stable(value)) frame.statement(new Evaluate(value));
         return frame.link.tree.expressions.add(new TruthLiteral(names(source, operation, union)));
     }

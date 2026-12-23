@@ -23,7 +23,7 @@ import type { Homes } from "./homes.js";
 import { listCall, reusesList } from "./list.js";
 import { mapCall, newMap } from "./map.js";
 import { patternCall } from "./pattern.js";
-import { Address, content, handed, incoming, slotAddress, Stored, taken } from "./place.js";
+import { Address, behind, handed, incoming, Stored } from "./place.js";
 import { give } from "./result.js";
 import { share, upgrade } from "./shared.js";
 import { faultSite, type Source } from "./source.js";
@@ -94,14 +94,6 @@ function add(inputs: mut<IdList<Expression>>, value: Stored): void {
     inputs.append(value.value);
     const key = value.key;
     if (key !== null) inputs.append(key);
-}
-
-// What the call is made with: a function, an interface value or the receiver of an operation. It can be behind a loan with an
-// address.
-function behind(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
-    if (!is<Id<Slot>>(value) || !source.addressed(value)) return taken(frame, source, value);
-    const address = slotAddress(frame, source, value);
-    return content(frame.link.tree, address);
 }
 
 // The function, before the inputs are read.

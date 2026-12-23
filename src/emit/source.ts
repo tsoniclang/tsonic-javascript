@@ -123,6 +123,9 @@ export class Source {
         return this.nesting.nests(id) && !this.pin(id) && this.named(id) === null && this.captured.at(id.position) === 0 && this.kept.at(id.position) === 0;
     }
 
+    // Whether nobody uses what the operation computes. The output has nothing for it.
+    spared(id: OperationId): boolean { return this.nesting.spares(id); }
+
     // Whether a closure takes the loan in the temporary. Then it uses the place itself, and there is no variable.
     lent(id: SlotId): boolean { return this.captured.at(id.position) !== 0; }
     // The place that a loan only names, or null. Such a loan has no variable either.
