@@ -174,6 +174,8 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | Value | From the library | To the library |
 | --- | --- | --- |
 | list | `value.slice()`, or `value.map(item => …)` if the elements change | the same, for a slice `v.data.slice(v.start, v.start + v.count)` |
+| list of `T`, if `T` is `uint8` | `bytesOfNumbers(value)`. The library has an array of numbers and the program the storage of bytes. | `copyNumbers(v.data, 0, v.count)`, for a slice with its start and end |
+| value of type `T` | the value itself, in both directions. The library got it from the program and knows nothing about it. | |
 | bytes | `bytesFrom(value)`, a list of `uint8` with a copy | `copyPart(v.data, 0, v.count)`, for a slice `copyPart(v.data, v.start, v.start + v.count)` |
 | plain data | does not occur | a function of the module for each class, below |
 | task | `awaitPromise(value, receive)` | `promiseOf(value, give)`, each with an arrow that converts the result, or `null` |

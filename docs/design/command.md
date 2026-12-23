@@ -161,14 +161,16 @@ An export that the library does not have is not an omission. Neither declared no
 
 | Field | Today | Meaning |
 | --- | --- | --- |
-| `generics` | no | functions and classes with type parameters |
+| `classes` | no | classes with type parameters. The frontend refuses them too ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 7). |
 | `data` | no | plain data with parts that are not copied, and a list of values for a field |
 | `results` | no | a function as the result of a function with inputs. The compiler takes it as something that holds a loan of an input, and a description cannot say that it holds none. |
 | `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned`, `Slice`, `uint8`, `[]`, `Error`, `Task` | the names that the text of a declaration can use, besides the types that the answer declares |
 
 A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: Unknown`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
 
-**Classes.** A class with type parameters is left out like a function with them. The compiler copies plain data field by field, so today each field has to be a value that it can copy. From this follows:
+**Type parameters of functions** are declared as they are. A program chooses the types, and each choice is checked like a declaration with the types written out. The frontend refuses a type with a loan or with something to release. A function as a `T` is refused too, because the types of a package do not say whether the library calls it.
+
+**Classes.** A class with type parameters is left out. The compiler copies plain data field by field, so today each field has to be a value that it can copy. From this follows:
 
 - An optional field that cannot be declared is left out alone, and the output never passes it.
 - A required field that cannot be declared leaves the whole class out, because no object can be made without it. What uses the class is left out then too, and this is repeated until nothing changes.
@@ -217,7 +219,7 @@ A native file gets the values of the program as they are ([embedding](https://gi
 
 | Missing | What happens now |
 | --- | --- |
-| functions and classes with type parameters, `Unknown`, plain data with a list or a function in it | `support.js` leaves them out with a reason (section 7) |
+| classes with type parameters, `Unknown`, plain data with a list or a function in it | `support.js` leaves them out with a reason (section 7) |
 | `addForm` (LINK08) | A module with a file for `js` and one for all targets is an error of the command. If the command took one of the two, nobody would compare them. |
 | `useAmbient` | `ambient` with a name in it is an error of the command, which names it |
 

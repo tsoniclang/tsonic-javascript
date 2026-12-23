@@ -2,7 +2,7 @@ import { IdList } from "@base/id-list";
 import type { TypeId } from "@types/type-rows";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { ClassShape, formNull, formString, FunctionShape, HandleShape, ListShape, PlainShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
-import { runtimeAwaitPromise, runtimeBytesFrom, runtimeCopyPart, runtimeErrorFrom, runtimePromiseOf, runtimeTextFrom } from "../runtime/catalog.js";
+import { runtimeAwaitPromise, runtimeBytesFrom, runtimeBytesOfNumbers, runtimeCopyNumbers, runtimeCopyPart, runtimeErrorFrom, runtimePromiseOf, runtimeTextFrom } from "../runtime/catalog.js";
 import { type ConversionForm, convertBytes, convertData, convertError, convertFunction, convertList, convertNull, convertPromise, convertRest,
     type Conversions, convertSame, convertTask, convertText, convertUndefined, convertUnion } from "../selection/conversion.js";
 import { Binding } from "../tree/binding.js";
@@ -52,9 +52,15 @@ function inner(link: Link, types: Closed, way: Passage): Passage {
     return new Passage(way.at + 1, types.program.types.argument(way.type, 0), way.taking);
 }
 
+// Whether the value has the storage of bytes. For a library it is bytes, or a list of a type that is `uint8` here.
+function packed(shape: Shape): boolean {
+    if (is<SliceShape>(shape)) return shape.packed;
+    return is<ListShape>(shape) && shape.packed;
+}
+
 function belongs(shape: Shape, kind: ConversionForm): boolean {
     if (is<PlainShape>(shape)) return kind.same(convertText) && shape.form.same(formString);
-    if (is<ListShape>(shape)) return kind.same(shape.packed ? convertBytes : convertList);
+    if (is<ListShape>(shape)) return kind.same(convertList) || (shape.packed && kind.same(convertBytes));
     if (is<FunctionShape>(shape)) return kind.same(convertFunction) || kind.same(convertRest);
     if (is<ClassShape>(shape)) return kind.same(convertData);
     return is<ResourceShape>(shape) && kind.same(convertError);
@@ -113,8 +119,9 @@ function single(link: Link, types: Closed, way: Passage): boolean {
     if (!changes(link, types, way)) return true;
     const kind = kindOf(link, way);
     if (kind.same(convertNull) || kind.same(convertUndefined)) return !changes(link, types, inner(link, types, way));
-    if (kind.same(convertBytes)) return way.taking;
-    if (kind.same(convertList)) return !is<SliceShape>(types.layout.shapes.at(way.type));
+    const shape = types.layout.shapes.at(way.type);
+    if (kind.same(convertBytes) || (kind.same(convertList) && packed(shape))) return way.taking;
+    if (kind.same(convertList)) return !is<SliceShape>(shape);
     return !kind.same(convertUnion) && !kind.same(convertFunction) && !kind.same(convertRest);
 }
 
@@ -164,13 +171,14 @@ function listed(link: mut<Link>, types: Closed, way: Passage, value: ExpressionI
 }
 
 function bytes(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
-    if (way.taking) return link.invoke1(runtimeBytesFrom, value);
+    const plain = kindOf(link, way).same(convertBytes);
+    if (way.taking) return link.invoke1(plain ? runtimeBytesFrom : runtimeBytesOfNumbers, value);
     const ends = bounds(link, value, is<SliceShape>(types.layout.shapes.at(way.type)));
     let inputs = new IdList<Expression>();
     inputs.append(member(link.tree, value, "data"));
     inputs.append(ends.at(0));
     inputs.append(ends.at(1));
-    return link.invoke(runtimeCopyPart, inputs);
+    return link.invoke(plain ? runtimeCopyPart : runtimeCopyNumbers, inputs);
 }
 
 // A promise as something to wait for, or a task as a promise.
@@ -184,14 +192,14 @@ function later(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId
 }
 
 // Whether a value of a library belongs to this type of a union. An object of the library is what nothing else is.
-function recognized(link: mut<Link>, types: Closed, arm: TypeId, value: ExpressionId): ExpressionId {
-    const shape = types.layout.shapes.at(arm);
-    if (is<ListShape>(shape) && !shape.packed) return intrinsic1(link.tree, intrinsicIsArray, value);
+function recognized(link: mut<Link>, types: Closed, part: Passage, value: ExpressionId): ExpressionId {
+    const shape = types.layout.shapes.at(part.type);
+    if (is<ListShape>(shape) && kindOf(link, part).same(convertList)) return intrinsic1(link.tree, intrinsicIsArray, value);
     if (is<ListShape>(shape) || is<ResourceShape>(shape)) {
         const wanted: ExpressionId = link.tree.expressions.add(is<ListShape>(shape) ? intrinsicUint8Array : intrinsicError);
         return binary(link.tree, operatorInstance, value, wanted);
     }
-    return typed(link, types, arm, value);
+    return typed(link, types, part.type, value);
 }
 
 // typeof value === "string"
@@ -242,7 +250,7 @@ function chosen(link: mut<Link>, types: Closed, way: Passage, value: ExpressionI
         if (types.layout.shapes.form(arm).same(formNull) || (last !== null && last.same(arm))) continue;
         const part = partOf(link, types, way, arm);
         if (last === null && !changes(link, types, part)) continue;
-        const test = way.taking ? recognized(link, types, arm, value) : selected(link, types, way.type, arm, value);
+        const test = way.taking ? recognized(link, types, part, value) : selected(link, types, way.type, arm, value);
         const yes = carried(link, types, part, way.type, payload);
         result = link.tree.expressions.add(new Choice(test, yes, result));
     }
@@ -293,8 +301,8 @@ export function converted(link: mut<Link>, types: Closed, way: Passage, value: E
     if (kind.same(convertFunction) || kind.same(convertRest)) return between(link, types, way, value);
     if (kind.same(convertUnion)) return chosen(link, types, way, value);
     if (kind.same(convertNull) || kind.same(convertUndefined)) return optional(link, types, way, value);
+    if (kind.same(convertBytes) || (kind.same(convertList) && packed(types.layout.shapes.at(way.type)))) return bytes(link, types, way, value);
     if (kind.same(convertList)) return listed(link, types, way, value);
-    if (kind.same(convertBytes)) return bytes(link, types, way, value);
     if (kind.same(convertTask) || kind.same(convertPromise)) return later(link, types, way, value);
     if (!kind.same(convertData)) return link.invoke1(kind.same(convertText) ? runtimeTextFrom : runtimeErrorFrom, value);
     const target = link.object(way.type);

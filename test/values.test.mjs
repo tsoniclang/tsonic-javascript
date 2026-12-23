@@ -283,7 +283,7 @@ class Child {
     close() { this.closed = true; this.consumer = null; }
     settle(ok, value) { const { consumer } = this; this.consumer = null; consumer({ ok, value }); }
 }
-const item = value => ({ ok: true, value: { done: false, value } }), end = { ok: true, value: { done: true, value: null } };
+const item = value => ({ ok: true, value: new Item(value) }), end = { ok: true, value: { done: true, value: null } };
 
 test("a sequence runs its body only when somebody asks", async () => {
     const events = [], child = new Child(), sequence = startSequence((function* () {

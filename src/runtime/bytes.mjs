@@ -45,3 +45,7 @@ export function copyPart(data, start, end) { return new Uint8Array(data.subarray
 
 // A list with a copy of the bytes that a library gives.
 export function bytesFrom(data) { return makeBytes(copyPart(data, 0, data.length)); }
+
+// The same for a library that has a list of any type. It knows an array of numbers and no bytes.
+export function copyNumbers(data, start, end) { return Array.from(data.subarray(start, end)); }
+export function bytesOfNumbers(list) { return makeBytes(Uint8Array.from(list)); }

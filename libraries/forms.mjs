@@ -79,6 +79,8 @@ export class Forms {
         if (kinds.includes("type")) return refuse("a union with a type parameter");
         if (forms.some(form => form.made)) return refuse("a union with a class");
         if (kinds.includes("unknown") || kinds.includes("promise")) return refuse("a union with a type that cannot be told apart");
+        const open = forms.some(({ convert }) => convert.kind === "list" && convert.of.kind === "type");
+        if (kinds.includes("bytes") && open) return refuse("a union of bytes and a list that can be bytes");
         if (new Set(kinds.map(kind => kind === "error" ? "object" : kind)).size !== kinds.length) return refuse("a union of types that cannot be told apart");
         const sorted = forms.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
         return { text: sorted.map(grouped).join(" | "), kind: "union", convert: { kind: "union", of: sorted.map(form => ({ test: form.kind, form: form.convert })) },

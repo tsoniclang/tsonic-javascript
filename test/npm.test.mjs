@@ -241,6 +241,49 @@ test("a program waits for a promise of a library, and a library for a task", () 
     `);
 });
 
+const generic = {
+    types: `export declare function first<T>(list: T[]): T | undefined;
+        export declare function same<T>(value: T): T;
+        export declare function groups<T>(list: T[], size: number): T[][];
+        export declare function after<T>(ms: number, value: T): Promise<T>;
+        export declare function either<T>(list: T[], whole: boolean): T[] | string;`,
+    code: `export const seen = [];
+        export const first = list => list[0];
+        export const same = value => { seen.push(value); return value; };
+        export const groups = (list, size) => { const made = []; while (list.length > 0) made.push(list.splice(0, size)); return made; };
+        export const after = (ms, value) => new Promise(resolve => setTimeout(resolve, ms, value));
+        export const either = (list, whole) => whole ? list : "none";`,
+};
+
+test("a program chooses the types of a function of a library", () => {
+    const output = built({ generic }, `
+        import { after, either, first, groups, same } from "generic";
+        export function wide(): string { let list: int64[] = [1, 2, 3]; const all = groups(list, 2); list.add(4); return \`\${all.count}\${all[1][0]}\`; }
+        export function one(empty: boolean): string { let list: string[] = []; if (!empty) list.add("x"); return first(list) ?? "none"; }
+        export function whole(): string { const big: int64 = 5; const flag: boolean = same(true); return \`\${same(big)}\${flag}\${same("text")}\`; }
+        export function bytes(): string {
+            const list: uint8[] = [1, 2, 3, 4, 5];
+            const all = groups(list, 2);
+            const part = groups(list.slice(1, 3), 2);
+            const back = either(list, true);
+            const size: uint32 = is<string>(back) ? 0 : back.count;
+            return \`\${all.count}\${all[0].count}\${all[2][0]} \${part[0].count}\${part[0][1]} \${size}\${first(list) ?? 9}\`;
+        }
+        export function text(): string { const list: uint8[] = [1]; const back = either(list, false); return is<string>(back) ? back : "list"; }
+        export async function later(): Task<int32> { const seven: int32 = 7; return (await after(1, seven)) + 1; }
+    `, ["wide", "one", "whole", "bytes", "text", "later"]);
+    exercise(output, `
+        import { seen } from "generic";
+        assert.equal(api.wide(), "23");
+        assert.deepEqual([api.one(false), api.one(true)], ["x", "none"]);
+        assert.equal(api.whole(), "5truetext"); assert.deepEqual(seen, [true, 5n, "text"]);
+        assert.equal(api.bytes(), "325 23 51"); assert.equal(api.text(), "none");
+        assert.deepEqual(await new Promise(resolve => api.later().take(resolve)), { ok: true, value: 8 });
+    `);
+    // The types do not say whether the library calls a function that is a T.
+    built({ generic }, 'import { same } from "generic"; export function main(): void { const call = same<() => void>(() => { }); }', null, { reject: /LINK10 "same"/ });
+});
+
 test("what plain data and a slice cannot say is refused with its reason", () => {
     const refused = (source, reject) => built({ shapes }, source, null, { reject });
     refused('import { maybe } from "shapes"; export function main(): void { maybe(null); }', /LINK10 "maybe" .*can be null/);
@@ -261,6 +304,18 @@ test("a text and bytes mean their own part of a union, also if another part take
     refused('const list: string[] = ["a"]; write(list);', /LINK10|CALL0\d/);
     // The second signature is not the one that TypeScript takes.
     refused('const list: string[] = ["a"]; either(list);', /LINK10 "either"/);
+});
+
+test("a whole text belongs to the first signature that takes any text", () => {
+    const made = types => ({ sample: { types, code: "export const f = value => value.length;" } });
+    const [any, own] = ["export declare function f(x: string | Iterable<string>): number;", "export declare function f(x: string): string;"];
+    const source = 'import { f } from "sample"; export function count(): float64 { return f("abc"); }';
+    exercise(built(made(any + own), source, ["count"]), "assert.equal(api.count(), 3);");
+    // Here the first signature takes the text too, but no declaration has it. The second one is not what TypeScript takes.
+    for (const first of ["Iterable<string>", '"b" | Iterable<string>', "`a${string}` | Iterable<string>"]) {
+        const text = 'import { f } from "sample"; export function main(): void { const value = f("abc"); }';
+        built(made("export declare function f(x: " + first + "): number;" + own), text, null, { reject: /LINK10 "f"/ });
+    }
 });
 
 // A-447. Functions of a program cannot be given to a library yet, so only the choice of the signature is tested.

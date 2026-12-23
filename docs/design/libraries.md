@@ -67,7 +67,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | object that has only fields | a class of the category `value` | a handle with a function to read each field |
 | `A & B` of objects | as one object with the members of both | the same |
 | function with one signature | `owned<(x: string) => void>` | a function |
-| union | one signature for each part | a union, if the parts can be told apart: text, number, truth value, bytes, list, function, one kind of object without a constructor signature |
+| union | one signature for each part | a union, if the parts can be told apart: text, number, truth value, bytes, list, function, one kind of object without a constructor signature. Bytes and a list of a type parameter cannot, because the parameter can be `uint8`. |
 | type parameter without a bound, or with `{}` | the type parameter | the type parameter |
 | type parameter of a function with another bound | the bound | the bound |
 | type parameter of a class with another bound | left out | the bound |
@@ -127,7 +127,9 @@ If the kinds are not known, the first six are in the list. `null` is there if th
 
 **A type without a form beside one with a form.** An input of one signature can be `string | Iterable<…>`. A text is passed as a text, whatever other part of the union it also fits, so `text` is no kind of the other parts then. The same holds for `number` and `truth`. It holds for `list` only if no later signature takes this number of inputs: the program can have a list that only the part without a form takes, and it must not reach a later signature. **Example:** `writeFile` of `fs/promises` takes `string | Uint8Array | Iterable<string | Uint8Array>`. Without this rule every call with a text would be refused.
 
-**`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan.
+**`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan. For an input that the result names as its origin it is `result`.
+
+**The origin of a `T`.** The frontend asks which inputs a result with an open type can come from, because a `T` of a program can hold a loan. So the text of such a result names every input with one of these type parameters: `first<T>(value: T): origins<T, value>`. A `Task<T>` needs none. A program can only give a `T` without a loan to a package, so a caller sees nothing of this.
 
 ## 8. Conversions
 
@@ -155,8 +157,10 @@ The conversion of a type argument follows from the type that the program has the
 
     test/
       libraries.test.mjs      the forms, the choice of signatures, the names, Node's modules and the packages below
+      library-links.test.mjs  the links of the packages and of Node's modules, carried out on Node
       libraries/
         carry.mjs             carries out the links with the conversions of section 8, on Node itself
+        projects.mjs          makes projects with packages, and what the tests ask of them
         packages/             packages that the test copies into a node_modules folder
           texts/              ESM: generics, callbacks, promises, live exports, signatures chosen by a field
           page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`

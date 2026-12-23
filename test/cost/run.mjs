@@ -1,7 +1,8 @@
 // Compiles the measured programs, checks them with the scripts of the corpus, and measures them. Loading, timing and
 // allocation counts happen on a worker of its own for both profiles.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, stat } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, stat } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -36,6 +37,13 @@ for (const name of selected(await caseNames(), ["cost"])) {
     });
 }
 assert.equal(groups.length, 4);
+// 0.2.0 has no maps, so these loops have no recorded case.
+const maps = join(work, "maps"), names = ["counted", "walked", "collected"];
+await mkdir(maps);
+await copyFile(new URL("maps.ts", import.meta.url), join(maps, "maps.ts"));
+execFileSync(process.execPath, [resolve(driver), "--out", "out", "--library", "maps.ts", ...names.flatMap(name => ["--export", name])], { cwd: maps });
+const { entries } = JSON.parse(await readFile(join(maps, "out/manifest.json"), "utf8"));
+groups.push({ label: "maps.ts/node", names, url: pathToFileURL(join(maps, "out", entries[0].module)).href, bytes: await size(join(maps, "out")) });
 groups.sort((a, b) => a.label.localeCompare(b.label));
 console.log(JSON.stringify({ node: process.version, v8: process.versions.v8, cpu: cpus()[0].model,
     os: process.platform, arch: process.arch, controlBytes: (await stat(new URL("control.mjs", import.meta.url))).size }));

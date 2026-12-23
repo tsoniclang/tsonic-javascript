@@ -46,9 +46,9 @@ export function take(map, key) {
 
 // Whether the key is new.
 export function include(set, key) {
-    const count = set.size;
+    if (set.has(key)) return false;
     set.add(key);
-    return set.size !== count;
+    return true;
 }
 
 // Empties the map and releases the values, the last one first. After an error the others are released too, and the last

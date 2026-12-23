@@ -89,8 +89,12 @@ export class MapShape implements ImplicitlyCopyable {
 // An object with a part of an array: its storage, the first index and the number of elements.
 export class SliceShape implements ImplicitlyCopyable {
     readonly element: TypeId;
+    readonly packed: boolean;
 
-    constructor(element: TypeId) { this.element = element; }
+    constructor(element: TypeId, packed: boolean) {
+        this.element = element;
+        this.packed = packed;
+    }
 }
 
 // An object of a library, which the program only passes on.
@@ -189,7 +193,7 @@ function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     if (library.same(libraryMap)) return new MapShape(types.argument(type, 1));
     const payload = types.argument(type, 0);
     if (library.same(libraryList)) return new ListShape(payload, bytes(types, payload));
-    if (library.same(librarySlice)) return new SliceShape(payload);
+    if (library.same(librarySlice)) return new SliceShape(payload, bytes(types, payload));
     if (!library.same(libraryArray)) return new ResourceShape(library, payload);
     const length = types.size(types.extent(type));
     if (length === null) throw new Error("Open array length");

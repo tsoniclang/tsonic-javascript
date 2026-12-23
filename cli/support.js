@@ -1,7 +1,7 @@
 // What the compiler can take from an answer of the reader today. When it has learned everything, this file is removed.
 export const support = {
-    // Functions and classes with type parameters.
-    generics: false,
+    // Classes with type parameters.
+    classes: false,
     // Functions as the result of a function with inputs.
     results: false,
     // Plain data with parts that are not copied, and a list of values for a field.
@@ -25,18 +25,18 @@ export const stated = { string: "stateText", number: "stateNumber", boolean: "st
 const without = (needs, id, owner, name, inputs) => ({ id, owner, name, inputs, reason: "not supported yet: " + needs.join(", ") });
 
 // What a declaration needs that the compiler does not have. `known` are the names that it can use.
-function needsOf(item, outer, known, { generics, results }) {
+function needsOf(item, outer, known, { results }) {
     const { inputs, open = [] } = item;
     const texts = inputs === undefined ? [item.text.slice(item.text.indexOf(": ") + 2)] : [...inputs.map(input => input.text), item.result.text];
     const held = !results && inputs !== undefined && inputs.length > 0 && item.result.text.includes("=>");
-    return [...(open.length > 0 && !generics ? ["type parameters"] : []), ...(held ? ["a function as the result"] : []), ...missing(texts, [...outer, ...open], known)];
+    return [...(held ? ["a function as the result"] : []), ...missing(texts, [...outer, ...open], known)];
 }
 const missing = (texts, open, known) => [...new Set(texts.flatMap(namesIn))].filter(name => !known.has(name) && !open.includes(name));
 const knownIn = (row, kept, names) => new Set([...names, ...[...row.refers, ...row.items].filter(item => kept.has(item.id)).map(item => item.name)]);
 
 // What a class needs. No object of plain data can be made without its required fields, which are the inputs of its constructor.
 function classNeeds(row, item, known, given) {
-    if (parametersOf(item).length > 0 && !given.generics) return ["type parameters"];
+    if (parametersOf(item).length > 0 && !given.classes) return ["type parameters"];
     if (!row.links.some(link => link.id === item.id && link.kind === "data")) return [];
     if (!given.data && !item.text.endsWith(" implements ImplicitlyCopyable")) return ["plain data that is not copied"];
     return needsOf(item.members.find(member => member.name === "constructor"), parametersOf(item), known, given);
