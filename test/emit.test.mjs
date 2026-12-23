@@ -278,22 +278,22 @@ test("an object without fields, and one that nothing uses", async () => {
 
 // Arrays.
 
-test("an array of numbers is a typed array, any other one is a list", async () => {
+test("an array of bytes is a Uint8Array, any other one an ordinary array", async () => {
     const { program, pixel, int32 } = start();
     const { text: words, truth, absence, float64 } = program, code = program.code(), first = code.input(int32), word = code.input(words);
     const all = program.record("All", {
         numbers: program.array(int32, 2), names: program.array(words, 2), zeros: program.array(float64, 3), off: program.array(truth, 2),
-        gone: program.array(program.union(pixel, absence), 2), none: program.array(words, 0), nothing: program.array(int32, 0),
+        gone: program.array(program.union(pixel, absence), 2), none: program.array(words, 0), nothing: program.array(int32, 0), bytes: program.array(program.uint8, 2),
     });
     const array = (type, elements) => code.items(code.temporary(type), elements);
     const parts = [array(program.array(int32, 2), [first, { constant: program.number(7) }]), array(program.array(words, 2), [word, { constant: program.textValue("b") }]),
         code.fill(code.temporary(program.array(float64, 3))), code.fill(code.temporary(program.array(truth, 2))),
         code.fill(code.temporary(program.array(program.union(pixel, absence), 2))), code.fill(code.temporary(program.array(words, 0))),
-        array(program.array(int32, 0), [])];
+        array(program.array(int32, 0), []), array(program.array(program.uint8, 2), [{ constant: program.number(200, "uint8") }, { constant: program.number(0, "uint8") }])];
     finish(code, "make", all, code.move(code.temporary(all), [build(code, code.local(all), parts)]));
     const { api } = await run(program);
-    assert.deepEqual(api.make(3, "a"), { numbers: Int32Array.of(3, 7), names: ["a", "b"], zeros: new Float64Array(3), off: [false, false],
-        gone: [null, null], none: [], nothing: new Int32Array(0) });
+    assert.deepEqual(api.make(3, "a"), { numbers: [3, 7], names: ["a", "b"], zeros: [0, 0, 0], off: [false, false],
+        gone: [null, null], none: [], nothing: [], bytes: Uint8Array.of(200, 0) });
 });
 
 test("an array of a type without a zero value is not filled", () => {
@@ -540,7 +540,7 @@ test("constants of every kind", async () => {
     const arrow = program.code();
     finish(arrow, "apply", int32, arrow.callConstant(parts[6], [{ constant: one }], arrow.temporary(int32)));
     const { text, api } = await run(program, "export function double(value) { return value * 2; }"), it = api.get();
-    assert.deepEqual([it.row, it.wide.value, it.word.value, it.none, it.plain, it.truth], [Int32Array.of(1, -1, 1), 1, "a\"b\n", null, 1, true]);
+    assert.deepEqual([it.row, it.wide.value, it.word.value, it.none, it.plain, it.truth], [[1, -1, 1], 1, "a\"b\n", null, 1, true]);
     assert.notEqual(it.wide.tag, it.word.tag);
     assert.deepEqual([it.call(4), it.other(4), api.apply()], [5, 8, 2]);
     assert.equal(api.get(), it);
@@ -562,11 +562,11 @@ test("an array that is mostly zero is written with its changes only", async () =
     }
     const { text, api } = await run(program);
     const expected = (length, zero, changes) => Object.assign(Array(length).fill(zero), changes);
-    assert.deepEqual(api.zerosOf(), new Int32Array(100000));
-    assert.deepEqual(Array.from(api.numbersOf()), expected(100000, 0, { 5: 1, 99999: -2 }));
+    assert.deepEqual(api.zerosOf(), expected(100000, 0, {}));
+    assert.deepEqual(api.numbersOf(), expected(100000, 0, { 5: 1, 99999: -2 }));
     assert.deepEqual(api.flagsOf(), expected(40, false, { 39: true }));
     assert.deepEqual(api.namesOf(), expected(40, null, { 3: "three" }));
-    assert.match(text, /change\(new Int32Array\(100000\), \[5, 99999\], \[1, -2\]\)/);
+    assert.match(text, /change\(new Array\(100000\)\.fill\(0\), \[5, 99999\], \[1, -2\]\)/);
     assert.ok(text.length < 2000);
 });
 
@@ -596,7 +596,7 @@ test("a loan is passed as the object, as a base with a known key, or as both", a
     code.call(many, [code.loan([it, field(1, int32)], int32), at]);
     code.call(many, [code.loan([list, target(row), element(at, int32)], int32), value]);
     finish(code, "change", pixel, code.move(code.temporary(pixel), [it]));
-    const { api } = await run(program), numbers = Int32Array.of(0, 0, 0);
+    const { api } = await run(program), numbers = [0, 0, 0];
     assert.deepEqual(api.change({ red: 1, blue: 1 }, numbers, 2, 8), { red: 8, blue: 2 });
     assert.deepEqual([...numbers], [0, 0, 8]);
 });
@@ -631,7 +631,7 @@ test("a returned loan brings its key back, also through functions, function valu
     const { text, api } = await run(program);
     assert.doesNotMatch(text, /^ {4}.*\)\[keys\[0\]\];$/m, "nothing reads through a loan that is not used");
     for (const name of Object.keys(ways)) {
-        const one = { row: Int32Array.of(0, 0, 0) }, other = { row: Int32Array.of(0, 0, 0) };
+        const one = { row: [0, 0, 0] }, other = { row: [0, 0, 0] };
         api[name](one, 2, other);
         assert.deepEqual([[...one.row], [...other.row]], [[0, 3, 0], [0, 0, 4]], name);
     }
@@ -715,7 +715,7 @@ test("a value comes back from shared memory as it was", async () => {
         finish(code, name, guard, held);
     }
     const values = { small: 200, wide: -(1n << 60n), whole: -7, real: 0.1, yes: true, gone: null, numbers: Uint8Array.of(1, 2, 255),
-        pixels: [{ red: 1, blue: -2 }, { red: 3, blue: 4 }], either: 9, none: new Int32Array(0), fixed: [null, 5] };
+        pixels: [{ red: 1, blue: -2 }, { red: 3, blue: 4 }], either: 9, none: [], fixed: [null, 5] };
     // The tags are known from the output, because `widen` writes them.
     for (const [name, type] of Object.entries({ pixel, other, truth, absence })) {
         const code = program.code(), value = code.input(type);

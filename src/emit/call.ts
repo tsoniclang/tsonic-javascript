@@ -208,8 +208,8 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     }
     const first = inputs.at(0);
     const wanted: BuiltIn = target.operation;
-    if (wanted.family.same(familyList)) return listCall(frame, source, id, target.type, wanted, inputs);
-    if (wanted.family.same(familyText)) return textCall(frame, source, id, target.type, wanted, inputs);
+    if (wanted.family.same(familyList)) return listCall(frame, source, id, target, inputs);
+    if (wanted.family.same(familyText)) return textCall(frame, source, id, target, inputs);
     if (wanted.same(builtShared)) return share(frame.link, source.layout, target.type, first);
     if (wanted.same(builtUpgrade)) return upgrade(frame.link, source.layout, target.type, first);
     if (wanted.same(builtAtomic)) return createAtomic(frame, source, target.type, first);

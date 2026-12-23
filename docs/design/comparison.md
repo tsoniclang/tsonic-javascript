@@ -164,6 +164,9 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | In the choice between candidates | The answer that is missing can decide whether the body returns. | the group `closures/contextual-calls` of the frontend |
 | Copying a number in an evaluation charges no bytes | The limit for bytes counts what is allocated. | `limits/evaluation-bytes` |
 | Calling a name that is no function | The name has to change. The type arguments follow from it. | case `syntax/names:call-of-name-3` of the frontend |
+| The message of an error | A text says what is wrong. The name of the fault is in the field `category` of the output. | the group `faults`; the translation of a case knows both |
+| A value of an open type that can be copied | It has no release, so nothing has to be finished. | not in the corpus |
+| A test of a union ends the duty to finish | A path on which a release is still there needs it. | not in the corpus |
 | Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish-edges:generic-first-1` of the frontend |
 | If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/order:width-from-constant-2` of the frontend |
 | The operands of `&` | The expected type reaches every operand of the other arithmetic operators too. | the group `numbers/bit-operands` of the frontend |

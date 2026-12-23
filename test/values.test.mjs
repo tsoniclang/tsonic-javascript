@@ -159,7 +159,7 @@ test("a position moves over whole characters and belongs to its text", () => {
     assert.deepEqual([place.findText(source, "\u{1f600}", 0).at, place.findText(source, "\u{1f600}", 2).at, place.findLast(source, "\u{1f600}").at, place.findText(source, "x", 0), place.findLast(source, "x")], [1, 4, 4, null, null]);
     assert.deepEqual([place.afterText(places[1], "\u{1f600}é").at, place.afterText(places[1], "a")], [4, null]);
     assert.equal(place.sliceText(source, 1, 4, ...at), "\u{1f600}é");
-    fails("Bounds", () => place.sliceText(source, 4, 1, ...at));
+    fails("Order", () => place.sliceText(source, 4, 1, ...at));
     assert.equal(place.placeIn(["a\u{1f600}", "é\u{1f600}"].join(""), places[2], ...at), 3);
     fails("Foreign", () => place.placeIn("b", places[0], ...at));
 });

@@ -1,6 +1,7 @@
 import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import type { Join } from "@core/build";
+import type { BuiltInTarget } from "@core/call";
 import { type Constant, ScalarConstant } from "@core/constant";
 import type { OperationId } from "@core/operation";
 import type { Taken } from "@core/place";
@@ -158,8 +159,9 @@ function widthOf(tree: mut<Tree>, code: ExpressionId): ExpressionId {
     return tree.expressions.add(new Choice(test, two, one));
 }
 
-// The call of an operation of a text or of a position. `type` is the number type of `parse`.
-export function textCall(frame: mut<Frame>, source: Source, id: OperationId, type: TypeId, operation: BuiltIn, inputs: IdList<Expression>): ExpressionId {
+// The call of an operation of a text or of a position. The type of `target` is the number type of `parse`.
+export function textCall(frame: mut<Frame>, source: Source, id: OperationId, target: BuiltInTarget, inputs: IdList<Expression>): ExpressionId {
+    const operation: BuiltIn = target.operation;
     const name = sameMethod(operation);
     if (name !== null) return method(frame.link.tree, name, inputs);
     const needed = sameFunction(operation);
@@ -167,7 +169,7 @@ export function textCall(frame: mut<Frame>, source: Source, id: OperationId, typ
     const first = inputs.at(0);
     if (operation.same(builtUnits)) return member(frame.link.tree, first, "length");
     if (operation.same(builtWidth)) return widthOf(frame.link.tree, first);
-    if (operation.same(builtParse)) return parse(frame, source, type, first);
+    if (operation.same(builtParse)) return parse(frame, source, target.type, first);
     if (operation.same(builtFromBytes)) return fromBytes(frame, first);
     if (operation.same(builtIsEmpty)) {
         const empty = text(frame.link.tree, "");

@@ -1,4 +1,5 @@
 import { IdList } from "@base/id-list";
+import type { BuiltInTarget } from "@core/call";
 import type { OperationId } from "@core/operation";
 import { type BuiltIn, builtAdd, builtClear, builtCount, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
@@ -76,7 +77,9 @@ function ofBytes(frame: mut<Frame>, operation: BuiltIn, inputs: IdList<Expressio
 }
 
 // The call of an operation of a list of this type, or null if nothing is left to do.
-export function listCall(frame: mut<Frame>, source: Source, id: OperationId, type: TypeId, operation: BuiltIn, inputs: IdList<Expression>): ExpressionId | null {
+export function listCall(frame: mut<Frame>, source: Source, id: OperationId, target: BuiltInTarget, inputs: IdList<Expression>): ExpressionId | null {
+    const type = target.type;
+    const operation: BuiltIn = target.operation;
     const shape = source.layout.shapes.at(type);
     if (!is<ListShape>(shape)) throw new Error("Expected a list");
     if (operation.same(builtRemove)) return remove(frame, source, id, shape.packed, inputs);

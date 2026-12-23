@@ -107,7 +107,7 @@ test("C03 executes the operator through the two-module cycle and leaves both ope
     };
     const output = compile(files, { names: ["multiply"] });
     exercise(output, `
-        const matrix = rows => ({cells: rows.map(row => Float32Array.from(row))});
+        const matrix = rows => ({cells: rows.map(row => [...row])});
         const rows = m => m.cells.map(row => Array.from(row));
         const a = [[1, 2, 3], [4, 5, 6]];
         const b = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]];

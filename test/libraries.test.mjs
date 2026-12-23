@@ -151,8 +151,54 @@ test("an earlier signature takes its calls", context => {
     assert.deepEqual(short(answer), ["function f(kind: string): float64;", "function g(x: string): string;", "function h(x: Unknown): float64;", "function i<T>(x: T): T;"]);
     assert.deepEqual(answer.facts.filter(row => row[0] === "stateText").map(row => row.slice(2)), [[0, "a"]]);
     assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
+        ["f", [[{ text: "string", kind: "text", values: ["b"] }]], "another signature has the same inputs in Tsonic"],
         ["g", [[{ kinds: ["object"], native: "{ deep: { value: [string]; }; }" }]], "the input x can be { deep: { value: [string]; }; }"],
         ["i", [[{ text: "string", kind: "text", values: null }]], "an earlier signature can take the same inputs"]]);
+});
+
+test("null is a value of its own for the first signature that takes it", context => {
+    const answer = sample(context, `
+        export declare function f(x: null): [number, number];
+        export declare function f(x: string | null): string;
+        export declare function g(x: null): number;
+        export declare function g(x: undefined): string;
+        export declare function g(x: void): string;
+        export declare function h(x: number | null): number;
+        export declare function h(x: string | null): string;
+        export declare function i(x: string | null): string;
+        export declare function i(x: null, y?: number): [number];
+        export declare function j(x: "a" | null, y: null): number;
+        export declare function j(x: "a" | "b" | null, y: string | null): string;
+        export declare function k(x?: null): number;
+        export declare function l(x: null): number;
+        export declare function l(x: "a" | null): string;`, ["f", "g", "h", "i", "j", "k", "l"]);
+    assert.deepEqual(short(answer), ["function f(x: string): string;", "function h(x: float64 | null): float64;", "function h(x: string): string;",
+        "function i(x: string | null): string;", "function k(): float64;", "function l(x: string): string;"]);
+    const none = [{ kinds: ["null"], native: "null" }], can = "the input x can be null";
+    assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
+        ["f", [none], can], ["g", [none], can], ["i", [none, [{ text: "float64", kind: "number", values: null }]], can],
+        ["j", [[{ text: "string | null", kind: "text", values: ["a"] }], none], "the input y can be null"],
+        // The first j receives some pairs of these values. That is no part of one input.
+        ["j", [[{ text: "string | null", kind: "text", values: ["a", "b"] }], [{ text: "string | null", kind: "text", values: null }]], "an earlier signature can take the same inputs"],
+        ["k", [none], can], ["l", [none], can]]);
+});
+
+test("a signature with the same inputs in Tsonic is left out with its own values", context => {
+    const answer = sample(context, `
+        export declare function f(x: "a"): string;
+        export declare function f(x: "b"): [number, number];
+        export declare function f(x: "c"): number;
+        export declare function g(event: "end", call: () => void): string;
+        export declare function g(event: "data", call: (text: string) => void): string;
+        export declare function g(event: string, call: () => void): number;
+        export declare function h(call: (error: Error) => void): string;
+        export declare function h(call: (error: TypeError & { code: number }) => void): number;`, ["f", "g", "h"]);
+    assert.deepEqual(short(answer), ["function f(x: string): string;", "function g(event: string, call: owned<() => void>): string;",
+        "function g(event: string, call: owned<(text: string) => void>): string;", "function h(call: owned<(error: Error) => void>): string;"]);
+    const text = value => [[{ text: "string", kind: "text", values: [value] }]];
+    // A call of g with another text is refused, because the texts of the first signature are known. The second h would refuse the calls of the first.
+    assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
+        ["f", text("b"), "the result is a tuple"], ["f", text("c"), "another signature has the same inputs in Tsonic"]]);
 });
 
 test("what has no form is left out with its reason and its inputs", context => {

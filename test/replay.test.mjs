@@ -6,6 +6,7 @@ import { caseNames, readCase, selected } from "./replay/cases.mjs";
 import { node } from "./replay/command.mjs";
 import { complaints, differences } from "./replay/difference.mjs";
 import { intended } from "./replay/intended.mjs";
+import { respelled } from "./replay/spelling.mjs";
 import { outcome } from "./replay/outcome.mjs";
 
 let folder, driver, count = 0;
@@ -159,6 +160,9 @@ test("the table of the differences has the entries of the high-level design, in 
     for (const { name, reason } of intended) if (typeof reason.entry === "string") assert.ok(rows.includes(reason.entry), name);
 });
 
+// The records have the spelling of 0.2.0, and blanks where that was longer.
+const bare = text => text.replace(/\s/g, "");
+
 test("the corpus is complete", async () => {
     const names = await caseNames(), texts = new Set();
     assert.ok(names.length > 0);
@@ -167,10 +171,10 @@ test("the corpus is complete", async () => {
         for (const word of words) if (/\.(?:ts|json)$/.test(word)) assert.ok(word in files, name + " has no " + word);
         assert.match(recorded.result, /^(?:accepted|refused|limited)$/, name);
         assert.equal(recorded.runs?.length ?? 0, recorded.result === "accepted" ? runs.length : 0, name);
-        for (const [file, content] of Object.entries(files)) if (file.endsWith(".ts")) texts.add(content);
+        for (const [file, content] of Object.entries(files)) if (file.endsWith(".ts") && typeof content === "string") texts.add(bare(respelled(content)));
     }
     for (const file of await readdir("examples")) {
-        assert.ok(texts.has(await readFile("examples/" + file, "utf8")), "no case has examples/" + file);
+        assert.ok(texts.has(bare(await readFile("examples/" + file, "utf8"))), "no case has examples/" + file);
     }
     const design = await readFile("docs/design/output.md", "utf8"), entries = design.slice(design.indexOf("Differences from 0.2.0"));
     for (const { name, reason, expected } of intended) {

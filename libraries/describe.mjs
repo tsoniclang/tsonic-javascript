@@ -5,7 +5,7 @@ import { Generics } from "./generics.mjs";
 import { digest, Homes, marks, unmark } from "./homes.mjs";
 import { isName } from "./inputs.mjs";
 import { open } from "./program.mjs";
-import { calls, required } from "./signatures.mjs";
+import { calls, missing, required } from "./signatures.mjs";
 
 const S = ts.SymbolFlags;
 
@@ -169,7 +169,7 @@ class Description {
         else if (read.text !== "void") this.#operation(row, owner, name, call([], read), "read", access);
         if (!writable || ts.getCombinedModifierFlags(symbol.valueDeclaration ?? symbol.declarations?.[0] ?? {}) & ts.ModifierFlags.Readonly) return;
         if (symbol.flags & S.GetAccessor && !(symbol.flags & S.SetAccessor)) return;
-        const { forms, others } = required(this.forms.give(type, inside(at, "value"))), nothing = { text: "void", kind: "void", convert: { kind: "same" } };
+        const { forms, others } = missing(required(this.forms.give(type, inside(at, "value")))), nothing = { text: "void", kind: "void", convert: { kind: "same" } };
         for (const form of forms) this.#operation(row, owner, name, call([{ name: "value", ...form }], nothing), "write", access);
         if (others.length > 0) this.#omit(row, owner, name, [others], "it can be " + others.map(item => item.native).join(" or "));
     }

@@ -345,7 +345,7 @@ class Loans {
     }
 }
 
-const start = [1, [2, 3], [[4, 5], [6, 7]], Int32Array.of(8, 9), [[10, 11], [12, 13]]];
+const start = [1, [2, 3], [[4, 5], [6, 7]], [8, 9], [[10, 11], [12, 13]]];
 const pixel = ([red, blue]) => ({ red, blue }), line = ([from, to]) => ({ from: pixel(from), to: pixel(to) });
 const shown = ([number, one, two, row, grid]) => [number, pixel(one), line(two), row, grid.map(pixel)];
 

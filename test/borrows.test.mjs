@@ -31,7 +31,7 @@ test("short circuit, coalescing and assignment execute only the reached operands
         assert.equal(api.branch(false, null), 2); events(1, 4, 2);
         assert.equal(api.branch(true, 0), 0); events(1, 3, 4);
         for (const add of [false, true]) {
-            const b = {data:new Int32Array([10, 20])};
+            const b = {data:[10, 20]};
             const division = {category:"ZeroDivisor"};
             assert.throws(() => api.set(b, 1, 0, 0, add), division); events(1);
             assert.throws(() => api.set(b, 2, 1, 0, add), {category:"Bounds"}); events(1, 2);
@@ -124,7 +124,7 @@ test("two distant constant indices are separate grants even in a large fixed arr
         export function change(a: mut<int32[65536]>): void { edit(a[2], a[65000]); }
     `;
     exercise(compile({ "main.ts": source }, { names: ["change"] }), `
-        const values = new Int32Array(65536);
+        const values = new Array(65536).fill(0);
         api.change(values);
         assert.equal(values[2], 1);
         assert.equal(values[65000], 2);
