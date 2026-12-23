@@ -4,6 +4,7 @@ import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, doma
     NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassLayout } from "@core/layout";
+import { categoryHandle } from "@source/facts";
 import type { Program } from "@program/program";
 import { type Kind, kindAbsence, kindBoolean, kindString } from "@types/domains";
 import type { Types } from "@types/formation";
@@ -77,6 +78,11 @@ export class SliceShape implements ImplicitlyCopyable {
     constructor(element: TypeId) { this.element = element; }
 }
 
+// An object of a library, which the program only passes on.
+export class HandleShape implements ImplicitlyCopyable {
+    constructor() {}
+}
+
 export class FunctionShape implements ImplicitlyCopyable {
     constructor() {}
 }
@@ -110,7 +116,7 @@ export class UnionShape implements ImplicitlyCopyable {
     }
 }
 
-export type Shape = PlainShape | NumberShape | ClassShape | ArrayShape | ListShape | SliceShape | FunctionShape | ViewShape | ResourceShape
+export type Shape = PlainShape | NumberShape | HandleShape | ClassShape | ArrayShape | ListShape | SliceShape | FunctionShape | ViewShape | ResourceShape
     | UnionShape;
 
 function formOf(type: Type): Form {
@@ -192,7 +198,9 @@ function shapeOf(program: Program, type: TypeId): Shape | null {
     if (is<InterfaceType>(shape)) return new ViewShape();
     if (!is<ClassType>(shape)) return null;
     const layout = program.rows.classLayout(type);
-    return layout === null ? null : new ClassShape(layout);
+    if (layout === null) return null;
+    const category = layout.form.category;
+    return category !== null && category.same(categoryHandle) ? new HandleShape() : new ClassShape(layout);
 }
 
 // The JavaScript form of each closed type of a program.

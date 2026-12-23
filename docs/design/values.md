@@ -148,10 +148,32 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 
 - `Unknown` is the value itself. `undefined` becomes `null` where it comes in, because the language has one state for both and `void 0` marks empty storage here.
 - A union with `Unknown` always has tags, also after type arguments are put in. Absence of the union stays `null`, and an `Unknown` that holds nothing is `{ tag, value: null }`. An object of a library that itself has the fields `tag` and `value` is inside such an object and is never read as one.
-- A handle is the object itself.
-- Options and other plain data are a new object with the fields that are not `null`. A result of this kind is a handle, and its fields are read when the program asks.
+- A handle is the object itself. A copy of it is the same object, two handles are compared with `===`, and it never goes to another thread. In `layout/shape` it has a form of its own and not that of a class, because the program sees no field in it.
+- Options and other plain data are a class of the category `value`. In the program such a value is an object with all fields of the class, like any other class. For the library it is a new object with the fields that are not `null` and with the fixed ones. A result of this kind is a handle, and its fields are read when the program asks.
 - An array that a library returns is copied into a list, because the library may keep it. The other direction is copied too (section 4 of [the reader](libraries.md)). For bytes, the visible part is copied into a new plain `Uint8Array`. The `slice` of a `Buffer` would share the memory, and that of `Uint8Array` would give a `Buffer` again, so the list would have two kinds of storage.
 - A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library. An error that comes later is ignored then. A task that a library gets becomes a `Promise`.
+
+**Conversions and types.** A conversion is applied together with the type that the program has at this place. The type says what the conversion does not say again: whether the value is a list or a slice of one, whether a union has tags and which number each of its types has, and which class plain data has. So a link has no second description of these forms that could differ from the first.
+
+| Value | From the library | To the library |
+| --- | --- | --- |
+| list | `value.slice()`, or `value.map(item => …)` if the elements change | the same, for a slice `v.data.slice(v.start, v.start + v.count)` |
+| bytes | `bytesFrom(value)`, a list of `uint8` with a copy | `copyPart(v.data, 0, v.count)`, for a slice `copyPart(v.data, v.start, v.start + v.count)` |
+| plain data | does not occur | a function of the module for each class, below |
+| task | `awaitPromise(value, receive)` | `promiseOf(value, give)`, each with an arrow that converts the result, or `null` |
+| error | `errorFrom(value)` | the error |
+
+**Plain data.** The module has one function for each class of plain data that it gives to a library:
+
+    function give(value) {
+        const made = { path: value.path, withFileTypes: true };
+        if (value.recursive !== null) made.recursive = value.recursive;
+        return made;
+    }
+
+The constructor of such a class is no function of the library either. The module writes it: `function MakeDirectoryOptions() { return { recursive: null, mode: null }; }`. Its inputs are the required fields in their order.
+
+**Members.** A method gets its object as the first input: `function isFile(self) { try { return self.isFile(); } … }`. A constructor is called with `new`, and a static function is a member of what the import gives. A field of a handle is read by one function and written by another. `asBase` returns its input.
 
 **A call.** For each function of a library that an output module uses, the module has one function of its own. It converts the inputs, calls, converts the result, and turns whatever is thrown into an `Error`:
 
@@ -169,10 +191,10 @@ It is used for every call and wherever the program uses the function as a value.
 
 - **Reason for a function of its own:** an expression at the call has no place for the `try`, and a handler around the call would catch the errors of other code too.
 - An error of the program that passes through a library on its way back is the same object afterwards, because `errorFrom` keeps an `Error` with a text.
-- **A function of the program** that a library gets is passed itself if nothing has to be converted, for example `(index: float64) => void`. Else it is an arrow that converts, a new one each time it is passed. So a library cannot find it again by its identity then.
+- **A function of the program** that a library gets is passed itself if nothing has to be converted, for example `(index: float64) => void`. Else it is an arrow that converts, a new one each time it is passed. So a library cannot find it again by its identity then. If the last input is `...args`, the arrow takes the rest in the same way, and the program gets one list.
 - **A function of a library** that the program gets is an arrow in every case, because what it throws has to be converted.
 - `null` and `undefined` from a library become `null` with `??`. For the other direction the link says which of the two the library expects.
-- **A union** from a library is converted by the part whose test fits: `typeof` tells a text, a number, a truth value and a function apart. Only parts with a conversion are tested. The union of the program has no tags for such parts, so the value is the same afterwards.
+- **A union** from a library is converted by the part whose test fits: `typeof` tells a text, a number, a truth value and a function apart. `Array.isArray` tells a list, and `instanceof` bytes and an error. An object of the library is what is left. If the union of the program has no tags, only parts with a conversion are tested. If it has tags, because two of its types are objects for JavaScript, the value gets its tag here and loses it on the way out. A type that has a constructor signature is not in a union: `typeof` calls such an object a function.
 
 ## 8. Files
 
@@ -187,7 +209,7 @@ It is used for every call and wherever the program uses the function as a value.
 | emit/map | operations of a map and a set | proposed |
 | emit/body | the step of a sequence, because it contains a block | written |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | written |
-| emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written for functions and values, not for members, lists, bytes, tasks and plain data |
+| emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | written |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | written |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | written |

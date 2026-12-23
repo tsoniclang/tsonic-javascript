@@ -21,6 +21,7 @@ export const intrinsicBigInt = new Intrinsic("BigInt", null);
 export const intrinsicAsIntN = new Intrinsic("BigInt", "asIntN");
 export const intrinsicAsUintN = new Intrinsic("BigInt", "asUintN");
 export const intrinsicArray = new Intrinsic("Array", null);
+export const intrinsicIsArray = new Intrinsic("Array", "isArray");
 export const intrinsicInt8Array = new Intrinsic("Int8Array", null);
 export const intrinsicUint8Array = new Intrinsic("Uint8Array", null);
 export const intrinsicInt16Array = new Intrinsic("Int16Array", null);

@@ -43,12 +43,12 @@ export class Invoke implements ImplicitlyCopyable {
     }
 }
 
-// A binding is that of a constructor in this module.
+// The callee is an intrinsic, a binding or a member of one.
 export class Create implements ImplicitlyCopyable {
-    readonly callee: Intrinsic | Id<Binding>;
+    readonly callee: Id<Expression>;
     readonly inputs: Run<Expression>;
 
-    constructor(callee: Intrinsic | Id<Binding>, inputs: Run<Expression>) {
+    constructor(callee: Id<Expression>, inputs: Run<Expression>) {
         this.callee = callee;
         this.inputs = inputs;
     }
@@ -128,8 +128,13 @@ export class ObjectBuild implements ImplicitlyCopyable {
 
 export class Arrow implements ImplicitlyCopyable {
     readonly routine: Routine;
+    // The last parameter takes the rest of the inputs.
+    readonly rest: boolean;
 
-    constructor(routine: Routine) { this.routine = routine; }
+    constructor(routine: Routine, rest: boolean) {
+        this.routine = routine;
+        this.rest = rest;
+    }
 }
 
 // An unnamed function expression, used to start a generator in place.

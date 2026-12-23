@@ -3,9 +3,9 @@ export type JavaScriptOptions = Handle<"JavaScriptOptions">;
 export type TargetProfile = "Node" | "NodeWorker";
 export type TargetPassing = "Direct" | "Location";
 export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_PROVIDER" | "JS_LIMIT";
-export type LinkForm = "native" | "function" | "read" | "write";
-export type LinkAccess = "named" | "member" | "default";
-export type LinkConversion = "same" | "text" | "null" | "undefined" | "function" | "union";
+export type LinkForm = "native" | "native new" | "function" | "new" | "read" | "write" | "base" | "make";
+export type LinkAccess = "named" | "member" | "default" | "object";
+export type LinkConversion = "same" | "text" | "error" | "bytes" | "data" | "null" | "undefined" | "list" | "task" | "promise" | "function" | "rest" | "union";
 
 export interface ExternalSite {
     readonly id: string;
@@ -13,6 +13,7 @@ export interface ExternalSite {
     readonly source: string;
     readonly start: number;
     readonly name: string;
+    readonly method: boolean;
     readonly locations: boolean;
     readonly arity: number;
 }
@@ -50,5 +51,12 @@ export function selectName(options: JavaScriptOptions, root: number, name: strin
 export function selectEntry(options: JavaScriptOptions, entry: number): void;
 export function externals(program: Program): readonly ExternalSite[];
 export function linkFunction(options: JavaScriptOptions, id: string, form: LinkForm, specifier: string, access: LinkAccess, name: string): void;
+export function linkStatic(options: JavaScriptOptions, name: string): void;
 export function linkValue(options: JavaScriptOptions, name: LinkConversion, parts: number): void;
+export function linkObject(options: JavaScriptOptions, id: string): void;
+export function linkField(options: JavaScriptOptions, name: string, optional: boolean): void;
+export function linkText(options: JavaScriptOptions, name: string, value: string): void;
+export function linkNumber(options: JavaScriptOptions, name: string, value: number): void;
+export function linkTruth(options: JavaScriptOptions, name: string, value: boolean): void;
+export function linkNothing(options: JavaScriptOptions, name: string): void;
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission;

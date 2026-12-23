@@ -77,6 +77,7 @@ export class Forms {
         if (forms.length === 1) return forms[0];
         const kinds = forms.map(form => form.kind);
         if (kinds.includes("type")) return refuse("a union with a type parameter");
+        if (forms.some(form => form.made)) return refuse("a union with a class");
         if (kinds.includes("unknown") || kinds.includes("promise")) return refuse("a union with a type that cannot be told apart");
         if (new Set(kinds.map(kind => kind === "error" ? "object" : kind)).size !== kinds.length) return refuse("a union of types that cannot be told apart");
         const sorted = forms.toSorted((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
@@ -134,7 +135,7 @@ export class Forms {
         row.generics ??= generics;
         row.handle = true;
         const text = mark(row) + (given.length === 0 ? "" : "<" + given.map(held).join(", ") + ">");
-        return { text, kind: "object", convert: same, copy: true };
+        return { text, kind: "object", convert: same, copy: true, made: type.getConstructSignatures().length > 0 };
     }
 
     // The declaration that names a type: a class, an interface, or an alias without type arguments.

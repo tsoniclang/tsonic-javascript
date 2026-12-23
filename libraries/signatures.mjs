@@ -182,6 +182,10 @@ export function missing(given) {
 // An input that must be given can be empty if its type says so. If it can be left out, the call without it says that.
 export function required(given) {
     if (given.empty === null || given.forms.length === 0) return given;
-    const [first, ...others] = given.forms, absent = absentOf(given);
-    return { ...given, forms: first.kind === "unknown" ? given.forms : [{ ...nullable(first, absent), values: first.values, absent, whole: first }, ...others] };
+    if (given.forms[0].kind === "unknown") return given;
+    // A slice is a loan, and a loan is never `null`.
+    const at = given.forms.findIndex(form => !form.text.startsWith("Slice<")), absent = absentOf(given);
+    if (at === -1) return { ...given, others: [...given.others, onlyNull] };
+    const first = given.forms[at];
+    return { ...given, forms: given.forms.with(at, { ...nullable(first, absent), values: first.values, absent, whole: first }) };
 }

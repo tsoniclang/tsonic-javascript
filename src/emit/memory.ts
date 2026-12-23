@@ -4,7 +4,7 @@ import type { NumericDomain } from "@names/standard";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { floating } from "@types/domains";
-import { type borrow, is, type mut, type uint32 } from "@platform/core";
+import { is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { armBytes } from "../layout/memory.js";
 import { ArrayShape, ClassShape, formBoolean, formNull, NumberShape, PlainShape, type Shape, UnionShape, wide, width } from "../layout/shape.js";
@@ -19,6 +19,7 @@ import { plainRoutine, Routine } from "../tree/routine.js";
 import { Constant, Evaluate, If, Repeat, Return, type Statement, Variable } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { emptyArray } from "./array.js";
+import { Closed } from "./closed.js";
 import { binary, type ExpressionId, integer, invoke, member, nothing, object, reference } from "./expression.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";
@@ -44,17 +45,6 @@ class Access {
         if (this.start === 0) return offset;
         const bytes = integer(tree, this.start);
         return binary(tree, operatorAdd, offset, bytes);
-    }
-}
-
-// The program and the answers about its types.
-class Closed {
-    readonly program: borrow<Program, program>;
-    readonly layout: borrow<Layout, layout>;
-
-    constructor(program: Program, layout: Layout) {
-        this.program = program;
-        this.layout = layout;
     }
 }
 

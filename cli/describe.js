@@ -1,6 +1,5 @@
-import { allKinds, kindsOf } from "./support.js";
+import { allKinds, kindsOf, stated } from "./support.js";
 
-const stated = { string: "stateText", number: "stateNumber", boolean: "stateTruth" };
 // The most omissions for one of the reader.
 const most = 16;
 
@@ -45,7 +44,7 @@ export function describeModules(api, project, modules) {
     for (const row of modules) {
         api.describeModule(project, row.instance, row.module, row.native, row.content);
         for (const item of row.items) {
-            api.declareItem(project, item.id, item.name, item.native, item.text);
+            api[item.members === undefined ? "declareItem" : "declareType"](project, item.id, item.name, item.native, item.text);
             for (const member of item.members ?? []) api.declareMember(project, member.id, member.native, member.text);
         }
         for (const { name, id } of row.refers) api.referTo(project, name, id);

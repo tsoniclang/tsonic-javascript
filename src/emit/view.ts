@@ -11,7 +11,7 @@ import { keyName, valueName } from "../layout/view.js";
 import { concat, decimal } from "../platform/format.js";
 import type { Expression } from "../tree/expression.js";
 import type { Tree } from "../tree/tree.js";
-import { create, type ExpressionId, integer, list, member } from "./expression.js";
+import { create, type ExpressionId, integer, list, member, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { Address, content, handed, incoming, Stored } from "./place.js";
 import type { Source } from "./source.js";
@@ -67,7 +67,8 @@ export function buildView(frame: mut<Frame>, source: Source, operation: Interfac
     const from = operation.value;
     const loan = is<Id<Slot>>(from) && source.slot(from).content.mutable();
     if (source.addressed(operation.result)) throw new Error("A loan of a class cannot be replaced through an interface");
-    const callee = frame.link.view(operation.delivery, viewName(source.program, operation.delivery));
+    const target = frame.link.view(operation.delivery, viewName(source.program, operation.delivery));
+    const callee = reference(frame.link.tree, target);
     let inputs = new IdList<Expression>();
     if (!loan && based(source.layout, seen)) {
         let items = new IdList<Expression>();

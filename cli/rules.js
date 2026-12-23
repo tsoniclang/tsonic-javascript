@@ -46,8 +46,11 @@ export function rulesOf(text, path) {
 }
 
 export const idOf = (instance, module, name) => instance + "/" + module + "#" + name;
-// Whether an id made here belongs to a member of a class.
-export const isMember = id => /#\w+\./.test(id);
+// The class and the name in the id of a member that was made here, or null for a function.
+export function memberOf(id) {
+    const found = /#(\w+)\.(\w+)(?:\([^#]*)?$/.exec(id);
+    return found === null ? null : { owner: found[1], name: found[2] };
+}
 
 function condition(api, project, id, subject, position, value) {
     const text = typeof value === "string" ? null : value.text;

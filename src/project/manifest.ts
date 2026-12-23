@@ -66,11 +66,12 @@ export function exportRows(program: Program, layout: Layout, links: Links, publi
     return move(rows);
 }
 
-// `used` has the functions in the order of the rows of `links`.
+// `used` has the functions in the order of the rows of `links`. What has no module loads nothing.
 export function bindingRows(program: Program, used: IdList<ExternalKey>, links: List<FunctionLink>): List<JavaScriptBinding> {
     let rows = createList<JavaScriptBinding>();
     for (let position: uint32 = 0; position < rowCount(links); position += 1) {
         const link = rowAt(links, position);
+        if (link.target.specifier === "") continue;
         appendRow(rows, new JavaScriptBinding(link.id, program.rows.externals.at(used.at(position)).name, link.target.specifier));
     }
     return move(rows);

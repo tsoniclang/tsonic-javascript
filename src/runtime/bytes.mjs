@@ -42,3 +42,6 @@ export function resizeBytes(list, count, value) {
 
 // The bytes from `start` to `end` in memory of their own. A library can keep them, and its Buffer can be a part of a larger one.
 export function copyPart(data, start, end) { return new Uint8Array(data.subarray(start, end)); }
+
+// A list with a copy of the bytes that a library gives.
+export function bytesFrom(data) { return makeBytes(copyPart(data, 0, data.length)); }

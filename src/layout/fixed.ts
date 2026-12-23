@@ -21,7 +21,7 @@ import { is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import { written } from "@program/order";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, ListShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ClassShape, FunctionShape, HandleShape, ListShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
 // outside the program, which may change only what the declared types let it change.
@@ -113,7 +113,7 @@ export class FixedTypes {
                 if (!construction(body, building, operation.place)) this.change(program, shapes, body, operation.place);
             } else if (is<Borrow>(operation)) {
                 if (operation.access.mutable()) this.change(program, shapes, body, operation.place);
-            } else if (is<Compare>(operation)) this.compare(program, body, operation);
+            } else if (is<Compare>(operation)) this.compare(program, shapes, body, operation);
             else if (is<Call>(operation)) this.call(operation);
         }
     }
@@ -134,17 +134,19 @@ export class FixedTypes {
         this.changed.replace(typeAfter(body.rows, place, depth - 1, root).position, 1);
     }
 
-    private compare(this: mut<FixedTypes>, program: Program, body: Body, compare: Compare): void {
+    private compare(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body, compare: Compare): void {
         const subject = compare.subject;
         if (!is<PlainSubject>(subject) || !subject.same(compareIdentity)) return;
-        this.identity(program, body, compare.left);
-        this.identity(program, body, compare.right);
+        this.identity(program, shapes, body, compare.left);
+        this.identity(program, shapes, body, compare.right);
     }
 
-    private identity(this: mut<FixedTypes>, program: Program, body: Body, operand: Operand): void {
+    // A copy of a handle is the same object, so its copies stay equal.
+    private identity(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body, operand: Operand): void {
         if (!is<Id<Place>>(operand)) return;
         const place = body.rows.places.at(operand);
-        this.changed.replace(typeAfter(body.rows, place, place.steps.count, rootType(program, body, place)).position, 1);
+        const type = typeAfter(body.rows, place, place.steps.count, rootType(program, body, place));
+        if (!is<HandleShape>(shapes.at(type))) this.changed.replace(type.position, 1);
     }
 
     // Code that sees an interface can reach every class behind it, and what its functions take and return.

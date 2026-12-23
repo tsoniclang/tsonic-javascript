@@ -27,15 +27,16 @@ export function object(tree: mut<Tree>, fields: IdList<FieldValue>): ExpressionI
     return tree.expressions.add(new ObjectBuild(run));
 }
 
-export function create(tree: mut<Tree>, callee: Intrinsic | Id<Binding>, inputs: IdList<Expression>): ExpressionId {
+export function create(tree: mut<Tree>, callee: ExpressionId, inputs: IdList<Expression>): ExpressionId {
     const run = tree.expressions.run(inputs);
     return tree.expressions.add(new Create(callee, run));
 }
 
 export function create1(tree: mut<Tree>, callee: Intrinsic, input: ExpressionId): ExpressionId {
+    const target = tree.expressions.add(callee);
     let inputs = new IdList<Expression>();
     inputs.append(input);
-    return create(tree, callee, inputs);
+    return create(tree, target, inputs);
 }
 
 export function binary(tree: mut<Tree>, operator: BinaryOperator, left: ExpressionId, right: ExpressionId): ExpressionId {

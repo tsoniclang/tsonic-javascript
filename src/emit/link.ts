@@ -15,7 +15,7 @@ import { concat } from "../platform/format.js";
 import type { RuntimeFile, RuntimeFunction } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
 import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
-import { accessNamed, formNative, type LibraryExport } from "../selection/library.js";
+import { accessNamed, type LibraryExport } from "../selection/library.js";
 import { ImportLink, type Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
@@ -96,6 +96,8 @@ export class Link {
     private instances: Known;
     private constants: Known;
     private externals: Known;
+    // By class of plain data.
+    private objects: Known;
     // What only this module uses: functions for a type, constructors of interface values, constants with parts.
     private copies: Known;
     private releases: Known;
@@ -126,6 +128,7 @@ export class Link {
         this.instances = new Known();
         this.constants = new Known();
         this.externals = new Known();
+        this.objects = new Known();
         this.copies = new Known();
         this.releases = new Known();
         this.loads = new Known();
@@ -246,9 +249,9 @@ export class Link {
     external(this: mut<Link>, program: Program, id: ExternalId): Id<Binding> {
         const known = this.externals.at(id.position);
         if (known !== null) return known;
-        const name = program.rows.externals.at(id).name;
         const link = this.links.functions.at(id);
-        if (link.form.same(formNative)) {
+        const name = link.constructs() ? link.target.name : program.rows.externals.at(id).name;
+        if (link.direct()) {
             const imported = this.library(link.target, name);
             this.externals.add(id.position, imported);
             return imported;
@@ -317,6 +320,15 @@ export class Link {
         return binding;
     }
 
+    // The function that makes an object for a library from plain data.
+    object(this: mut<Link>, type: TypeId): Id<Binding> {
+        const known = this.objects.at(type.position);
+        if (known !== null) return known;
+        const binding = this.declare("give");
+        this.objects.request(type.position, binding, this.work);
+        return binding;
+    }
+
     // An object that all uses of a constant share.
     value(this: mut<Link>, id: ConstantId): Id<Binding> {
         const known = this.values.at(id.position);
@@ -354,6 +366,10 @@ export class Link {
     nextExternal(this: mut<Link>): ExternalId | null {
         const next = this.externals.next();
         return this.start<ExternalKey>(next);
+    }
+    nextObject(this: mut<Link>): TypeId | null {
+        const next = this.objects.next();
+        return this.start<TypeRow>(next);
     }
     nextView(this: mut<Link>): DeliveryId | null {
         const next = this.views.next();

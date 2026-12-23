@@ -75,7 +75,8 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
       selection/              what is emitted, into which file, under which name
         diagnostic.ts         why a program cannot be emitted
         exports.ts            the functions that the caller can use
-        library.ts            how the output reaches functions without a body
+        conversion.ts         what happens to a value between the program and a library
+        library.ts            how the output reaches functions without a body, and plain data
         links.ts              names between modules
         locks.ts              whether the output can use a `Mutex`
         modules.ts            which module becomes which file
@@ -94,10 +95,12 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         expression.ts         short functions that add an expression
         flags.ts              the variables that say whether an owner is there
         frame.ts              statements and open expressions of one body
+        closed.ts             the program and the answers about its types
+        convert.ts            a value on its way into a library or out of it
         helper.ts             functions for one type
         homes.ts              where each slot is declared
         levels.ts             blocks and `try` blocks as one tree
-        library.ts            a function of a library, and what it takes and gives
+        library.ts            a function of a library, and an object of plain data
         link.ts               bindings for what a module refers to
         list.ts               the operations of a list
         slice.ts              a slice of the whole and of a part
@@ -150,7 +153,7 @@ The folders have one order, and a folder imports only from earlier ones. No file
 | emit | `Program` |
 | project | `Program` |
 
-`Program` stands for the folders `program` and `core`, and for what their rows refer to: `types`, `names/standard`, `source/project`, `source/external` and `syntax/operators`. `base` and `platform` come with it. `index.ts` is after all folders. `test/structure.test.mjs` checks the order, the circles, the length and the inputs of functions, and that nothing is declared without a use. It gets the rules from the frontend, so another backend uses the same ones.
+`Program` stands for the folders `program` and `core`, and for what their rows refer to: `types`, `names/standard`, `source/project`, `source/external`, `source/facts` and `syntax/operators`. `base` and `platform` come with it. `index.ts` is after all folders. `test/structure.test.mjs` checks the order, the circles, the length and the inputs of functions, and that nothing is declared without a use. It gets the rules from the frontend, so another backend uses the same ones.
 
 `tree` and `printer` do not know the language Tsonic. They could print any JavaScript that the tree can express.
 
@@ -185,7 +188,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Member` | object, name |
 | `Element` | object, index |
 | `Invoke` | callee, inputs |
-| `Create` | an intrinsic or the binding of a constructor, inputs |
+| `Create` | an intrinsic, a binding or a member of one, inputs |
 | `Unary` | operator, operand |
 | `Binary` | operator, left, right. `&&`, `\|\|` and `??` are operators. |
 | `Choice` | test, yes, no |
@@ -193,7 +196,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Sequence` | items |
 | `ArrayBuild` | items |
 | `ObjectBuild` | fields as a run of `FieldValue { name, value }` |
-| `Arrow` | routine. It has no form, so a generator arrow cannot be expressed. |
+| `Arrow` | routine, and whether its last parameter takes the rest of the inputs. It has no form, so a generator arrow cannot be expressed. |
 | `Anonymous` | form, routine: a function expression, used to start a generator in place |
 | `YieldValue` | value or null |
 
@@ -260,7 +263,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
 | worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
-| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `reserveBytes`, `resizeBytes`, and `copyPart(data, start, end)` for a library | |
+| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `reserveBytes`, `resizeBytes`, and `copyPart(data, start, end)` and `bytesFrom(data)` for a library | |
 | slice.mjs | `checkPart(count, from, to, …)`, `joinPart(part, separator)` | fault |
 | map.mjs | `entry(map, key, …)`, `put(map, key, value)`, `take(map, key)` | fault |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
@@ -302,7 +305,8 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 | selection/options.ts | what the caller selects, one choice after the other: exports, links, main thread or worker | whether the selection is valid |
 | selection/diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
 | selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
-| selection/library.ts | a function without a body and the export that implements it, with the form of the call and the conversions; code JS_PROVIDER | loading or running it, and which state the library has |
+| selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
+| selection/library.ts | a function without a body and the export that implements it, with the form of the call; the fields of plain data; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
 | selection/locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
 | selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
@@ -342,30 +346,44 @@ All operations of a body count, also those that control cannot reach. `emit` mus
 
 Something is **linked** if a module other than its own needs it. A hook is needed by the module that releases the type, because the type functions are not shared between modules. A module constant with parts is built once in its own module or again at each use (see the copy rules of `layout`). So the functions inside it count for both modules.
 
-**Functions without a body.** Each one that is used needs exactly one link with its id. Links for other functions are ignored. The caller gives a link in rows: first the function, then its conversions.
+**Functions without a body.** Each one that is used needs exactly one link with its id. Links for other functions are ignored. The caller gives a link in rows: first the function, then its conversions. Plain data has rows too: first the class, then its fields, each with its conversion.
 
 | Form of a link | Call | Conversions |
 | --- | --- | --- |
 | `native` | a function of a native file, `f(a, b)`. A loan for change is a base and a key. | none: the function takes the values of the program as they are |
 | `function` | `f(a, b)` | one for each input, one for the result |
+| `native new` | `new C(a, b)` for a class of a native file | none |
+| `new` | `new C(a, b)` | one for each input, one for the result |
 | `read` | `f`, a value that is read at each call | one for the result |
 | `write` | `m.f = a` | one for the input, one for the result, which is nothing |
+| `base` | none: the result is the object itself | one for the result |
+| `make` | none: the output makes the object of a class of plain data | none |
 
 | Access | Import | Reference |
 | --- | --- | --- |
 | `named` | `import { f } from "m"` | `f` |
 | `member` | `import m from "m"` | `m.f` |
 | `default` | `import f from "m"` | `f` |
+| `object` | none | `a.f`, where `a` is the first input. It has no conversion, and the inputs behind it are those of the call. |
+
+A static function has a second name behind the access: the class is reached as above, and the function is a member of it.
 
 | Conversion | Parts | Meaning ([libraries.md](libraries.md), section 8) |
 | --- | ---: | --- |
 | `same` | 0 | the value |
 | `text` | 0 | a text |
 | `null`, `undefined` | 1 | absence, and what the library gets for it |
+| `error` | 0 | an error |
+| `bytes` | 0 | a list of `uint8`, or a slice of one |
+| `data` | 0 | plain data. The class is the one of the type, and its fields have rows of their own. |
+| `list` | 1 | a list or a slice, and the conversion of an element |
+| `task` | 1 | a promise of the library, and the conversion of its result |
+| `promise` | 1 | a task for the library, and the conversion of its result |
 | `function` | inputs + 1 | a function: the conversions of its inputs, then the one of its result |
-| `union` | any | one of several, told apart by their conversions |
+| `rest` | inputs + 1 | the same, and the last input is a list with all inputs that are left |
+| `union` | any | one of several. The type of the program says which part belongs to which of its types, so two parts of one kind are only possible if they are `same`. |
 
-A conversion is followed by its parts, so a list of rows is enough and no row refers to another one. `selection/library` follows the rows once for each link that is used. Members of an object, lists, bytes, tasks and plain data get their rows with the classes of a library.
+A conversion is followed by its parts, so a list of rows is enough and no row refers to another one. `selection/library` follows the rows once for each link that is used. The conversions of a field are followed when it is added, and a wrong number of them is an error of the caller, because no place of the program belongs to it. What the conversions do in the output is in section 7 of [values.md](values.md).
 
 The first function in the order of use that fails is reported at that use.
 
@@ -404,7 +422,7 @@ The names for the caller come first and are never changed. A linked function tha
 
 **Result.** `JavaScriptEmission { project, diagnostic }`, where one is null. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only.
 
-The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use.
+The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
 
 **The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. `cli/publish.js` copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
 
@@ -417,9 +435,13 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 | `createOptions(worker)` | `JavaScriptOptions` without a choice |
 | `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
 | `selectEntry(options, entry)` | adds an entry of the program by its position |
-| `externals(program)` | the functions without a body that the program can reach: `ExternalSite { id, instance, source, start, name, locations, arity }`. `instance` and `source` are the package and the name of the module, `start` is the offset of the declaration there. `locations` says that the function gets a base and a key for some input or result. `arity` is the number of arguments that it gets then: one for each input, one more for each loan for change, and one more if the result is one. |
+| `externals(program)` | the functions without a body that the program can reach: `ExternalSite { id, instance, source, start, name, method, locations, arity }`. `instance` and `source` are the package and the name of the module, `start` is the offset of the declaration there. `method` says that the first input is the object of the function. `locations` says that the function gets a base and a key for some input or result. `arity` is the number of arguments that it gets then: one for each input, one more for each loan for change, and one more if the result is one. |
 | `linkFunction(options, id, form, specifier, access, name)` | adds a link |
-| `linkValue(options, kind, parts)` | adds the next conversion of the last link |
+| `linkStatic(options, name)` | the function of the last link is a static one with this name, and the link names its class |
+| `linkValue(options, kind, parts)` | adds the next conversion of the last link or of the last field |
+| `linkObject(options, id)` | adds a class of plain data, by the id of its type |
+| `linkField(options, name, optional)` | adds a field to the last class. Its conversion follows. An optional one is passed only if it is not `null`. |
+| `linkText`, `linkNumber`, `linkTruth` `(options, name, value)`, `linkNothing(options, name)` | adds a field that the program does not see and that always has this value, or `null` |
 | `emitJavaScript(program, options)` | `JavaScriptEmission` |
 
 Options are used for one program. A result contains only texts, numbers, truth values, null, and lists of them, so a caller can write it as JSON without a function for each field. `compiler/target.d.ts` declares all of it for TypeScript, and a test compares its functions with those of `src/index.ts`.

@@ -60,14 +60,14 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | `void`, `never` | the result of a function of the program: `never` stays `never`, so a function that returns does not fit | `void`, `never` with the fact that the call does not end |
 | `any`, `unknown` | `Unknown` | `Unknown` |
 | `Uint8Array` and what extends it, such as `Buffer` | `Slice<uint8>`, if a plain `Uint8Array` is accepted | `uint8[]` |
-| `T[]`, `readonly T[]` | `Slice<T>` | `T[]` |
+| `T[]`, `readonly T[]` | `Slice<T>`. A slice cannot be `null` in Tsonic, so `null` is left out with its reason if no other part of the union can take it. | `T[]` |
 | `Promise<T>` | `owned<Task<T>>` | `Task<T>` |
 | `Error` | `Error` | `Error` |
 | class, interface with methods | a handle | a handle |
 | object that has only fields | a class of the category `value` | a handle with a function to read each field |
 | `A & B` of objects | as one object with the members of both | the same |
 | function with one signature | `owned<(x: string) => void>` | a function |
-| union | one signature for each part | a union, if the parts can be told apart: text, number, truth value, bytes, list, function, one kind of object |
+| union | one signature for each part | a union, if the parts can be told apart: text, number, truth value, bytes, list, function, one kind of object without a constructor signature |
 | type parameter without a bound, or with `{}` | the type parameter | the type parameter |
 | type parameter of a function with another bound | the bound | the bound |
 | type parameter of a class with another bound | left out | the bound |
@@ -129,7 +129,7 @@ If the kinds are not known, the first six are in the list. `null` is there if th
 
 ## 8. Conversions
 
-A link has the native module, how the export is reached, the kind (`function`, `method`, `static`, `new`, `read`, `write`, `base`, `data`), the types of TypeScript for its inputs, and one conversion for each input and the result:
+A link has the native module, how the export is reached, the kind (`function`, `method`, `static`, `new`, `read`, `write`, `base`, `data`, and `make` for the constructor of plain data), the types of TypeScript for its inputs, and one conversion for each input and the result:
 
 | Conversion | To the library | From the library |
 | --- | --- | --- |

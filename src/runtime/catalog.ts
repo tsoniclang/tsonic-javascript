@@ -76,6 +76,7 @@ export const runtimeClearBytes = new RuntimeFunction(bytesFile, "clearBytes");
 export const runtimeReserveBytes = new RuntimeFunction(bytesFile, "reserveBytes");
 export const runtimeResizeBytes = new RuntimeFunction(bytesFile, "resizeBytes");
 export const runtimeCopyPart = new RuntimeFunction(bytesFile, "copyPart");
+export const runtimeBytesFrom = new RuntimeFunction(bytesFile, "bytesFrom");
 export const runtimeCheckPart = new RuntimeFunction(sliceFile, "checkPart");
 export const runtimeJoinPart = new RuntimeFunction(sliceFile, "joinPart");
 export const runtimeEntry = new RuntimeFunction(mapFile, "entry");

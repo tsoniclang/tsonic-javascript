@@ -156,12 +156,12 @@ function releaseArrow(frame: mut<Frame>, inside: Source, captures: List<Captured
     const statements = chain.finish(frame.link.tree);
     const body = frame.link.tree.block(statements);
     const parameters = frame.link.tree.bindings.run(new IdList<Binding>());
-    return frame.link.tree.expressions.add(new Arrow(new Routine(parameters, body)));
+    return frame.link.tree.expressions.add(new Arrow(new Routine(parameters, body), false));
 }
 
 // The closure as a value: the arrow, and its release if it has one.
 export function closureValue(frame: mut<Frame>, inside: Source, captures: List<Captured>, routine: Routine, name: string | null): ExpressionId {
-    const arrow = frame.link.tree.expressions.add(new Arrow(routine));
+    const arrow = frame.link.tree.expressions.add(new Arrow(routine, false));
     const release = releaseArrow(frame, inside, captures);
     if (release === null) return arrow;
     const value = frame.keep(arrow, name);

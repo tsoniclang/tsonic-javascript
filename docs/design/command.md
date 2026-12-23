@@ -138,7 +138,7 @@ The libraries of a package are read when it asks for the first name.
 | In the answer | Calls |
 | --- | --- |
 | a module | `describeModule` |
-| a declaration | `declareItem`, and `declareMember` for each member of a class |
+| a declaration | `declareItem` for a function, `declareType` for a class, and `declareMember` for each member of a class |
 | `refers`, `passes` | `referTo`, `passOn` |
 | `omitted` | `omitItem`, then `omittedInput` with the values of the type, or `omittedKind` |
 | `facts` | the function that the row names |
@@ -161,12 +161,18 @@ An export that the library does not have is not an omission. Neither declared no
 
 | Field | Today | Meaning |
 | --- | --- | --- |
-| `members` | no | classes with their members, and the facts about them |
-| `generics` | no | functions with type parameters |
+| `generics` | no | functions and classes with type parameters |
+| `data` | no | plain data with parts that are not copied, and a list of values for a field |
 | `results` | no | a function as the result of a function with inputs. The compiler takes it as something that holds a loan of an input, and a description cannot say that it holds none. |
-| `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned` | the names that the text of a declaration can use, besides the types that the answer declares |
+| `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned`, `Slice`, `uint8`, `[]`, `Error`, `Task` | the names that the text of a declaration can use, besides the types that the answer declares |
 
-A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: Slice`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
+A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: Unknown`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written today is given by its kinds. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
+
+**Classes.** A class with type parameters is left out like a function with them. The compiler copies plain data field by field, so today each field has to be a value that it can copy. From this follows:
+
+- An optional field that cannot be declared is left out alone, and the output never passes it.
+- A required field that cannot be declared leaves the whole class out, because no object can be made without it. What uses the class is left out then too, and this is repeated until nothing changes.
+- A field with a list of values has no place for the list. If it is required, it becomes `readonly`: the constructor has the list, and nothing can change the field later. If it is optional, it is left out.
 
 When the compiler learns more, the table changes. When it has everything, the file is removed.
 
@@ -174,7 +180,7 @@ When the compiler learns more, the table changes. When it has everything, the fi
 
 A link says how the output reaches a function of a library. The frontend never sees it. The reader makes one for each declaration ([libraries.md](libraries.md), section 8), with the id that the frontend got.
 
-After the check the command asks the backend for the functions without a body that the program can reach, `externals(program)`. For each one with a link of the reader, `links.js` gives the link to the backend: `linkFunction` with the import and the form of the call, then `linkValue` for each conversion ([output.md](output.md), section 5). Links that the program does not reach are not passed on.
+After the check the command asks the backend for the functions without a body that the program can reach, `externals(program)`. For each one with a link of the reader, `links.js` gives the link to the backend: `linkFunction` with the import and the form of the call, then `linkValue` for each conversion ([output.md](output.md), section 5). Links that the program does not reach are not passed on. The classes of plain data are passed with `linkObject` and `linkField`, without the fields that `support.js` left out.
 
 **One owner for each comparison.** Each one is made where both sides are known, before anything is written.
 
@@ -203,14 +209,15 @@ A module of a Tsonic package can declare functions without a body. The code for 
 
 The output refers to the file in place. The specifier is the path from the folder of the output to the file, both without symbolic links, in the form of a URL. So the output works as long as both keep their places to each other. A native file is loaded when the output is loaded. What it does then is the matter of its author.
 
+**Classes.** The native file exports the class with its name. `Box.constructor` is `new Box(…)`, a method is called on its object, and a static function on the class. An object of a class with the category `handle` is what the file made, and the program only passes it on. A class with the category `value` has its fields in the object. The program reads them there and copies an object with exactly these fields, so the file must not expect the prototype in a value that it gets back.
+
 A native file gets the values of the program as they are ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md)), and its errors are not changed.
 
 ## 10. What is not there yet
 
 | Missing | What happens now |
 | --- | --- |
-| classes of a library, functions with type parameters, lists, bytes, tasks | `support.js` leaves them out with a reason (section 7) |
-| classes of a native file | `rules.js` states their rules, and a member that the program can reach is JS_PROVIDER at its declaration |
+| functions and classes with type parameters, `Unknown`, plain data with a list or a function in it | `support.js` leaves them out with a reason (section 7) |
 | `addForm` (LINK08) | A module with a file for `js` and one for all targets is an error of the command. If the command took one of the two, nobody would compare them. |
 | `useAmbient` | `ambient` with a name in it is an error of the command, which names it |
 

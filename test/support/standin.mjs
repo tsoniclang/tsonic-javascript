@@ -45,10 +45,16 @@ export class StandIn {
         this.modules.set(key, this.#module);
     }
     declareItem(id, name, native, text) {
-        assert.ok(native && text.startsWith("export declare "), text);
+        assert.ok(native && text.startsWith("export declare ") && !text.startsWith("export declare class "), text);
         this.#declare(id, name, text, null);
         this.#module.names.add(name);
-        this.last = text.startsWith("export declare class ") ? id : null;
+        this.last = null;
+    }
+    declareType(id, name, native, text) {
+        assert.ok(native && text.startsWith("export declare class ") && !text.includes("{"), text);
+        this.#declare(id, name, text, null);
+        this.#module.names.add(name);
+        this.last = id;
     }
     declareMember(id, native, text) {
         assert.ok(this.last !== null && native, "a member without a class: " + text);

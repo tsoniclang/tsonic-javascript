@@ -7,7 +7,7 @@ const shared = name => import(new URL("../test/architecture/" + name, import.met
 const [{ checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
 // What the rows of a `Program` refer to.
-const program = ["@program/", "@core/", "@types/", "@names/standard", "@source/project", "@source/external", "@syntax/operators"];
+const program = ["@program/", "@core/", "@types/", "@names/standard", "@source/project", "@source/external", "@source/facts", "@syntax/operators"];
 const general = ["@base/", "@platform/", "tsonic/", "platform/format.ts"];
 const backend = {
     folders: ["tree", "runtime", "printer", "layout", "selection", "emit", "project"],

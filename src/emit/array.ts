@@ -60,7 +60,7 @@ function maker(tree: mut<Tree>, value: ExpressionId): ExpressionId {
     statements.append(tree.addStatement(new Return(value)));
     const body = tree.block(statements);
     const parameters = tree.bindings.run(new IdList<Binding>());
-    return tree.expressions.add(new Arrow(new Routine(parameters, body)));
+    return tree.expressions.add(new Arrow(new Routine(parameters, body), false));
 }
 
 // An array with the zero value of its element type everywhere. Each array inside is an object of its own.

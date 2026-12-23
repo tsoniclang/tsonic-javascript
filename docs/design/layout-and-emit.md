@@ -80,6 +80,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | boolean, text | the same |
 | absence | `null` |
 | class | an object literal with the written field names, always all fields and in the same order |
+| handle of a library | the object of the library itself ([values.md](values.md), section 7) |
 | array of `uint8` | `Uint8Array` |
 | other array | array |
 | list of `uint8` | an object `{ data, count }` of the runtime |
