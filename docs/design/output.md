@@ -437,4 +437,5 @@ Differences from 0.2.0 that are intended. The comparison of both compilers names
 
 1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
 2. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
-3. A caller passes a `mut` number as an array and an index, which the manifest calls `Location`. 0.2.0 had the convention `Cell` as well, an array with one element. That is the same as a `Location` with the index 0.
+3. 0.2.0 had a third convention for a `mut` parameter, `Cell`: an array with one element. Such a parameter is `Location` now, or `Direct` if the function changes the object and never puts another one in its place.
+4. An object whose class has only `readonly` fields is shared with the caller instead of copied, also the object of a module constant ([layout and emit](layout-and-emit.md), **Copy**). So two results can be the same object. If the caller changes a `readonly` field of it, the program sees that. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md#ownership) says that a caller must not.

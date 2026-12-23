@@ -21,6 +21,12 @@ export const intended = [
             "null [2,1]", "null []", '{"ok":true,"value":30} [2,4,1]',
             "ZeroDivisor [2,1]", "null []", '{"ok":true,"value":30} [2,3,4,1]') }),
     },
+    {
+        // It compares two results by identity and then changes a readonly field.
+        name: "cost/private-constants-stay-inside-field-comparisons", reason: target(4),
+        expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "",
+            error: 'AssertionError [ERR_ASSERTION]: Expected "actual" not to be reference-equal to "expected":' }] }),
+    },
     { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: frontend("`return` with its value on the next line"), expected: refused("SYN11", "main.ts:2:5") },
     { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: frontend("`return` with its value on the next line"), expected: refused("SYN12", "main.ts:3:3") },
     {
