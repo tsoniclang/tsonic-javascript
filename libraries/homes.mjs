@@ -97,15 +97,18 @@ export class Homes {
     }
 
     // One described type. A type that has only fields has two forms, and `object` is the one of the library.
-    // Without a symbol the place gives the name.
-    type(type, symbol, object, at) {
-        const token = symbol ?? type, known = this.#types.get(token)?.get(object);
+    // Without a symbol the place gives the name. `choice` has the types of a class with type parameters.
+    type(type, symbol, object, at, choice = null) {
+        const token = choice ?? symbol ?? type, known = this.#types.get(token)?.get(object);
         if (known !== undefined) return known;
         const place = symbol === null ? at : this.of(symbol);
-        const own = place.name + (object && symbol !== null ? "_Object" : ""), same = place.home.key + "|" + own, count = (this.#names.get(same) ?? 0) + 1;
+        const own = place.name + (choice?.behind ?? "") + (object && symbol !== null ? "_Object" : ""), same = place.home.key + "|" + own, count = (this.#names.get(same) ?? 0) + 1;
         this.#names.set(same, count);
         const name = own + (count === 1 ? "" : "_" + count);
-        const row = { key: digest(place.home.key, name), home: place.home, name, native: place.native ?? name, type, object };
+        const native = choice === null || choice.behind === "" ? place.native ?? name : choice.text;
+        // The number in the name of a choice depends on the order, and its key does not. `id` is what the ids of members contain.
+        const key = choice === null ? digest(place.home.key, name) : digest(place.home.key, own, choice.key);
+        const row = { key, id: choice === null ? name : key, home: place.home, name, native, type: choice?.type ?? type, object };
         if (!this.#types.has(token)) this.#types.set(token, new Map());
         this.#types.get(token).set(object, row);
         this.byKey.set(row.key, row);

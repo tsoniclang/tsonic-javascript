@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { Choices } from "./choices.mjs";
 import { Generics, mentions } from "./generics.mjs";
 import { mark, marks } from "./homes.mjs";
 import { fewest, isName, placesOf, unfit } from "./inputs.mjs";
@@ -43,6 +44,7 @@ export class Forms {
         // Why a type was not found.
         this.lost = lost;
         this.data = new Map();
+        this.choices = new Choices(checker, homes);
     }
 
     fits(type, target) { return this.checker.isTypeAssignableTo(type, target); }
@@ -128,7 +130,7 @@ export class Forms {
         const settled = this.#settled(type);
         if (settled !== null) return this.#task(settled, at);
         if (type.getCallSignatures().length > 0) return this.#functionFrom(type, at);
-        return this.handle(type, at);
+        return this.handle(this.choices.settled(type, at.generics), at);
     }
 
     // The type that a promise gives, or null for another type.
@@ -153,19 +155,20 @@ export class Forms {
         const target = type.target ?? type, symbol = this.#named(type), plain = this.isPlain(type), generic = symbol !== null && symbol === type.symbol;
         if (this.checker.getPropertiesOfType(type).length === 0 && this.checker.getIndexInfosOfType(type).length > 0) return refuse("an object with any keys");
         if (symbol === null && mentions(this.checker, type, null)) return refuse("a type without a name that contains a type parameter");
-        const generics = generic ? Generics.ofClass(this.checker, target) : new Generics(type), given = [];
-        for (const [index, parameter] of (generic ? target.typeParameters ?? [] : []).entries()) {
-            if (generics.row(parameter).name === undefined) continue;
-            const made = this.take(this.checker.getTypeArguments(type)[index], deeper(at));
-            if (made.text === null) return made;
-            if (["void", "never", "promise"].includes(made.kind)) return refuse(made.text + " as a type argument");
-            given.push(made);
-        }
-        const row = this.homes.type(generic ? target : type, symbol, plain, at);
-        row.generics ??= generics;
+        const chosen = this.#chosen(type);
+        if (chosen.reason !== undefined) return chosen;
+        const row = this.homes.type(generic && chosen.choice === null ? target : type, symbol, plain, at, chosen.choice);
+        row.generics ??= generic && chosen.choice === null ? Generics.ofClass(this.checker, target) : new Generics(row.type);
         row.handle = true;
-        const text = mark(row) + (given.length === 0 ? "" : "<" + given.map(held).join(", ") + ">");
-        return { text, kind: "object", convert: same, copy: true, made: type.getConstructSignatures().length > 0 };
+        return { text: mark(row), kind: "object", convert: same, copy: true, made: type.getConstructSignatures().length > 0 };
+    }
+
+    // The choice of types of a class with type parameters, null for another type, or why there is none.
+    #chosen(type) {
+        const choice = this.choices.of(type);
+        if (choice === null) return { choice };
+        if (mentions(this.checker, type, null)) return refuse(this.native(type) + ", whose types the caller chooses");
+        return this.choices.endless(type) ? refuse("types inside of each other without an end") : { choice };
     }
 
     // The declaration that names a type: a class, an interface, or an alias without type arguments.
@@ -351,9 +354,9 @@ export class Forms {
 
     // The class for an object that the program makes, and the object of the library if the program can have one.
     #data(type, at) {
-        const generic = type.target?.typeParameters !== undefined, symbol = generic ? null : this.#named(type), own = { kinds: ["object"], native: this.native(type) };
-        if (symbol === null && mentions(this.checker, type, null)) return [own];
-        const row = this.homes.type(type, symbol, false, at), found = [];
+        const generic = type.target?.typeParameters !== undefined, chosen = this.#chosen(type), symbol = generic && !chosen.choice ? null : this.#named(type), own = { kinds: ["object"], native: this.native(type) };
+        if (chosen.reason !== undefined || symbol === null && mentions(this.checker, type, null)) return [own];
+        const row = this.homes.type(type, symbol, false, at, chosen.choice), found = [];
         let fields = this.data.get(row);
         if (fields === undefined) {
             // A type that contains itself finds this row while its fields are read.
@@ -368,7 +371,7 @@ export class Forms {
             found.push({ text: functions ? "owned<" + mark(row) + ">" : mark(row), held: mark(row), calls: functions, kind: "object", convert: { kind: "data", id: row.key }, copy: row.copy });
         }
         if (symbol !== null) {
-            const object = this.homes.type(type, symbol, true, at);
+            const object = this.homes.type(type, symbol, true, at, chosen.choice);
             if (this.reached.has(object.key)) found.push(this.handle(type, at));
         }
         return found;

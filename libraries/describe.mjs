@@ -40,6 +40,8 @@ class Description {
     objects = new Set();
     #modules = new Map();
     #constructors = new Map();
+    // The ids of what is left out.
+    #left = new Set();
     #queue = [];
     #listed = new Set();
 
@@ -133,11 +135,11 @@ class Description {
 
     // A type that a program imports. The module where it is declared describes it.
     #type(row, symbol, access, name, at, leave, value = null) {
-        const type = this.checker.getDeclaredTypeOfSymbol(symbol), alias = (symbol.flags & S.TypeAlias) !== 0;
+        const type = this.forms.choices.bare(this.checker.getDeclaredTypeOfSymbol(symbol)), alias = (symbol.flags & S.TypeAlias) !== 0;
         if (alias && type.symbol !== undefined && type.symbol !== symbol && type.symbol.flags & (S.Class | S.Interface) && this.checker.getTypeArguments(type).length === 0) {
             return this.#type(row, type.symbol, access, name, at, leave, value);
         }
-        const text = this.#declared(type, { ...at, generics: Generics.ofClass(this.checker, type) });
+        const text = this.#declared(type, { ...at, generics: new Generics() });
         if (text === null) return leave("a type without a form: " + this.forms.native(type));
         const own = this.homes.byKey.get(marks(text)[0]);
         // The name of a list or of bytes has no class.
@@ -169,7 +171,9 @@ class Description {
     #omit(row, owner, name, inputs, reason) {
         const id = digest(row.home.key, owner?.key ?? null, name, "omitted", inputs, reason);
         // A method and a static method of one name can be left out with the same inputs and the same reason.
-        if (!row.omitted.some(item => item.id === id)) row.omitted.push({ id, owner: owner?.key ?? null, name, inputs, reason });
+        if (this.#left.has(id)) return;
+        this.#left.add(id);
+        row.omitted.push({ id, owner: owner?.key ?? null, name, inputs, reason });
     }
 
     // One callable declaration with its facts and its link.
@@ -178,7 +182,7 @@ class Description {
         const self = owned && (kind === "method" || kind === "read") && owner !== null ? ["this: owned<" + owner.type + ">"] : [];
         const text = "(" + [...self, ...call.inputs.map((item, index) => item.name + ": " + texts[index])].join(", ") + ")";
         this.#need(text + own);
-        const id = digest(row.home.key, owner?.name ?? null, name, kind, call.signature, call.inputs.map(item => unmark(item.text, key => key)));
+        const id = digest(row.home.key, owner?.id ?? null, name, kind, call.signature, call.inputs.map(item => unmark(item.text, key => key)));
         const open = call.open.length === 0 ? "" : "<" + call.open.join(", ") + ">";
         const head = kind === "new" && owner !== null ? "constructor" : (kind === "static" ? "static " : owner === null ? "export declare function " : "") + name + open;
         this.#add(row, owner, { id, name, native: name, open: call.open, result: { text: result.text }, text: head + text + (kind === "new" && owner !== null ? "" : ": " + own) + ";",
@@ -220,9 +224,8 @@ class Description {
     finish() {
         while (this.#queue.length > 0) {
             const type = this.#queue.shift(), row = this.#module(type.home);
-            const names = type.generics?.open.map(item => item.name) ?? [], generic = names.length === 0 ? "" : "<" + names.join(", ") + ">";
             const copy = type.handle === true || type.copy;
-            type.item = { id: type.key, name: type.name, native: type.native, text: "export declare class " + type.name + generic + (copy ? " implements ImplicitlyCopyable" : ""), members: [] };
+            type.item = { id: type.key, name: type.name, native: type.native, text: "export declare class " + type.name + (copy ? " implements ImplicitlyCopyable" : ""), members: [] };
             row.items.push(type.item);
             if (type.handle === true) this.#handle(row, type); else this.#data(row, type);
         }
@@ -257,11 +260,10 @@ class Description {
     }
 
     #handle(row, type) {
-        const { checker } = this, at = { home: type.home, name: type.name, depth: 0, generics: type.generics }, access = null, open = type.generics.open;
-        const own = { key: type.key, name: type.name, item: type.item, type: mark(type) + (open.length === 0 ? "" : "<" + open.map(item => item.name).join(", ") + ">") };
+        const { checker } = this, at = { home: type.home, name: type.name, depth: 0, generics: type.generics }, access = null;
+        const own = { key: type.key, id: type.id, name: type.name, item: type.item, type: mark(type) };
         row.facts.push(["stateFact", type.key, "whole", 0, "category", "handle"]);
-        if (open.length === 0) row.facts.push(["stateContains", type.key, "nothing", null, null]);
-        for (const item of open) row.facts.push(["stateContains", type.key, "parameter", item.name, null]);
+        row.facts.push(["stateContains", type.key, "nothing", null, null]);
         const leave = (name, reason) => this.#omit(row, type, name, null, reason);
         const hidden = item => (ts.getCombinedModifierFlags(item.valueDeclaration ?? item.declarations?.[0] ?? {}) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !== 0;
         const value = this.#constructors.get(type.key);
@@ -286,7 +288,7 @@ class Description {
             if (signatures.length > 0 && present === shape) this.#calls(row, own, item.name, signatures, "method", access, place, type.type);
             else this.#value(row, own, item.name, item, shape, access, place, true);
         }
-        const base = this.spelled.has("asBase") && type.type.isClassOrInterface() ? checker.getBaseTypes(type.type)[0] : this.forms.promiseIn(type.type);
+        const base = this.spelled.has("asBase") ? this.forms.choices.base(type.type) ?? this.forms.promiseIn(type.type) : undefined;
         if (base !== undefined) {
             const made = this.forms.take(base, inside(at, "asBase"));
             if (made.text === null) leave("asBase", made.reason);
@@ -294,14 +296,15 @@ class Description {
         }
     }
 
-    // The type parameters of a constructor are those of its class.
-    #maker(row, own, type, signatures, access, at) {
+    // The type parameters of a constructor are those of its class. The program makes the choice for the bounds.
+    #maker(row, owner, type, signatures, access, at) {
         const place = { ...at, name: at.name + "_constructor" };
-        const fresh = signatures.some(item => item.typeParameters !== undefined && (type.type.typeParameters === undefined || item.typeParameters.length !== type.type.typeParameters.length));
+        const own = (type.type.target ?? type.type).typeParameters, given = type.type.target === undefined || type.type.target === type.type ? null : this.checker.getTypeArguments(type.type);
+        const fresh = signatures.some(item => item.typeParameters !== undefined && item.typeParameters.length !== own?.length);
         if (fresh) { this.#omit(row, type, "constructor", null, "a constructor with type parameters of its own"); return; }
         const rows = new Map(type.generics.rows);
-        for (const item of signatures) for (const [index, parameter] of (item.typeParameters ?? []).entries()) rows.set(parameter, type.generics.rows.get(type.type.typeParameters[index]));
-        this.#calls(row, own, "constructor", signatures, "new", access, { ...place, generics: new Generics(type.type, rows) }, null);
+        for (const item of signatures) for (const [index, parameter] of (item.typeParameters ?? []).entries()) rows.set(parameter, { type: given === null ? type.generics.rows.get(own[index]).type : given[index], loose: false, exact: true });
+        this.#calls(row, owner, "constructor", signatures, "new", access, { ...place, generics: new Generics(type.type, rows) }, null);
     }
 
     // Writes the names of the types in each module. A name that the module has already gets a number.

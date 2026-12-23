@@ -28,11 +28,9 @@ export class Generics {
 
     get open() { return [...this.rows.values()].filter(row => row.name !== undefined); }
 
-    // The parameters of a class. Those with a bound stand for the bound: a result fits it, but not every input does.
+    // The parameters of a class in which each has a bound. They stand for the bound: a result fits it, but not every input does.
     static ofClass(checker, type) {
-        const rows = new Map();
-        for (const parameter of type.typeParameters ?? []) add(rows, parameter, bound(checker, parameter), true);
-        return new Generics(type, rows);
+        return new Generics(type, new Map((type.typeParameters ?? []).map(parameter => [parameter, { type: bound(checker, parameter), loose: true }])));
     }
 
     // The parameters of a signature. `used` are the types of the inputs of one call.
@@ -42,7 +40,7 @@ export class Generics {
         for (const parameter of signature.typeParameters) {
             // The type parameters of a constructor are those of its class.
             if (rows.has(parameter)) continue;
-            if (used.some(type => mentions(checker, type, parameter))) add(rows, parameter, bound(checker, parameter), false);
+            if (used.some(type => mentions(checker, type, parameter))) add(rows, parameter, bound(checker, parameter));
             else rows.set(parameter, { type: checker.getDefaultFromTypeParameter(parameter) ?? bound(checker, parameter) ?? checker.getUnknownType(), loose: false, exact: true });
         }
         return new Generics(this.self, rows);
@@ -50,14 +48,14 @@ export class Generics {
 }
 
 // `{}` is no bound: every value that is not absent fits it.
-function bound(checker, parameter) {
+export function bound(checker, parameter) {
     const type = checker.getBaseConstraintOfType(parameter);
     return type === undefined || (type.flags & F.Unknown) !== 0 || checker.isTypeAssignableTo(checker.getStringType(), type) && checker.isTypeAssignableTo(checker.getNonPrimitiveType(), type)
         ? undefined : type;
 }
 
-function add(rows, parameter, type, loose) {
-    if (type !== undefined) { rows.set(parameter, { type, loose }); return; }
+function add(rows, parameter, type) {
+    if (type !== undefined) { rows.set(parameter, { type, loose: false }); return; }
     const names = new Set([...rows.values()].map(row => row.name));
     let name = parameter.symbol.name;
     for (let count = 2; names.has(name); count += 1) name = parameter.symbol.name + count;
