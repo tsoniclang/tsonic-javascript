@@ -1,6 +1,6 @@
 # Publishing on npm
 
-Four packages belong to a release. Each one names exact versions of those before it, so they are published in this order.
+Five packages belong to a release. They are published in this order, because a package names exact versions of others before it. The last one is optional.
 
 | Package | Repository | Needs |
 | --- | --- | --- |
@@ -8,8 +8,9 @@ Four packages belong to a release. Each one names exact versions of those before
 | `@tsonic/globals-js` | `globals-js` | |
 | `@tsonic/javascript` | this one, with the frontend from `tsonic` | `@tsonic/node-js`, `typescript` |
 | `tsumo` | `tsumo` | `@tsonic/node-js`, `@tsonic/globals-js` |
+| `tsonic`, optional | the folder `launcher` of `tsonic` | |
 
-`tsumo` is built by the `@tsonic/javascript` of the same release.
+`tsumo` is built by the `@tsonic/javascript` of the same release. `tsonic` starts the command of a target: `tsonic js build` is `tsonic-js build`. Nothing refers to it, so it can be published at any time after `@tsonic/javascript`, or not at all. On npm the name has the version 0.0.84, which contains something else. Once 0.3.0 is there, `npm install tsonic` gives the new package.
 
 ## 1. Versions
 
@@ -40,14 +41,14 @@ The other three repositories have `npm test` too. Their README says how.
 node scripts/release.mjs ../archives
 ```
 
-This writes the four archives into the new folder `../archives` and checks them. It publishes nothing. It ends with an error if
+This writes the five archives into the new folder `../archives` and checks them. It publishes nothing. It ends with an error if
 
 - a repository has a change without a commit;
 - `dist` was not built from the files that are there. `dist/build.json` has a hash of everything that the build reads: the sources and scripts of this repository, those of the frontend in `tsonic` with its licence, and the sources of `node-js`. `npm pack` checks this too;
 - `@tsonic/host` and `@tsonic/node-js` in `node_modules` are not the folders `tsonic` and `node-js` whose commits the script prints;
 - an archive has no licence or no README, or a file that is not needed to use the package;
 - the `package.json` in an archive is private, names a package in `dependencies` without an exact version, or has `optionalDependencies` or `peerDependencies`. What only the development needs is not part of this: `@tsonic/host` is `file:../tsonic` in the `devDependencies`, which npm does not install for a user;
-- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, the program runs, the programming interface is loaded, and `tsumo` makes a small site.
+- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, `tsonic js` starts the same command, the program runs, the programming interface is loaded, and `tsumo` makes a small site.
 
 Packages of others, such as `typescript`, come from the registry that npm is set to. At the end the script prints the sizes and the commands for the next step.
 
@@ -59,6 +60,7 @@ npm publish ../archives/tsonic-node-js-0.1.0.tgz
 npm publish ../archives/tsonic-globals-js-0.1.0.tgz
 npm publish ../archives/tsonic-javascript-0.3.0.tgz
 npm publish ../archives/tsumo-0.1.0.tgz
+npm publish ../archives/tsonic-0.3.0.tgz        # optional
 ```
 
 These are the files that were checked. Nothing is built again. npm asks for a one-time code for each one if the account uses it. The packages of `@tsonic` are public, because `publishConfig` says so.
