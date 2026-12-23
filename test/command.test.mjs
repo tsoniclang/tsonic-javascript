@@ -23,6 +23,56 @@ for (const file of (await readdir(contract)).filter(name => name.endsWith(".txt"
     });
 }
 
+test("a report reads a source once, also if the way to a limit names it hundreds of times", async () => {
+    const at = join(folder, "reads");
+    await write(at, {
+        "tsonic.json": sources["tsonic.json"].replace("true", "false"),
+        "src/main.ts": "function even(value: uint32): boolean { return value === 0 ? true : odd(value - 1); }\nfunction odd(value: uint32): boolean { return value === 0 ? false : even(value - 1); }\nconst all = even(5000);\nexport function main(): void { if (all) return; }\n",
+        "count.mjs": `import fs from "node:fs";
+            import { syncBuiltinESMExports } from "node:module";
+            const read = fs.readFileSync;
+            let count = 0;
+            fs.readFileSync = (path, ...inputs) => { if (String(path).endsWith("main.ts")) count += 1; return read(path, ...inputs); };
+            syncBuiltinESMExports();
+            process.on("exit", () => console.log(count + " reads"));`,
+    });
+    const { code, out, error } = await execute(program, ["check"], at, ["--import", pathToFileURL(join(at, "count.mjs")).href]);
+    assert.equal(code, 1);
+    assert.ok(error.split("\n").length > 200, error);
+    // One for the check and one for the report.
+    assert.equal(out, "2 reads\n");
+});
+
+test("the first build names the files of its library as Node finds them", async () => {
+    const node = "node_modules/@tsonic/node-js", start = join(folder, "first"), named = "@tsonic/node-js/src/";
+    // The library as a link, as a folder, and in a place where Node does not look.
+    for (const [place, installed, from] of [["link", "link", named], ["copy", "copy", named], ["none", "copy", "../../copy/node_modules/" + named]]) {
+        const at = join(start, place), library = join(start, installed, node);
+        await mkdir(join(at, "node_modules/@tsonic"), { recursive: true });
+        if (place === "link") await symlink(resolve(node), library);
+        if (place === "copy") await cp(resolve(node), library, { recursive: true, dereference: true });
+        // Above the last place there is the library of this repository.
+        if (place === "none") await write(at, { [node + "/package.json"]: '{ "name": "@tsonic/node-js", "version": "0.0.0" }' });
+        await firstCommand(api, at + "/out", at + "/out", "test/command/main.ts", library);
+        const { bindings } = JSON.parse(await readFile(join(at, "out/manifest.json"), "utf8"));
+        const names = bindings.map(row => row.specifier).filter(name => name.includes("node-js/"));
+        assert.ok(names.length > 0);
+        for (const name of names) assert.equal(name.slice(0, name.lastIndexOf("/") + 1), from);
+    }
+});
+
+test("the options of the process that builds do not decide the name of a native file", async () => {
+    const at = join(folder, "conditions"), ways = { special: "./b.mjs", default: "./a.mjs" };
+    await write(at, {
+        "node_modules/acme/package.json": JSON.stringify({ name: "acme", version: "1.0.0", exports: { "./a.mjs": ways, "./b.mjs": ways } }),
+        "node_modules/acme/a.mjs": 'throw new Error("run");\n', "node_modules/acme/b.mjs": "",
+        "ask.mjs": `import { named } from ${JSON.stringify(pathToFileURL(resolve("command/reader.mjs")).href)};
+            console.log(named("out/js", ["a", "b"].map(name => "node_modules/acme/" + name + ".mjs")).join(" "));`,
+    });
+    const { code, out, error } = await execute(join(at, "ask.mjs"), [], at, ["--conditions=special"], { ...process.env, NODE_OPTIONS: "--conditions=special" });
+    assert.deepEqual({ code, out, error }, { code: 0, out: "acme/a.mjs ../../node_modules/acme/b.mjs\n", error: "" });
+});
+
 async function write(root, files) {
     for (const [path, text] of Object.entries(files)) {
         await mkdir(dirname(join(root, path)), { recursive: true });
