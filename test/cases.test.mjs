@@ -17,7 +17,7 @@ async function emit(program, root, names) {
     const { project, diagnostic, internal } = api.emitJavaScript(program, options);
     if (diagnostic !== null) return { failed: diagnostic.code + " " + diagnostic.message + (internal ? ": " + internal.cause.message : "") };
     const folder = join(await caseFolder(), "out");
-    await write(folder, project);
+    await write(folder, project, { runtime: "dist/runtime" });
     return { folder, exports: project.exports };
 }
 

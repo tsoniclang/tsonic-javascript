@@ -117,7 +117,7 @@ A checked program belongs to the compiler that made it. Use one copy of this pac
 
 ## Build and test
 
-Put the repository [`tsonic`](https://github.com/tsoniclang/tsonic) beside this one and build it first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
+Put the repositories [`tsonic`](https://github.com/tsoniclang/tsonic) and [`node-js`](https://github.com/tsoniclang/node-js) beside this one and build `tsonic` first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
 
 ```sh
 npm ci
