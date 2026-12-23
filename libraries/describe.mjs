@@ -48,7 +48,7 @@ class Description {
         this.checker = program.checker;
         this.spelled = spelled;
         this.homes = new Homes(program.program, program.checker, folder);
-        this.forms = new Forms(program.checker, program.probes, this.homes, reached);
+        this.forms = new Forms(program.checker, program.probes, this.homes, reached, program.lost);
     }
 
     #module(home) {
@@ -102,6 +102,7 @@ class Description {
         // A package that has only types has nothing to load.
         const access = library.format === null ? null : { module: library.native, types: library.types, ...found.access };
         if (symbol.flags & (S.Enum | S.EnumMember)) return leave("an enumeration");
+        if (found.value !== undefined) return this.#joined(row, found, access, name, at, leave);
         if (symbol.flags & (S.Class | S.Interface | S.TypeAlias)) this.#type(row, symbol, access, name, at, leave);
         if (symbol.flags & S.Class || (symbol.flags & (S.Value | S.Accessor)) === 0) {
             if ((symbol.flags & (S.Class | S.Interface | S.TypeAlias)) === 0) leave(symbol.flags & S.Namespace ? "a namespace" : "no function, type or value");
@@ -123,11 +124,18 @@ class Description {
         this.#operations(row, exported, name, own => this.#value(row, null, own, symbol, type, access, at, writable));
     }
 
+    // A type and a value that have one name and are declared apart. They are one class if the value makes objects of the type.
+    #joined(row, { symbol, value }, access, name, at, leave) {
+        const type = this.checker.getTypeOfSymbol(value.symbol), made = type.getConstructSignatures()[0]?.getReturnType().symbol === this.checker.getDeclaredTypeOfSymbol(symbol).symbol;
+        if (!made) leave("a value with the name of a type");
+        this.#type(row, symbol, access === null ? null : { ...access, ...value.access }, name, at, leave, made ? type : null);
+    }
+
     // A type that a program imports. The module where it is declared describes it.
     #type(row, symbol, access, name, at, leave, value = null) {
         const type = this.checker.getDeclaredTypeOfSymbol(symbol), alias = (symbol.flags & S.TypeAlias) !== 0;
         if (alias && type.symbol !== undefined && type.symbol !== symbol && type.symbol.flags & (S.Class | S.Interface) && this.checker.getTypeArguments(type).length === 0) {
-            return this.#type(row, type.symbol, access, name, at, leave);
+            return this.#type(row, type.symbol, access, name, at, leave, value);
         }
         const text = this.#declared(type, { ...at, generics: Generics.ofClass(this.checker, type) });
         if (text === null) return leave("a type without a form: " + this.forms.native(type));
@@ -278,7 +286,7 @@ class Description {
             if (signatures.length > 0 && present === shape) this.#calls(row, own, item.name, signatures, "method", access, place, type.type);
             else this.#value(row, own, item.name, item, shape, access, place, true);
         }
-        const base = this.spelled.has("asBase") && type.type.isClassOrInterface() ? checker.getBaseTypes(type.type)[0] : undefined;
+        const base = this.spelled.has("asBase") && type.type.isClassOrInterface() ? checker.getBaseTypes(type.type)[0] : this.forms.promiseIn(type.type);
         if (base !== undefined) {
             const made = this.forms.take(base, inside(at, "asBase"));
             if (made.text === null) leave("asBase", made.reason);

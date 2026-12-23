@@ -1,6 +1,6 @@
 import { errorFrom } from "./library.mjs";
 
-// A promise of a library as something that a task waits for. Closing it ends the waiting and not the work.
+// A promise of a library, or a value that it has already, as something that a task waits for. Closing it ends the waiting and not the work.
 class Arrival {
     #receive;
     #consumer = null;
@@ -9,7 +9,7 @@ class Arrival {
 
     constructor(promise, receive) {
         this.#receive = receive;
-        promise.then(value => this.#arrive(true, value), error => this.#arrive(false, error));
+        Promise.resolve(promise).then(value => this.#arrive(true, value), error => this.#arrive(false, error));
     }
 
     take(consumer) {

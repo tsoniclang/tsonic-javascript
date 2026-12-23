@@ -1,6 +1,7 @@
 import ts from "typescript";
+import { instantiate, isOpen, parts } from "./types.mjs";
 
-const { Any, Void } = ts.TypeFlags, E = ts.ElementFlags;
+const { Any, TypeParameter, Void } = ts.TypeFlags, E = ts.ElementFlags;
 
 export const isName = name => /^[A-Za-z_$][\w$]*$/.test(name) && !name.startsWith("__");
 
@@ -20,16 +21,23 @@ export function freeName(name, taken) {
 
 // The places of the inputs of a signature. There are several lists if the type of `...rest` is a union. In a place: the
 // name, the type, whether it can be left out (`optional`), and whether any number of values can stand there (`rest`).
-// `list` is the type of all of them if they are the whole `...rest`. If the number of places is not known, the last one
+// `list` is the type of all of them if they are the whole `...rest`, and `whole` the type of `...rest` as it is written. If the number of places is not known, the last one
 // has `open`.
 export function placesOf(checker, signature) {
     const nodes = signature.declaration?.parameters?.filter(row => row.name.getText() !== "this"), places = [];
     for (const [index, symbol] of signature.parameters.entries()) {
         const node = nodes?.[index], name = isName(symbol.name) ? freeName(symbol.name, own => signature.parameters.some(row => row.name === own)) : "input" + index, type = checker.getTypeOfSymbol(symbol);
-        if (node?.dotDotDotToken !== undefined) return tails(checker, type, name).map(tail => [...places, ...tail]);
+        if (node?.dotDotDotToken !== undefined) return tails(checker, bounded(checker, signature, type), name).map(tail => [...places, ...tail.map(row => ({ ...row, whole: type }))]);
         places.push({ name, type, optional: node?.questionToken !== undefined || node?.initializer !== undefined, rest: false });
     }
     return [places];
+}
+
+// The type of `...rest` if it is a type parameter or depends on one: that for the bounds of all parameters.
+function bounded(checker, signature, type) {
+    if (type.flags & TypeParameter) return checker.getBaseConstraintOfType(type) ?? type;
+    const sources = signature.typeParameters ?? [];
+    return parts(type).some(isOpen) ? instantiate(checker, type, sources, sources.map(item => checker.getBaseConstraintOfType(item) ?? checker.getUnknownType())) : type;
 }
 
 function tails(checker, type, name) {

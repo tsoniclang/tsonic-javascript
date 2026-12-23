@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { instantiate } from "./types.mjs";
 
 const F = ts.TypeFlags;
 
@@ -12,6 +13,17 @@ export class Generics {
     row(type) {
         if ((type.flags & F.TypeParameter) === 0) return undefined;
         return type.isThisType ? (this.self === null ? undefined : { type: this.self, loose: false }) : this.rows.get(type);
+    }
+
+    // The type with what is known in it, so that TypeScript computes what depends on it. The parameters of a class are not
+    // known: a result fits their bounds, but not every input does.
+    // `exact` leaves out what stands for its bound. TypeScript can compute another type for a bound than for what fits it:
+    // `T extends string[] ? A : B` is `B` for `unknown`.
+    settle(checker, type, exact) {
+        const known = [...this.rows].filter(([, row]) => row.type !== undefined && !row.loose && (row.exact || !exact)), sources = known.map(([parameter]) => parameter);
+        // A default can name other parameters, and a bound its own one.
+        for (let round = 0; round < 4 && known.length > 0 && mentions(checker, type, null); round += 1) type = instantiate(checker, type, sources, known.map(([, row]) => row.type));
+        return type;
     }
 
     get open() { return [...this.rows.values()].filter(row => row.name !== undefined); }
@@ -31,7 +43,7 @@ export class Generics {
             // The type parameters of a constructor are those of its class.
             if (rows.has(parameter)) continue;
             if (used.some(type => mentions(checker, type, parameter))) add(rows, parameter, bound(checker, parameter), false);
-            else rows.set(parameter, { type: checker.getDefaultFromTypeParameter(parameter) ?? bound(checker, parameter) ?? checker.getUnknownType(), loose: false });
+            else rows.set(parameter, { type: checker.getDefaultFromTypeParameter(parameter) ?? bound(checker, parameter) ?? checker.getUnknownType(), loose: false, exact: true });
         }
         return new Generics(this.self, rows);
     }
@@ -53,9 +65,11 @@ function add(rows, parameter, type, loose) {
 }
 
 // Whether a type contains a type parameter, or any one if `parameter` is null.
-export function mentions(checker, type, parameter, depth = 0) {
-    if (depth > 6) return true;
-    const inside = other => mentions(checker, other, parameter, depth + 1);
+export function mentions(checker, type, parameter, depth = 0, seen = new Set()) {
+    if (seen.has(type)) return false;
+    seen.add(type);
+    if (depth > 20) return true;
+    const inside = other => mentions(checker, other, parameter, depth + 1, seen);
     if (type.flags & F.TypeParameter) return type === parameter || (parameter === null && !type.isThisType);
     if (type.isUnionOrIntersection()) return type.types.some(inside);
     if (type.flags & (F.IndexedAccess | F.Conditional | F.Index | F.Substitution)) return true;

@@ -75,6 +75,16 @@ function classesOf(modules, given) {
     return { kept, needed };
 }
 
+// An omission with an input that no value of the program can be says only that the name is there. The other lists lose the
+// rows without a kind, because the frontend takes such a row for one of which nothing is known.
+function met(item, items) {
+    if (item.inputs === null) return [item];
+    const inputs = item.inputs.map(list => list.filter(one => one.text !== undefined || one.kinds.length > 0));
+    if (inputs.every(list => list.length > 0)) return [{ ...item, inputs }];
+    const around = item.owner === null ? items : items.find(one => one.id === item.owner)?.members ?? [];
+    return around.some(one => one.name === item.name) ? [] : [{ ...item, inputs: null }];
+}
+
 // One module of the answer. `kept` has the ids of the classes that are declared, and `ids` gets everything that is.
 function reduced(row, given, { kept, needed }, ids) {
     const refers = row.refers.filter(item => kept.has(item.id)), known = knownIn(row, kept, given.names), omitted = [];
@@ -104,7 +114,7 @@ function reduced(row, given, { kept, needed }, ids) {
     omitted.unshift(...row.omitted.filter(item => item.owner === null || kept.has(item.owner)));
     // What cannot be written in the type of an input is given by its kinds.
     const written = one => one.text === undefined || missing([one.text], [], known).length === 0 ? one : { kinds: kindsOf(one), native: one.text };
-    const left = omitted.map(item => ({ ...item, inputs: item.inputs?.map(list => list.map(written)) ?? null }));
+    const left = omitted.map(item => ({ ...item, inputs: item.inputs?.map(list => list.map(written)) ?? null })).flatMap(item => met(item, items));
     const used = new Set([...items.flatMap(item => [item, ...item.members ?? []]).map(item => item.text),
         ...left.flatMap(item => (item.inputs ?? []).flat()).map(item => item.text ?? "")].flatMap(namesIn));
     const fields = new Set(items.flatMap(item => (item.members ?? []).filter(member => ids.has(member.id)).map(member => item.id + "." + member.name)));

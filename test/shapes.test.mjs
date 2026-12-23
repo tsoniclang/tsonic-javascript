@@ -36,6 +36,12 @@ const shapes = {
         'import { start } from "default-alias";', "start()", "started"],
     "@scope/cool-words": [module("declare const _default: (text: string) => string; export default _default;", "export default text => text.toUpperCase();"),
         'import { cool_words } from "@scope/cool-words";', 'cool_words("a")', "A"],
+    "hidden-name": [module("declare const _instance: (text: string) => string; export default _instance;", "export default text => text + '?';"),
+        'import { hidden_name } from "hidden-name";', 'hidden_name("a")', "a?"],
+    "type-and-value": [common(`declare namespace Inner { interface Database { path(): string } interface Maker { new(path: string): Database } }
+        declare namespace Database { type Database = Inner.Database } declare const Database: Inner.Maker; export = Database;`,
+        "module.exports = class { constructor(path) { this.at = path; } path() { return 'at ' + this.at; } };"),
+        'import { Database } from "type-and-value";', 'new Database("a").path()', "at a"],
     "3d-tools": [module("export default function (text: string): string;", "export default text => text + '3';"),
         'import { _3d_tools } from "3d-tools";', '_3d_tools("a")', "a3"],
     "taken": [module("declare function go(text: string): string; export { go as default }; export declare function start(): string;", "export default text => 'go ' + text; export const start = () => 'start';"),

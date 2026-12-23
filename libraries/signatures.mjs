@@ -3,6 +3,7 @@ import { nullable } from "./forms.mjs";
 import { mentions } from "./generics.mjs";
 import { fewest, placesOf, unfit } from "./inputs.mjs";
 import { withoutNames } from "./origins.mjs";
+import { never } from "./types.mjs";
 
 // The most inputs that are described for `...rest`, and the most forms of one number of inputs.
 const most = 8, limit = 64;
@@ -41,16 +42,24 @@ function fixed(checker, item, target) {
 }
 
 // Whether TypeScript would take this signature for the inputs: "yes", "no", "some" of their values, or a list with the
-// fixed values for each input.
-function accepts(checker, row, choice) {
+// fixed values for each input. `parameters` are the type parameters that this signature can use.
+function accepts(checker, row, choice, parameters) {
     const listed = choice.map(() => []);
     // Without the number of its places it can need more inputs.
     let sure = !row.at(-1)?.open;
     for (const [index, item] of choice.entries()) {
         const { type: target, open } = place(row, index);
         // What an open type parameter stands for decides the caller.
-        if (open || mentions(checker, target, null)) { sure = false; continue; }
-        const types = typesOf(checker, item), fits = types.filter(type => checker.isTypeAssignableTo(type, target));
+        const types = typesOf(checker, item);
+        // The type parameter of one input alone becomes the type of the argument.
+        const bound = target.flags & ts.TypeFlags.TypeParameter && choice.every((_, at) => at === index || !mentions(checker, place(row, at).type, target)) ? checker.getBaseConstraintOfType(target) : undefined;
+        if (!open && bound !== undefined && parameters.includes(target) && !mentions(checker, bound, null) && types.every(type => !mentions(checker, type, null) && checker.isTypeAssignableTo(type, bound) && !lacks(checker, type, bound))) continue;
+        if (open || mentions(checker, target, null)) {
+            if (!open && types.every(type => never(checker, type, target, parameters))) return "no";
+            sure = false;
+            continue;
+        }
+        const fits = types.filter(type => checker.isTypeAssignableTo(type, target));
         if (fits.length === types.length) {
             if (fits.some(type => lacks(checker, type, target))) sure = false;
             continue;
@@ -112,6 +121,7 @@ function beyond(first, inputs) {
 export function calls(forms, signatures, at, receiver) {
     const { checker } = forms, made = new Map(), omitted = new Map();
     const rows = ordered(checker, signatures).flatMap(row => placesOf(checker, row.signature).map(places => ({ ...row, places })));
+    const parametersOf = ({ signature }) => [...at.generics.rows.keys(), ...signature.typeParameters ?? []];
     const inner = name => ({ ...at, name: at.name + "_" + name });
     for (const [number, { signature, order, places: row }] of rows.entries()) {
         const leave = (reason, list) => omitted.set(JSON.stringify([reason, list]), { inputs: list, reason });
@@ -121,13 +131,17 @@ export function calls(forms, signatures, at, receiver) {
         for (let count = needed; count <= last; count += 1) {
             const used = Array.from({ length: count }, (_, index) => place(row, index));
             const final = !rows.slice(number + 1).some(other => takes(other.places, count));
-            const generics = at.generics.ofSignature(checker, signature, used.map(item => item.type));
+            const generics = at.generics.ofSignature(checker, signature, used.flatMap(item => [item.type, item.whole ?? item.type]));
             const given = used.map((item, index) => {
-                const made = forms.give(item.type, { ...inner(item.name), generics }), row = { ...made, others: apart(made, final) };
+                const made = forms.give(generics.settle(checker, item.type, false), { ...inner(item.name), generics }), row = { ...made, others: apart(made, final) };
                 return index < needed ? withNull(required(row)) : row.empty === "undefined" && row.others.length > 0 ? row : withNull(row);
             });
-            const result = forms.take(signature.getReturnType(), { ...inner("result"), generics });
+            const result = forms.take(generics.settle(checker, signature.getReturnType(), true), { ...inner("result"), generics });
             const open = generics.open.filter(item => !at.generics.open.includes(item)).map(item => item.name);
+            const names = (name, texts) => texts.some(text => new RegExp("(?<![\\w$])" + name.replaceAll("$", "\\$") + "(?![\\w$])").test(text ?? ""));
+            for (const [index, item] of given.entries()) {
+                if (given.every((other, at) => at === index || other.others.length === 0)) item.others = item.others.map(other => later(other, index, given));
+            }
             const all = given.map(item => [...item.forms.map(known), ...item.others]);
             if (object !== null) { leave("it needs an object of the type " + object, all); continue; }
             for (const [index, item] of given.entries()) {
@@ -135,16 +149,25 @@ export function calls(forms, signatures, at, receiver) {
             }
             if (given.some(item => item.forms.length === 0)) continue;
             if (given.reduce((size, item) => size * item.forms.length, 1) > limit) { leave("too many forms", all); continue; }
-            for (const choice of choices(given.map(item => item.forms))) add(choice, result, open);
+            // A part of a union that is not chosen can be the only one with a type parameter.
+            for (const choice of choices(given.map(item => item.forms))) add(choice, result, open.filter(name => names(name, [...choice.map(item => item.text), result.text])));
         }
+        // What is known of a part without a form, without the kinds that an earlier signature always takes.
+        function later(other, index, given) {
+            const { anyText: text, number, truth } = forms.probes, types = { text, number, truth };
+            const taken = kind => Object.hasOwn(types, kind) && [...choices(given.map((item, at) => at === index ? [{ kind, types: [types[kind]], values: null }] : item.forms))]
+                .every(choice => before(choice).some(other => accepts(checker, other.places, choice, parametersOf(other)) === "yes"));
+            return other.kinds === undefined ? other : { ...other, kinds: other.kinds.filter(kind => !taken(kind)) };
+        }
+        function before(choice) { return rows.slice(0, number).filter(other => takes(other.places, choice.length)); }
         function add(choice, result, open) {
             const reserved = [];
             let left = choice, unsure = false;
-            for (const other of rows.slice(0, number).filter(other => takes(other.places, choice.length))) {
+            for (const other of before(choice)) {
                 const earlier = other.places;
                 left = left.map((item, index) => narrow(item, index, left, earlier));
                 if (left.some(item => typesOf(checker, item).length === 0)) return;
-                const answer = accepts(checker, earlier, left);
+                const answer = accepts(checker, earlier, left, parametersOf(other));
                 if (answer === "yes") return;
                 if (other.order === order) continue;
                 unsure ||= answer === "some";

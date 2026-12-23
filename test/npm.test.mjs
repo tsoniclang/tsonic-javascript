@@ -283,8 +283,8 @@ test("a text and bytes mean their own part of a union, also if another part take
     exercise(built({ sample }, `import { either, write } from "sample"; export function text(): string { return write("a") + either("b"); }
         export function bytes(): string { const data = "c".toBytes(); return write(data); }`, ["text", "bytes"]), 'assert.deepEqual([api.text(), api.bytes()], ["ab", "c"]);');
     refused('const list: string[] = ["a"]; write(list);', /LINK10|CALL0\d/);
-    // The second signature is not the one that TypeScript takes.
-    refused('const list: string[] = ["a"]; either(list);', /LINK10 "either"/);
+    // The second signature is not the one that TypeScript takes, so there is none for a list of texts.
+    refused('const list: string[] = ["a"]; either(list);', /CALL03/);
 });
 
 test("a whole text belongs to the first signature that takes any text", () => {
@@ -292,10 +292,9 @@ test("a whole text belongs to the first signature that takes any text", () => {
     const [any, own] = ["export declare function f(x: string | Iterable<string>): number;", "export declare function f(x: string): string;"];
     const source = 'import { f } from "sample"; export function count(): float64 { return f("abc"); }';
     exercise(built(made(any + own), source, ["count"]), "assert.equal(api.count(), 3);");
-    // Here the first signature takes the text too, but no declaration has it. The second one is not what TypeScript takes.
+    // A text is an `Iterable<string>` too. The second signature is not what TypeScript takes.
     for (const first of ["Iterable<string>", '"b" | Iterable<string>', "`a${string}` | Iterable<string>"]) {
-        const text = 'import { f } from "sample"; export function main(): void { const value = f("abc"); }';
-        built(made("export declare function f(x: " + first + "): number;" + own), text, null, { reject: /LINK10 "f"/ });
+        exercise(built(made("export declare function f(x: " + first + "): number;" + own), source, ["count"]), "assert.equal(api.count(), 3);");
     }
 });
 

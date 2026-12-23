@@ -1,16 +1,17 @@
 import { join } from "node:path";
 import ts from "typescript";
-import { settings } from "./find.mjs";
+import { find, settings } from "./find.mjs";
 import { isName } from "./inputs.mjs";
 
 const S = ts.SymbolFlags;
 // Types that the reader compares with.
 const probes = { bytes: "Uint8Array<ArrayBuffer>", anyBytes: "Uint8Array", promise: "Promise<void>", thenable: "PromiseLike<void>", error: "Error",
-    callable: "Function", text: "string", number: "number", truth: "boolean", list: "string[]", function: "() => void" };
+    callable: "Function", text: "string", number: "number", truth: "boolean", list: "string[]", function: "() => void",
+    anyText: "string", anyList: "any[]", anyFunction: "(...inputs: any[]) => any", arrayLike: "ArrayLike<string>", iterable: "Iterable<string>" };
 
 // One TypeScript program for all libraries, with one source for each folder that asks.
 export function open(libraries) {
-    const folders = Map.groupBy(libraries, row => row.from), sources = new Map(), node = libraries.find(row => row.native.startsWith("node:"));
+    const folders = Map.groupBy(libraries, row => row.from), sources = new Map(), node = nodeTypes(libraries);
     for (const [folder, rows] of folders) {
         sources.set(join(folder, "tsonic.mts"), rows.map(row => `import ${JSON.stringify(row.native)};\n`).join("")
             + Object.entries(probes).map(([name, type]) => `declare const probe_${name}: ${type};\n`).join(""));
@@ -33,7 +34,15 @@ export function open(libraries) {
     }
     const first = program.getSourceFile(sources.keys().next().value).statements.filter(ts.isVariableStatement);
     const types = Object.fromEntries(first.map(row => row.declarationList.declarations[0]).map(row => [row.name.text.slice(6), checker.getTypeAtLocation(row)]));
-    return { program, checker, probes: types, exportsOf: row => exportsOf(checker, row, modules.get(row)) };
+    const lost = "a type that was not found" + (node === undefined ? ". The types of Node, in the package @types/node, are not installed" : "");
+    return { program, checker, lost, probes: types, exportsOf: row => exportsOf(checker, row, modules.get(row)) };
+}
+
+// The types of Node, which a package can use without a reference to them. They are those of a used module of Node, else those
+// that a package finds, else those of the project.
+function nodeTypes(libraries) {
+    const used = libraries.find(row => row.native.startsWith("node:"));
+    return used ?? [...libraries.map(row => row.folder), ...libraries.map(row => row.from)].map(folder => find("node:fs", folder)).find(row => row.found);
 }
 
 export const plainSymbol = (checker, symbol) => symbol.flags & S.Alias ? checker.getAliasedSymbol(symbol) : symbol;
@@ -51,15 +60,18 @@ function placeName(specifier) {
     return /^\d/.test(text) ? "_" + text : text;
 }
 
-// What a module exports without a name gets the name of its declaration, or that of its place. `_default` is the name that
-// the compiler of TypeScript writes for an expression.
+// What a module exports without a name gets the name of its declaration, or that of its place. A name like `_default`
+// is what the compiler of TypeScript writes for an expression, or a name that nobody should see.
 function giveNames(found, unnamed, place) {
     for (const [symbol, access] of unnamed) {
         const own = nameOf(symbol);
-        const names = [own, place].filter(name => name !== null && isName(name) && !/^_default(_\d+)?$/.test(name));
-        const name = names.find(item => !found.has(item) || found.get(item).symbol === symbol);
+        const names = [own?.startsWith("_") ? null : own, place].filter(name => name !== null && isName(name));
+        // A type and a value can have the same name.
+        const joins = item => (item.symbol.flags & (S.Value | S.Alias)) === 0 && (symbol.flags & (S.Type | S.Alias)) === 0;
+        const name = names.find(item => !found.has(item) || found.get(item).symbol === symbol || joins(found.get(item)));
         if (name === undefined) continue;
         if (!found.has(name)) found.set(name, { symbol, access });
+        else if (found.get(name).symbol !== symbol) found.set(name, { ...found.get(name), value: { symbol, access } });
         if (!found.has(place)) found.set(place, { elsewhere: name });
     }
 }

@@ -62,7 +62,7 @@ test("a rest whose number of places is not known is left out, and later signatur
     const answer = sample(context, `
         export declare function f(...x: [...string[], number]): string;
         export declare function f(x: number): number;
-        export declare function g<T extends unknown[]>(name: string, ...x: T): T;
+        export declare function g<T extends unknown[]>(name: string, ...x: [...T, number]): T;
         export declare function g(x: number): number;
         export declare function g(x: string): number;
         export declare function h(...parts: [string, bigint]): void;
