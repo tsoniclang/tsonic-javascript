@@ -139,7 +139,7 @@ It is used for every call and wherever the program uses the function as a value.
 | emit/text | operations of a text and of a position | new |
 | emit/map | operations of a map and a set | new |
 | emit/step | the cursor and the step of a sequence | new |
-| emit/library | the function of a module for a function of a library, and the conversions of section 7 of [the reader](libraries.md) | written for functions and values, not for members, lists, bytes, tasks and plain data |
+| emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written for functions and values, not for members, lists, bytes, tasks and plain data |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | written |
 | runtime/slice.mjs | the check of the two ends of a part, and of the place of a `split` | written |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | written |

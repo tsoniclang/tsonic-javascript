@@ -354,7 +354,7 @@ Something is **linked** if a module other than its own needs it. A hook is neede
 | `member` | `import m from "m"` | `m.f` |
 | `default` | `import f from "m"` | `f` |
 
-| Conversion | Parts | Meaning ([libraries.md](libraries.md), section 7) |
+| Conversion | Parts | Meaning ([libraries.md](libraries.md), section 8) |
 | --- | ---: | --- |
 | `same` | 0 | the value |
 | `text` | 0 | a text |

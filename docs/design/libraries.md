@@ -14,6 +14,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
 | libraries/generics.mjs | what a type parameter stands for | forms |
 | libraries/forms.mjs | the form of one type in each direction: text, conversion, values, or what is known about a type without a form | which signature is taken |
+| libraries/inputs.mjs | the places of the inputs of one signature, and whether it can be called with the object that the output calls with | forms |
 | libraries/signatures.mjs | the calls of a function with several signatures | text of a module |
 | libraries/describe.mjs | the answer: modules, declarations, facts, links, omissions | the rules of the checker |
 
@@ -80,7 +81,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 
 **Functions as inputs.** They are `owned`, because a library can keep them. The contract says that they can be called during the call and later, often, and again before they have returned, on the same thread. The library can handle their errors. All inputs of the function are passed. If one of them has no form, it and those behind it are not passed. `...args` is one list. Where the library ignores the result (`void`, `any`, `unknown`), the result is `void`. A result with several parts, such as `boolean | void`, gives one signature for each part. In a field or a list there can only be one form, so there it is `boolean | null`.
 
-**Functions as results** have only the inputs that are required.
+**Functions as results** have only the inputs that are required. A function whose number of inputs is not known, or that needs an object as `this`, is left out.
 
 **Classes.** Constructors, static methods, methods, fields and accessors. A field is read with a function without inputs, and written with one that takes the value if it is not `readonly`. `asBase()` gives the same object as its base class. A class whose name is not imported has no constructor in the description. `this` as a result is the class itself.
 
@@ -88,7 +89,22 @@ State: the reader is written and tested. The command makes the inputs of `descri
 
 **Type parameters.** A class with `K extends string` can be a `Store<"a" | "b">` of the library. Its type here has no place for `"a" | "b"`, so a method cannot take a `K`. A parameter that no used input mentions stands for its default, else for its bound, else for `unknown`. So `setTimeout<T = void>(delay)` gives `Task<void>`.
 
-## 5. Several signatures
+## 5. The inputs of a signature
+
+**Places.** An ordinary input has one place. `...rest` has places by its type:
+
+| Type of `...rest` | Places |
+| --- | --- |
+| `T[]`, `any` | any number, each with `T` or `any` |
+| a tuple `[A, B?, ...C[]]` | one with `A`, one with `B` that can be left out, and any number with `C` |
+| a union of these | those of each part, one after the other, as if they were signatures of their own |
+| `[...A[], B]`, a type parameter and everything else | not known |
+
+A signature whose places are not known is left out without its inputs, so it rules nothing out. A later signature with a call that it could take is left out too, for the inputs in front of `...rest` are known. The fewest inputs of a call go up to the last place that is required. An input in front of it that can be left out is then given as `T | null`.
+
+**`this`.** The output calls an exported function without an object, a method with its object and a static function with its class. An input named `this` is no input of the description. Its type has to accept that object, and for an exported function and a function as a value the value `undefined`, as `void` and `unknown` do. Otherwise the signature is left out with this reason and its inputs, so that no other signature passes over it. A function of the program never uses `this`, so it can be given for every such type. A method that an object can lack (`close?(): void`) is not read as a value, because a call of the value would have no object.
+
+## 6. Several signatures
 
 TypeScript takes the first signature that accepts the arguments. For each signature in its order, each number of inputs and each choice of parts of the unions there is one candidate:
 
@@ -96,7 +112,7 @@ TypeScript takes the first signature that accepts the arguments. For each signat
 2. Two candidates with the same inputs in Tsonic: the first one stays, with its values.
 3. If an earlier signature would accept some of the inputs and it cannot be said which, the candidate is left out with this reason. An open type parameter is such a case.
 
-## 6. What is known about something left out
+## 7. What is known about something left out
 
 An omitted signature has one entry for each input. Each entry is a list of what the input can be. If no row of the list can be the argument of a call, the signature is ruled out.
 
@@ -109,7 +125,7 @@ If the kinds are not known, the first six are in the list. `null` is there if th
 
 **`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan.
 
-## 7. Conversions
+## 8. Conversions
 
 A link has the native module, how the export is reached, the kind (`function`, `method`, `static`, `new`, `read`, `write`, `base`, `data`), the types of TypeScript for its inputs, and one conversion for each input and the result:
 
@@ -131,12 +147,12 @@ A link has the native module, how the export is reached, the kind (`function`, `
 
 The conversion of a type argument follows from the type that the program has there: text for `string`, bytes for `uint8[]`, and so on. It is the same for every read and call of that object.
 
-## 8. Tests
+## 9. Tests
 
     test/
       libraries.test.mjs      the forms, the choice of signatures, the names, Node's modules and the packages below
       libraries/
-        carry.mjs             carries out the links with the conversions of section 7, on Node itself
+        carry.mjs             carries out the links with the conversions of section 8, on Node itself
         packages/             packages that the test copies into a node_modules folder
           texts/              ESM: generics, callbacks, promises, live exports, signatures chosen by a field
           page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`

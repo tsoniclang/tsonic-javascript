@@ -1,6 +1,7 @@
 import ts from "typescript";
 import { Generics, mentions } from "./generics.mjs";
 import { mark, marks } from "./homes.mjs";
+import { fewest, isName, placesOf, unfit } from "./inputs.mjs";
 
 const F = ts.TypeFlags, S = ts.SymbolFlags;
 const has = (type, flags) => (type.flags & flags) !== 0;
@@ -15,7 +16,6 @@ export const refuse = reason => ({ text: null, reason });
 export const parts = type => type.isUnion() ? type.types : [type];
 export const inside = (at, name) => ({ ...at, name: at.name + "_" + name, depth: at.depth + 1 });
 const deeper = at => ({ ...at, depth: at.depth + 1 });
-export const isName = name => /^[A-Za-z_$][\w$]*$/.test(name) && !name.startsWith("__");
 const held = form => form.held ?? form.text;
 const group = (form, text) => !text.startsWith("owned<") && (form.kind === "function" || text.includes(" | ")) ? "(" + text + ")" : text;
 const grouped = form => group(form, held(form));
@@ -228,10 +228,14 @@ export class Forms {
         const [signature, another] = type.getCallSignatures();
         if (another !== undefined || signature.typeParameters !== undefined || this.checker.getPropertiesOfType(type).length > 0) return null;
         const inputs = [], names = new Set();
-        for (const [index, symbol] of signature.parameters.entries()) {
-            const rest = symbol.valueDeclaration?.dotDotDotToken !== undefined, made = this.take(this.checker.getTypeOfSymbol(symbol), inside(at, symbol.name));
-            if (made.text === null || ["void", "never", "promise"].includes(made.kind) || (rest && made.kind !== "list")) break;
-            const name = isName(symbol.name) && !names.has(symbol.name) ? symbol.name : "input" + index;
+        const [places, ...more] = placesOf(this.checker, signature);
+        // The places of a union are those that all its parts have, and only the ones in front of it are surely there.
+        for (const [index, item] of (more.length > 0 ? places.slice(0, signature.parameters.length - 1) : places).entries()) {
+            const { rest, list } = item;
+            if (rest && list === undefined) break;
+            const made = this.take(rest ? list : item.type, inside(at, item.name));
+            if (made.text === null || ["void", "never", "promise"].includes(made.kind)) break;
+            const name = names.has(item.name) ? "input" + index : item.name;
             names.add(name);
             inputs.push({ name, form: made, rest });
         }
@@ -260,13 +264,13 @@ export class Forms {
         const [signature, another] = type.getCallSignatures();
         if (another !== undefined) return refuse("a function with several signatures");
         if (signature.typeParameters !== undefined) return refuse("a generic function");
-        const inputs = [];
-        for (const [index, symbol] of signature.parameters.entries()) {
-            const node = symbol.valueDeclaration;
-            if (node?.questionToken !== undefined || node?.initializer !== undefined || node?.dotDotDotToken !== undefined) break;
-            const made = this.giveSingle(this.checker.getTypeOfSymbol(symbol), inside(at, symbol.name), false);
+        const object = unfit(this.checker, signature, null), [places, ...more] = placesOf(this.checker, signature), inputs = [];
+        if (object !== null) return refuse("a function that needs an object of the type " + object);
+        if (more.length > 0 || places.at(-1)?.open) return refuse("a function whose number of inputs is not known");
+        for (const item of places.slice(0, fewest(places))) {
+            const made = this.giveSingle(item.type, inside(at, item.name), false);
             if (made.text === null) return refuse("a function with an input that has no form");
-            inputs.push({ name: isName(symbol.name) ? symbol.name : "input" + index, form: made });
+            inputs.push({ name: item.name, form: made });
         }
         const result = this.take(signature.getReturnType(), inside(at, "result"));
         if (result.text === null) return refuse("a function whose result is " + result.reason);

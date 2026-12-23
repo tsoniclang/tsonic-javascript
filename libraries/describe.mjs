@@ -1,8 +1,9 @@
 import ts from "typescript";
 import { find } from "./find.mjs";
-import { Forms, inside, isName } from "./forms.mjs";
+import { Forms, inside } from "./forms.mjs";
 import { Generics } from "./generics.mjs";
 import { digest, Homes, marks, unmark } from "./homes.mjs";
+import { isName } from "./inputs.mjs";
 import { open } from "./program.mjs";
 import { calls, required } from "./signatures.mjs";
 
@@ -85,10 +86,10 @@ class Description {
             if (symbol.flags & S.Interface) return;
             const result = made[0].getReturnType().symbol;
             if (result?.name === name && result.flags & (S.Class | S.Interface)) return this.#type(row, result, access, name, at, leave, type);
-            return this.#calls(row, null, name, made, "new", access, at);
+            return this.#calls(row, null, name, made, "new", access, at, null);
         }
         if (symbol.flags & (S.Interface | S.TypeAlias)) return leave("a value with the name of a type");
-        if (signatures.length > 0) return this.#calls(row, null, name, signatures, "function", access, at);
+        if (signatures.length > 0) return this.#calls(row, null, name, signatures, "function", access, at, null);
         if ((symbol.flags & (S.Variable | S.Property | S.Accessor)) === 0) return leave("a namespace");
         // Only the object that a module exports as a whole can be written to.
         this.#value(row, null, name, symbol, type, access, at, access.how === "member" && (symbol.flags & S.Property) !== 0);
@@ -116,11 +117,11 @@ class Description {
         return this.forms.isPlain(type) ? this.forms.give(type, at).forms[0]?.text ?? null : this.forms.handle(type, at).text;
     }
 
-    // All calls of one name.
-    #calls(row, owner, name, signatures, kind, access, at) {
-        const answer = calls(this.forms, signatures, at);
+    // All calls of one name. `receiver` is the type of the object with which the output calls it, or null.
+    #calls(row, owner, name, signatures, kind, access, at, receiver) {
+        const answer = calls(this.forms, signatures, at, receiver);
         for (const item of answer.omitted) {
-            for (const known of item.inputs.flat()) if (known.text !== undefined) this.#need(known.text);
+            for (const known of item.inputs?.flat() ?? []) if (known.text !== undefined) this.#need(known.text);
             this.#omit(row, owner, name, item.inputs, item.reason);
         }
         for (const call of answer.calls) this.#operation(row, owner, name, call, kind, access);
@@ -161,7 +162,8 @@ class Description {
 
     // A value or a field: a function that reads it, and one for each type that can be written.
     #value(row, owner, name, symbol, type, access, at, writable) {
-        const read = this.forms.take(type, inside(at, "result"));
+        const lacking = (symbol.flags & S.Method) !== 0;
+        const read = lacking ? { text: null, reason: "a method that the object can lack" } : this.forms.take(type, inside(at, "result"));
         const call = (inputs, result) => ({ signature: 0, open: [], inputs, result });
         if (read.text === null || read.text === "never") this.#omit(row, owner, name, [], "it is " + (read.reason ?? "never there"));
         else if (read.text !== "void") this.#operation(row, owner, name, call([], read), "read", access);
@@ -228,7 +230,7 @@ class Description {
             for (const item of checker.getPropertiesOfType(value.type)) {
                 if (!this.spelled.has(item.name) || item.flags & S.Prototype || hidden(item)) continue;
                 const shape = checker.getTypeOfSymbol(item), signatures = shape.getCallSignatures();
-                if (signatures.length > 0) this.#calls(row, own, item.name, signatures, "static", value.access, { ...at, name: at.name + "_" + item.name });
+                if (signatures.length > 0) this.#calls(row, own, item.name, signatures, "static", value.access, { ...at, name: at.name + "_" + item.name }, value.type);
                 else leave(item.name, "a value of the class");
             }
         }
@@ -236,7 +238,7 @@ class Description {
             if (!this.spelled.has(item.name) || !isName(item.name) || hidden(item)) continue;
             const shape = checker.getTypeOfSymbol(item), place = { ...at, name: at.name + "_" + item.name };
             const present = checker.getNonNullableType(shape), signatures = present.getCallSignatures();
-            if (signatures.length > 0 && present === shape) this.#calls(row, own, item.name, signatures, "method", access, place);
+            if (signatures.length > 0 && present === shape) this.#calls(row, own, item.name, signatures, "method", access, place, type.type);
             else this.#value(row, own, item.name, item, shape, access, place, true);
         }
         const base = this.spelled.has("asBase") && type.type.isClassOrInterface() ? checker.getBaseTypes(type.type)[0] : undefined;
@@ -254,7 +256,7 @@ class Description {
         if (fresh) { this.#omit(row, type, "constructor", null, "a constructor with type parameters of its own"); return; }
         const rows = new Map(type.generics.rows);
         for (const item of signatures) for (const [index, parameter] of (item.typeParameters ?? []).entries()) rows.set(parameter, type.generics.rows.get(type.type.typeParameters[index]));
-        this.#calls(row, own, "constructor", signatures, "new", access, { ...place, generics: new Generics(type.type, rows) });
+        this.#calls(row, own, "constructor", signatures, "new", access, { ...place, generics: new Generics(type.type, rows) }, null);
     }
 
     // Writes the names of the types in each module. A name that the module has already gets a number.

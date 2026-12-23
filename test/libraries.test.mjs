@@ -71,6 +71,71 @@ test("inputs that can be left out, and any number of inputs", context => {
     assert.equal(answer.items.length, 2 + 9);
 });
 
+test("a rest with a tuple has the places of the tuple", context => {
+    const answer = sample(context, `
+        export declare function join(...parts: [string, string]): string;
+        export declare function named(a: number, ...rest: [first: string, second?: boolean]): void;
+        export declare function both(...x: [string] | [number, string]): void;
+        export declare function tail(...x: [boolean, ...string[]]): void;
+        export declare function late(a?: string, ...x: [number]): void;
+        export declare function same(a1: string, ...a: string[]): void;
+        export declare function any(...x: any): void;`, ["join", "named", "both", "tail", "late", "same", "any"]), all = short(answer);
+    const of = name => all.filter(text => text.startsWith("function " + name + "("));
+    assert.deepEqual(of("join"), ["function join(parts0: string, parts1: string): string;"]);
+    assert.deepEqual(of("named"), ["function named(a: float64, first: string): void;", "function named(a: float64, first: string, second: boolean): void;"]);
+    assert.deepEqual(of("both"), ["function both(x0: string): void;", "function both(x0: float64, x1: string): void;"]);
+    assert.deepEqual([of("tail").length, ...of("tail").slice(0, 2)], [8, "function tail(x0: boolean): void;", "function tail(x0: boolean, x1: string): void;"]);
+    assert.deepEqual(of("late"), ["function late(a: string | null, x0: float64): void;"]);
+    assert.equal(of("same")[1], "function same(a1: string, a1_2: string): void;");
+    assert.deepEqual([of("any").length, of("any")[1]], [9, "function any(x0: Unknown): void;"]);
+    assert.deepEqual(answer.omitted, []);
+});
+
+test("a rest whose number of places is not known is left out, and later signatures cannot pass over it", context => {
+    const answer = sample(context, `
+        export declare function f(...x: [...string[], number]): string;
+        export declare function f(x: number): number;
+        export declare function g<T extends unknown[]>(name: string, ...x: T): T;
+        export declare function g(x: number): number;
+        export declare function g(x: string): number;
+        export declare function h(...parts: [string, bigint]): void;
+        export declare function h(a: string, b: string): void;`, ["f", "g", "h"]);
+    assert.deepEqual(short(answer), ["function g(x: float64): float64;", "function h(a: string, b: string): void;"]);
+    const number = [{ text: "float64", kind: "number", values: null }], text = [{ text: "string", kind: "text", values: null }];
+    assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
+        ["f", null, "the number of inputs in x is not known"],
+        ["f", [number], "an earlier signature can take the same inputs"],
+        ["g", null, "the number of inputs in x is not known"],
+        ["g", [text], "an earlier signature can take the same inputs"],
+        ["h", [text, [{ kinds: [], native: "bigint" }]], "the input parts1 can be bigint"]]);
+});
+
+test("an input named this has to fit the object that the output calls with", context => {
+    const answer = sample(context, `
+        export declare function prefix(this: { label: string }, x: string): string;
+        export declare function prefix(x: string): number;
+        export declare function free(this: void, x: string): string;
+        export declare function loose(this: unknown): string;
+        export declare function value(): (this: { label: string }) => void;
+        export declare function open(): (this: void) => void;
+        export declare function pair(): (...x: [string, number]) => void;
+        export declare function many(): (...x: [...string[], number]) => void;
+        export declare function on(call: (this: { label: string }, x: string) => void): void;
+        export declare function each(call: (...x: [string, number?]) => void): void;
+        export declare class Box { constructor(); own(this: Box): void; self(this: this): void; other(this: { label: string }): void;
+            free(this: void): void; maybe?(): void; static make(this: typeof Box): Box; static bad(this: { label: string }): void }`,
+    ["prefix", "free", "loose", "value", "open", "pair", "many", "on", "each", "Box"], ["own", "self", "other", "free", "maybe", "make", "bad"]);
+    assert.deepEqual(short(answer), ["function free(x: string): string;", "function loose(): string;", "function open(): () => void;",
+        "function pair(): (x0: string, x1: float64) => void;", "function on(call: owned<(x: string) => void>): void;",
+        "function each(call: owned<(x0: string, x1: float64 | null) => void>): void;",
+        "class Box { constructor(); static make(): Box; own(): void; self(): void; free(): void; maybe(value: owned<() => void> | null): void; }"]);
+    const receiver = "it needs an object of the type { label: string; }", text = [{ text: "string", kind: "text", values: null }];
+    assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
+        ["prefix", [text], receiver], ["value", [], "the result is a function that needs an object of the type { label: string; }"],
+        ["many", [], "the result is a function whose number of inputs is not known"], ["bad", [], receiver], ["other", [], receiver],
+        ["maybe", [], "it is a method that the object can lack"]]);
+});
+
 test("an earlier signature takes its calls", context => {
     const answer = sample(context, `
         export declare function f(kind: "a"): number;
@@ -119,9 +184,9 @@ test("a class is a handle with the members that a program names", context => {
         export declare function make(): Box; export declare function use(x: Box, y: Base): void;`;
     const members = ["size", "label", "open", "close", "hidden", "own", "far", "maybe", "asBase", "id"], answer = sample(context, types, ["make", "use", "Box"], members);
     assert.deepEqual(short(answer), ["function make(): Box;", "function use(x: Box, y: Base): void;", "class Box { size(): float64; size(value: float64): void; "
-        + "label(): string | null; far(): float64; open(): Box; close(): void; close(force: boolean): void; maybe(): (() => void) | null; "
+        + "label(): string | null; far(): float64; open(): Box; close(): void; close(force: boolean): void; "
         + "maybe(value: owned<() => void> | null): void; id(): float64; asBase(): Base; }", "class Base { id(): float64; }"]);
-    assert.deepEqual(reasons(answer), [["constructor", null, "no constructor that a program can call"]]);
+    assert.deepEqual(reasons(answer), [["constructor", null, "no constructor that a program can call"], ["maybe", 0, "it is a method that the object can lack"]]);
     const more = sample(context, types, ["make", "use", "Box"], [...members, "other"]), ids = answer => answer.items[2].members.map(row => row.id);
     assert.ok(ids(answer).every(id => ids(more).includes(id)));
     assert.equal(ids(more).length, ids(answer).length + 1);

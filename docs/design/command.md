@@ -172,7 +172,7 @@ When the compiler learns more, the table changes. When it has everything, the fi
 
 ## 8. Links
 
-A link says how the output reaches a function of a library. The frontend never sees it. The reader makes one for each declaration ([libraries.md](libraries.md), section 7), with the id that the frontend got.
+A link says how the output reaches a function of a library. The frontend never sees it. The reader makes one for each declaration ([libraries.md](libraries.md), section 8), with the id that the frontend got.
 
 After the check the command asks the backend for the functions without a body that the program can reach, `externals(program)`. For each one with a link of the reader, `links.js` gives the link to the backend: `linkFunction` with the import and the form of the call, then `linkValue` for each conversion ([output.md](output.md), section 5). Links that the program does not reach are not passed on.
 
