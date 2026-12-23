@@ -108,7 +108,8 @@ function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: Type
     else if (is<UnionShape>(shape)) {
         for (let position: uint32 = 0; position < shape.count; position += 1) {
             const arm = program.types.alternative(type, position);
-            if (!same(layout, arm)) statements.append(copyArm(link, layout, type, arm, value));
+            // The program copies a union with such an arm only where another one is active.
+            if (!same(layout, arm) && layout.fixed.copies(arm)) statements.append(copyArm(link, layout, type, arm, value));
         }
     }
     statements.append(link.tree.addStatement(new Return(result)));

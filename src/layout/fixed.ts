@@ -14,6 +14,7 @@ import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
+import { libraryShared, libraryWeak } from "@names/standard";
 import { familyList, familyMap } from "@types/operations";
 import { compareIdentity, PlainSubject } from "@types/operators";
 import { mutablePassing } from "@types/type-rows";
@@ -32,6 +33,8 @@ export class FixedTypes {
     // Types that code outside the program sees.
     private outside: Uint32Vector;
     private changed: Uint32Vector;
+    // Types without a copy, and those that contain one: lists, maps, and most objects of the runtime.
+    private single: Uint32Vector;
 
     constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
@@ -39,9 +42,12 @@ export class FixedTypes {
         this.around = new Graph(count);
         this.outside = zeros(count);
         this.changed = zeros(count);
+        this.single = zeros(count);
         for (let position: uint32 = 0; position < count; position += 1) {
             const type = new Id<TypeRow>(position);
-            if (shapes.closed(type)) this.parts(program, shapes, type);
+            if (!shapes.closed(type)) continue;
+            this.parts(program, shapes, type);
+            if (unique(shapes.at(type))) this.single.replace(position, 1);
         }
         for (let body: uint32 = 0; body < bodies.count; body += 1) this.body(program, shapes, bodies.code(program, body).body);
         this.views(program);
@@ -51,6 +57,9 @@ export class FixedTypes {
 
     fixed(type: TypeId): boolean { return this.changed.at(type.position) === 0; }
 
+    // Whether a value can be copied. The object of a fixed type is its own copy.
+    copies(type: TypeId): boolean { return this.fixed(type) || this.single.at(type.position) === 0; }
+
     private solve(this: mut<FixedTypes>, program: Program, shapes: Shapes): void {
         this.inside.spread(this.outside);
         for (let position: uint32 = 0; position < this.outside.count(); position += 1) {
@@ -59,6 +68,7 @@ export class FixedTypes {
             if (open(program, shapes.at(type))) this.changed.replace(position, 1);
         }
         this.around.spread(this.changed);
+        this.around.spread(this.single);
     }
 
     // The object of the outer type contains one of the inner type.
@@ -188,6 +198,12 @@ export class FixedTypes {
         }
         this.outside.replace(signature.result.position, 1);
     }
+}
+
+// Whether the program can have no second value of this one, if its objects change.
+function unique(shape: Shape): boolean {
+    if (is<ResourceShape>(shape)) return !shape.library.same(libraryShared) && !shape.library.same(libraryWeak);
+    return is<ListShape | MapShape | SliceShape | ViewShape>(shape);
 }
 
 // Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
