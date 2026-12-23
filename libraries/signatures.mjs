@@ -137,7 +137,7 @@ export function calls(forms, signatures, at, receiver) {
                 return index < needed ? withNull(required(row)) : row.empty === "undefined" && row.others.length > 0 ? row : withNull(row);
             });
             const result = forms.take(generics.settle(checker, signature.getReturnType(), true), { ...inner("result"), generics });
-            const open = generics.open.filter(item => !at.generics.open.includes(item)).map(item => item.name);
+            const open = generics.open.map(item => item.name);
             const names = (name, texts) => texts.some(text => new RegExp("(?<![\\w$])" + name.replaceAll("$", "\\$") + "(?![\\w$])").test(text ?? ""));
             for (const [index, item] of given.entries()) {
                 if (given.every((other, at) => at === index || other.others.length === 0)) item.others = item.others.map(other => later(other, index, given));

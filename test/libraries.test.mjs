@@ -248,8 +248,11 @@ test("a type parameter with a bound stands for the bound", context => {
         export declare class Store<K extends string, V extends {}> { constructor(); set(key: K, value: V): this; keys(): K[]; get(key: string): V | undefined }`,
     ["f", "g", "Store"], ["set", "keys", "get"]);
     assert.deepEqual(short(answer), ["function f(x: string): string | float64;", "function f(x: float64): string | float64;", "function g(x: g_x): g_result;",
-        "class g_x { size: float64; constructor(size: float64); }", "class g_result {  }", "class Store<V> { constructor(); keys(): string[]; get(this: owned<Store<V>>, key: owned<string>): V | null; }"]);
-    assert.deepEqual(reasons(answer), [["set", 2, "the input key can be K"]]);
+        "class g_x { size: float64; constructor(size: float64); }", "class g_result {  }", "class Store { constructor(); set(key: string, value: Unknown): Store; keys(): string[]; get(key: string): Unknown; }"]);
+    assert.deepEqual(reasons(answer), []);
+    const bounded = sample(context, `export declare class Moment<K extends string> { set(key: K): this; keys(): K[]; same(): Moment<"a"> }`, ["Moment"], ["set", "keys", "same"]);
+    assert.deepEqual(short(bounded), ["class Moment { constructor(); keys(): string[]; same(): Moment; }"]);
+    assert.deepEqual(reasons(bounded), [["set", 1, "the input key can be K"]]);
 });
 
 test("options are plain data, and only the fields that are set are passed", context => {
@@ -281,7 +284,7 @@ test("Node's modules offer every function of node-js", () => {
     assert.equal(all.length < 300, true, "the number of declarations: " + all.length);
     for (const part of ["size(): float64;", "mtimeMs(): float64;", "isFile(): boolean;", "isDirectory(): boolean;", "isSymbolicLink(): boolean;"]) assert.ok(named("node:fs", "Stats").includes(part), part);
     assert.ok(named("node:fs", "RmOptions").includes("force: boolean | null; ") && named("node:fs", "RmOptions").includes("recursive: boolean | null; "));
-    assert.ok(named("node:child_process", "SpawnSyncReturns_Object<T>").includes("stdout(this: owned<SpawnSyncReturns_Object<T>>): T;"));
+    assert.ok(named("node:child_process", "SpawnSyncReturns_string_Object").includes("stdout(): string;"));
     assert.ok(answer.find(row => row.module === "node:fs/promises").refers.some(row => row.name === "Stats"));
     const { facts, items } = answer.find(row => row.module === "node:process"), exit = items.find(row => row.name === "exit");
     assert.ok(facts.some(row => row[1] === exit.id && row[4] === "ends" && row[5] === "no"));

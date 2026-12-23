@@ -48,7 +48,8 @@ $ check
 import { Box } from "words";
 export function main(): void { const box = new Box<string>(); }
 $ check
-! src/main.ts:1:10 LINK10 "Box" The library has this, but it cannot be used from Tsonic, or this call could mean a form of it that cannot be used. not supported yet: type parameters
+! src/main.ts:2:48 SIG03 expected 0 found 1 Supply the number of type arguments required by this declaration.
+!   related words/index.d.ts:1:22
 = 1
 
 == the output has to load the copy that was described
