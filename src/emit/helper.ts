@@ -24,7 +24,7 @@ import { writeView } from "./table.js";
 import { active } from "./union.js";
 
 // Whether a copy can be the value itself.
-function same(layout: Layout, type: TypeId): boolean {
+export function same(layout: Layout, type: TypeId): boolean {
     if (layout.fixed.fixed(type)) return true;
     const shape = layout.shapes.at(type);
     return is<ResourceShape>(shape) && shape.library.same(libraryWeak);

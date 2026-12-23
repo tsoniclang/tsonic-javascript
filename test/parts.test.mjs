@@ -158,33 +158,3 @@ test("the value is made before its parts are used, and a list lives on in its re
     assert.deepEqual(api.rest(), [2, 4]);
     assert.match(text, /splice\(0, 1\)/);
 });
-
-test("nothing is written where the program cannot go on", async () => {
-    const program = new Program(), { int32, absence } = program, either = program.union(int32, absence);
-    const code = program.code(), value = code.input(either), out = code.output(int32);
-    let end;
-    code.choose([code.testArm(code.temporary(program.truth), [value], int32)], () => code.leave(out, code.copy(code.temporary(int32), [value, arm(int32)])), () => {
-        code.stop();
-        end = code.last();
-    });
-    code.facts({ open: new Set([end]) });
-    program.entry("known", code.done("known", out, int32));
-    const { api, text } = await run(program);
-    assert.equal(api.known(4), 4);
-    assert.doesNotMatch(text, /throw/);
-});
-
-test("elements without a name and gaps in the runtime", () => {
-    const next = random(7), pick = below => next.next().value % below;
-    for (let round = 0; round < 500; round += 1) {
-        const list = Array.from({ length: pick(9) }, (_, at) => at), width = pick(7);
-        const named = Array.from({ length: width }, (_, at) => at).filter(() => pick(2) === 0), rest = Array.from({ length: width }, (_, at) => at).filter(at => !named.includes(at));
-        assert.deepEqual(arrays.gaps(list, rest), list.filter(at => rest.includes(at)));
-        const left = list.filter(at => !named.includes(at));
-        assert.equal(arrays.leaveOut(list, named), list);
-        assert.deepEqual(list, left);
-        const data = bytes.makeBytes(Uint8Array.from({ length: pick(9) }, (_, at) => at)), before = [...data.data];
-        bytes.dropBytes(data, width);
-        assert.deepEqual([...data.data.subarray(0, data.count)], before.slice(width));
-    }
-});

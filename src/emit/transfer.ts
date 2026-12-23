@@ -4,8 +4,10 @@ import type { OperationId } from "@core/operation";
 import type { Slot, SlotId } from "@core/slot";
 import { Borrow, Copy, Move, Pin, type Transfer, Unpin, Write } from "@core/transfer";
 import { is, move, type mut, type owned, type uint32 } from "@platform/core";
+import { Element, type Expression, Member, Reference } from "../tree/expression.js";
 import { Finalized, Protect, type Statement } from "../tree/statement.js";
 import { keepPlace, lasting } from "./closure.js";
+import type { ExpressionId } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { copied } from "./helper.js";
 import type { Homes } from "./homes.js";
@@ -86,7 +88,6 @@ function store(frame: mut<Frame>, source: Source, homes: Homes, operation: Write
 
 // The destination is computed before the value.
 function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Write): void {
-    if (homes.done(id)) return;
     const node = storageNode(source, operation.place);
     if (homes.literal(id)) {
         // The end of the literal takes the values of all fields.
@@ -99,7 +100,9 @@ function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId,
     const slot = wholeSlot(source, operation);
     if (slot !== null) {
         const value = incoming(frame, source, operation.value, node);
-        give(frame, source, homes, slot, value);
+        const from = operation.value;
+        const plain = is<Id<Slot>>(from) && homes.placedValue(from) && ownRead(frame, value.value);
+        if (homes.read(slot) || !plain) give(frame, source, homes, slot, value);
         return;
     }
     const target = stored(frame, source, operation.place);
@@ -138,6 +141,7 @@ export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: Op
             return;
         }
         const loan = lend(frame, source, operation);
+        if (!homes.read(operation.result) && ownRead(frame, loan.value)) return;
         if (source.lent(operation.result)) keepPlace(frame, operation.result, loan, lasting(source, homes, operation.place, true));
         else give(frame, source, homes, operation.result, loan);
     } else if (is<Move>(operation)) {

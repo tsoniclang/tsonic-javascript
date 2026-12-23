@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { compile, exercise } from "./support/project.mjs";
 
@@ -83,4 +85,40 @@ test("a function for every type with a field has one body for each type", () => 
         }
     ` }, { names: ["go"] });
     exercise(made, 'assert.equal(api.go(4), "cd 4 5 -1");');
+});
+
+test("a part goes directly to its name, and a part without a name is not read", () => {
+    const program = compile({ "main.ts": `
+        type Point = { x: int32, y: int32, label: string };
+        export function sum(points: Point[]): int32 { let all: int32 = 0; for (const { x, y } of points) all += x * y; return all; }
+        export function values(numbers: int32[]): int32 {
+            let map = new Map<int32, int32>();
+            for (const number of numbers) map.set(number, number + 1);
+            let all: int32 = 0;
+            for (const { value } of map) all += value;
+            return all;
+        }
+        export function changed(point: Point): int32 { let { x, y } = point; x += y; y = x; return x + y; }
+    ` }, { names: ["sum", "values", "changed"] });
+    const text = readdirSync(join(program.cwd, "out")).filter(name => /^module\d+\.mjs$/.test(name)).map(name => readFileSync(join(program.cwd, "out", name), "utf8")).join("\n");
+    assert.match(text, /const x = \$\d+\.x;/);
+    assert.match(text, /const value = \$\d+\.value\.value;/);
+    assert.doesNotMatch(text, /\.label|\.value\.key/);
+    exercise(program, `
+        assert.equal(api.sum([{ x: 2, y: 3, label: "a" }, { x: 4, y: 5, label: "b" }]), 26);
+        assert.equal(api.values([1, 2, 3]), 9);
+        assert.equal(api.changed({ x: 1, y: 2, label: "" }), 6);
+    `);
+});
+
+test("a return that replaces one with values of another type gives only its own", () => {
+    exercise(compile({ "main.ts": `
+        function none(b: boolean, log: mut<int32[]>): void { try { if (b) { log.add(1); throw new Error("a"); } log.add(2); return; } finally { log.add(3); return; } }
+        function pick(b: boolean): string | int32 { try { if (b) return "a"; return 2; } finally { if (!b) return "c"; } }
+        export function log(b: boolean): int32[] { let all: int32[] = []; none(b, all); return move(all); }
+        export function shown(b: boolean): string { const value = pick(b); return is<string>(value) ? value : "number"; }
+    ` }, { names: ["log", "shown"] }), `
+        assert.deepEqual([api.log(true), api.log(false)], [[1, 3], [2, 3]]);
+        assert.deepEqual([api.shown(true), api.shown(false)], ["a", "c"]);
+    `);
 });

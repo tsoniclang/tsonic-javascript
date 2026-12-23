@@ -24,13 +24,12 @@ function fields(frame: mut<Frame>, source: Source, homes: Homes, value: SlotId, 
     let object = taken(frame, source, value);
     let used: uint32 = 0;
     for (let position: uint32 = 0; position < parts.count; position += 1) {
-        const slot = homes.receiver(source.code.body.rows.pool.at(parts, position));
-        if (homes.read(slot)) used += 1;
+        if (homes.read(source.code.body.rows.pool.at(parts, position))) used += 1;
     }
     if (used === 0) frame.effect(object);
     if (used > 1) object = frame.keep(object, null);
     for (let position: uint32 = 0; position < parts.count; position += 1) {
-        const slot = homes.receiver(source.code.body.rows.pool.at(parts, position));
+        const slot = source.code.body.rows.pool.at(parts, position);
         if (!homes.read(slot)) continue;
         const part = member(frame.link.tree, object, fieldRow(source, type, position).name);
         give(frame, source, homes, slot, new Stored(part, null));
@@ -128,8 +127,8 @@ function positions(frame: mut<Frame>, source: Source, row: UnpackList, gaps: boo
 
 // The elements without a name. Those in gaps are read before the rest is made.
 function others(frame: mut<Frame>, source: Source, homes: Homes, row: UnpackList, elements: Elements): void {
-    const skipped = row.others.skipped === null ? null : homes.receiver(row.others.skipped);
-    const tail = row.others.tail === null ? null : homes.receiver(row.others.tail);
+    const skipped = row.others.skipped;
+    const tail = row.others.tail;
     if (skipped !== null && homes.read(skipped)) {
         const known = positions(frame, source, row, tail !== null);
         let inputs = new IdList<Expression>();
@@ -146,17 +145,16 @@ function others(frame: mut<Frame>, source: Source, homes: Homes, row: UnpackList
 function elements(frame: mut<Frame>, source: Source, homes: Homes, value: SlotId, row: UnpackList): void {
     const object = taken(frame, source, value);
     const known = new Elements(source, frame.keep(object, null), source.slot(value).type);
-    const count = row.count === null ? null : homes.receiver(row.count);
+    const count = row.count;
     if (count !== null && homes.read(count)) {
         const length = known.count(frame);
         give(frame, source, homes, count, new Stored(length, null));
     }
     for (let next: uint32 = 0; next < row.named.count; next += 1) {
         const named = namedAt(source, row.named, next);
-        const slot = homes.receiver(named.slot);
-        if (!homes.read(slot)) continue;
+        if (!homes.read(named.slot)) continue;
         const item = known.at(frame, source, named.position);
-        give(frame, source, homes, slot, new Stored(item, null));
+        give(frame, source, homes, named.slot, new Stored(item, null));
     }
     others(frame, source, homes, row, known);
 }

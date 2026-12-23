@@ -173,6 +173,7 @@ class Writer {
     }
 
     private simple(this: mut<Writer>, id: OperationId): void {
+        if (this.homes.done(id)) return;
         const row = this.source.code.body.rows.operations.at(id);
         const operation = row.operation;
         if (this.reuses(operation)) this.frame.flush();
