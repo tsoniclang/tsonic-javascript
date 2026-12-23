@@ -130,7 +130,7 @@ test("example application launches from its own directory", () => {
 
 test("the command explains primary and related source locations and invalid bytes", () => {
     const bad = "export function main():void{}\nfunction answer(width:uint32):boolean{return width;}";
-    const { stderr } = compile({"main.ts":bad}, {reject:/BODY02.*declared result/});
+    const { stderr } = compile({"main.ts":bad}, {reject:/BODY02 expected boolean found uint32/});
     assert.match(stderr, /main\.ts:2:\d+ BODY02/);
     assert.match(stderr, /related main\.ts:2:\d+/);
     compile({"main.ts":Uint8Array.of(255)}, {reject:/main\.ts IN05 utf8 .*UTF-8/});
