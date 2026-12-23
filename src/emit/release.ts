@@ -335,19 +335,24 @@ function release(frame: mut<Frame>, source: Source, flags: Flags, step: Release,
     return when(frame.link.tree, test, call);
 }
 
+// One release of an exit as a statement.
+export function releaseStep(frame: mut<Frame>, source: Source, flags: Flags, id: Id<ReleaseStep>): Id<Statement> {
+    const row = written(frame, source, flags, id, true);
+    return frame.link.tree.addStatement(row);
+}
+
+function written(frame: mut<Frame>, source: Source, flags: Flags, id: Id<ReleaseStep>, leaves: boolean): Statement {
+    const step = source.code.facts.releases.at(id);
+    if (is<Release>(step)) return release(frame, source, flags, step, leaves && flags.readAgain(id));
+    return either(frame, source, flags, step, leaves);
+}
+
 // The releases, each in one statement. `leaves` is true if they belong to an exit, and false before a write.
 export function releaseSteps(frame: mut<Frame>, source: Source, flags: Flags, steps: IdList<ReleaseStep>, leaves: boolean): IdList<Statement> {
     let chain = new Chain();
     for (let position: uint32 = 0; position < steps.count(); position += 1) {
-        const step = source.code.facts.releases.at(steps.at(position));
-        const throws = source.releases.fails(steps.at(position));
-        if (is<Release>(step)) {
-            const row = release(frame, source, flags, step, leaves && flags.readAgain(steps.at(position)));
-            chain.add(frame.link.tree, row, throws);
-        } else {
-            const row = either(frame, source, flags, step, leaves);
-            chain.add(frame.link.tree, row, throws);
-        }
+        const row = written(frame, source, flags, steps.at(position), leaves);
+        chain.add(frame.link.tree, row, source.releases.fails(steps.at(position)));
     }
     return chain.finish(frame.link.tree);
 }

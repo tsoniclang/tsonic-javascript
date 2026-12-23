@@ -20,7 +20,7 @@ import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorSubtract,
     operatorGreater, operatorGreaterEqual, operatorAnd, operatorOr, operatorCoalesce, operatorNegate, operatorNot,
     operatorComplement, operatorTypeof } from "../../src/tree/operator.js";
 import { generatorRoutine, plainRoutine, Routine, type RoutineForm } from "../../src/tree/routine.js";
-import { Break, Caught, Constant, Continue, Evaluate, Finalized, Group, If, Protect, Raise, Repeat, Return, Variable,
+import { Break, Caught, Constant, Continue, Evaluate, Finalized, Group, If, Protect, Raise, Repeat, Return, Tail, Variable,
     type Statement } from "../../src/tree/statement.js";
 import { Rows } from "../../src/tree/rows.js";
 import type { Run } from "../../src/tree/run.js";
@@ -239,6 +239,10 @@ export function proceed(builder: mut<Builder>, label: uint32 | null): uint32 {
 }
 export function group(builder: mut<Builder>, label: uint32 | null, body: uint32): uint32 {
     const row = new Group(target(label), block(builder, body));
+    return builder.tree.addStatement(row).position;
+}
+export function tail(builder: mut<Builder>, statement: uint32, rest: uint32): uint32 {
+    const row = new Tail(new Id<Statement>(statement), new Id<Statement>(rest));
     return builder.tree.addStatement(row).position;
 }
 export function finalized(builder: mut<Builder>, body: uint32, finalizer: uint32): uint32 {

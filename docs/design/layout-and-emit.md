@@ -24,7 +24,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/loan-graph | what follows from the edges: which nodes need an address, which keys reach them | |
 | layout/key | what is known about a key: nothing, one constant, different ones | |
 | layout/loan-place | for each loan that only names a place, that place | what an operation reads: `core/inputs` of the frontend |
-| layout/loan | the answers: direct or address, the key, slots that are kept in an array | |
+| layout/loan | the answers: direct or address, the key, slots that are kept in an array, and the loans of each body that only name a place | |
 | layout/layout | `Layout`, which holds the answers of the files above | |
 | emit/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
 | emit/storage | for each slot the expression of its variable, its key and its array. These expressions can be used more than once. | |
@@ -56,6 +56,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/cases | the different lists of one region, and the number of each exit | statements |
 | emit/flags | the variables of flags, and the assignments on their edges | |
 | emit/release | releases as statements, the release function of a type | when a list applies |
+| emit/tails | a whole list of releases as one statement, once for each list and what follows it | what one release does, and when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
 | emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
@@ -323,6 +324,8 @@ A conversion from a float to an integer up to 32 bits uses the same comparison, 
 A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
 
 **Lists.** A list of the core is its first release and the list after it, and lists share their ends. `emit/releases` gives a number to each list without the releases that do nothing. Equal lists have one number, and the rest of a list has a smaller number. So a question about all lists is answered in one pass over the numbers, and a question about one list in one step: whether it is empty, whether one of its releases can throw, whether another list is its end.
+
+**Lists that several exits have.** What a release writes depends on the step and on the variables of the body, and not on the exit. So `emit/tails` writes each list once, as a `Tail` of the tree: the first release and the `Tail` of the rest. An exit out of several scopes has the list of the inner scope and then the one of the next scope. The key is therefore the number of the list and the row that comes after it. For N owners and N exits the tree gets N rows for the releases, and not one row for each release of each exit. The release before a write is not in it, because it treats the flags in another way, and neither are the groups of a handler that tests a number.
 
 **The root scope** has no operation in the core. Its body is the root block, and `emit/outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
 

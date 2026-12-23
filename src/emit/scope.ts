@@ -23,6 +23,7 @@ import { Chain, releaseList, releaseSteps } from "./release.js";
 import type { Releases } from "./releases.js";
 import { assign } from "./result.js";
 import type { Source } from "./source.js";
+import { Tails } from "./tails.js";
 
 // A region whose `try` is being written.
 class Open implements ImplicitlyCopyable {
@@ -49,6 +50,7 @@ export class Scopes {
     private readonly regions: borrow<Regions, regions>;
     private numbers: origins<Numbers, source | outline | exits>;
     flags: Flags;
+    private tails: Tails;
     private cases: List<Cases>;
     private open: List<Open>;
     // For each open region one more than the number that its variable has here, or zero if that is not known.
@@ -63,6 +65,7 @@ export class Scopes {
         this.regions = regions;
         this.numbers = new Numbers(source.code, outline, exits);
         this.flags = new Flags(source);
+        this.tails = new Tails();
         this.cases = createList<Cases>();
         this.open = createList<Open>();
         this.known = new Uint32Vector(0xffff_ffff);
@@ -198,7 +201,7 @@ export class Scopes {
     }
 
     // The statement, with a handler for the results of the returns whose releases have failed.
-    private abandoned(frame: mut<Frame>, cases: Cases, state: Id<Binding> | null, whole: Protect): void {
+    private abandoned(this: mut<Scopes>, frame: mut<Frame>, cases: Cases, state: Id<Binding> | null, whole: Protect): void {
         frame.enter();
         for (let position: uint32 = 0; position < cases.count(); position += 1) this.case(frame, cases.late(position), position, state);
         let releases = frame.leave();
@@ -217,13 +220,12 @@ export class Scopes {
     }
 
     // The releases of a list if the number is this one.
-    private case(frame: mut<Frame>, list: uint32, position: uint32, state: Id<Binding> | null): void {
+    private case(this: mut<Scopes>, frame: mut<Frame>, list: uint32, position: uint32, state: Id<Binding> | null): void {
         if (list === 0) return;
-        const inside = releaseList(frame, this.source, this.flags, list, true);
-        if (state === null) {
-            for (let row: uint32 = 0; row < inside.count(); row += 1) frame.include(inside.at(row));
-            return;
-        }
+        if (state === null) return this.whole(frame, list);
+        const row = this.tails.list(frame, this.source, this.flags, list, 0);
+        let inside = new IdList<Statement>();
+        inside.append(this.tails.at(row));
         const block = frame.link.tree.block(inside);
         const number = reference(frame.link.tree, state);
         const wanted = integer(frame.link.tree, position);
@@ -231,14 +233,17 @@ export class Scopes {
         frame.statement(new If(test, block, null));
     }
 
+    private whole(this: mut<Scopes>, frame: mut<Frame>, list: uint32): void {
+        const row = this.tails.list(frame, this.source, this.flags, list, 0);
+        if (row !== 0) frame.include(this.tails.at(row));
+    }
+
     // The releases of the case that the number names.
-    private select(frame: mut<Frame>, cases: Cases, state: Id<Binding> | null): IdList<Statement> {
+    private select(this: mut<Scopes>, frame: mut<Frame>, cases: Cases, state: Id<Binding> | null): IdList<Statement> {
         frame.enter();
         const last = cases.count() - 1;
-        if (state === null) {
-            const all = releaseList(frame, this.source, this.flags, cases.at(last), true);
-            for (let position: uint32 = 0; position < all.count(); position += 1) frame.include(all.at(position));
-        } else if (chained(this.source.releases, cases)) this.tests(frame, cases, state);
+        if (state === null) this.whole(frame, cases.at(last));
+        else if (chained(this.source.releases, cases)) this.tests(frame, cases, state);
         else this.branches(frame, cases, state);
         return frame.leave();
     }
@@ -282,7 +287,7 @@ export class Scopes {
     }
 
     // One branch for each list.
-    private branches(frame: mut<Frame>, cases: Cases, state: Id<Binding>): void {
+    private branches(this: mut<Scopes>, frame: mut<Frame>, cases: Cases, state: Id<Binding>): void {
         for (let position: uint32 = 0; position < cases.count(); position += 1) this.case(frame, cases.at(position), position, state);
     }
 
@@ -294,25 +299,30 @@ export class Scopes {
             next = this.exits.after(id);
             const exit = this.source.code.facts.exits.at(id);
             if (!exit.scope.same(scope) || !exit.edge.way.same(wayCompleted)) continue;
-            let steps = new IdList<ReleaseStep>();
-            if (this.numbers.at(id) === null) steps = this.source.releases.all(this.source.releases.of(exit.releases));
-            this.finish(frame, last, steps);
+            const list: uint32 = this.numbers.at(id) === null ? this.source.releases.of(exit.releases) : 0;
+            this.finish(frame, last, list);
             return;
         }
     }
 
-    private finish(this: mut<Scopes>, frame: mut<Frame>, last: OperationId, steps: IdList<ReleaseStep>): void {
+    private finish(this: mut<Scopes>, frame: mut<Frame>, last: OperationId, list: uint32): void {
         this.on(frame, last, wayCompleted);
         if (this.exits.endThrows(last)) this.on(frame, last, wayReleased);
-        this.inPlace(frame, steps);
+        // The value that the scope gives is computed before, and the one of a `return` too.
+        if (list === 0) return;
+        frame.flush();
+        this.whole(frame, list);
     }
 
-    private inPlace(frame: mut<Frame>, steps: IdList<ReleaseStep>): void {
-        if (steps.count() === 0) return;
-        // The value that the scope or the `return` gives is computed before.
+    // The lists of several scopes, the innermost first.
+    private inPlace(this: mut<Scopes>, frame: mut<Frame>, lists: Uint32Vector): void {
+        if (lists.count() === 0) return;
         frame.flush();
-        const statements = releaseSteps(frame, this.source, this.flags, steps, true);
-        for (let position: uint32 = 0; position < statements.count(); position += 1) frame.include(statements.at(position));
+        let row: uint32 = 0;
+        for (let position = lists.count(); position > 0; position -= 1) {
+            row = this.tails.list(frame, this.source, this.flags, lists.at(position - 1), row);
+        }
+        frame.include(this.tails.at(row));
     }
 
     // Before a `Leave`: the releases of all scopes that it leaves, from the inner to the outer ones.
@@ -320,20 +330,20 @@ export class Scopes {
         this.flags.on(frame, operation, wayLeft);
         this.on(frame, operation, wayLeft);
         const throws = this.exits.endThrows(operation);
-        let steps = new IdList<ReleaseStep>();
+        let lists = new Uint32Vector(0xffff_ffff);
         let next = this.exits.first(operation);
         while (next !== null) {
             const id: ExitId = next;
             next = this.exits.after(id);
             const exit = this.source.code.facts.exits.at(id);
             if (!exit.edge.way.same(wayLeft) || failure(this.source.code, exit.edge) || this.numbers.at(id) !== null) continue;
-            const own = this.source.releases.all(this.source.releases.of(exit.releases));
-            for (let position: uint32 = 0; position < own.count(); position += 1) steps.append(own.at(position));
+            const own = this.source.releases.of(exit.releases);
+            if (own !== 0) lists.append(own);
             const scope = exit.scope;
             if (throws && this.exits.late(this.source.code.facts, id) === null) this.empty(frame, scope);
         }
         if (throws) this.on(frame, operation, wayReleased);
-        this.inPlace(frame, steps);
+        this.inPlace(frame, lists);
     }
 
     // The `try` of the scope releases nothing any more.

@@ -102,6 +102,33 @@ test("a function can use a binding that is declared after it", () => {
     assert.match(print(api, [{ ...routine("function", [], body), binding: name("run") }]), /const first = \(\) => later;\n    const later = 5;/);
 });
 
+test("statements that several blocks share are printed like their copies", () => {
+    for (let seed = 1; seed <= 100; seed += 1) {
+        const r = random(seed), held = name("held");
+        const call = value => ({ kind: "evaluate", value: { kind: "assign", target: reference(held), value: integer(value) } });
+        const guard = body => ({ kind: "if", test: reference(held), yes: body, no: null });
+        const tails = [call(0)];
+        for (let value = 1; value <= 200; value += 1) {
+            const own = r.chance(20) ? guard([call(value), call(value + 1)]) : call(value);
+            tails.push({ kind: "tail", statement: own, rest: r.chance(90) ? tails.at(-1) : r.pick(tails) });
+        }
+        const block = (depth, shared) => {
+            const own = [call(depth)];
+            if (depth !== 0) own.push(guard(block(depth - 1, shared)));
+            own.push(shared[r.below(shared.length)]);
+            return own;
+        };
+        const blocks = Array.from({ length: 120 }, () => guard(block(r.below(4), tails)));
+        const flat = row => {
+            const rows = [];
+            for (; row.kind === "tail"; row = row.rest) rows.push(row.statement);
+            return [...rows, row].map(one => one.kind === "if" ? guard(one.yes.flatMap(flat)) : one);
+        };
+        const module = body => print(api, [{ ...routine("function", [held], body), binding: name("run") }]);
+        assert.equal(module(blocks) === module(blocks.flatMap(flat)), true, "seed " + seed);
+    }
+});
+
 test("a binding used outside its scope stops the printer", () => {
     const lost = name("lost");
     const inside = { ...routine("function", [], [{ kind: "constant", binding: lost, value: integer(1) }]), binding: name("run") };

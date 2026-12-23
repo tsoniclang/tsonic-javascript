@@ -1,7 +1,7 @@
 // Turns the plain objects of generate.mjs into a Tree of the compiler and prints it.
 export function print(api, items) {
     const b = api.createBuilder();
-    const bindings = new Map(), labels = new Map();
+    const bindings = new Map(), labels = new Map(), tails = new Map();
     const once = (map, key, make) => {
         if (!map.has(key)) map.set(key, make());
         return map.get(key);
@@ -62,6 +62,7 @@ export function print(api, items) {
             case "break": return api.leave(b, label(row.label));
             case "continue": return api.proceed(b, label(row.label));
             case "group": return api.group(b, label(row.label), block(row.body));
+            case "tail": return once(tails, row, () => { const first = statement(row.statement); return api.tail(b, first, statement(row.rest)); });
             case "protect":
                 if (row.handler === null) return api.finalized(b, block(row.body), block(row.finalizer));
                 return api.caught(b, block(row.body), row.binding === null ? null : name(row.binding), block(row.handler),

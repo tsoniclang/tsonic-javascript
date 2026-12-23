@@ -36,7 +36,9 @@ export class Tree {
         return new Block(run.first, run.count);
     }
 
-    statement(block: Block, position: uint32): Statement {
-        return this.statements.at(this.statements.item(new Run<Statement>(block.first, block.count), position));
+    identity(block: Block, position: uint32): Id<Statement> {
+        return this.statements.item(new Run<Statement>(block.first, block.count), position);
     }
+
+    statement(block: Block, position: uint32): Statement { return this.statements.at(this.identity(block, position)); }
 }

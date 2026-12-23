@@ -14,11 +14,12 @@ import { accessStrength, assignmentStrength, coalesceStrength, sequenceStrength,
     primaryStrength } from "../tree/precedence.js";
 import type { Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
-import { Break, Caught, Constant, Continue, Evaluate, type Finalized, type Group, If, Protect, Raise, Repeat, Return,
-    Variable, type Statement } from "../tree/statement.js";
+import { Break, Caught, Constant, Continue, Evaluate, type Finalized, Group, If, Protect, Raise, Repeat, Return,
+    Tail, Variable, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { Names } from "./names.js";
 import { floatText, wideText } from "./numbers.js";
+import { Kept, Repeats } from "./repeats.js";
 import { leftStrength, objectStrength, rightStrength, strength } from "./strength.js";
 import { memberName, quote } from "./words.js";
 import { Writer } from "./writer.js";
@@ -31,6 +32,7 @@ export class Code {
     // The unfinished left operands of all open expressions, outermost first.
     private spine: IdList<Expression>;
     private wrapped: Uint32Vector;
+    private repeats: Repeats;
 
     constructor(tree: Tree) {
         this.tree = tree;
@@ -38,6 +40,7 @@ export class Code {
         this.out = new Writer();
         this.spine = new IdList<Expression>();
         this.wrapped = new Uint32Vector(0xffff_ffff);
+        this.repeats = new Repeats();
     }
 
     declare(this: mut<Code>, binding: Id<Binding>): void { this.names.give(binding, this.tree.bindings); }
@@ -284,14 +287,15 @@ export class Code {
         this.out.open();
         for (let position: uint32 = 0; position < block.count; position += 1) {
             this.out.line();
-            const row = this.tree.statement(block, position);
-            this.statement(row);
+            const id = this.tree.identity(block, position);
+            this.statement(id);
         }
         this.out.close();
         this.names.leave(mark);
     }
 
-    private statement(this: mut<Code>, row: Statement): void {
+    private statement(this: mut<Code>, id: Id<Statement>): void {
+        const row = this.tree.statementAt(id);
         if (is<Evaluate>(row)) return this.evaluate(row.value);
         if (is<Constant>(row)) return this.constant(row.binding, row.value);
         if (is<Variable>(row)) return this.variable(row);
@@ -302,7 +306,36 @@ export class Code {
         if (is<Break>(row)) return this.jump("break", row.label);
         if (is<Continue>(row)) return this.jump("continue", row.label);
         if (is<Protect>(row)) return this.protect(row);
-        this.group(row);
+        if (is<Group>(row)) return this.group(row);
+        this.tail(id);
+    }
+
+    // The statement and the others after it, from kept texts where there are some.
+    private tail(this: mut<Code>, first: Id<Statement>): void {
+        let id = first;
+        while (true) {
+            const known = this.repeats.text(id, this.out.depth);
+            if (known !== null) {
+                this.out.text(known.text);
+                id = known.rest;
+                continue;
+            }
+            const row = this.tree.statementAt(id);
+            if (!is<Tail>(row)) return this.statement(id);
+            this.shared(id, row);
+            id = row.rest;
+        }
+    }
+
+    // The statement of a `Tail`, and the line break after it.
+    private shared(this: mut<Code>, id: Id<Statement>, row: Tail): void {
+        const again = this.repeats.again(id, this.out.depth) && !this.out.copies;
+        if (again) this.out.record();
+        this.statement(row.statement);
+        this.out.line();
+        if (!again) return;
+        const text = this.out.recorded();
+        this.repeats.keep(id, new Kept(text, 1, row.rest));
     }
 
     constant(this: mut<Code>, binding: Id<Binding>, value: Id<Expression>): void {

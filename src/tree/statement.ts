@@ -118,4 +118,15 @@ export class Group implements ImplicitlyCopyable {
     }
 }
 
-export type Statement = Evaluate | Constant | Variable | Return | Raise | If | Repeat | Break | Continue | Protect | Group;
+// A statement and the one after it. Several blocks can end with the same row, so nothing in it declares a binding.
+export class Tail implements ImplicitlyCopyable {
+    readonly statement: Id<Statement>;
+    readonly rest: Id<Statement>;
+
+    constructor(statement: Id<Statement>, rest: Id<Statement>) {
+        this.statement = statement;
+        this.rest = rest;
+    }
+}
+
+export type Statement = Evaluate | Constant | Variable | Return | Raise | If | Repeat | Break | Continue | Protect | Group | Tail;

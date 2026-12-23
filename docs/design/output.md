@@ -32,6 +32,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         module.ts             imports, items, exports
         names.ts              the final name of each binding
         numbers.ts            numeric literals
+        repeats.ts            the text of statements that are printed more than once
         strength.ts           where parentheses are needed
         words.ts              reserved words, identifiers, quoting
         writer.ts             the growing text
@@ -102,6 +103,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         storage.ts            where the slots of a body are
         suspend.ts            tasks and sequences
         table.ts              the functions behind an interface value, one table for each class
+        tails.ts              lists of releases as statements that several exits share
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
         view.ts               interface values
@@ -196,6 +198,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Break`, `Continue` | label or null |
 | `Protect` | body, exit: `Caught { binding or null, handler, finalizer or null }` or `Finalized { finalizer }` |
 | `Group` | label or null, body |
+| `Tail` | statement, rest: a statement and the one after it, which can be a `Tail` again. The ends of several blocks can be the same row. Neither of them declares a binding. |
 
 The exits of `Protect` are types of their own, so an empty one cannot be expressed.
 
@@ -212,6 +215,7 @@ The only code that produces JavaScript text.
 | writer.ts | the growing text, line breaks and indentation. Text is appended once; no string is built and then indented again. |
 | names.ts | the final name of each binding |
 | words.ts | reserved words, valid identifiers, quoting |
+| repeats.ts | for each `Tail` the depth at which it was printed last, and a text for it and some statements after it if it was printed twice at this depth |
 | numbers.ts | text of numeric literals |
 | code.ts | expressions, statements and functions. They contain each other, so they are one class; everything that does not recurse is in the files above. |
 | module.ts | imports, items, exports |
@@ -219,6 +223,8 @@ The only code that produces JavaScript text.
 **Names.** The wanted name is kept if it is a valid identifier, is not the root of an intrinsic and is not used by another binding that is visible at that point. If it is only taken, a number is added: `value_1`. If it is not a valid identifier, the binding gets a generated name like a temporary: `$1`, `$2`.
 
 All names of a scope are given when the scope is entered: first the module, then the parameters of a function, then every block with all its declarations. An arrow can refer to a binding that is declared later in an enclosing block, so that binding has its name before the arrow is printed and no inner binding can take it. When a block ends, its names are free again, so two loops one after the other can both use `i`. The result depends only on the tree.
+
+**Statements that several blocks share.** A `Tail` is one row of the tree, however many blocks end with it. A binding has one name as long as it is visible, and a `Tail` declares none, so its text depends only on the depth. The first time it is printed like every other statement. The second time at the same depth its text is kept. Each later time this text is joined with the one of the statements after it, up to 64 statements, and appended as one piece. So N exits that release up to N owners need N rows and N texts, and for the output, which grows with the square of N, only pieces of 64 statements are appended.
 
 **Parentheses.** Printed only where they are needed. Special cases of the JavaScript grammar: a statement that begins with `{` or `function`, an arrow body that begins with `{`, `??` beside `&&` or `||`, a negative left operand of `**`, a number before a dot, `yield` and assignment as operands.
 
@@ -405,6 +411,7 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 1. **Printer, by structure.** Printed text is parsed by an independent parser and compared with the tree. The trees are generated, with every expression in every operand position.
 2. **Printer, by value.** Generated arithmetic is evaluated by Node and by the test.
 3. **Names.** Reserved words, invalid identifiers, roots of intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones or temporaries, an arrow that refers to a later binding of an enclosing block.
+   **Shared statements.** Blocks at several depths that end with random `Tail` rows, compared with the same blocks with copies of the statements.
 4. **Runtime.** Each file directly in Node, including two threads for `mutex` and `shared-worker`.
 5. **Catalog.** Equal to the exports of the files.
 6. **Project.** Programs built by hand, each with only what the rule is about: every message of section 5, what is reached and what is not, link names that collide, exports of another module, and the manifest. The files are loaded in Node.
