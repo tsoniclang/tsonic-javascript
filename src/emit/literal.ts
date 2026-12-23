@@ -5,7 +5,7 @@ import { Begin, Complete } from "@core/build";
 import { Leave, ReturnExit } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { FieldStep, type PlaceId } from "@core/place";
-import { ByArm, Release, type ReleaseStep } from "@core/release";
+import { Release, type ReleaseStep } from "@core/release";
 import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
@@ -164,8 +164,6 @@ class Needs {
         const step = source.code.facts.releases.at(id);
         if (is<Release>(step)) {
             this.place(source, list, step.place);
-            const when = step.when;
-            if (is<ByArm>(when)) this.place(source, list, when.place);
             return;
         }
         for (let at = source.releases.of(step.first); at !== 0; at = source.releases.rest(at)) this.step(source, list, source.releases.first(at));

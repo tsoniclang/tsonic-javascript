@@ -1,6 +1,6 @@
 # Low-level design: from Program to the JavaScript tree
 
-Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and the project are in [output.md](output.md). The input is `Program`, described in `spec/current/lld/00-core-and-program.md` of tsonic.
+Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files, the selection and the project are in [output.md](output.md). The input is `Program`, described in `spec/current/lld/00-core-and-program.md` of tsonic.
 
 `layout` decides, once for the whole program, how values and loans are represented. `emit` translates one body after the other and asks `layout`. It decides nothing about ownership: every release comes from the verified facts.
 
@@ -15,7 +15,6 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/view | for each interface the names of the functions in its tables | the functions themselves |
 | layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
 | layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
-| layout/graph | `Graph`: edges between numbers. `Marks`: a number for each position, which can spread along the edges | what the numbers mean |
 | layout/bodies | one number for each body (instances, then closures), for each slot, and for the result of each body. The result slots of a body have the number of its result. | |
 | layout/order | all operations of a body in written order | control flow |
 | layout/place | the storage of a place, the type after each step | expressions |
@@ -35,7 +34,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/plan | what is known about a body before it is written: the answers of `outline`, `exits`, `regions` and `homes` | |
 | emit/depth | whether the blocks of a body are nested too deep, with those of its closures | |
 | emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
-| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers are not written yet, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
+| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
 | emit/expression | short functions that add one expression to the tree | |
 | emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
 | emit/place | a place as an expression, or as base and key | |
@@ -408,7 +407,7 @@ The error of a close is passed on, and a written handler catches it like any oth
 
 **A store.** The new value is computed first, then the previous one is released, and then the new one is stored. If the computation fails, the old value is still there. If the release can throw, the store is in a `finally`, because after an error the place holds the new value.
 
-**Conditions inside a list.** `ByArm` is a test of the union. `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation. After it the variable gets back the value it had, from a constant. The variable of a flag is declared with its start value where the scope of the flag begins, before the `try` of this scope. In the body of a loop this happens in each round, so a flag never keeps the value of the round before. The flags of the root scope are declared at the beginning of the function.
+**Conditions inside a list.** `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation. After it the variable gets back the value it had, from a constant. The variable of a flag is declared with its start value where the scope of the flag begins, before the `try` of this scope. In the body of a loop this happens in each round, so a flag never keeps the value of the round before. The flags of the root scope are declared at the beginning of the function.
 
 If the release of an exit depends on a flag, it clears the flag, because the flag can be read again: a `break` in a finalizer abandons a result, and a later `return` stores another one. The assignment is left out if the exit belongs to the scope of the flag, because nothing reads the flag afterwards. The release before a write does not clear the flag; the edge of the write sets it.
 
@@ -514,8 +513,6 @@ An expression has no limit, because a part of it gets a name (section 5).
 10. **Interface values.** `test/interfaces.test.mjs`: calls and changes through an interface, a generic class behind one, and the release of what is behind one.
 11. **Size and speed.** The cost tests of the package and the compiler itself.
 
-After lowering exists, the tests of the previous backend run against the new one.
+## 11. The output compared with 0.2.0
 
-## 11. What changes for a reader of the output
-
-No behaviour of a program changes. The output differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value has a field `table`, and an address is passed only where a value is replaced.
+A program behaves in the same way. The text differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value has a field `table`, and an address is passed only where a value is replaced.

@@ -10,23 +10,23 @@ import { Error } from "tsonic/resources";
 import type { Releasing } from "../layout/release.js";
 
 // What a step does in this program.
-class Work implements ImplicitlyCopyable {
+class StepWork implements ImplicitlyCopyable {
     readonly label: string;
 
     constructor(label: string) { this.label = label; }
-    same(other: Work): boolean { return this.label === other.label; }
+    same(other: StepWork): boolean { return this.label === other.label; }
 }
 
-const workNone = new Work("none");
-const workSafe = new Work("safe");
+const workNone = new StepWork("none");
+const workSafe = new StepWork("safe");
 // It can end with an error.
-const workThrowing = new Work("throwing");
+const workThrowing = new StepWork("throwing");
 
 // The lists of a body without the releases that do nothing in this program. Equal lists have one number, the empty list has
 // zero, and the rest of a list has a smaller number than the list.
 export class Releases {
     // By step what it does, or null before that is known.
-    private works: List<Work | null>;
+    private works: List<StepWork | null>;
     // By list of the facts the number of what remains of it.
     private numbers: Uint32Vector;
     // By number: the first step, the rest, how many steps there are, and whether one of them can throw.
@@ -40,8 +40,8 @@ export class Releases {
     private limits: Uint32Vector;
 
     constructor(code: Verified, releasing: Releasing) {
-        this.works = createList<Work | null>();
-        for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) appendRow<Work | null>(this.works, null);
+        this.works = createList<StepWork | null>();
+        for (let position: uint32 = 0; position < code.facts.releases.count(); position += 1) appendRow<StepWork | null>(this.works, null);
         this.numbers = zeros(code.facts.lists.count());
         this.steps = new IdList<ReleaseStep>();
         this.rests = new Uint32Vector(0xffff_ffff);
@@ -68,7 +68,7 @@ export class Releases {
     }
 
     // Both lists of an `Either` have their numbers before it.
-    private examine(this: mut<Releases>, code: Verified, releasing: Releasing, id: Id<ReleaseStep>): Work {
+    private examine(this: mut<Releases>, code: Verified, releasing: Releasing, id: Id<ReleaseStep>): StepWork {
         const known = rowAt(this.works, id.position);
         if (known !== null) return known;
         const step = code.facts.releases.at(id);
@@ -80,11 +80,11 @@ export class Releases {
             const second = this.of(step.second);
             if (first !== 0 || second !== 0) work = this.throws(first) || this.throws(second) ? workThrowing : workSafe;
         }
-        exchangeRow<Work | null>(this.works, id.position, work);
+        exchangeRow<StepWork | null>(this.works, id.position, work);
         return work;
     }
 
-    private add(this: mut<Releases>, known: mut<PairIndex>, step: Id<ReleaseStep>, rest: uint32, work: Work): uint32 {
+    private add(this: mut<Releases>, known: mut<PairIndex>, step: Id<ReleaseStep>, rest: uint32, work: StepWork): uint32 {
         const next = this.steps.count();
         const same = known.insert(step.position, rest, next);
         if (same !== null) return same;
@@ -141,7 +141,7 @@ export class Releases {
     does(step: Id<ReleaseStep>): boolean { return !this.work(step).same(workNone); }
     fails(step: Id<ReleaseStep>): boolean { return this.work(step).same(workThrowing); }
 
-    private work(step: Id<ReleaseStep>): Work {
+    private work(step: Id<ReleaseStep>): StepWork {
         const work = rowAt(this.works, step.position);
         if (work === null) throw new Error("A step that no list of the body has");
         return work;

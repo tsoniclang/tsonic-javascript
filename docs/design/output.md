@@ -1,15 +1,15 @@
 # Low-level design: JavaScript output
 
-Covers `src/tree`, `src/printer`, `src/runtime` and `src/project`. `src/layout` and `src/emit` are in [layout-and-emit.md](layout-and-emit.md). The high-level design is `spec/current/HLD.md` in tsonic, section 9.
+Covers `src/tree`, `src/printer`, `src/runtime`, `src/selection` and `src/project`. `src/layout` and `src/emit` are in [layout-and-emit.md](layout-and-emit.md). The high-level design is `spec/current/HLD.md` in tsonic, section 9.
 
-    Program -> layout, emit -> tree -> printer -> text
-                                 \-> project -> files, manifest
+    Program -> layout -> selection -> emit -> tree -> printer -> text
+    project runs these steps and gives the files and the manifest
 
 Another backend repeats the folders. It has its own tree and printer, because those describe its target language.
 
 ## Directory structure
 
-This is the complete list of the files in `src`. There is one backend and no path through the previous one. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
+This is the complete list of the files in `src`. `test/structure.test.mjs` compares it with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
 
     src/
       index.ts                what a caller of the backend can use
@@ -125,7 +125,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
 
 Imports of `src/platform/format.ts` are external functions on text. `scripts/target-sources.mjs` describes them; there is no such file.
 
-The files of the previous backend are removed. Its behaviour is the reference: `@tsonic/javascript` 0.2.0 on npm and commit c16e033. A check that needs a part of the frontend that is not written yet stops with the error `Unimplemented`. Whole programs that use it cannot pass until it is written. Their tests are the specification.
+The reference for the behaviour is `@tsonic/javascript` 0.2.0 on npm. Section 8 lists the intended differences.
 
 The tables below and in [layout-and-emit.md](layout-and-emit.md) say what each file owns.
 
@@ -268,7 +268,7 @@ Measured with Node 26.13.1 on a loop with one division, one index and one checke
 
 | Shape | ns per round |
 | --- | ---: |
-| helper functions in the same module, the previous output | 3.18 |
+| helper functions in the same module, as in 0.2.0 | 3.18 |
 | helper functions imported from a runtime file | 3.63 |
 | test in place, failure imported | 2.15 |
 
@@ -426,11 +426,11 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 8. **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)) that its `agreed.txt` lists. It reads the files beside the installed `@tsonic/host`. A second test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
 9. **Waiting.** `test/waiting.test.mjs` runs programs with tasks and sequences and closes them at each point where they wait.
 10. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
-11. **Size and speed.** The cost tests and the compiler itself: not larger and not slower than the previous output.
+11. **Size and speed.** `test/cost.test.mjs` runs the loops of [test/cost](../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 
-## 8. Open
+## 8. Open, and differences from 0.2.0
 
-1. Source maps: not part of this work. A statement could carry the position it came from.
+1. There are no source maps. A statement could carry the position it came from.
 2. `Repeat` prints as `while` if it has no step, otherwise as `for`. If a step needs several statements, `emit` puts the body in a labelled `Group`.
 
 Differences from 0.2.0 that are intended. The comparison of both compilers names them, and any other difference is a defect.

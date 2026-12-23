@@ -5,7 +5,7 @@ import { ClosureBuild } from "@core/build";
 import { Protect } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
-import { ByArm, type Continuation, Release, type ScopeExit } from "@core/release";
+import { type Continuation, Release, type ScopeExit } from "@core/release";
 import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
@@ -243,11 +243,8 @@ export class Homes {
             if (spot === null) continue;
             uses.add(levels, source.releases.rest(list), spot);
             const step = source.code.facts.releases.at(source.releases.first(list));
-            if (is<Release>(step)) {
-                this.place(source, levels, step.place, spot);
-                const when = step.when;
-                if (is<ByArm>(when)) this.place(source, levels, when.place, spot);
-            } else {
+            if (is<Release>(step)) this.place(source, levels, step.place, spot);
+            else {
                 uses.add(levels, source.releases.of(step.first), spot);
                 uses.add(levels, source.releases.of(step.second), spot);
             }

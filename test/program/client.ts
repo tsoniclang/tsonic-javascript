@@ -17,7 +17,7 @@ import { Origin, roleWritten } from "@core/origin";
 import { ArmStep, ElementStep, FieldStep, type Operand, Place, type Step, type Taken, TargetStep } from "@core/place";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Borrow, Copy, Move, Pin, Unpin, Write } from "@core/transfer";
-import { always, ByArm, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, ReleaseList, type ReleaseListId, type ReleaseStep, ScopeExit } from "@core/release";
+import { always, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, ReleaseList, type ReleaseListId, type ReleaseStep, ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import { Facts, OperationFacts, Verified } from "@core/verified";
 import type { Declaration } from "@names/declaration";
@@ -554,14 +554,8 @@ export function errorSlot(draft: mut<Draft>, type: uint32): uint32 { return addS
 export function lastOperation(draft: Draft): uint32 { return draft.code.operations.count() - 1; }
 
 export function listAt(number: uint32): ReleaseListId | null { return number === 0 ? null : new Id<ReleaseList>(number - 1); }
-// `flag` is one more than a flag, or zero. An arm is one more than a type, and `union` the place that has it.
-export function release(draft: mut<Draft>, source: uint32, type: uint32, flag: uint32, arm: uint32, union: uint32): uint32 {
-    if (arm !== 0) {
-        let arms = new IdList<TypeRow>();
-        arms.append(typeAt(arm - 1));
-        const run = draft.facts.pool.run(arms);
-        return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), new ByArm(placeAt(union), run), false)).position;
-    }
+// `flag` is one more than a flag, or zero.
+export function release(draft: mut<Draft>, source: uint32, type: uint32, flag: uint32): uint32 {
     if (flag !== 0) return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), new ByFlag(new Id<Flag>(flag - 1)), false)).position;
     return draft.facts.releases.add(new Release(placeAt(source), typeAt(type), always, false)).position;
 }

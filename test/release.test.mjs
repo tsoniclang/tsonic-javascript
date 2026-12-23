@@ -89,15 +89,9 @@ test("a union releases the active arm, with and without a tag", async () => {
         code.leave(out, code.widen(code.temporary(either), type, value));
         code.done(name + "Either", out);
     }
-    // Only one of the arms is left, the other one was moved away.
-    const code = program.code(), it = code.input(either);
-    code.scope(() => code.end());
-    code.facts({ exits: [[[code.last() - 1, "left", [{ place: [it, arm(file)], type: file, arm: [[it], file] }]]]] });
-    code.done("rest");
     const { api } = await run(program), { seen, log: text, file: one, task: job } = host(), two = { log: text, number: 8, more: 0 };
     assert.deepEqual(seen(() => { api.maybe(one(7)); api.maybe(null); }), [7]);
     assert.deepEqual(seen(() => { api.either(api.fileEither(one(7))); api.either(api.otherEither(two)); api.either(api.int32Either(3)); }), [7, 8]);
-    assert.deepEqual(seen(() => { api.rest(api.fileEither(one(7))); api.rest(api.otherEither(two)); }), [7]);
     assert.deepEqual(seen(() => { api.last(null); api.last(job(4, true)); }), [4, "closing 4"]);
 });
 

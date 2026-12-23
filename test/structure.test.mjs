@@ -17,10 +17,10 @@ const backend = {
     },
     levels: [],
     choices: new Map([
-        ["BinaryOperator", "tree/operator.ts"], ["UnaryOperator", "tree/operator.ts"], ["Intrinsic", "tree/intrinsic.ts"],
+        ["BinaryOperator", "tree/operator.ts"], ["UnaryOperator", "tree/operator.ts"],
         ["Keyword", "tree/literal.ts"], ["RuntimeFile", "runtime/catalog.ts"], ["Form", "layout/shape.ts"], ["Counting", "layout/thread.ts"],
         ["Profile", "selection/bindings.ts"], ["Convention", "selection/bindings.ts"], ["TargetCode", "selection/diagnostic.ts"],
-        ["TryForm", "emit/regions.ts"], ["Work", "emit/releases.ts"],
+        ["TryForm", "emit/regions.ts"], ["StepWork", "emit/releases.ts"],
     ]),
 };
 
