@@ -256,7 +256,7 @@ export function reads(draft: mut<Draft>, node: uint32, result: uint32, constant:
 // Builds an arrow that owns the value in `slot`.
 export function closes(draft: mut<Draft>, node: uint32, result: uint32, closure: uint32, slot: uint32, type: uint32): void {
     const source = place(draft, slot, type, false);
-    draft.captured.append(draft.code.captures.add(new Capture(slotAt(slot), source)));
+    draft.captured.append(draft.code.captures.add(new Capture(slotAt(slot), source, origin(slot))));
     const captures = draft.code.pool.run(draft.captured);
     draft.captured.clear();
     add(draft, node, new ClosureBuild(slotAt(result), new Id<ClosureKey>(closure), captures));

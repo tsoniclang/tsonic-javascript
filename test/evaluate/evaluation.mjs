@@ -1,6 +1,8 @@
-import { fromBits, loadWith } from "../program/build.mjs";
+import { before } from "node:test";
+import { fromBits, load } from "../program/build.mjs";
 
-const client = await loadWith(["test/evaluate/session.ts"]);
+let client;
+before(async () => { client = await load(); });
 const names = ["int32", "uint64", "float64"], plenty = 4_000_000_000;
 
 // Evaluates a function without inputs in the compiler. The program can still be printed.
