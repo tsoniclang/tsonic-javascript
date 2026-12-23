@@ -2,8 +2,9 @@ import ts from "typescript";
 import { find } from "./find.mjs";
 import { Forms, inside } from "./forms.mjs";
 import { Generics } from "./generics.mjs";
-import { digest, Homes, marks, unmark } from "./homes.mjs";
+import { digest, Homes, mark, marks, unmark } from "./homes.mjs";
 import { isName } from "./inputs.mjs";
+import { given } from "./origins.mjs";
 import { open } from "./program.mjs";
 import { calls, missing, required } from "./signatures.mjs";
 
@@ -29,11 +30,6 @@ const values = (id, index, list) => (list ?? []).map(value => [stated[typeof val
 // What every operation has to state, and what every input states that is lent and is not one of the basic types.
 const operation = (id, thread) => [["stateRequires", id, "whole", 0, "nothing", null], ["stateThread", id, thread, 0]];
 const lent = (id, index, item) => /^\(?(?:owned<|(?:string|float64|boolean|null| \| )+\)?$)/.test(item.text) ? [] : [["stateFact", id, "input", index, "escapes", "no"]];
-
-// Whether a result can hold a value of an open type. A task holds none.
-const holds = ({ kind, of }) => kind === "type" || (["nullable", "list"].includes(kind) && holds(of)) || (kind === "union" && of.some(part => holds(part.form)));
-// Whether a type names one of these type parameters. The names of the inputs of a function are no types.
-const names = (text, open) => (text.replace(/[\w$]+\??: /g, "").match(/[A-Za-z_$][\w$]*/g) ?? []).some(name => open.includes(name));
 
 class Description {
     objects = new Set();
@@ -139,13 +135,12 @@ class Description {
 
     // One callable declaration with its facts and its link.
     #operation(row, owner, name, call, kind, access) {
-        const text = "(" + call.inputs.map(item => item.name + ": " + item.text).join(", ") + ")", result = call.result;
-        this.#need(text + result.text);
+        const { result } = call, { texts, text: own, origin, owned } = given(call.inputs, result, call.open);
+        const self = owned && (kind === "method" || kind === "read") && owner !== null ? ["this: owned<" + owner.type + ">"] : [];
+        const text = "(" + [...self, ...call.inputs.map((item, index) => item.name + ": " + texts[index])].join(", ") + ")";
+        this.#need(text + own);
         const id = digest(row.home.key, owner?.name ?? null, name, kind, call.signature, call.inputs.map(item => unmark(item.text, key => key)));
         const open = call.open.length === 0 ? "" : "<" + call.open.join(", ") + ">";
-        // The frontend asks which inputs such a value can come from.
-        const origins = holds(result.convert) ? call.inputs.filter(item => names(item.text, call.open)) : [];
-        const own = origins.length === 0 ? result.text : "origins<" + result.text + ", " + origins.map(item => item.name).join(" | ") + ">";
         const head = kind === "new" && owner !== null ? "constructor" : (kind === "static" ? "static " : owner === null ? "export declare function " : "") + name + open;
         this.#add(row, owner, { id, name, native: name, open: call.open, result: { text: result.text }, text: head + text + (kind === "new" && owner !== null ? "" : ": " + own) + ";",
             inputs: call.inputs.map(item => ({ text: item.text, kind: item.kind, values: item.values ?? null })) });
@@ -153,7 +148,7 @@ class Description {
         facts.push(...operation(id, "program"));
         if (result.text === "never") facts.push(["stateFact", id, "whole", 0, "ends", "no"]);
         for (const [index, item] of call.inputs.entries()) {
-            facts.push(...values(id, index, item.values), ...origins.includes(item) ? [["stateFact", id, "input", index, "escapes", "result"]] : lent(id, index, item));
+            facts.push(...values(id, index, item.values), ...item === origin ? [["stateFact", id, "input", index, "escapes", "result"]] : lent(id, index, { text: texts[index] }));
             if (item.kind === "function") facts.push(["stateCalls", id, index, true, true, true, false, true], ["stateFact", id, "input", index, "accepts", "native"]);
         }
         row.links.push({ id, kind, access, owner: owner?.name ?? null, name, signature: call.signature,
@@ -223,7 +218,7 @@ class Description {
 
     #handle(row, type) {
         const { checker } = this, at = { home: type.home, name: type.name, depth: 0, generics: type.generics }, access = null, open = type.generics.open;
-        const own = { key: type.key, name: type.name, item: type.item };
+        const own = { key: type.key, name: type.name, item: type.item, type: mark(type) + (open.length === 0 ? "" : "<" + open.map(item => item.name).join(", ") + ">") };
         row.facts.push(["stateFact", type.key, "whole", 0, "category", "handle"]);
         if (open.length === 0) row.facts.push(["stateContains", type.key, "nothing", null, null]);
         for (const item of open) row.facts.push(["stateContains", type.key, "parameter", item.name, null]);

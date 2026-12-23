@@ -352,6 +352,72 @@ test("values are converted on their way into a library and back", () => {
     `);
 });
 
+test("a function of a library outlives the variables it was made with", () => {
+    const makers = {
+        types: `export declare function log(name: string, loud: boolean): (text: string) => string;
+            export declare function both(lists: string[], more: readonly string[]): () => string;
+            export declare function add(first: number): (second: number, name: string) => (third: number) => string;
+            export declare function maybe(yes: boolean): (() => string) | undefined;
+            export declare function all(count: number): (() => number)[];
+            export declare class Source { reader(prefix: string): () => string; get<T>(value: T, other: T): T; next: () => number; }
+            export declare function open(name: string): Source;`,
+        code: `export const log = (name, loud) => text => name + ":" + (loud ? text.toUpperCase() : text);
+            export const both = (lists, more) => () => [...lists, ...more].join();
+            export const add = first => (second, name) => third => name + (first + second + third);
+            export const maybe = yes => yes ? () => "yes" : undefined;
+            export const all = count => Array.from({ length: count }, (_, index) => () => index);
+            class Source { count = 0; constructor(name) { this.name = name; this.next = () => { this.count += 1; return this.count; }; }
+                reader(prefix) { return () => prefix + this.name; } get(value) { return value; } }
+            export const open = name => new Source(name);`,
+    };
+    const output = built({ makers }, `
+        import { add, all, both, log, maybe, open } from "makers";
+        function logger(): (text: string) => string { const name = "a"; return log(name, true); }
+        function reader(): () => string { const source = open("s"); return source.reader("p"); }
+        export function logged(): string { const call = logger(); return \`\${call("x")}\${call("y")}\`; }
+        export function read(): string { const call = reader(); return \`\${call()}\${open("t").reader("q")()}\`; }
+        export function lists(): string { const own: string[] = ["a"]; const more: string[] = ["b", "c"]; const call = both(own, more); return call(); }
+        export function added(): string { const step = add(1); const last = step(2, "n"); return last(4); }
+        export function some(yes: boolean): string { const call = maybe(yes); return call === null ? "no" : call(); }
+        export function sum(): float64 { const calls = all(4); let total: float64 = 0; for (const call of calls) total += call(); return total; }
+        export function same(): string { return open("s").get<string>("a", "b"); }
+        export function next(): float64 { const source = open("s"); source.next(); return source.next(); }
+    `, ["logged", "read", "lists", "added", "some", "sum", "same", "next"]);
+    exercise(output, `
+        assert.deepEqual([api.logged(), api.read(), api.lists(), api.added(), api.some(true), api.some(false), api.sum(), api.same(), api.next()],
+            ["a:Xa:Y", "psqt", "a,b,c", "n7", "yes", "no", 6, "a", 2]);
+    `);
+});
+
+test("a value of any type is an Unknown, and the program asks what it is", () => {
+    const values = {
+        types: `export declare function get(name: string): any;
+            export declare function kind(value: unknown): string;
+            export declare function maker(): (value: any) => unknown;`,
+        code: `const values = { text: "a", half: "\\ud800", number: 3, big: 12n, none: undefined, empty: null, list: [1], yes: true, tagged: { tag: 2, value: "x" } };
+            export const get = name => values[name];
+            export const kind = value => value === null ? "null" : typeof value;
+            export const maker = () => value => value === null ? undefined : value;`,
+    };
+    const output = built({ values }, `
+        import { get, kind, maker } from "values";
+        export function text(name: string): string | null { return get(name).asString(); }
+        export function number(name: string): int32 | null { return get(name).asNumber<int32>(); }
+        export function truth(name: string): boolean | null { return get(name).asBoolean(); }
+        export function absent(name: string): boolean { return get(name).isAbsent(); }
+        export function kinds(): string { return \`\${kind(Unknown.from("a"))} \${kind(Unknown.from(1))} \${kind(Unknown.from(null))} \${kind(get("none"))} \${kind(get("list"))}\`; }
+        export function through(): boolean { const call = maker(); return call(Unknown.from(null)).isAbsent(); }
+    `, ["text", "number", "truth", "absent", "kinds", "through"]);
+    exercise(output, `
+        assert.deepEqual(["text", "half", "number", "none", "list"].map(api.text), ["a", null, null, null, null]);
+        assert.deepEqual(["number", "big", "text"].map(api.number), [3, 12, null]);
+        assert.deepEqual([api.truth("yes"), api.truth("text")], [true, null]);
+        assert.deepEqual(["none", "empty", "text", "list"].map(api.absent), [true, true, false, false]);
+        assert.equal(api.kinds(), "string number null null object");
+        assert.equal(api.through(), true);
+    `);
+});
+
 test("everything that a library throws is an error of the program", () => {
     const output = built({ words }, `
         import { broken, half, next } from "words";

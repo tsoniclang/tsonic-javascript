@@ -14,6 +14,7 @@ State: the reader is written and tested. The command makes the inputs of `descri
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
 | libraries/generics.mjs | what a type parameter stands for | forms |
 | libraries/forms.mjs | the form of one type in each direction: text, conversion, values, or what is known about a type without a form | which signature is taken |
+| libraries/origins.mjs | which inputs a result can come from, and which inputs are owned for that reason | facts |
 | libraries/inputs.mjs | the places of the inputs of one signature, and whether it can be called with the object that the output calls with | forms |
 | libraries/signatures.mjs | the calls of a function with several signatures | text of a module |
 | libraries/describe.mjs | the answer: modules, declarations, facts, links, omissions | the rules of the checker |
@@ -129,7 +130,19 @@ If the kinds are not known, the first six are in the list. `null` is there if th
 
 **`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan. For an input that the result names as its origin it is `result`.
 
-**The origin of a `T`.** The frontend asks which inputs a result with an open type can come from, because a `T` of a program can hold a loan. So the text of such a result names every input with one of these type parameters: `first<T>(value: T): origins<T, value>`. A `Task<T>` needs none. A program can only give a `T` without a loan to a package, so a caller sees nothing of this.
+**The origin of a result.** The frontend asks which inputs a result can come from if it is a function or has an open type, because such a value can hold a loan. JavaScript holds its values itself, and the library gets no loan: texts and numbers are values, a list is copied, and an object of the library is another name for it. So every answer is true, and `libraries/origins` takes the one that restricts a program least:
+
+| Input | Text for such a result |
+| --- | --- |
+| a value that is copied when it is given: a text, a number, a truth value, an `Unknown`, an object of the library, `null` | `owned<…>`. A program gives it in the same way, and the result does not depend on its variable. |
+| the object of a method | `this: owned<C>`, for the same reason. So `open().reader()` works, and the function can outlive the variable. |
+| a task that the library gets | as always. It holds no loan. |
+| a function of the program | It is `owned` already and holds no loan, because the library can keep it. It is the origin if there is one. |
+| a list, bytes, an error, a `T` | If there is no function, the first one is the origin, and one with a type parameter goes before the others. Then the result cannot outlive this variable. |
+
+So `log(name: string): (text: string) => void` becomes `log(name: owned<string>): (text: string) => void`, and `map<T, U>(list: T[], call: (x: T) => U): U[]` becomes `map<T, U>(list: T[], call: owned<(x: T) => U>): origins<U[], call>`. A `Task<T>` needs no origin.
+
+A function that the library gives has its text from the same rules. For a function of the program that the library calls, the result names all inputs, `(a: T, b: T) => origins<T, a | b>`, because the program decides which one it gives back.
 
 ## 8. Conversions
 
@@ -150,6 +163,8 @@ A link has the native module, how the export is reached, the kind (`function`, `
 | unknown | the value | `undefined` as `null` |
 | type (index) | that of the type argument | the same |
 | union (of) | by the part of the union | the first part whose test fits |
+
+`Unknown | null` has two empty states, and JavaScript has two empty values. If the type of the library says `undefined` for "nothing", only `undefined` is the absence, and `null` is an `Unknown` that holds nothing. If it says `null`, or both, each of them is the absence.
 
 The conversion of a type argument follows from the type that the program has there: text for `string`, bytes for `uint8[]`, and so on. It is the same for every read and call of that object.
 

@@ -115,7 +115,7 @@ test("an earlier signature takes its calls", context => {
         export declare function i<T>(x: T): T;
         export declare function i(x: string): number;`, ["f", "g", "h", "i"]);
     // The second f is left with "b", and has the same inputs as the first one.
-    assert.deepEqual(short(answer), ["function f(kind: string): float64;", "function g(x: string): string;", "function h(x: Unknown): float64;", "function i<T>(x: T): origins<T, x>;"]);
+    assert.deepEqual(short(answer), ["function f(kind: string): float64;", "function g(x: string): string;", "function h(x: Unknown): float64;", "function i<T>(x: T): T;"]);
     assert.deepEqual(answer.facts.filter(row => row[0] === "stateText").map(row => row.slice(2)), [[0, "a"]]);
     assert.deepEqual(answer.omitted.map(row => [row.name, row.inputs, row.reason]), [
         ["f", [[{ text: "string", kind: "text", values: ["b"] }]], "another signature has the same inputs in Tsonic"],
@@ -214,7 +214,7 @@ test("what has no form is left out with its reason and its inputs", context => {
         export declare function k<T>(x: T): T | null;
         export declare enum E { A }
         export declare namespace N { const x: number }`, ["f", "g", "h", "i", "j", "k", "E", "N", "none"]);
-    assert.deepEqual(short(answer), ["function i(x: string, y: float64): void;", "function k<T>(x: T): origins<T | null, x>;"]);
+    assert.deepEqual(short(answer), ["function i(x: string, y: float64): void;", "function k<T>(x: T): T | null;"]);
     assert.deepEqual(answer.omitted.map(({ id, ...row }) => row), [
         { owner: null, name: "f", reason: "the input call can be { (x: string): void; (x: number): void; }",
             inputs: [[{ text: "string", kind: "text", values: null }], [{ kinds: ["function"], native: "{ (x: string): void; (x: number): void; }" }]] },
@@ -248,7 +248,7 @@ test("a type parameter with a bound stands for the bound", context => {
         export declare class Store<K extends string, V extends {}> { constructor(); set(key: K, value: V): this; keys(): K[]; get(key: string): V | undefined }`,
     ["f", "g", "Store"], ["set", "keys", "get"]);
     assert.deepEqual(short(answer), ["function f(x: string): string | float64;", "function f(x: float64): string | float64;", "function g(x: g_x): g_result;",
-        "class g_x { size: float64; constructor(size: float64); }", "class g_result {  }", "class Store<V> { constructor(); keys(): string[]; get(key: string): V | null; }"]);
+        "class g_x { size: float64; constructor(size: float64); }", "class g_result {  }", "class Store<V> { constructor(); keys(): string[]; get(this: owned<Store<V>>, key: owned<string>): V | null; }"]);
     assert.deepEqual(reasons(answer), [["set", 2, "the input key can be K"]]);
 });
 
@@ -281,7 +281,7 @@ test("Node's modules offer every function of node-js", () => {
     assert.equal(all.length < 300, true, "the number of declarations: " + all.length);
     for (const part of ["size(): float64;", "mtimeMs(): float64;", "isFile(): boolean;", "isDirectory(): boolean;", "isSymbolicLink(): boolean;"]) assert.ok(named("node:fs", "Stats").includes(part), part);
     assert.ok(named("node:fs", "RmOptions").includes("force: boolean | null; ") && named("node:fs", "RmOptions").includes("recursive: boolean | null; "));
-    assert.ok(named("node:child_process", "SpawnSyncReturns_Object<T>").includes("stdout(): T;"));
+    assert.ok(named("node:child_process", "SpawnSyncReturns_Object<T>").includes("stdout(this: owned<SpawnSyncReturns_Object<T>>): T;"));
     assert.ok(answer.find(row => row.module === "node:fs/promises").refers.some(row => row.name === "Stats"));
     const { facts, items } = answer.find(row => row.module === "node:process"), exit = items.find(row => row.name === "exit");
     assert.ok(facts.some(row => row[1] === exit.id && row[4] === "ends" && row[5] === "no"));

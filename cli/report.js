@@ -1,7 +1,8 @@
 import { explanation } from "./messages.js";
 
+// A place in the settings has no line, because the compiler does not have their text.
 function place({ path, line, column }) {
-    return path + ":" + (line + 1) + ":" + (column + 1);
+    return line === null ? path : path + ":" + (line + 1) + ":" + (column + 1);
 }
 
 function invalid({ code, field, item, module, path }) {

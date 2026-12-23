@@ -21,10 +21,10 @@ test("the links of packages do on Node what a direct call does", async context =
     assert.equal(await texts(make + "count(): float64;"), 3);
     assert.equal(await texts(make + "version(): string;"), "2.1.0");
     // Generic functions, functions as inputs and results, absence.
-    assert.deepEqual(await texts(make + "map<T, U>(list: Slice<T>, call: owned<(item: T, index: float64) => U>): origins<U[], list | call>;", ["a", "b"], (item, index) => item + index), ["a0", "b1"]);
+    assert.deepEqual(await texts(make + "map<T, U>(list: Slice<T>, call: owned<(item: T, index: float64) => origins<U, item | index>>): origins<U[], call>;", ["a", "b"], (item, index) => item + index), ["a0", "b1"]);
     assert.equal(await texts(make + "longest(list: Slice<string>): string | null;", ["a", "bcd", "ef"]), "bcd");
     assert.equal(await texts(make + "longest(list: Slice<string>): string | null;", []), null);
-    assert.equal((await texts(make + "compile(pattern: string): (text: string) => boolean;", "b"))("abc"), true);
+    assert.equal((await texts(make + "compile(pattern: owned<string>): (text: string) => boolean;", "b"))("abc"), true);
     // Tasks in both directions, and an error that is no error.
     const own = {};
     assert.deepEqual(await settle(await texts(make + "later<T>(milliseconds: float64, value: T): Task<T>;", 1, own)), { ok: true, value: own });
@@ -47,7 +47,7 @@ test("the links of packages do on Node what a direct call does", async context =
     const store = await texts("Store.constructor(first: V);", 1), seen = [];
     assert.equal(await texts("Store.set(key: K, value: V): Store<K, V>;", store, "b", 2), store);
     await texts("Store.each(call: owned<(value: V, key: K) => void>): void;", store, (value, key) => { seen.push([key, value]); });
-    assert.deepEqual([await texts("Store.get(key: K): V | null;", store, "b"), await texts("Store.get(key: K): V | null;", store, "c")], [2, null]);
+    assert.deepEqual([await texts("Store.get(this: owned<Store<K, V>>, key: K): V | null;", store, "b"), await texts("Store.get(this: owned<Store<K, V>>, key: K): V | null;", store, "c")], [2, null]);
     assert.deepEqual([seen, await texts("Store.size(): float64;", store), await texts("Store.label(): string | null;", store)], [[["first", 1], ["b", 2]], 2, null]);
     await texts("Store.label(value: string | null): void;", store, "x");
     assert.equal(await texts("Store.label(): string | null;", store), "x");
@@ -89,5 +89,5 @@ test("the links of Node's modules work on Node", async context => {
     assert.deepEqual(await settle(await call("timers/promises", "setTimeout(delay: float64): Task<void>;", 1)), { ok: true, value: undefined });
     const run = await call("child_process", "spawnSync(command: string, args: Slice<string>, options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns_Object<string>;",
         process.execPath, ["-p", "1 + 1"], { encoding: "utf8" });
-    assert.deepEqual([await carrier.call("node:child_process", "SpawnSyncReturns_Object.stdout(): T;", [run]), await carrier.call("node:child_process", "SpawnSyncReturns_Object.status(): float64 | null;", [run])], ["2\n", 0]);
+    assert.deepEqual([await carrier.call("node:child_process", "SpawnSyncReturns_Object.stdout(this: owned<SpawnSyncReturns_Object<T>>): T;", [run]), await carrier.call("node:child_process", "SpawnSyncReturns_Object.status(): float64 | null;", [run])], ["2\n", 0]);
 });

@@ -226,6 +226,7 @@ It is used for every call and wherever the program uses the function as a value.
 | emit/slice | a slice of the whole and of a part | written |
 | emit/map | operations of a map and a set | written |
 | emit/pattern | patterns and matches (section 10) | written |
+| emit/unknown | the operations of an `Unknown`: a test and a reading for each type | written |
 | emit/body | the step of a sequence, because it contains a block | written |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | written |
 | emit/library | the function of a module for a function of a library, and the conversions of section 8 of [the reader](libraries.md) | written |
@@ -239,7 +240,7 @@ It is used for every call and wherever the program uses the function as a value.
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | written |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | written |
 
-*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime. Only the methods for an `Unknown` in `library.mjs` are not used yet, because the frontend does not have this type.
+*Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime.
 
 **Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
 

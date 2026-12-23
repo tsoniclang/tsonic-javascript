@@ -2,12 +2,10 @@
 export const support = {
     // Classes with type parameters.
     classes: false,
-    // Functions as the result of a function with inputs.
-    results: false,
     // Plain data with parts that are not copied, and a list of values for a field.
     data: false,
     // What the text of a declaration can use besides the types of the answer.
-    names: ["string", "float64", "boolean", "void", "never", "null", "owned", "Slice", "uint8", "[]", "Error", "Task"],
+    names: ["string", "float64", "boolean", "void", "never", "null", "owned", "Slice", "uint8", "[]", "Error", "Task", "Unknown"],
 };
 
 export const allKinds = ["text", "number", "truth", "list", "function", "object"];
@@ -17,19 +15,33 @@ const kinds = { text: "text", number: "number", truth: "truth", bytes: "list", l
 // What an input with this type can be, as kinds.
 export const kindsOf = ({ text, kind }) => [...Object.hasOwn(kinds, kind) ? [kinds[kind]] : allKinds, ...(text.endsWith(" | null") ? ["null"] : [])];
 
+// A type without the inputs that a result names as its origins: `T` for `origins<T, a | b>`.
+function withoutOrigins(text) {
+    let left = text.replaceAll("=>", "=");
+    for (let at = left.lastIndexOf("origins<"); at !== -1; at = left.lastIndexOf("origins<")) {
+        const first = at + "origins<".length;
+        let depth = 1, comma = first, end = first;
+        for (; depth > 0; end += 1) {
+            if ("<([".includes(left[end])) depth += 1;
+            else if (">)]".includes(left[end])) depth -= 1;
+            else if (left[end] === "," && depth === 1) comma = end;
+        }
+        left = left.slice(0, at) + left.slice(first, comma) + left.slice(end);
+    }
+    return left;
+}
 // The names in a type, without those of the inputs of a function. `[]` is a list that grows.
-const namesIn = text => text.replace(/[\w$]+\??: /g, "").match(/[A-Za-z_$][\w$]*|\[\]/g) ?? [];
+const namesIn = text => withoutOrigins(text).replace(/[\w$]+\??: /g, "").match(/[A-Za-z_$][\w$]*|\[\]/g) ?? [];
 const parametersOf = item => item.text.match(/^export declare class [\w$]+<([^>]*)>/)?.[1].split(", ") ?? [];
 // The facts that list the values of an input.
 export const stated = { string: "stateText", number: "stateNumber", boolean: "stateTruth" };
 const without = (needs, id, owner, name, inputs) => ({ id, owner, name, inputs, reason: "not supported yet: " + needs.join(", ") });
 
 // What a declaration needs that the compiler does not have. `known` are the names that it can use.
-function needsOf(item, outer, known, { results }) {
+function needsOf(item, outer, known) {
     const { inputs, open = [] } = item;
     const texts = inputs === undefined ? [item.text.slice(item.text.indexOf(": ") + 2)] : [...inputs.map(input => input.text), item.result.text];
-    const held = !results && inputs !== undefined && inputs.length > 0 && item.result.text.includes("=>");
-    return [...(held ? ["a function as the result"] : []), ...missing(texts, [...outer, ...open], known)];
+    return missing(texts, [...outer, ...open], known);
 }
 const missing = (texts, open, known) => [...new Set(texts.flatMap(namesIn))].filter(name => !known.has(name) && !open.includes(name));
 const knownIn = (row, kept, names) => new Set([...names, ...[...row.refers, ...row.items].filter(item => kept.has(item.id)).map(item => item.name)]);
@@ -39,7 +51,7 @@ function classNeeds(row, item, known, given) {
     if (parametersOf(item).length > 0 && !given.classes) return ["type parameters"];
     if (!row.links.some(link => link.id === item.id && link.kind === "data")) return [];
     if (!given.data && !item.text.endsWith(" implements ImplicitlyCopyable")) return ["plain data that is not copied"];
-    return needsOf(item.members.find(member => member.name === "constructor"), parametersOf(item), known, given);
+    return needsOf(item.members.find(member => member.name === "constructor"), parametersOf(item), known);
 }
 
 // The ids of the classes that can be declared, and for the others what they need. One can need another one.
@@ -65,7 +77,7 @@ function reduced(row, given, { kept, needed }, ids) {
     const optional = new Set(row.links.filter(link => link.kind === "data").flatMap(link => link.fields.filter(field => field.optional).map(field => link.id + "." + field.name)));
     // Whether a function or a field can be declared. If not, it is omitted.
     const takes = (item, owner, outer) => {
-        const { id, name, inputs } = item, needs = needsOf(item, outer, known, given);
+        const { id, name, inputs } = item, needs = needsOf(item, outer, known);
         if (!given.data && inputs === undefined && listed.has(id) && optional.has(owner + "." + name)) needs.push("a list of values for a field");
         if (needs.length === 0) ids.add(id);
         else omitted.push(without(needs, id, owner, name, inputs?.map(input => [input]) ?? null));

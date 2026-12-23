@@ -13,7 +13,7 @@ import { StandIn } from "./support/standin.mjs";
 // These tests use a stand-in for the functions that take descriptions. `npm.test.mjs` has the programs.
 
 mkdirSync(".temp", { recursive: true });
-const everything = { classes: true, results: true, data: true, names: [...support.names, "Unknown"] };
+const everything = { ...support, classes: true, data: true };
 
 // A project with the packages of test/libraries/packages and the types of Node, and with a package `sample` of these types.
 function installed(types = "export {};") {
@@ -89,12 +89,12 @@ test("what the compiler cannot take today is omitted with what is missing", () =
         export interface Mode { kind: "a" | "b"; other?: "c"; name?: string } export declare function mode(value: Mode): void;`;
     const names = ["Box", "plain", "make", "use", "first", "wait", "sum", "each", "next", "after", "Bag", "any", "need", "mode"];
     const standin = given(sample(types, names, ["size", "kind", "other", "name"]), support);
-    assert.deepEqual(texts(standin).filter(text => /^export declare function|^export declare class/.test(text)), ["export declare function plain(text: string | null): float64;", "export declare function make(): Box;", "export declare function use(box: Box, name: string): void;", "export declare function first<T>(value: T): origins<T, value>;", "export declare function wait(): Task<void>;",
-        "export declare function sum(list: Slice<float64>): float64;", "export declare function each(call: owned<(index: float64) => void>): void;", "export declare function next(): () => string;", "export declare function mode(value: Mode): void;",
+    assert.deepEqual(texts(standin).filter(text => /^export declare function|^export declare class/.test(text)), ["export declare function plain(text: string | null): float64;", "export declare function make(): Box;", "export declare function use(box: Box, name: string): void;", "export declare function first<T>(value: T): T;", "export declare function wait(): Task<void>;",
+        "export declare function sum(list: Slice<float64>): float64;", "export declare function each(call: owned<(index: float64) => void>): void;", "export declare function next(): () => string;", "export declare function after(name: owned<string>): () => string;", "export declare function any(): Unknown;", "export declare function mode(value: Mode): void;",
         "export declare class Box implements ImplicitlyCopyable", "export declare class Mode implements ImplicitlyCopyable"]);
     assert.deepEqual(texts(standin).filter(text => !text.startsWith("export")).sort(), ["constructor();", "constructor(kind: string);", "name: string | null;", "readonly kind: string;", "size(): float64;", "size(value: float64): void;"]);
     assert.deepEqual(left(standin).sort(([a], [b]) => a < b ? -1 : 1), [
-        ["Bag", null, "not supported yet: type parameters"], ["Need", null, "not supported yet: plain data that is not copied"], ["after", ["string"], "not supported yet: a function as the result"], ["any", [], "not supported yet: Unknown"],
+        ["Bag", null, "not supported yet: type parameters"], ["Need", null, "not supported yet: plain data that is not copied"],
         ["need", ["object"], "not supported yet: Need"], ["other", null, "not supported yet: a list of values for a field"]]);
 });
 

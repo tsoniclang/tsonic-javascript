@@ -20,9 +20,10 @@ function closure(files, first) {
 async function program(api, { files, spec }) {
     const named = new Map(spec.modules.map(row => [row.source, row]));
     const roots = closure(files, wanted.map(([path]) => path)).map(({ path, bytes }) => ({
-        instance: spec.packageInstance, module: path, path, bytes, restricted: false, named: named.get(path) ?? null,
+        instance: spec.packageInstance, module: path, path, bytes, restricted: false, form: null, named: named.get(path) ?? null,
     }));
     const { project } = await collect(api, { application: false, diagnostics: 100, roots }, {
+        ambient: () => [],
         source: () => null, library: () => null,
         others: rows => ({ modules: [], answers: rows.map(row => ({ reason: "The reader has no file " + row.specifier + "." })) }),
     });

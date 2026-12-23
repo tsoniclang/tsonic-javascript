@@ -28,6 +28,7 @@ import { give } from "./result.js";
 import { share, upgrade } from "./shared.js";
 import { faultSite, type Source } from "./source.js";
 import { reusesText, textCall } from "./text.js";
+import { unknownCall } from "./unknown.js";
 import { memberName, receiver } from "./view.js";
 
 // Whether the operation uses a value that it takes more than once. Then all open expressions get names first.
@@ -225,8 +226,8 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     if (wanted.same(builtErrorText)) return member(frame.link.tree, first, "message");
     if (wanted.same(builtWeaken)) return first;
     if (wanted.same(builtLoad) || wanted.same(builtStore)) return atomic(frame, source, target.type, inputs);
-    if (!wanted.same(builtLock)) return patternCall(frame, source, id, target, inputs);
-    return lock(frame, source, id, target.type, first);
+    if (wanted.same(builtLock)) return lock(frame, source, id, target.type, first);
+    return unknownCall(frame, source, target, first) ?? patternCall(frame, source, id, target, inputs);
 }
 
 export function call(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Call): void {

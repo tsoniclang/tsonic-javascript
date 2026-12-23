@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import { ClassType, InterfaceType, LibraryType, Primitive, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
 import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryMap,
     libraryMatch, libraryPosition, libraryRegExp, librarySet, librarySlice,
-    NumericDomain } from "@names/standard";
+    libraryUnknown, NumericDomain } from "@names/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassLayout } from "@core/layout";
 import { categoryHandle } from "@source/facts";
@@ -28,6 +28,8 @@ export const formBoolean = new Form("boolean");
 export const formString = new Form("string");
 export const formFunction = new Form("function");
 export const formObject = new Form("object");
+// An `Unknown` can be anything, so no test tells it apart.
+const formUnknown = new Form("unknown");
 
 // A truth value, a text, an index or absence, or an object of the runtime that never changes: a position, a pattern, a match.
 // An entry of a map is one too.
@@ -97,7 +99,7 @@ export class SliceShape implements ImplicitlyCopyable {
     }
 }
 
-// An object of a library, which the program only passes on.
+// An object of a library, or an `Unknown`. The program only passes it on.
 export class HandleShape implements ImplicitlyCopyable {
     constructor() {}
 }
@@ -140,7 +142,10 @@ export type Shape = PlainShape | NumberShape | HandleShape | ClassShape | ArrayS
 
 function formOf(type: Type): Form {
     if (is<Primitive>(type)) return plainForm(type.domain);
-    if (is<LibraryType>(type)) return type.family.same(libraryIndex) ? formNumber : formObject;
+    if (is<LibraryType>(type)) {
+        if (type.family.same(libraryUnknown)) return formUnknown;
+        return type.family.same(libraryIndex) ? formNumber : formObject;
+    }
     return is<Signature>(type) ? formFunction : formObject;
 }
 
@@ -168,13 +173,14 @@ function nullable(types: Types, union: TypeId): boolean {
     return false;
 }
 
-// Two arms with the same form need a tag.
+// Two arms with the same form need a tag, and so does every arm beside an `Unknown`.
 function ambiguous(types: Types, union: TypeId): boolean {
     const count = types.alternativeCount(union);
     for (let left: uint32 = 1; left < count; left += 1) {
         const form = formOf(types.at(types.alternative(union, left)).shape);
         for (let right: uint32 = 0; right < left; right += 1) {
-            if (formOf(types.at(types.alternative(union, right)).shape).same(form)) return true;
+            const other = formOf(types.at(types.alternative(union, right)).shape);
+            if (other.same(form) || other.same(formUnknown) || form.same(formUnknown)) return true;
         }
     }
     return false;
@@ -188,6 +194,7 @@ function bytes(types: Types, element: TypeId): boolean {
 function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     if (library.same(libraryIndex)) return new PlainShape(formNumber, library.name);
     if (library.same(libraryPosition) || library.same(libraryRegExp) || library.same(libraryMatch)) return new PlainShape(formObject, library.name);
+    if (library.same(libraryUnknown)) return new HandleShape();
     if (library.arity === 0) return new ResourceShape(library, null);
     if (library.same(librarySet)) return new MapShape(null);
     if (library.same(libraryMap)) return new MapShape(types.argument(type, 1));

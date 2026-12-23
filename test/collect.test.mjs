@@ -105,7 +105,25 @@ test("the file of a target is a module for this target only", async () => {
     const { "main.ts": text, ...others } = files;
     const { modules, lines } = await gather(folder({ ...others, "main.js.ts": text }));
     assert.deepEqual([modules, lines], [["project a.ts", "project b.ts", "project main.ts"], []]);
-    await fails({ ...files, "a.ts": one }, /A module with a file for one target and one for all targets is not supported yet: .*a\.js\.ts/);
+});
+
+test("the file of a target has to offer what the file for all targets says", async () => {
+    const files = { "main.ts": main('import { a } from "./a";'), "a.js.ts": 'import { one } from "./b"; export function a(): int32 { return one(); }', "b.ts": one };
+    const { modules, answers } = await gather(folder({ ...files, "a.ts": 'import { none } from "./none"; export function a(): int32 { return none(); }' }));
+    assert.deepEqual([modules, answers], [["project a.ts", "project b.ts", "project main.ts"], ["add project a.ts", "add project b.ts"]]);
+    const { lines } = await gather(folder({ ...files, "a.ts": "export function a(): string { return none(); }" }));
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /a\.js\.ts:1:\d+ LINK08 /);
+    assert.match(lines[1], /related .*a\.ts:1:\d+$/);
+});
+
+test("the names of an ambient module need no import", async () => {
+    const used = settings => ({ ...uses("acme"), "tsonic.json": { targets: ["js"], source: ".", ...settings },
+        ...library("acme", { name: "acme" }, { "src/index.ts": one }), "main.ts": "export function main(): void { one(); }" });
+    const { modules } = await gather(folder(used({ ambient: ["acme"] })));
+    assert.deepEqual(modules, ["acme@1.0.0:node_modules/acme index.ts", "project main.ts"]);
+    assert.match((await gather(folder(used({})))).lines[0], /main\.ts:1:\d+ BIND04/);
+    assert.match((await gather(folder(used({ ambient: ["acme", "none"] })))).lines[0], /tsonic\.json LINK07 /);
 });
 
 test("the settings of the package say where its sources are", async () => {
@@ -115,7 +133,6 @@ test("the settings of the package say where its sources are", async () => {
     const wrong = (settings, message) => fails({ "tsonic.json": settings, "src/main.ts": main() }, message, { root: "src/main.ts" });
     await wrong({ targets: ["cil"] }, /not made for js/);
     await wrong({ targets: ["js"], sources: "src" }, /Unknown field sources in .*tsonic\.json/);
-    await wrong({ targets: ["js"], ambient: ["js:globals"] }, /Ambient modules are not supported yet/);
     for (const [field, values] of Object.entries({ targets: [undefined, [], ["js", "js"], [1], "js"], source: [1, "../a", "/a"], name: ["", "./a", "tsonic", "tsonic:a"],
         main: [1, "../main.ts", "main"], ambient: [{}], files: ["{path}", "{target}", "{path}.{path}", "../{target}/{path}", "{path}.{other}"], output: ["", "../out", "/out", "src", "."] })) {
         for (const value of values) await wrong({ targets: ["js"], [field]: value }, new RegExp("Wrong field " + field));
@@ -190,7 +207,7 @@ test("the question for npm has what the reader needs", async () => {
     mkdirSync(join(at, "node_modules"));
     symlinkSync(types, join(at, "node_modules/@types"));
     await collect(api, { application: true, diagnostics: 20, roots: [sources.root("main.ts")] }, {
-        source: () => null, library: () => null,
+        source: () => null, library: () => null, ambient: () => [],
         async others(rows, members) {
             asked.push(await question(rows, members, () => at));
             return { modules: [], answers: rows.map(() => ({ reason: "none" })) };

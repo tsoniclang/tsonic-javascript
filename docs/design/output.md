@@ -132,6 +132,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         text.ts               the operations of a text and of a position
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
+        unknown.ts            the operations of an `Unknown`
         variable.ts           the declarations before an operation or a `try`
         view.ts               interface values
       project/                from modules to files
@@ -282,7 +283,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
 | sequence.mjs | `startSequence(frame, release)`, `Item` | |
 
-`…` stands for `operation, site, start, end`, as in `fault.mjs`. The readers for an `Unknown` are written and tested, and nothing uses them yet ([values.md](values.md), section 8).
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. `emit/unknown` uses the readers for an `Unknown` ([values.md](values.md), section 8).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 

@@ -2,6 +2,7 @@ import ts from "typescript";
 import { Generics, mentions } from "./generics.mjs";
 import { mark, marks } from "./homes.mjs";
 import { fewest, isName, placesOf, unfit } from "./inputs.mjs";
+import { given as ofLibrary, returned } from "./origins.mjs";
 
 const F = ts.TypeFlags, S = ts.SymbolFlags;
 const has = (type, flags) => (type.flags & flags) !== 0;
@@ -257,7 +258,7 @@ export class Forms {
         }
         if (results.length === 0) return null;
         return results.map(row => {
-            const text = "(" + inputs.map(item => item.name + ": " + item.form.text).join(", ") + ") => " + row.text;
+            const text = "(" + inputs.map(item => item.name + ": " + item.form.text).join(", ") + ") => " + returned(inputs, row);
             return { text: "owned<" + text + ">", held: text, kind: "function", copy: false,
                 convert: { kind: "function", inputs: inputs.map(item => item.form.convert), rest: inputs.at(-1)?.rest === true, result: row.convert } };
         });
@@ -278,7 +279,8 @@ export class Forms {
         }
         const result = this.take(signature.getReturnType(), inside(at, "result"));
         if (result.text === null) return refuse("a function whose result is " + result.reason);
-        return { text: "(" + inputs.map(item => item.name + ": " + item.form.text).join(", ") + ") => " + result.text, kind: "function", copy: true,
+        const { texts, text } = ofLibrary(inputs.map(({ name, form }) => ({ ...form, name })), result, at.generics.open.map(item => item.name));
+        return { text: "(" + inputs.map((item, index) => item.name + ": " + texts[index]).join(", ") + ") => " + text, kind: "function", copy: true,
             convert: { kind: "function", inputs: inputs.map(item => item.form.convert), rest: false, result: result.convert } };
     }
 
