@@ -14,12 +14,13 @@ import { operatorEqual, operatorGreater, operatorOr } from "../tree/operator.js"
 import { Caught, Evaluate, Finalized, If, Protect, Raise, type Statement, Variable } from "../tree/statement.js";
 import { type Cases, Numbers } from "./cases.js";
 import { binary, type ExpressionId, integer, reference } from "./expression.js";
-import { activeSteps, type ExitId, type Exits, failure, stepThrows } from "./exits.js";
+import { type ExitId, type Exits, failure } from "./exits.js";
 import { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
 import type { Outline } from "./outline.js";
 import { finallyForm, type Region, type Regions } from "./regions.js";
-import { Chain, releaseSteps } from "./release.js";
+import { Chain, releaseList, releaseSteps } from "./release.js";
+import type { Releases } from "./releases.js";
 import { assign } from "./result.js";
 import type { Source } from "./source.js";
 
@@ -157,8 +158,8 @@ export class Scopes {
 
     // Begins the `try` of a scope. Its statements follow until `leave`.
     enter(this: mut<Scopes>, frame: mut<Frame>, scope: ScopeId, region: Region): void {
-        const cases = this.numbers.cases(this.source.layout.releasing, scope, region);
-        const nothing = cases.nothing();
+        const cases = this.numbers.cases(this.source.releases, scope, region);
+        const nothing = cases.number(0);
         let state: Id<Binding> | null = null;
         let known: uint32 = 0;
         frame.flush();
@@ -201,40 +202,41 @@ export class Scopes {
         frame.enter();
         const last = cases.count() - 1;
         if (state === null) {
-            const all = releaseSteps(frame, this.source, this.flags, cases.at(last), true);
+            const all = releaseList(frame, this.source, this.flags, cases.at(last), true);
             for (let position: uint32 = 0; position < all.count(); position += 1) frame.include(all.at(position));
-        } else if (chained(cases)) this.tests(frame, cases, state);
+        } else if (chained(this.source.releases, cases)) this.tests(frame, cases, state);
         else this.branches(frame, cases, state);
         return frame.leave();
     }
 
     // Every list is the end of the next one: each release has a smallest number.
     private tests(frame: mut<Frame>, cases: Cases, state: Id<Binding>): void {
-        const longest: borrow<IdList<ReleaseStep>> = cases.at(cases.count() - 1);
-        const count = longest.count();
         let chain = new Chain();
-        let position: uint32 = 0;
-        while (position < count) {
-            const least = smallest(cases, count - position);
+        // The first case that contains what is left of the longest list.
+        let least = cases.count() - 1;
+        let list = cases.at(least);
+        while (list !== 0) {
+            const shorter: uint32 = least === 0 ? 0 : cases.at(least - 1);
             let group = new IdList<ReleaseStep>();
             let throws = false;
-            while (position < count && smallest(cases, count - position) === least) {
-                const step = longest.at(position);
+            while (list !== shorter) {
+                const step = this.source.releases.first(list);
                 group.append(step);
-                if (stepThrows(this.source.code, this.source.layout.releasing, this.source.code.facts.releases.at(step))) throws = true;
-                position += 1;
+                if (this.source.releases.fails(step)) throws = true;
+                list = this.source.releases.rest(list);
             }
             const inside = releaseSteps(frame, this.source, this.flags, group, true);
             if (least === 0) {
                 // The last group. What can throw in it is protected already.
                 for (let row: uint32 = 0; row < inside.count(); row += 1) chain.include(inside.at(row), false);
-                continue;
+                break;
             }
             const number = reference(frame.link.tree, state);
             const limit = integer(frame.link.tree, least - 1);
             const test = binary(frame.link.tree, operatorGreater, number, limit);
             const block = frame.link.tree.block(inside);
             chain.add(frame.link.tree, new If(test, block, null), throws);
+            least -= 1;
         }
         const statements = chain.finish(frame.link.tree);
         for (let row: uint32 = 0; row < statements.count(); row += 1) frame.include(statements.at(row));
@@ -243,9 +245,8 @@ export class Scopes {
     // One branch for each list.
     private branches(frame: mut<Frame>, cases: Cases, state: Id<Binding>): void {
         for (let position: uint32 = 0; position < cases.count(); position += 1) {
-            const list: borrow<IdList<ReleaseStep>> = cases.at(position);
-            if (list.count() === 0) continue;
-            const inside = releaseSteps(frame, this.source, this.flags, list, true);
+            if (cases.at(position) === 0) continue;
+            const inside = releaseList(frame, this.source, this.flags, cases.at(position), true);
             const block = frame.link.tree.block(inside);
             const number = reference(frame.link.tree, state);
             const wanted = integer(frame.link.tree, position);
@@ -263,7 +264,7 @@ export class Scopes {
             const exit = this.source.code.facts.exits.at(id);
             if (!exit.scope.same(scope) || !exit.edge.way.same(wayCompleted)) continue;
             let steps = new IdList<ReleaseStep>();
-            if (this.numbers.at(id) === null) steps = activeSteps(this.source.code, this.source.layout.releasing, exit.releases);
+            if (this.numbers.at(id) === null) steps = this.source.releases.all(this.source.releases.of(exit.releases));
             this.finish(frame, last, steps);
             return;
         }
@@ -296,7 +297,7 @@ export class Scopes {
             next = this.exits.after(id);
             const exit = this.source.code.facts.exits.at(id);
             if (!exit.edge.way.same(wayLeft) || failure(this.source.code, exit.edge) || this.numbers.at(id) !== null) continue;
-            const own = activeSteps(this.source.code, this.source.layout.releasing, exit.releases);
+            const own = this.source.releases.all(this.source.releases.of(exit.releases));
             for (let position: uint32 = 0; position < own.count(); position += 1) steps.append(own.at(position));
             const scope = exit.scope;
             if (throws) this.empty(frame, scope);
@@ -316,33 +317,16 @@ export class Scopes {
 
     // The release of the previous value of a `Write`, which comes before the store.
     previous(this: mut<Scopes>, frame: mut<Frame>, operation: OperationId): IdList<Statement> {
-        const run = this.source.code.facts.operations.at(operation).previous;
-        const steps = activeSteps(this.source.code, this.source.layout.releasing, run);
+        const list = this.source.releases.of(this.source.code.facts.operations.at(operation).previous);
         if (this.exits.replacedThrows(operation)) this.on(frame, operation, wayReleased);
-        return releaseSteps(frame, this.source, this.flags, steps, false);
+        return releaseList(frame, this.source, this.flags, list, false);
     }
 }
 
-// Whether the second list is the end of the first.
-function ends(longer: IdList<ReleaseStep>, shorter: IdList<ReleaseStep>): boolean {
-    if (shorter.count() > longer.count()) return false;
-    const skipped = longer.count() - shorter.count();
-    for (let position: uint32 = 0; position < shorter.count(); position += 1) {
-        if (!longer.at(skipped + position).same(shorter.at(position))) return false;
-    }
-    return true;
-}
-
-function chained(cases: Cases): boolean {
+// Whether every list is the end of the next one.
+function chained(releases: Releases, cases: Cases): boolean {
     for (let position: uint32 = 1; position < cases.count(); position += 1) {
-        if (!ends(cases.at(position), cases.at(position - 1))) return false;
+        if (!releases.ends(cases.at(position - 1), cases.at(position))) return false;
     }
     return true;
-}
-
-// The first case whose list has so many releases.
-function smallest(cases: Cases, count: uint32): uint32 {
-    let position: uint32 = 0;
-    while (cases.at(position).count() < count) position += 1;
-    return position;
 }

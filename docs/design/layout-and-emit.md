@@ -51,10 +51,11 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | emit/table | the constant with the functions of one class behind an interface, and its release | how an interface value is read: that is `emit/view` |
 | emit/call | calls, inputs, results | |
 | emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
+| emit/releases | the lists of a body without the releases that do nothing: a number for each list, its first step, the rest, and whether one list is the end of another | when a list applies |
 | emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
 | emit/cases | the different lists of one region, and the number of each exit | statements |
 | emit/flags | the variables of flags, and the assignments on their edges | |
-| emit/release | a list of releases as statements, the release function of a type | when a list applies |
+| emit/release | releases as statements, the release function of a type | when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
 | emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
@@ -318,6 +319,8 @@ A conversion from a float to an integer up to 32 bits uses the same comparison, 
 ## 6. Releases
 
 A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
+
+**Lists.** A list of the core is its first release and the list after it, and lists share their ends. `emit/releases` gives a number to each list without the releases that do nothing. Equal lists have one number, and the rest of a list has a smaller number. So a question about all lists is answered in one pass over the numbers, and a question about one list in one step: whether it is empty, whether one of its releases can throw, whether another list is its end.
 
 **The root scope** has no operation in the core. Its body is the root block, and `emit/outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
 

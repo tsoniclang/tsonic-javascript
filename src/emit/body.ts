@@ -27,7 +27,7 @@ import { type Captured, captured, closureValue, install } from "./closure.js";
 import { Closing } from "./closing.js";
 import { compute } from "./compute.js";
 import { afterTest, branch, choice, headTest, Loops, repeat, separated, stepValue } from "./control.js";
-import { type Exits, needed } from "./exits.js";
+import type { Exits } from "./exits.js";
 import { type ExpressionId, integer, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
@@ -128,7 +128,7 @@ class Writer {
         this.homes = plan.homes;
         this.declarations = new Declarations(source, plan.levels, plan.homes);
         this.scopes = new Scopes(source, plan.outline, plan.exits, plan.regions);
-        this.closing = new Closing(source.code, source.layout.releasing, plan.outline, plan.exits);
+        this.closing = new Closing(source, plan.outline, plan.exits);
         this.inputs = new Inputs();
         this.loops = new Loops(source.code.body.rows.loops.count());
         this.out = null;
@@ -256,7 +256,7 @@ class Writer {
 
     // Whether the write releases the value that was there.
     private replaces(id: OperationId): boolean {
-        return needed(this.source.code, this.source.layout.releasing, this.source.code.facts.operations.at(id).previous);
+        return this.source.releases.of(this.source.code.facts.operations.at(id).previous) !== 0;
     }
 
     private control(this: mut<Writer>, id: OperationId): void {

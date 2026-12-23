@@ -14,6 +14,7 @@ import { type borrow, is, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import type { Layout } from "../layout/layout.js";
 import { PlaceLoans, temporary } from "../layout/loan-place.js";
+import { Releases } from "./releases.js";
 
 // The body that is translated, with the answers about it. Nothing here changes.
 export class Source {
@@ -21,6 +22,7 @@ export class Source {
     readonly layout: borrow<Layout, layout>;
     readonly code: borrow<Verified, code>;
     readonly body: uint32;
+    readonly releases: Releases;
     private readonly nesting: Nesting;
     // Temporaries with a loan that a closure takes, and loans that only name a place.
     private captured: Marks;
@@ -35,6 +37,7 @@ export class Source {
         this.layout = layout;
         this.code = code;
         this.body = body;
+        this.releases = new Releases(code, layout.releasing);
         this.nesting = new Nesting(code);
         this.captured = new Marks(code.body.rows.slots.count());
         this.kept = new Marks(code.body.rows.slots.count());
