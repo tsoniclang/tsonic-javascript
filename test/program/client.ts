@@ -27,7 +27,7 @@ import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive, opRemainder,
     opShiftLeft, opShiftRight, opSubtract } from "@syntax/operators";
-import { compareIdentity, compareIndex, type CompareSubject, compareText, compareTruth, modeChecked, modeWrapping, NumericConversion, NumericOperation, policy,
+import { compareIdentity, type CompareSubject, compareText, compareTruth, modeChecked, modeWrapping, NumericConversion, NumericOperation, policy,
     type Relation, relationEqual, relationGreater, relationGreaterEqual, relationLess, relationLessEqual, relationNotEqual } from "@types/operators";
 import { Delivery } from "@core/delivery";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
@@ -428,7 +428,6 @@ function relation(name: string): Relation {
 function subject(name: string): CompareSubject {
     if (name === "truth") return compareTruth;
     if (name === "text") return compareText;
-    if (name === "index") return compareIndex;
     return name === "identity" ? compareIdentity : domain(name);
 }
 // `mode` is wrapping, checked, or sure for a checked operation that cannot fail.
