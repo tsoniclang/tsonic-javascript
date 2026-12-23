@@ -117,6 +117,9 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Returning an arrow that changes a local | Types are checked before ownership, and a function with a finding there is not checked for ownership. | cases `closures/captures:move-takes-every-used-variable-8` and `ownership/terminal-ownership:mandatory-owner-cannot-be-captured` |
 | FINISH02 for a value that is overwritten | The declaration says what is lost. The write is already the place of the finding. | cases `ownership/terminal-ownership:mandatory-owner-cannot-be-overwritten` and `classes/hook-declarations:finish-method-cannot-replace-receiver-2` |
 | DROP03 for a hook that hands its receiver on | The place shows the value that has to change. | cases `ownership/terminal-ownership:active-drop-receiver-cannot-be-more-more` and `-more-more-more` |
+| If a place may not be written | The place and the value are two mistakes. A trial of an arrow needs the type of the value. | the group `syntax/recovery` of the frontend |
+| A generic body is refused for an origin only | The body is correct for each `U` without a loan. Only an application knows more. | the group `closures/contextual-calls` of the frontend |
+| An arrow with the wrong number | The arrow has to change, and not the choice of the function. | the group `closures/contextual-calls` of the frontend |
 | A hole in the receiver of a method call | The place is the expression with the hole and nothing else. | cases `ownership/nested-fields:nested-field-holes-reject-ancestor-3` and `loans/access:lifetime-runs-through-all-arguments-4` |
 | An access in a branch that never returns | No path has both the access and the call. | cases `ownership/owned-choices:prior-exclusive-grant-blocks-only-8` and `inactive-call-still-checks-own-2` |
 | The thread rule decides a closed type | Whether a value may change its thread depends on the methods that really run. | `test/program` of the compiler |
@@ -131,7 +134,12 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | An owner of an open type that lives across | The value may not live there at all, so its thread is a second question. | case `concurrency/waiting:owners-live-across-suspension-7` |
 | `await` of something that is not a task | The type of the operand is checked before ownership. | case `concurrency/guards:operands-members-library-types-3` |
 | A constructor that calls a method before | The method can read each field. | `test/verify` of the compiler |
+| For `const x = true || input` | The input is what makes the value unknown. | the group `constants/comptime` of the frontend |
 | If neither operand fits a declared operator | Both operands are wrong, and each can be corrected. | the group `classes/declared-operators` of the frontend |
+| After a refused declaration | What follows from a refused declaration is not a second mistake. | the group `syntax/recovery` of the frontend |
+| A refused expression gives one finding | The second finding only follows from the first. | the group `generics/wildcards` of the frontend |
+| After `x += f(x)` | The type of a compound assignment is known without its value. | the group `numbers` of the frontend |
+| In the choice between candidates | The answer that is missing can decide whether the body returns. | the group `closures/contextual-calls` of the frontend |
 
 The last entry of the list says that any other difference is a defect.
 
