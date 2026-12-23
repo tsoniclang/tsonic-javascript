@@ -6,8 +6,8 @@ export function packageOf(file) {
     for (let folder = dirname(file); ; folder = dirname(folder)) {
         const path = join(folder, "package.json");
         if (existsSync(path)) {
-            const bytes = readFileSync(path), { name, version } = JSON.parse(bytes);
-            if (name !== undefined && version !== undefined) return { folder, name, version, bytes };
+            const { name, version } = JSON.parse(readFileSync(path));
+            if (name !== undefined && version !== undefined) return { folder, name, version };
         }
         if (folder === dirname(folder)) return null;
     }

@@ -42,13 +42,13 @@ function noted(rounds, answers) {
 }
 
 // Collects and checks a project of a folder. `modules` are the paths of an accepted program.
-async function gather(at, { root = "main.ts", limit = 1 << 20, contracts = new Map() } = {}) {
-    const rounds = [], answers = [], owner = application(at), sources = new Sources(owner, contracts, limit);
+async function gather(at, { root = "main.ts", limit = 1 << 20 } = {}) {
+    const rounds = [], answers = [], owner = application(at), sources = new Sources(owner, limit);
     const { project } = await collect(noted(rounds, answers), { application: true, prelude: true, diagnostics: 20,
         roots: [sources.root(moduleOf(owner, join(at, root)))] }, sources);
     const check = api.checkSource(project);
     const modules = check.program === null ? null : api.programModules(check.program).map(row => row.instance + " " + row.module);
-    return { rounds, answers: answers.slice(1), modules, lines: check.program === null ? checkReport(check, row => sources.hint(row)) : [], unused: sources.unused() };
+    return { rounds, answers: answers.slice(1), modules, lines: check.program === null ? checkReport(check, row => sources.hint(row)) : [], native: (instance, module) => sources.native(instance, module) };
 }
 
 const main = (...imports) => imports.join("\n") + "\nexport function main(): void {}\n";
@@ -153,8 +153,6 @@ test("a library that has a name keeps it, and says why it has no module", async 
     for (const specifier of ["acme/", "acme//index", "acme/../index", "acme/./index"]) assert.match(await reasonOf(specifier), /no module with such a name/);
     assert.match(await reasonOf("tsonic/other"), /Names that begin with tsonic/);
     assert.equal(await reasonOf("acmes"), "There is no package acmes in node_modules.");
-    assert.equal(await reasonOf("typescript"), "The compiler cannot use typescript " + JSON.parse(readFileSync("node_modules/typescript/package.json")).version
-        + " yet, because it has no Tsonic source.");
     await fails({ ...uses("acme"), ...library("acme", {}, {}), "main.ts": main('import { a } from "acme";') }, /A library needs a name/);
     await fails({ ...uses("acme"), ...library("acme", { name: "acme", targets: ["js", "cil"] }, { "src/index.js.ts": one }), "main.ts": main('import { one } from "acme";') },
         /A library for several targets has a file for one target/);
@@ -222,20 +220,35 @@ test("the sources have a limit of bytes together", async () => {
     await fails(files, /The sources have more than \d+ bytes, with .*a\.ts/, { limit: bytes - 1 });
 });
 
-test("a contract belongs to a module of the package that is imported", async () => {
-    const text = "export declare function read(): int32;\n";
-    const contracts = new Map([["a.ts", { revision: "1", text, operations: [{ start: 0, parameters: [], failure: "Never", affinity: "Independent", reentrant: false, obligation: null }] }]]);
-    const { lines, unused } = await gather(folder({ "main.ts": main('import { read } from "./a";'), "a.ts": text }), { contracts });
-    assert.deepEqual([lines, unused], [[], []]);
-    assert.deepEqual((await gather(folder({ "main.ts": main(), "a.ts": text }), { contracts })).unused, ["a.ts"]);
+const declared = "export declare function read(): int32;\n";
+const rules = { read: { fails: false, reenters: false, thread: "any", requires: "nothing" } };
+
+test("rules belong to the module beside them, and so does the native file", async () => {
+    const plain = folder({ "main.ts": main('import { read } from "./a/b";', 'import { one } from "./c";'), "a/b.ts": declared, "a/b.rules.json": rules, "c.ts": one });
+    const { lines, native } = await gather(plain);
+    assert.deepEqual([lines, native("project", "a/b.ts"), native("project", "c.ts")], [[], join(plain, "a/b.mjs"), null]);
+    // A module that exists for this target only, and native files in a place of their own.
+    const own = folder({ "tsonic.json": { targets: ["js", "cil"], native: "{target}/{path}" }, "src/main.ts": main('import { read } from "./a";'),
+        "src/a.js.ts": declared, "src/a.js.rules.json": rules });
+    const made = await gather(own, { root: "src/main.ts" });
+    assert.match(made.lines.join("\n"), /LINK09/);
+    assert.equal(made.native("project", "a.ts"), join(own, "src/js/a.mjs"));
+    const without = await gather(folder({ "main.ts": main('import { read } from "./a";'), "a.ts": declared }));
+    assert.match(without.lines.join("\n"), /^\S+\/a\.ts:1:1 EXTERNAL01 /);
+});
+
+test("a library has rules only if it is made for one target", async () => {
+    const make = targets => ({ ...uses("acme"), ...library("acme", { name: "acme", targets }, { "src/index.ts": declared, "src/index.rules.json": rules }),
+        "main.ts": main('import { read } from "acme";') });
+    assert.deepEqual((await gather(folder(make(["js"])))).lines, []);
+    await fails(make(["js", "cil"]), /A library for several targets has functions for one target: .*index\.rules\.json/);
 });
 
 test("the command takes one source and finds the others", () => {
-    const driver = resolve("dist/driver.js"), at = folder({ "main.ts": main('import { one } from "./a/b";'), "a/b.ts": one, "contracts.json": {
-        modules: [{ source: "a/b.ts", revision: "1", text: one, operations: [] }, { source: "c.ts", revision: "1", text: "", operations: [] }] } });
+    const driver = resolve("dist/driver.js"), at = folder({ "main.ts": main('import { one } from "./a/b";'), "a/b.ts": one });
     run(at, [driver, "--out", "out", "--app", "main.ts"]);
     assert.match(run(at, [driver, "--out", "again", "--app", "main.ts", "a/b.ts"], { status: 1 }).stderr, /^Usage: tsonic-js/);
-    assert.match(run(at, [driver, "--contracts", "contracts.json", "--out", "again", "--app", "main.ts"], { status: 1 }).stderr, /does not import the module of a contract: c\.ts/);
+    assert.match(run(at, [driver, "--contracts", "a.json", "--out", "again", "--app", "main.ts"], { status: 1 }).stderr, /^Usage: tsonic-js/);
 });
 
 test("every code of the frontend has an explanation", () => {

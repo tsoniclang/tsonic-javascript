@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { foreign, input } from "./support/foreign.mjs";
+import { foreign, lent } from "./support/foreign.mjs";
 import { compile, exercise, text } from "./support/project.mjs";
 
 const point = readonly => `
@@ -117,19 +117,19 @@ test("a value that the program changes itself is copied although outside code se
     `, ["raised"]), `const p = { x: 1, y: 2 }; assert.equal(api.raised(p), 23); assert.equal(p.y, 2);`);
 });
 
-// The provider keeps what it has returned.
-const provider = "export const kept = [];\nexport function make(n) { const p = { x: n, y: n }; kept.push(p); return p; }";
+// The native file keeps what it has returned.
+const native = "export const kept = [];\nexport function make(n) { const p = { x: n, y: n }; kept.push(p); return p; }";
 const made = `
     import { make } from "./foreign.js";
     export function both(n: int32): FixedArray<Point, 2> { const p = make(n); return new FixedArray<Point, 2>(p, p); }
     export function next(n: int32): int32 { const p = make(n); const q = p; const after = make(n + 1); return q.y * 10 + after.y; }
 `;
-const returned = readonly => foreign(point(readonly) + made, ["both", "next"], [{ name: "make", declaration: "make(n: int32): Point", arity: 1, parameters: [input] }],
-    { provider, header: 'import type { int32 } from "tsonic/core";\nimport type { Point } from "./main.js";\n' });
+const returned = readonly => foreign(point(readonly) + made, ["both", "next"], [{ declaration: "make(n: int32): Point", rules: { inputs: [lent] } }],
+    { native, header: 'import type { int32 } from "tsonic/core";\nimport type { Point } from "./main.js";\n' });
 
 test("an object that an external function returns is shared if nobody may change it", () => {
     exercise(returned(true), `
-        import { kept } from "./provider.mjs";
+        import { kept } from "./foreign.mjs";
         const both = api.both(3);
         assert.equal(both[0], kept[0]); assert.equal(both[1], kept[0]);
         assert.equal(api.next(4), 45);
@@ -138,7 +138,7 @@ test("an object that an external function returns is shared if nobody may change
 
 test("an object that an external function returns is copied for each owner if it can change", () => {
     exercise(returned(false), `
-        import { kept } from "./provider.mjs";
+        import { kept } from "./foreign.mjs";
         const both = api.both(3);
         both[0].y = 5; kept[0].y = 7;
         assert.deepEqual([both[0].y, both[1].y], [5, 3]);

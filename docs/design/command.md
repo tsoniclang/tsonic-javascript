@@ -82,7 +82,7 @@ The backend takes part in step 6 only. It gets the checked program and does not 
 | | the library does not have the module, or is not made for `js` | `answerUnknown` with this reason (LINK07) |
 | `path` is `null`, no Tsonic library has the name | | none in this round |
 
-A new source can ask for more, so this is repeated until a round has no answer. Then the open questions are exactly the names for npm, and each of them has all names that the whole program uses. Only then is the reader asked, once, with all rows and with `spelledMembers`. It answers each name with a described module or with a reason. All modules are described first, then each name is mapped or answered with `answerUnknown`. This brings no new source, so the next state is `complete`.
+A new source can ask for more, so this is repeated until a round has no answer. Then the open questions are exactly the names for npm, and each of them has all names that the whole program uses. Only then is the reader asked, once, with all rows and with `spelledMembers`. It answers each name with a described module or with a reason. All modules are described first, then each name is mapped or answered with `answerUnknown`. This brings no new source, so the rounds end here. The first description closes the request, and another question would be IN10.
 
 Example: `main.ts` imports `./text` and `node:fs`, `text.ts` imports `acme/words` and `node:fs`.
 
@@ -191,7 +191,7 @@ For the second one the reader gives the folder of each described package and the
 
 A module of a Tsonic package can declare functions without a body. The code for them is in the **native file**: for `render.ts` it is `render.mjs` beside it, or in the place that `native` in `tsonic.json` names. Each function has the export with its name. Overloads share one export.
 
-`render.rules.json` beside the module says how the functions behave. It is an object with one field for each function: its name, or `name(types)` with the types of the inputs if the name has overloads.
+`render.rules.json` beside the module says how the functions behave. For a module that exists for `js` only, it has the name of the file that is read, such as `render.js.rules.json`. It is an object with one field for each function: its name, or `name(types)` with the types of the inputs if the name has overloads.
 
     {
       "abs": { "fails": false, "reenters": false, "thread": "any", "requires": "nothing",
@@ -211,7 +211,7 @@ A module of a Tsonic package can declare functions without a body. The code for 
 | `calls` of an input | a list with some of `"during"`, `"later"`, `"repeated"`, `"foreign"`, `"overlapping"` | `stateCalls` |
 | `values` of an input | a list of texts, numbers or truth values | `stateText`, `stateNumber`, `stateTruth` |
 
-The meaning is in [part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-native-libraries.md) of the design of the frontend, section 4. `rules.js` tests the form of the file: another field or another value ends the command. Everything else is a rule of the frontend: a name without a declaration is IN10 with the id, a fact that is missing or does not fit the type is EXTERNAL01 or EXTERNAL02 at the declaration, and a declaration without rules is EXTERNAL01.
+The meaning is in [part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md) of the design of the frontend, section 4. `rules.js` tests the form of the file: another field or another value ends the command. Everything else is a rule of the frontend: a name without a declaration is IN10 with the id, a fact that is missing or does not fit the type is EXTERNAL01 or EXTERNAL02 at the declaration, and a declaration without rules is EXTERNAL01.
 
 - `nameItems` gets the text of the module as the command read it, so rules and text cannot be of two states. A file with rules has no copy of the text.
 - The id of a function is the instance, the module and its name in the file.

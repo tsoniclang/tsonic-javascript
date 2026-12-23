@@ -1,7 +1,5 @@
 // What the compiler can take from an answer of the reader today. When it has learned everything, this file is removed.
 export const support = {
-    // The functions for descriptions exist.
-    descriptions: false,
     // Classes with their members.
     members: false,
     // Functions with type parameters.

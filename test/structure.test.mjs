@@ -19,7 +19,7 @@ const backend = {
     choices: new Map([
         ["BinaryOperator", "tree/operator.ts"], ["UnaryOperator", "tree/operator.ts"],
         ["Keyword", "tree/literal.ts"], ["RuntimeFile", "runtime/catalog.ts"], ["Form", "layout/shape.ts"], ["Counting", "layout/thread.ts"],
-        ["Profile", "selection/bindings.ts"], ["Convention", "selection/bindings.ts"], ["TargetCode", "selection/diagnostic.ts"],
+        ["Profile", "selection/options.ts"], ["LinkForm", "selection/library.ts"], ["LinkAccess", "selection/library.ts"], ["ConversionForm", "selection/library.ts"], ["TargetCode", "selection/diagnostic.ts"],
         ["TryForm", "emit/regions.ts"], ["StepWork", "emit/releases.ts"],
     ]),
 };

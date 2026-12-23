@@ -2,26 +2,18 @@ import { readdir, readFile } from "node:fs/promises";
 import { sep } from "node:path";
 
 const root = new URL("../src/", import.meta.url);
-const read = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never",
-    condition: "None", obligation: null };
+const declared = [["concat", ["a: string", "b: string"]], ["decimal", ["value: uint32"]],
+    ["binaryDigits", ["high: uint32", "low: uint32", "single: boolean"]], ["integerDigits", ["high: uint32", "low: uint32", "signed: boolean"]]];
 
-// The external functions on text.
+// The module with the functions on text that have no body: { source, text, rules }.
 export function formats() {
-    const source = "src/platform/format.ts";
-    let text = 'import type { uint32 } from "tsonic/core";\n';
-    const operations = [];
-    function add(declaration, ...parameters) {
-        operations.push({ start: text.length, parameters, failure: "MayFail", affinity: "Independent", reentrant: false, obligation: null });
-        text += "export declare function " + declaration + ";\n";
-    }
-    add("concat(a: string, b: string): string", read, read);
-    add("decimal(value: uint32): string", read);
-    add("binaryDigits(high: uint32, low: uint32, single: boolean): string", read, read, read);
-    add("integerDigits(high: uint32, low: uint32, signed: boolean): string", read, read, read);
-    return { source, text, operations, revision: "javascript-format-1" };
+    const text = declared.map(([name, inputs]) => "export declare function " + name + "(" + inputs.join(", ") + "): string;\n").join("");
+    const rules = Object.fromEntries(declared.map(([name, inputs]) => [name,
+        { fails: true, reenters: false, thread: "any", requires: "nothing", inputs: inputs.map(() => ({ escapes: "no" })) }]));
+    return { source: "src/platform/format.ts", text: 'import type { uint32 } from "tsonic/core";\n' + text, rules };
 }
 
-// Every file of `src` as a module of this repository. `add` gets the path, the bytes and the contract or null, and `map`
+// Every file of `src` as a module of this repository. `add` gets the path, the bytes and { text, rules } or null, and `map`
 // gets each specifier `@folder/name` with the file of the frontend.
 export async function targetSources(add, map) {
     const external = formats();

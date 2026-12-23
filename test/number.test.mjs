@@ -3,7 +3,7 @@ import { cp, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { before, test } from "node:test";
 import { compileClient } from "@tsonic/host/build";
-import { formats } from "../scripts/target-sources.mjs";
+import { target } from "../scripts/target.mjs";
 
 const integers = ["int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"], floats = ["float32", "float64"];
 const both = ["Add", "Subtract", "Multiply", "Divide", "Remainder", "BitAnd", "BitOr", "BitXor", "ShiftLeft", "ShiftRight"];
@@ -16,7 +16,7 @@ const native = (type, value) => wide(type) ? value : Number(value);
 let functions, text;
 
 before(async () => {
-    const client = await compileClient("test/program/numbers.ts", { contracts: [formats()] });
+    const client = await compileClient("test/program/numbers.ts", { contracts: target.contracts });
     const link = client.createModule(client.createApp());
     for (const suffix of ["wrapping", "checked", "sure"]) {
         for (const type of integers) for (const operation of [...both, "Negate", "Complement"]) {

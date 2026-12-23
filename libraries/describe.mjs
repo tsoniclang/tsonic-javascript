@@ -275,8 +275,8 @@ class Description {
             // A program can also import the names of the reader, such as `Name_Object`.
             for (const [id, name] of refers) if (row.absent.includes(name)) row.passes.push({ name, id });
             const absent = row.absent.filter(name => !taken.has(name));
-            const { instance, module, native, content } = row.home;
-            modules.push({ instance, module, native, content, libraries: row.libraries, items: row.items, refers: [...refers].map(([id, name]) => ({ name, id })),
+            const { instance, module, native, content, origin } = row.home;
+            modules.push({ instance, module, native, content, origin, libraries: row.libraries, items: row.items, refers: [...refers].map(([id, name]) => ({ name, id })),
                 passes: row.passes, facts: row.facts, omitted: row.omitted, absent, links: row.links });
         }
         return modules;

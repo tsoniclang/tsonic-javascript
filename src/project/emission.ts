@@ -5,13 +5,13 @@ import { emitModule } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
-import { type Profile, profileWorker, selectBindings } from "../selection/bindings.js";
 import { JavaScriptDiagnostic } from "../selection/diagnostic.js";
 import { selectExports } from "../selection/exports.js";
+import { selectLinks } from "../selection/library.js";
 import { Links } from "../selection/links.js";
 import { checkLocks } from "../selection/locks.js";
 import { OutputModules } from "../selection/modules.js";
-import type { JavaScriptOptions } from "../selection/options.js";
+import { type JavaScriptOptions, type Profile, profileWorker } from "../selection/options.js";
 import { Reach } from "../selection/reach.js";
 import { JavaScriptFile } from "./files.js";
 import { addLauncher, launcherPath } from "./launcher.js";
@@ -82,10 +82,10 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     const publications = selectExports(program, options);
     if (is<JavaScriptDiagnostic>(publications)) return refused(publications);
     const reach = new Reach(program, publications.rows);
-    const supplied = selectBindings(program, reach.externals, reach.origins, options.bindings, options.profile);
-    if (is<JavaScriptDiagnostic>(supplied)) return refused(supplied);
+    const functions = selectLinks(program, reach.externals, reach.origins, options.links);
+    if (is<JavaScriptDiagnostic>(functions)) return refused(functions);
     const modules = new OutputModules(program, publications.rows, reach);
-    const links = new Links(program, publications.rows, reach, move(modules), move(supplied));
+    const links = new Links(program, publications.rows, reach, move(modules), move(functions));
     const layout = new Layout(program, options.profile.same(profileWorker));
     const lock = checkLocks(program, layout, reach, options.profile);
     if (lock !== null) return refused(lock);
@@ -99,6 +99,6 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     }
     const startup = new Startup(options.profile, application ? launcherPath : null);
     const exports = exportRows(program, layout, links, publications.rows);
-    const bindings = bindingRows(program, links.bindings.rows);
+    const bindings = bindingRows(program, reach.externals, links.functions.rows);
     return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null);
 }

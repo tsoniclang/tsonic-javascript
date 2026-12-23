@@ -1,12 +1,14 @@
 export type JavaScriptOptions = Handle<"JavaScriptOptions">;
-export type ProviderFunction = Handle<"ProviderFunction">;
-export type LoadingEvidence = Handle<"LoadingEvidence">;
 
 export type TargetProfile = "Node" | "NodeWorker";
 export type TargetPassing = "Direct" | "Location";
 export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_PROVIDER" | "JS_LIMIT";
+export type LinkForm = "native" | "function" | "read" | "write";
+export type LinkAccess = "named" | "member" | "default";
+export type LinkConversion = "same" | "text" | "null" | "undefined" | "function" | "union";
 
 export interface ExternalSite {
+    readonly id: string;
     readonly instance: string;
     readonly source: string;
     readonly start: number;
@@ -21,21 +23,10 @@ export interface JavaScriptExport {
     readonly parameters: readonly TargetPassing[];
     readonly result: TargetPassing;
 }
-export interface BindingEvidence {
-    readonly artifact: string;
-    readonly dependencyClosure: string;
-    readonly importOnlyRun: string;
-    readonly inert: boolean;
-    readonly profile: TargetProfile;
-}
 export interface JavaScriptBinding {
-    readonly source: string;
-    readonly start: number;
-    readonly revision: string;
+    readonly id: string;
+    readonly name: string;
     readonly specifier: string;
-    readonly symbol: string;
-    readonly convention: "Values" | "Locations";
-    readonly evidence: BindingEvidence;
 }
 export interface JavaScriptProject {
     readonly files: readonly JavaScriptFile[];
@@ -58,9 +49,6 @@ export function createOptions(worker: boolean): JavaScriptOptions;
 export function selectName(options: JavaScriptOptions, root: number, name: string): void;
 export function selectEntry(options: JavaScriptOptions, entry: number): void;
 export function externals(program: Program): readonly ExternalSite[];
-export function providerFunction(specifier: string, symbol: string, locations: boolean): ProviderFunction;
-export function loadingEvidence(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean,
-    worker: boolean): LoadingEvidence;
-export function bindExternal(options: JavaScriptOptions, external: number, revision: string, target: ProviderFunction,
-    evidence: LoadingEvidence): void;
+export function linkFunction(options: JavaScriptOptions, id: string, form: LinkForm, specifier: string, access: LinkAccess, name: string): void;
+export function linkValue(options: JavaScriptOptions, name: LinkConversion, parts: number): void;
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission;

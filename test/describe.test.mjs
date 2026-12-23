@@ -2,20 +2,18 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import * as api from "@tsonic/javascript";
-import { collect } from "../cli/collect.js";
 import { describeModules } from "../cli/describe.js";
-import { Links } from "../cli/links.js";
+import { linkLibraries } from "../cli/links.js";
 import { answer, loader } from "../cli/npm.js";
 import { support, supported } from "../cli/support.js";
 import { describe, find } from "../libraries/describe.mjs";
+import { contentOf } from "../libraries/homes.mjs";
 import { StandIn } from "./support/standin.mjs";
 
-// These tests use a stand-in for the functions that take descriptions. They do not run the compiler with a description.
+// These tests use a stand-in for the functions that take descriptions. `npm.test.mjs` has the programs.
 
 mkdirSync(".temp", { recursive: true });
-const today = { ...support, descriptions: true };
-const everything = { descriptions: true, members: true, generics: true,
+const everything = { members: true, generics: true,
     names: [...support.names, "Slice", "uint8", "Unknown", "Task", "Error", "ImplicitlyCopyable", "[]"] };
 
 // A project with the packages of test/libraries/packages and the types of Node, and with a package `sample` of these types.
@@ -50,7 +48,7 @@ const members = ["set", "get", "size", "label", "each", "text", "at", "limit", "
 const packages = read(installed(), uses, members);
 
 test("the calls for a module are in the order of its answer", () => {
-    const modules = sample('export declare function f(a: "x" | "y", b?: number): string;', ["f"]), standin = given(modules, today), [{ instance, module, native, content, items }] = modules;
+    const modules = sample('export declare function f(a: "x" | "y", b?: number): string;', ["f"]), standin = given(modules, support), [{ instance, module, native, content, items }] = modules;
     const [one, two] = items.map(item => item.id);
     const facts = id => [["stateRequires", id, "whole", 0, "nothing", null], ["stateThread", id, "program", 0], ["stateText", id, 0, "x"], ["stateText", id, 0, "y"]];
     assert.deepEqual(standin.calls, [["describeModule", instance, module, native, content],
@@ -59,8 +57,8 @@ test("the calls for a module are in the order of its answer", () => {
 });
 
 test("everything in an answer is declared or omitted, with either support", () => {
-    for (const support of [today, everything]) {
-        const standin = given(packages, support), base = new Set([...standin.omitted.keys()].map(id => id.replace(/\.\d+$/, "")));
+    for (const taken of [support, everything]) {
+        const standin = given(packages, taken), base = new Set([...standin.omitted.keys()].map(id => id.replace(/\.\d+$/, "")));
         const there = id => standin.declared.has(id) || base.has(id);
         for (const row of packages) {
             for (const item of row.items) {
@@ -86,7 +84,7 @@ test("what the compiler cannot take today is omitted with what is missing", () =
         export declare function wait(): Promise<void>;
         export declare function sum(list: number[]): number;
         export declare function each(call: (index: number) => void): void;`;
-    const standin = given(sample(types, ["Box", "plain", "make", "use", "first", "wait", "sum", "each"], ["size"]), today);
+    const standin = given(sample(types, ["Box", "plain", "make", "use", "first", "wait", "sum", "each"], ["size"]), support);
     assert.deepEqual(texts(standin), ["export declare function plain(text: string | null): float64;", "export declare function each(call: owned<(index: float64) => void>): void;"]);
     assert.deepEqual(left(standin).sort(([a], [b]) => a < b ? -1 : 1), [
         ["Box", null, "not supported yet: classes"], ["first", ["?"], "not supported yet: type parameters"], ["make", [], "not supported yet: Box"],
@@ -125,45 +123,46 @@ test("the stand-in refuses what breaks a rule", () => {
     assert.throws(() => api.stateThread(null, "other", "any", 0), /not declared/);
 });
 
-test("the names of a program get described modules, and the reader is not used while the compiler cannot take them", async () => {
+test("the names of a program get described modules", async () => {
     const at = installed("export declare function f(): string;"), rows = [["sample", ["f"]], ["none", ["g"]]].map(([specifier, names]) => ({ instance: "project", specifier, names, path: null }));
-    const off = await answer(rows, [], at, () => at, support);
-    assert.deepEqual([off.modules, off.answers], [[], [{ reason: "The compiler cannot use sample 1.0.0 yet, because it has no Tsonic source." }, { reason: "There is no package none in node_modules." }]]);
-    const standin = new StandIn(), answers = [];
-    const source = 'import { f } from "sample";\nimport { g } from "none";\nexport function main(): void {}\n';
-    const { described } = await collect({ ...api, ...standin.api,
-        // The compiler does not know the module, so the name is answered with a reason there.
-        mapModule(project, instance, specifier, ...found) { answers.push([specifier, ...found]); api.answerUnknown(project, instance, specifier, "described"); },
-    }, { application: true, prelude: true, diagnostics: 20, roots: [{ instance: "project", module: "main.ts", path: "main.ts", bytes: new TextEncoder().encode(source), restricted: false, contract: null }] }, {
-        source: () => null, library: () => null, others: (rows, members) => answer(rows, members, at, () => at, today),
-    });
-    assert.deepEqual(answers, [["sample", described[0].instance, described[0].module]]);
-    assert.deepEqual(texts(standin), ["export declare function f(): string;"]);
+    const { modules: [{ instance, module }], answers } = await answer(rows, [], at, () => at);
+    assert.deepEqual(answers, [{ instance, module }, { reason: "There is no package none in node_modules." }]);
+    assert.deepEqual(await answer(rows.slice(1), [], at, () => at), { modules: [], answers: answers.slice(1) });
 });
 
-test("the links are compared with the functions of the program", async () => {
-    const types = `export declare class Box { constructor(size: number); size: number; open(name: string): void }
-        export declare function use(options: { size: number }): Box; export declare function f(a: string): void;`;
-    const at = installed(types), modules = read(at, [["sample", ["Box", "use", "f"]]], ["size", "open"]), links = new Links(modules), loads = await loader(at);
-    const sites = modules.flatMap(row => row.items.flatMap(item => (item.members ?? [item]).filter(one => one.inputs !== undefined).map(one => {
-        // A method, a reading and a writing have their object as an input.
-        const self = item.members !== undefined && one.name !== "constructor" && !one.text.startsWith("static ") ? 1 : 0;
-        return { id: one.id, instance: row.instance, source: row.module, content: row.content, start: 0, name: one.name, locations: false, arity: one.inputs.length + self };
-    })));
-    const good = links.compare(sites, loads);
-    assert.deepEqual(good.findings, []);
-    assert.deepEqual(good.uses.map(({ external, link }) => [sites[external].name, link.form]).sort(), [["constructor", "make"], ["constructor", "new"], ["f", "function"],
-        ["open", "method"], ["size", "read"], ["size", "write"], ["use", "function"]]);
-    const f = sites.find(row => row.name === "f"), finding = (change, table = links, load = loads) => {
-        const { uses, findings } = table.compare([{ ...f, ...change }], load);
-        assert.equal(uses.length, 0);
-        return findings.map(text => text.replace("JS_PROVIDER f of " + f.instance + " ", ""));
-    };
-    assert.deepEqual(finding({ id: "other" }), ["has no link"]);
-    assert.deepEqual(finding({}, new Links(modules.map(row => ({ ...row, links: [...row.links, ...row.links] })))), ["has two links"]);
-    assert.deepEqual(finding({ content: "old" }), ["has a link for another state of the library"]);
-    for (const change of [{ arity: 2 }, { locations: true }]) assert.deepEqual(finding(change), ["has a link that does not fit its inputs"]);
-    assert.deepEqual(finding({}, links, await loader(installed(types))), ["is in a copy of sample that the output cannot load"]);
-    // A function of a file has a contract and a provider.
-    assert.deepEqual(links.compare([{ ...f, instance: "project", source: "main.ts" }], loads), { uses: [], findings: [] });
+// What the backend gets for a sample, by the names of its functions.
+function linked(modules, change = () => {}, loads = () => true) {
+    const calls = [], api = { linkFunction: (_, ...row) => calls.push(row), linkValue: (_, ...row) => calls.at(-1).push(row.join(" ")) };
+    const sites = modules.flatMap(row => row.items.map(({ id, name }) => ({ id, instance: row.instance, source: row.module, name })));
+    change(sites);
+    const findings = linkLibraries(api, null, sites, modules, { loads, contentOf }), names = new Map(sites.map(row => [row.id, row.name]));
+    return { calls: calls.map(([id, ...row]) => [names.get(id), ...row]), findings: findings.map(text => text.replace(/of \S+/, "of it")) };
+}
+
+test("the backend gets each link with its conversions", () => {
+    const types = `export declare function f(a: string | null, b?: number): string | undefined;
+        export declare function each(call: (item: string | undefined, index: number) => string | boolean): void;
+        export declare const version: string;`;
+    const { calls, findings } = linked(sample(types, ["f", "each", "version"]));
+    assert.deepEqual(findings, []);
+    assert.deepEqual(calls.filter(([name]) => name === "f"), [["f", "function", "sample", "named", "f", "null 1", "same 0", "null 1", "text 0"],
+        ["f", "function", "sample", "named", "f", "null 1", "same 0", "same 0", "null 1", "text 0"]]);
+    assert.deepEqual(calls.find(([name]) => name === "version"), ["version", "read", "sample", "named", "version", "text 0"]);
+    const [, , , , , kind] = calls.find(([name]) => name === "each");
+    assert.equal(kind, "function 3");
+});
+
+test("functions of files get no link, and a repeated link is left to the backend", () => {
+    const modules = sample("export declare function f(): string;", ["f"]);
+    assert.deepEqual(linked(modules, sites => { sites[0].instance = "project"; }).calls, []);
+    assert.deepEqual(linked(modules, sites => { sites[0].id = "other"; }), { calls: [], findings: [] });
+    assert.equal(linked(modules.map(row => ({ ...row, links: [...row.links, ...row.links] }))).calls.length, 2);
+});
+
+test("a library in another state or in another copy is refused", async () => {
+    const at = installed("export declare function f(): string;"), modules = read(at, [["sample", ["f"]]]);
+    assert.deepEqual(linked(modules, undefined, await loader(at)).findings, []);
+    assert.deepEqual(linked(modules, undefined, await loader(installed())), { calls: [], findings: ["JS_PROVIDER f of it is in a copy of sample that the output cannot load"] });
+    writeFileSync(join(at, "node_modules/sample/index.d.ts"), "export declare function f(): number;");
+    assert.deepEqual(linked(modules), { calls: [], findings: ["JS_PROVIDER f of it is described from another state of the library"] });
 });

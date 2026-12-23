@@ -22,11 +22,9 @@ import { Closure, Instance, ordinaryForm, taskForm } from "@core/function";
 import { Program, ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@core/signature";
 import { type EntryRow, entryRows, type ModuleRow, moduleRows } from "@public/program";
-import { ExternalRules } from "@source/external";
-import type { ParameterRule } from "@source/parameter";
+import { ExternalRules, OperationRule, type ParameterRule } from "@source/external";
 import type { Declaration } from "@names/declaration";
 import type { ModuleKey } from "@source/project";
-import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
 import { opAdd } from "@syntax/operators";
 import { kindNominal } from "@types/domains";
@@ -318,12 +316,12 @@ export function closure(project: mut<Project>, draft: owned<Draft>, node: uint32
 }
 
 // An external function without a result, with one input that is a loan for change if `change` is true.
-export function external(project: mut<Project>, definition: Definition, revision: string, start: uint32, change: boolean): uint32 {
+export function external(project: mut<Project>, definition: Definition, id: string, change: boolean): uint32 {
     let draft = new Draft();
     const type = numeric(project.builder, "int32");
     if (change) input(draft, type, true);
     const header = signature(project, draft, 0);
-    const rules = new ExternalRules(revision, start, createList<ParameterRule>(), new OperationEffects(false, true, false, null, false));
+    const rules = new ExternalRules(id, new OperationRule(false, true, true, null, null), createList<ParameterRule>());
     const position = project.builder.rows.externals.count();
     project.builder.rows.externals.append(new External(definition, header, move(rules)));
     return position;

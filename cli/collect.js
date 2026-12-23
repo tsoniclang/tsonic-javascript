@@ -52,5 +52,6 @@ export async function collect(api, { application, prelude, diagnostics, roots },
             if (found.reason === undefined) api.mapModule(project, instance, specifier, found.instance, found.module);
             else api.answerUnknown(project, instance, specifier, found.reason);
         }
+        return { project, described };
     }
 }

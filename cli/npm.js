@@ -12,13 +12,11 @@ export async function question(rows, members, folderOf) {
     return { found, uses, members };
 }
 
-const unusable = ({ package: name, version }) => ({ reason: "The compiler cannot use " + name + " " + version + " yet, because it has no Tsonic source." });
-
 // The described modules, and for each row the module it means or the reason that it has none. `folder` is the folder of
 // the application.
 export async function answer(rows, members, folder, folderOf, support = current) {
     const { found, uses } = await question(rows, members, folderOf);
-    if (!support.descriptions || uses.length === 0) return { modules: [], answers: found.map(row => row.found ? unusable(row) : { reason: row.reason }) };
+    if (uses.length === 0) return { modules: [], answers: found.map(({ reason }) => ({ reason })) };
     const { describe } = await import("../libraries/describe.mjs");
     const modules = supported(describe(folder, uses, members), support);
     const home = library => {

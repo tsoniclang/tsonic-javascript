@@ -1,12 +1,12 @@
 import { Id } from "@base/id";
-import type { ExternalId, InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
 import { appendRow, createList, editRow, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
-import type { Bindings } from "./bindings.js";
 import { callable, ExportedNames, type Publication } from "./exports.js";
+import type { FunctionLinks } from "./library.js";
 import type { OutputModules } from "./modules.js";
 import type { Reach } from "./reach.js";
 
@@ -49,7 +49,7 @@ function constantAt(position: uint32): ModuleConstantId { return new Id<ModuleCo
 // How the output modules refer to each other. All names are fixed before the first module is written.
 export class Links {
     readonly modules: OutputModules;
-    readonly bindings: Bindings;
+    readonly functions: FunctionLinks;
     private instances: List<Home>;
     private constants: List<Home>;
     // By output module.
@@ -57,9 +57,9 @@ export class Links {
     private names: ExportedNames;
 
     constructor(program: Program, publications: List<Publication>, reach: Reach, modules: owned<OutputModules>,
-        bindings: owned<Bindings>) {
+        functions: owned<FunctionLinks>) {
         this.modules = move(modules);
-        this.bindings = move(bindings);
+        this.functions = move(functions);
         this.instances = createList<Home>();
         this.constants = createList<Home>();
         this.exported = createList<List<ExportLink>>();
@@ -133,11 +133,6 @@ export class Links {
 
     // Null if the constant is defined in the module itself.
     constant(from: ModuleId, id: ModuleConstantId): ImportLink | null { return this.find(from, rowAt(this.constants, id.position)); }
-
-    external(id: ExternalId): ImportLink {
-        const target = this.bindings.at(id);
-        return new ImportLink(target.specifier, target.symbol);
-    }
 
     private find(from: ModuleId, home: Home): ImportLink | null {
         if (home.module.same(from)) return null;

@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import ts from "typescript";
 import { instanceOf, packageOf, placeOf } from "./package.mjs";
 import { plainSymbol } from "./program.mjs";
 
 export const digest = (...parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
+
+// The state of a package: its description and the files with types that were read.
+export function contentOf({ folder, files }) {
+    const hash = createHash("sha256").update(readFileSync(join(folder, "package.json")));
+    for (const path of files) hash.update("\0" + path + "\0").update(readFileSync(join(folder, path)));
+    return hash.digest("hex");
+}
 
 // The modules that types belong to, and the types that are described.
 export class Homes {
@@ -34,26 +41,26 @@ export class Homes {
         const path = realpathSync(file.fileName), owner = packageOf(path);
         if (owner === null) throw new Error("The types in " + path + " belong to no package.");
         const place = placeOf(owner.folder, this.#folder);
-        const known = this.#packages.get(owner.folder) ?? { name: owner.name, version: owner.version, place, folder: owner.folder, bytes: owner.bytes };
+        const known = this.#packages.get(owner.folder) ?? { name: owner.name, version: owner.version, place, folder: owner.folder };
         this.#packages.set(owner.folder, known);
         return known;
     }
 
-    // The state of a package: its description and the files with types that were read.
-    #content(row) {
-        if (row.folder === null) return row.version;
-        const files = [...this.#files.keys()].filter(path => packageOf(path)?.folder === row.folder).sort();
-        const hash = createHash("sha256").update(row.bytes);
-        for (const path of files) hash.update("\0" + relative(row.folder, path) + "\0").update(readFileSync(path));
-        return hash.digest("hex");
+    // Where the state of a package comes from. The types of JavaScript itself are a part of this compiler.
+    #origin({ folder }) {
+        if (folder === null) return null;
+        return { folder, files: [...this.#files.keys()].filter(path => packageOf(path)?.folder === folder).sort().map(path => relative(folder, path)) };
     }
 
     module(owner, name) {
         const instance = instanceOf(owner), key = instance + "|" + name;
         let row = this.#modules.get(key);
         if (row === undefined) {
-            owner.content ??= this.#content(owner);
-            row = { key, instance, module: name, native: name.startsWith("node:") || name === "global" ? name : owner.name + "/" + name, content: owner.content };
+            if (owner.origin === undefined) {
+                owner.origin = this.#origin(owner);
+                owner.content = owner.origin === null ? owner.version : contentOf(owner.origin);
+            }
+            row = { key, instance, module: name, native: name.startsWith("node:") || name === "global" ? name : owner.name + "/" + name, content: owner.content, origin: owner.origin };
             this.#modules.set(key, row);
         }
         return row;

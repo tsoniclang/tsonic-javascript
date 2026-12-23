@@ -5,8 +5,8 @@ import { is, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { Endless, HoldsLoan, TooLarge } from "../layout/memory.js";
 import { concat } from "../platform/format.js";
-import { type Profile, profileWorker } from "./bindings.js";
 import { codeLimit, codeProvider, JavaScriptDiagnostic, type SourceSite, siteOf } from "./diagnostic.js";
+import { type Profile, profileWorker } from "./options.js";
 import type { Reach } from "./reach.js";
 
 function check(layout: Layout, mutex: TypeId, site: SourceSite): JavaScriptDiagnostic | null {

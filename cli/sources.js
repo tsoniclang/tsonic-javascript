@@ -1,13 +1,14 @@
 import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, posix, relative, resolve } from "node:path";
+import { isAbsolute, join, posix, relative, resolve } from "node:path";
 import { locate, modulesOf, original, shown } from "./files.js";
 import { Libraries } from "./libraries.js";
 import { answer } from "./npm.js";
-import { settings, target } from "./package.js";
+import { isFile, settings, target } from "./package.js";
+import { rulesOf } from "./rules.js";
 
 // The package of the command. Without settings its sources are in the folder itself.
 export function application(folder) {
-    const found = settings(folder) ?? { name: null, main: null, targets: [target], source: folder, files: "{path}.{target}", output: null };
+    const found = settings(folder) ?? { name: null, main: null, targets: [target], source: folder, files: "{path}.{target}", native: "{path}", output: null };
     if (!found.targets.includes(target)) throw new Error("This package is not made for " + target + ": " + folder);
     return { ...found, instance: "project", folder, library: false };
 }
@@ -19,21 +20,18 @@ export function moduleOf(owner, path) {
     return local;
 }
 
-// The answers for `collect` from the disk. `contracts` has the contracts of modules of the application by their logical
-// path, and `limit` is the number of bytes that all sources may have together.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// The answers for `collect` from the disk. `limit` is the number of bytes that all sources may have together.
 export class Sources {
     #application;
-    #contracts;
-    #unused;
     #libraries;
     #limit;
     #remaining;
     #loaded = new Map();
 
-    constructor(application, contracts, limit) {
+    constructor(application, limit) {
         this.#application = application;
-        this.#contracts = contracts;
-        this.#unused = new Set(contracts.keys());
         this.#libraries = new Libraries(application);
         this.#limit = limit;
         this.#remaining = limit;
@@ -51,12 +49,27 @@ export class Sources {
         const key = JSON.stringify([instance, module]);
         let row = this.#loaded.get(key);
         if (row === undefined) {
-            const contract = instance === this.#application.instance ? this.#contracts.get(module) ?? null : null;
-            if (contract !== null) this.#unused.delete(module);
-            row = { instance, module, path: shown(path), bytes: this.#read(path), restricted, contract };
+            const bytes = this.#read(path);
+            row = { instance, module, path: shown(path), bytes, restricted, named: this.#rules(instance, path, bytes) };
             this.#loaded.set(key, row);
         }
         return row;
+    }
+
+    // The rules beside a module with the text for which they are, or null.
+    #rules(instance, path, bytes) {
+        const file = path.slice(0, -".ts".length) + ".rules.json";
+        if (!isFile(file)) return null;
+        const { library, targets } = this.#libraries.package(instance);
+        if (library && targets.length > 1) throw new Error("A library for several targets has functions for one target: " + shown(file));
+        return { text: utf8.decode(bytes), rules: rulesOf(utf8.decode(this.#read(file)), shown(file)) };
+    }
+
+    // The native file for a module with rules, or null for another module.
+    native(instance, module) {
+        if (!this.#loaded.get(JSON.stringify([instance, module]))?.named) return null;
+        const { source, native } = this.#libraries.package(instance);
+        return join(source, native.replace("{target}", target).replace("{path}", () => module.slice(0, -".ts".length)) + ".mjs");
     }
 
     source(instance, module) {
@@ -90,7 +103,4 @@ export class Sources {
     }
 
     others(rows, members) { return answer(rows, members, this.#application.folder, instance => this.#libraries.package(instance).folder); }
-
-    // The modules of contracts that no module imported.
-    unused() { return [...this.#unused]; }
 }

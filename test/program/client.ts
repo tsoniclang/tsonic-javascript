@@ -35,10 +35,8 @@ import { type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm 
 import { ArmPart, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart } from "@core/layout";
 import { Program, ProgramRows } from "@program/program";
 import { CallSignature, Definition, Input } from "@core/signature";
-import { ExternalRules } from "@source/external";
-import type { ParameterRule } from "@source/parameter";
+import { ExternalRules, OperationRule, type ParameterRule } from "@source/external";
 import type { ModuleKey } from "@source/project";
-import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
 import { kindAbsence, kindAtomic, kindBoolean, kindError, kindFixedArray, kindGuard, kindInterface,
     kindMutex, kindNominal, kindShared, kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains";
@@ -53,7 +51,7 @@ import { emitModule } from "../../src/emit/module.js";
 import { Layout } from "../../src/layout/layout.js";
 import { concat, decimal } from "../../src/platform/format.js";
 import { printModule } from "../../src/printer/module.js";
-import { conventionLocations, ExternalBinding, LoadingEvidence, profileWorker, ProviderFunction } from "../../src/selection/bindings.js";
+import { accessNamed, formNative, LibraryExport, SuppliedLinks } from "../../src/selection/library.js";
 import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
@@ -75,7 +73,7 @@ export class Builder {
     declarations: uint32;
     // The module of what is added now.
     module: uint32;
-    bindings: List<ExternalBinding>;
+    links: SuppliedLinks;
     worker: boolean;
     // Whether the next class has `@reference`.
     reference: boolean;
@@ -92,7 +90,7 @@ export class Builder {
         this.functions = new IdList<InstanceKey>();
         this.declarations = 0;
         this.module = 0;
-        this.bindings = createList<ExternalBinding>();
+        this.links = new SuppliedLinks();
         this.worker = false;
         this.reference = false;
     }
@@ -748,13 +746,12 @@ export function module(builder: mut<Builder>, name: string): void {
 // A function that a module of the platform supplies. The inputs of the draft are its inputs.
 export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, type: uint32, mode: uint32): uint32 {
     const header = signature(builder, draft, type, mode);
-    const rules = new ExternalRules("1", 0, createList<ParameterRule>(), new OperationEffects(false, true, false, null, false));
+    const rules = new ExternalRules(name, new OperationRule(false, true, true, null, null), createList<ParameterRule>());
     const position = builder.rows.externals.count();
     const named = definition(builder, name);
     builder.rows.externals.append(new External(named, header, move(rules)));
-    const target = new ProviderFunction(specifier, name, conventionLocations);
-    const proof = new LoadingEvidence("a", "b", "c", true, profileWorker);
-    appendRow(builder.bindings, new ExternalBinding(new Id<ExternalKey>(position), "1", target, proof));
+    const target = new LibraryExport(specifier, accessNamed, name);
+    builder.links.add(name, formNative, target);
     return position;
 }
 
@@ -773,12 +770,12 @@ export class Output {
 
 // The text of each output module. All functions of the program are exported under their names.
 export function print(builder: owned<Builder>): Output {
-    const none = createList<ExternalBinding>();
-    const bindings = move(builder.bindings);
-    builder.bindings = move(none);
+    const none = new SuppliedLinks();
+    const supplied = move(builder.links);
+    builder.links = move(none);
     const worker = builder.worker;
     const whole = program(move(builder));
-    const links = connect(whole, bindings);
+    const links = connect(whole, supplied);
     const layout = new Layout(whole, worker);
     let output = new Output();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) {

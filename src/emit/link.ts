@@ -3,7 +3,7 @@ import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { Constant, ConstantId } from "@core/constant";
-import type { DeliveryId, DeliveryKey, ExternalId, InstanceId, ModuleConstantId } from "@core/key";
+import type { DeliveryId, DeliveryKey, ExternalId, ExternalKey, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { Module } from "@program/boundary";
@@ -11,10 +11,12 @@ import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type borrow, Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
+import { concat } from "../platform/format.js";
 import type { RuntimeFile, RuntimeFunction } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
 import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
-import type { ImportLink, Links } from "../selection/links.js";
+import { accessNamed, formNative, type LibraryExport } from "../selection/library.js";
+import { ImportLink, type Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
 import { TextLiteral } from "../tree/literal.js";
@@ -86,6 +88,9 @@ export class Link {
     private items: List<ModuleItem>;
     private runtimeNames: TextIndex;
     private runtimeBindings: IdList<Binding>;
+    // The exports of libraries and native files, each imported once.
+    private libraryNames: TextIndex;
+    private libraryBindings: IdList<Binding>;
     private siteBinding: Id<Binding> | null;
     private instances: Known;
     private constants: Known;
@@ -114,6 +119,8 @@ export class Link {
         this.items = createList<ModuleItem>();
         this.runtimeNames = new TextIndex(0xffff_fff0);
         this.runtimeBindings = new IdList<Binding>();
+        this.libraryNames = new TextIndex(0xffff_fff0);
+        this.libraryBindings = new IdList<Binding>();
         this.siteBinding = null;
         this.instances = new Known();
         this.constants = new Known();
@@ -210,13 +217,30 @@ export class Link {
         return binding;
     }
 
-    // The binding of a function that a provider implements.
+    // What a module of a library exports, or its default export if the function is a member of it.
+    library(this: mut<Link>, target: LibraryExport, wanted: string): Id<Binding> {
+        const name = target.access.same(accessNamed) ? target.name : "default";
+        const position = this.libraryNames.intern(concat(concat(name, "\n"), target.specifier));
+        if (position === null) throw new Error("Too many imports");
+        if (position < this.libraryBindings.count()) return this.libraryBindings.at(position);
+        const binding = this.use(wanted, new ImportLink(target.specifier, name));
+        this.libraryBindings.append(binding);
+        return binding;
+    }
+
+    // The binding of a function without a body: the export of a native file, or the function that `emit/library` writes.
     external(this: mut<Link>, program: Program, id: ExternalId): Id<Binding> {
         const known = this.externals.at(id.position);
         if (known !== null) return known;
-        const link = this.links.external(id);
-        const binding = this.use(program.rows.externals.at(id).name, link);
-        this.externals.add(id.position, binding);
+        const name = program.rows.externals.at(id).name;
+        const link = this.links.functions.at(id);
+        if (link.form.same(formNative)) {
+            const imported = this.library(link.target, name);
+            this.externals.add(id.position, imported);
+            return imported;
+        }
+        const binding = this.declare(name);
+        this.externals.request(id.position, binding, this.work);
         return binding;
     }
 
@@ -312,6 +336,10 @@ export class Link {
     nextStore(this: mut<Link>): TypeId | null {
         const next = this.stores.next();
         return this.start<TypeRow>(next);
+    }
+    nextExternal(this: mut<Link>): ExternalId | null {
+        const next = this.externals.next();
+        return this.start<ExternalKey>(next);
     }
     nextView(this: mut<Link>): DeliveryId | null {
         const next = this.views.next();

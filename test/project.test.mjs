@@ -214,7 +214,7 @@ test("link names keep the names for the caller and get a number if they are take
         for (const needed of [...sizes, then]) code.call(needed);
         code.read(constant, project.arrow);
     }));
-    project.bind(run);
+    project.link("run");
     const output = project.done(), files = texts(output), exported = files["module1.mjs"].match(/(?<= as |\{ )[\w$]+(?= \};)/g);
     assert.deepEqual(exported, ["size", "size_1", "size_2", "size_3", "then_1", "size_4"]);
     assert.match(files["module0.mjs"], /import \{ size as size_2 \} from "\.\/module1\.mjs"/);
@@ -237,61 +237,71 @@ test("a root exports a function of another module again", async () => {
     assert.equal(outer.outer, own.shown);
 });
 
-test("an external function is imported from its provider and its module has no file", async () => {
+test("a function without a body is imported from its native file, and its module has no file", async () => {
     const { project, main } = library(), native = project.module("native.ts");
-    const [first, second, unused] = ["print", "open", "none"].map((name, i) => project.external(native, name, { start: 10 * i, change: i === 1 }));
+    const [first, second] = ["print", "open", "none"].map((name, i) => project.external(native, name, { start: 10 * i, change: i === 1 }));
     project.publish(main, "run", project.function(main, "run", code => {
         code.external(second);
         code.external(first);
         code.external(second);
     }));
-    project.bind(unused, { revision: "old" });
-    project.bind(unused, { inert: false });
-    project.bind(9);
-    project.bind(first);
-    project.bind(second, { symbol: "other", locations: true });
+    // The output does not use these.
+    project.link("none", { form: "function" });
+    project.link("none");
+    project.link("another");
+    project.link("print");
+    project.link("open", { name: "other" });
     const output = project.done(), at = await store(output, { "provider.mjs": provider });
     assert.deepEqual(output.files.map(file => file.path), ["module0.mjs"]);
-    const evidence = { artifact: "a", dependencyClosure: "c", importOnlyRun: "r", inert: true, profile: "Node" };
-    const row = (start, symbol, convention) => ({ source: "native.ts", start, revision: "1", specifier: "../provider.mjs", symbol, convention, evidence });
-    assert.equal(JSON.stringify(output.bindings), JSON.stringify([row(10, "other", "Locations"), row(0, "run", "Values")]));
+    assert.equal(JSON.stringify(output.bindings), JSON.stringify(["open", "print"].map(name => ({ id: name, name, specifier: "../provider.mjs" }))));
     (await import(at("module0.mjs"))).run();
     assert.deepEqual((await import(at("../provider.mjs"))).calls, ["other", "run", "other"]);
 });
 
-for (const [name, options, message] of [
-    ["is missing", null, "Expected a binding for print at 1"],
-    ["has another revision", { revision: "2" }, "Expected a binding for print at 1"],
-    ["passes values", { locations: false }, "Mutable operation requires a Locations binding for print"],
-    ["is for a worker", { worker: true }, "Missing Node loading evidence for print"],
-    ["is not inert", { inert: false }, "Incomplete Node loading evidence for print"],
-    ...["artifact", "closure", "run", "symbol", "specifier"].flatMap(field => ["", " \t\u2028"].map(text =>
-        ["has the " + field + " " + JSON.stringify(text), { [field]: text }, "Incomplete Node loading evidence for print"])),
-]) test("a binding is refused if it " + name, () => {
-    const { project, main } = library(), print = project.external(project.module("native.ts"), "print", { change: true });
-    project.publish(main, "run", project.function(main, "run", code => code.external(print)));
-    if (options) project.bind(print, { locations: true, ...options });
-    assert.equal(project.refused(), "JS_PROVIDER " + message + " at main.ts@101");
+test("a function of a library is written once in each module that uses it, and its module is imported once", async () => {
+    const { project, main } = library(), leaf = project.module("leaf.ts"), native = project.module("native.ts");
+    const [print, open, last] = ["print", "open", "last"].map((name, i) => project.external(native, name, { start: 10 * i }));
+    const inner = project.function(leaf, "inner", code => { code.external(print); code.external(print); });
+    project.publish(main, "run", project.function(main, "run", code => { code.call(inner); code.external(open); code.external(last); }));
+    const result = { form: "function", specifier: "../provider.mjs", values: [["same", 0]] };
+    project.link("print", result);
+    project.link("open", { ...result, access: "member", name: "other" });
+    project.link("last", { ...result, access: "default", name: "default" });
+    const output = project.done(), files = texts(output);
+    assert.equal(files["module0.mjs"].match(/^import .*provider/gm).length, 1);
+    assert.equal(files["module1.mjs"].match(/^function print/gm).length, 1);
+    const at = await store(output, { "provider.mjs": provider + "const all = () => { calls.push(\"all\"); };\nall.other = other;\nexport default all;\n" });
+    (await import(at("module0.mjs"))).run();
+    assert.deepEqual((await import(at("../provider.mjs"))).calls, ["run", "run", "other", "all"]);
 });
 
-test("two bindings are refused, and a worker needs evidence for a worker", () => {
-    const start = () => {
-        const { project, main } = library(), print = project.external(project.module("native.ts"), "print");
-        // The use is a constant, and its place is the operation that reads it.
-        const take = project.taking(main, "take", project.arrow);
-        project.publish(main, "run", project.function(main, "run", code => code.call(take, project.externalValue(print))));
-        return { project, print };
-    };
-    const twice = start();
-    twice.project.bind(twice.print);
-    twice.project.bind(twice.print, { revision: "2" });
-    assert.equal(twice.project.refused(), "JS_PROVIDER Duplicate binding for print at main.ts@201");
-    const thread = start();
-    thread.project.bind(thread.print);
-    assert.equal(thread.project.refused(true), "JS_PROVIDER Missing NodeWorker loading evidence for print at main.ts@201");
-    const worker = start();
-    worker.project.bind(worker.print, { worker: true });
-    assert.equal(worker.project.done(true).profile, "NodeWorker");
+const several = [["same", 0], ["same", 0]];
+for (const [name, options, problem] of [
+    ["is missing", null, "no link"],
+    ["has too many values", { form: "function", values: several }, "a link that does not fit its inputs"],
+    ["has no value for the result", { form: "function" }, "a link that does not fit its inputs"],
+    ["is for a native file and has a value", { values: [["same", 0]] }, "a link that does not fit its inputs"],
+    ["has a conversion without its part", { form: "function", values: [["null", 1]] }, "a link that does not fit its inputs"],
+    ["has a conversion with a wrong number of parts", { form: "function", values: [["same", 1], ["same", 0]] }, "a link that does not fit its inputs"],
+    ["has a union of what cannot be told apart", { form: "function", values: [["union", 1], ["null", 1], ["same", 0]] }, "a link that does not fit its inputs"],
+    ["writes a value and gets none", { form: "write", access: "member", values: several }, "a link that does not fit its inputs"],
+    ["is for a library and lends a place", { form: "function", values: several, change: true }, "a link that does not fit its inputs"],
+]) test("a link is refused if it " + name, () => {
+    const { change = false, ...link } = options ?? {};
+    const { project, main } = library(), print = project.external(project.module("native.ts"), "print", { change });
+    project.publish(main, "run", project.function(main, "run", code => code.external(print)));
+    if (options) project.link("print", link);
+    assert.equal(project.refused(), "JS_PROVIDER print has " + problem + " at main.ts@101");
+});
+
+test("two links are refused at the first use, also if it is a constant", () => {
+    const { project, main } = library(), print = project.external(project.module("native.ts"), "print");
+    // The use is a constant, and its place is the operation that reads it.
+    const take = project.taking(main, "take", project.arrow);
+    project.publish(main, "run", project.function(main, "run", code => code.call(take, project.externalValue(print))));
+    project.link("print");
+    project.link("print");
+    assert.equal(project.refused(), "JS_PROVIDER print has two links at main.ts@201");
 });
 
 const largest = 2 ** 29 - 1;
@@ -335,7 +345,7 @@ test("a value is direct if an external function has the same type", () => {
     const count = project.function(main, "count", code => code.output(project.number)), take = project.taking(main, "take", project.arrow, project.arrow);
     project.publish(main, "count", count);
     project.publish(main, "run", project.function(main, "run", code => code.call(take, project.functionValue(count), project.externalValue(print))));
-    project.bind(print);
+    project.link("print");
     assert.equal(project.done().exports[0].result, "Direct");
 });
 
@@ -356,7 +366,7 @@ for (const worker of [false, true]) test("an application runs" + (worker ? " in 
         code.call(report, project.whole(4));
         if (worker) code.lock(project.number, true);
     }));
-    project.bind(print, { worker });
+    project.link("print");
     const output = project.done(worker);
     assert.deepEqual(output.runtime, ["fault.mjs", ...worker ? ["mutex.mjs", "worker.mjs"] : []]);
     assert.deepEqual(output.files.map(file => file.path), ["module0.mjs", "start.mjs", ...worker ? ["worker.mjs"] : []]);

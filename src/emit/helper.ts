@@ -13,6 +13,7 @@ import { plainRoutine, Routine } from "../tree/routine.js";
 import { If, Return, type Statement } from "../tree/statement.js";
 import { writeConstant } from "./constant.js";
 import { type ExpressionId, integer, invoke, invoke1, member, reference } from "./expression.js";
+import { writeLibrary } from "./library.js";
 import type { Link } from "./link.js";
 import { writeLoad, writeStore } from "./memory.js";
 import { writeRelease } from "./release.js";
@@ -113,12 +114,14 @@ function writeCopy(link: mut<Link>, program: Program, layout: Layout, type: Type
     link.item(new FunctionItem(binding, plainRoutine, new Routine(parameters, body)));
 }
 
-// Writes everything that the module asked for: functions for a type, constructors of interface values and constants. One can ask for another.
+// Writes everything that the module asked for: functions for a type or of a library, constructors of interface values and constants. One can ask for another.
 function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
     const copy = link.nextCopy();
     if (copy !== null) writeCopy(link, program, layout, copy);
     const release = link.nextRelease();
     if (release !== null) writeRelease(link, program, layout, release);
+    const external = link.nextExternal();
+    if (external !== null) writeLibrary(link, program, external);
     const view = link.nextView();
     if (view !== null) writeView(link, program, layout, view);
     const load = link.nextLoad();
@@ -127,7 +130,7 @@ function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
     if (store !== null) writeStore(link, program, layout, store);
     const constant = link.nextValue();
     if (constant !== null) writeConstant(link, program, layout, constant);
-    return copy !== null || release !== null || view !== null || load !== null || store !== null || constant !== null;
+    return copy !== null || release !== null || external !== null || view !== null || load !== null || store !== null || constant !== null;
 }
 
 export function writeHelpers(link: mut<Link>, program: Program, layout: Layout): void {

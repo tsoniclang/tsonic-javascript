@@ -3,7 +3,6 @@ import { IdList } from "@base/id-list";
 import { Convert } from "@core/compute";
 import type { Place } from "@core/place";
 import type { Slot } from "@core/slot";
-import { createList } from "@platform/list";
 import type { Program } from "@program/program";
 import { modeChecked, modeWrapping, NumericConversion, NumericOperation } from "@types/operators";
 import { move, type mut } from "tsonic/core";
@@ -11,7 +10,7 @@ import { reference } from "../../src/emit/expression.js";
 import { FaultSite, Frame } from "../../src/emit/frame.js";
 import { Link } from "../../src/emit/link.js";
 import { arithmetic, convert, single } from "../../src/emit/number.js";
-import type { ExternalBinding } from "../../src/selection/bindings.js";
+import { SuppliedLinks } from "../../src/selection/library.js";
 import type { Links } from "../../src/selection/links.js";
 import { printModule } from "../../src/printer/module.js";
 import { Binding } from "../../src/tree/binding.js";
@@ -31,7 +30,7 @@ class App {
         const type = nothing(builder);
         instance(builder, createDraft(), "main", 0, type, 2);
         this.program = program(move(builder));
-        this.links = connect(this.program, createList<ExternalBinding>());
+        this.links = connect(this.program, new SuppliedLinks());
     }
 }
 

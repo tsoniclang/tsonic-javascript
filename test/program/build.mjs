@@ -1,12 +1,12 @@
 import { compileClient } from "@tsonic/host/build";
-import { formats } from "../../scripts/target-sources.mjs";
+import { target } from "../../scripts/target.mjs";
 
 let client, loading;
 
 // Compiles the client once for a test process, with the one that evaluates its programs.
 // A call that comes while this runs waits for it.
 export async function load() {
-    loading ??= compileClient("test/program/client.ts", { roots: ["test/evaluate/session.ts"], contracts: [formats()] });
+    loading ??= compileClient("test/program/client.ts", { roots: ["test/evaluate/session.ts"], contracts: target.contracts });
     return client = await loading;
 }
 

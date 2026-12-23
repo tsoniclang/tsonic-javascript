@@ -28,7 +28,7 @@ for (const worker of [false, true]) {
     const profile = worker ? "worker" : "main";
     test("F03 " + profile + " loads silently and runs once", () => {
         const output = application(sources(), { worker });
-        assert.deepEqual(output.manifest.bindings.map(row => row.symbol).sort(), ["closed", "observe"]);
+        assert.deepEqual(output.manifest.bindings.map(row => row.name).sort(), ["closed", "observe"]);
         inert(output);
         launch(output, false);
     });
@@ -45,7 +45,7 @@ for (const worker of [false, true]) {
         launch(output, true);
     });
 
-    test("a " + profile + " library stays inert and only loads its provider on the qualified thread", () => {
+    test("a " + profile + " library does nothing until its function is called", () => {
         const output = application(sources(), { worker, names: ["main"] });
         inert(output);
         const path = "./out/" + output.manifest.entries[0].module;
@@ -54,12 +54,9 @@ for (const worker of [false, true]) {
     });
 }
 
-// Only the emission reports JS_PROVIDER, so the frontend has accepted the source.
-test("source admission succeeds independently of provider availability, revision and profile", () => {
-    const files = sources();
-    for (const options of [{ missing: true }, { stale: true }, { profileWorker: true }, { worker: true, profileWorker: false }]) {
-        application(files, { ...options, reject: /JS_PROVIDER/ });
-    }
+// Only a program that the frontend has accepted is linked.
+test("the source is accepted without the native file", () => {
+    for (const worker of [false, true]) application(sources(), { worker, missing: true, reject: /^events\.ts@\d+ JS_PROVIDER There is no native file events\.mjs for observe\.\n/ });
 });
 
 test("a local conversion shadows the intrinsic", () => {
@@ -121,7 +118,7 @@ test("C03 executes the operator through the two-module cycle and leaves both ope
     `);
 });
 
-test("reached provider effects cannot be evaluated or replaced with runtime fallback", () => {
+test("reached effects of a native file cannot be evaluated or replaced with runtime fallback", () => {
     for (const direct of [true, false]) {
         const files = {
             "events.ts": sources()["events.ts"],

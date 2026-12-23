@@ -1,10 +1,11 @@
+import type { IdList } from "@base/id-list";
+import type { ExternalKey } from "@core/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
-import { move, type owned, type uint32 } from "@platform/core";
+import { type ImplicitlyCopyable, move, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import type { ExternalBinding, LoadingEvidence } from "../selection/bindings.js";
-import { SourceSite } from "../selection/diagnostic.js";
 import type { Publication } from "../selection/exports.js";
+import type { FunctionLink } from "../selection/library.js";
 import type { Links } from "../selection/links.js";
 
 // The rows of `manifest.json`. The names and the order of the fields are those of the file.
@@ -24,39 +25,16 @@ export class JavaScriptExport {
     }
 }
 
-export class BindingEvidence {
-    readonly artifact: string;
-    readonly dependencyClosure: string;
-    readonly importOnlyRun: string;
-    readonly inert: boolean;
-    readonly profile: string;
-
-    constructor(evidence: LoadingEvidence) {
-        this.artifact = evidence.artifact;
-        this.dependencyClosure = evidence.dependencyClosure;
-        this.importOnlyRun = evidence.importOnlyRun;
-        this.inert = evidence.inert;
-        this.profile = evidence.profile.label;
-    }
-}
-
-export class JavaScriptBinding {
-    readonly source: string;
-    readonly start: uint32;
-    readonly revision: string;
+// A function without a body that the output uses, and the module that is loaded for it.
+export class JavaScriptBinding implements ImplicitlyCopyable {
+    readonly id: string;
+    readonly name: string;
     readonly specifier: string;
-    readonly symbol: string;
-    readonly convention: string;
-    readonly evidence: BindingEvidence;
 
-    constructor(site: SourceSite, binding: ExternalBinding) {
-        this.source = site.source;
-        this.start = site.start;
-        this.revision = binding.revision;
-        this.specifier = binding.target.specifier;
-        this.symbol = binding.target.symbol;
-        this.convention = binding.target.convention.label;
-        this.evidence = new BindingEvidence(binding.evidence);
+    constructor(id: string, name: string, specifier: string) {
+        this.id = id;
+        this.name = name;
+        this.specifier = specifier;
     }
 }
 
@@ -88,13 +66,12 @@ export function exportRows(program: Program, layout: Layout, links: Links, publi
     return move(rows);
 }
 
-export function bindingRows(program: Program, bindings: List<ExternalBinding>): List<JavaScriptBinding> {
+// `used` has the functions in the order of the rows of `links`.
+export function bindingRows(program: Program, used: IdList<ExternalKey>, links: List<FunctionLink>): List<JavaScriptBinding> {
     let rows = createList<JavaScriptBinding>();
-    for (let position: uint32 = 0; position < rowCount(bindings); position += 1) {
-        const binding = rowAt(bindings, position);
-        const external = program.rows.externals.at(binding.external);
-        const site = new SourceSite(program.rows.modules.at(external.module).name, external.rules.start);
-        appendRow(rows, new JavaScriptBinding(site, binding));
+    for (let position: uint32 = 0; position < rowCount(links); position += 1) {
+        const link = rowAt(links, position);
+        appendRow(rows, new JavaScriptBinding(link.id, program.rows.externals.at(used.at(position)).name, link.target.specifier));
     }
     return move(rows);
 }

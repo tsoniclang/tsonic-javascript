@@ -6,9 +6,8 @@ import type { Entry, External, Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
-import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
-    ProviderFunction } from "./selection/bindings.js";
-import { ExportName, JavaScriptOptions } from "./selection/options.js";
+import { accessOf, conversionOf, formOf, LibraryExport, places } from "./selection/library.js";
+import { ExportName, JavaScriptOptions, profileMain, profileWorker } from "./selection/options.js";
 
 // For a caller in JavaScript: positions and texts, and objects that another function of this file returned.
 
@@ -26,8 +25,9 @@ export function selectName(options: mut<JavaScriptOptions>, root: uint32, name: 
 
 export function selectEntry(options: mut<JavaScriptOptions>, entry: uint32): void { options.select(new Id<Entry>(position(entry))); }
 
-// The declaration of an external function: its package, its module, the offset there, its name, and how a module function gets its inputs.
+// A function without a body: its id, its package, its module, the offset there, its name, and how a native file gets its inputs.
 export class ExternalSite implements ImplicitlyCopyable {
+    readonly id: string;
     readonly instance: string;
     readonly source: string;
     readonly start: uint32;
@@ -35,10 +35,13 @@ export class ExternalSite implements ImplicitlyCopyable {
     readonly locations: boolean;
     readonly arity: uint32;
 
-    constructor(module: Module, external: External, loans: uint32) {
+    constructor(program: Program, external: External) {
+        const module: Module = program.rows.modules.at(external.module);
+        const loans = places(program, external);
+        this.id = external.rules.id;
         this.instance = module.packageInstance;
         this.source = module.name;
-        this.start = external.rules.start;
+        this.start = program.site(external.origin).start;
         this.name = external.name;
         this.locations = loans !== 0;
         this.arity = external.signature.inputs.count + loans;
@@ -48,25 +51,20 @@ export class ExternalSite implements ImplicitlyCopyable {
 export function externals(program: Program): List<ExternalSite> {
     let result = createList<ExternalSite>();
     for (let position: uint32 = 0; position < program.rows.externals.count(); position += 1) {
-        const row = program.rows.externals.at(new Id<ExternalKey>(position));
-        appendRow(result, new ExternalSite(program.rows.modules.at(row.module), row, places(program, row)));
+        appendRow(result, new ExternalSite(program, program.rows.externals.at(new Id<ExternalKey>(position))));
     }
     return move(result);
 }
 
-export function providerFunction(specifier: string, symbol: string, locations: boolean): ProviderFunction {
-    return new ProviderFunction(specifier, symbol, locations ? conventionLocations : conventionValues);
+// How the output reaches the function with this id. Its conversions follow with `linkValue`.
+export function linkFunction(options: mut<JavaScriptOptions>, id: string, form: string, specifier: string, access: string, name: string): void {
+    const found = accessOf(access);
+    options.links.add(id, formOf(form), new LibraryExport(specifier, found, name));
 }
 
-// Covers the implementation and everything that is loaded with it.
-export function loadingEvidence(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean,
-    worker: boolean): LoadingEvidence {
-    return new LoadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker ? profileWorker : profileMain);
-}
-
-export function bindExternal(options: mut<JavaScriptOptions>, external: uint32, revision: string, target: ProviderFunction,
-    evidence: LoadingEvidence): void {
-    options.bind(new ExternalBinding(new Id<ExternalKey>(position(external)), revision, target, evidence));
+// The next conversion of the last link: one for each input, then one for the result, each followed by its parts.
+export function linkValue(options: mut<JavaScriptOptions>, name: string, parts: uint32): void {
+    options.links.convert(conversionOf(name, position(parts)));
 }
 
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission {

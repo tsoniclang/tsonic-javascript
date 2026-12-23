@@ -4,8 +4,8 @@ function place({ path, line, column }) {
     return path + ":" + (line + 1) + ":" + (column + 1);
 }
 
-function invalid({ code, field, module, path }) {
-    return [[code, field, path ?? module ?? "", explanation(code)].join(" ")];
+function invalid({ code, field, item, module, path }) {
+    return [[code, field, path ?? module, item, explanation(code)].filter(part => part !== null).join(" ")];
 }
 
 function limited({ kind, dimension, operation, used, requested, ceiling, trail }) {

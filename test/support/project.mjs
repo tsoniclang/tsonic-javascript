@@ -56,17 +56,9 @@ export function execute(cwd, source, worker = false, options) {
 }
 
 export function compile(files, options = {}) {
-    const { cwd = sandbox(files), root = "main.ts", names, worker, contracts, bindings, reject } = options;
+    const { cwd = sandbox(files), root = "main.ts", names, worker, reject } = options;
     const args = [driver];
     if (worker) args.push("--worker");
-    if (contracts) {
-        write(cwd, "contracts.json", JSON.stringify({ modules: contracts }));
-        args.push("--contracts", "contracts.json");
-    }
-    if (bindings) {
-        write(cwd, "providers.json", JSON.stringify({ bindings }));
-        args.push("--providers", "providers.json");
-    }
     args.push("--out", "out", names ? "--library" : "--app", root);
     for (const name of names ?? []) args.push("--export", name);
     const { stdout, stderr } = run(cwd, args, { status: reject ? 1 : 0 });

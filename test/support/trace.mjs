@@ -1,34 +1,20 @@
 import assert from "node:assert/strict";
-import { compile, execute, sandbox } from "./project.mjs";
-import { qualify } from "./recorder.mjs";
+import { lent, moduleOf } from "./foreign.mjs";
+import { compile, execute, sandbox, write } from "./project.mjs";
 
-// This provider only appends to its own private process-local log.
-// No output or callbacks are needed to observe interleaved cleanup.
+// The native file only appends to a log of its own. No output or callbacks are needed to observe interleaved cleanup.
 export function traced(definitions, names, body, options = {}) {
-    const source = "events.ts";
-    const text = "export declare function note(code: int32): void;\n";
-    const revision = "trace-1";
     const files = {
-        [source]: text,
+        ...moduleOf("events", [{ declaration: "note(code: int32): void", rules: { inputs: [lent] } }]),
         "main.ts": 'import { note } from "./events.js";\n' + definitions,
     };
     const cwd = sandbox(files);
     const worker = options.worker ?? false;
-    const evidence = qualify(cwd, options.recorder ?? `
+    write(cwd, "events.mjs", options.recorder ?? `
         export const log = [];
         export function note(code) { log.push(code); }
-    `, worker);
-    const parameters = [{
-        normalWrite: "None", failureWrite: "None", retained: false,
-        callback: "Never", condition: "None", obligation: null,
-    }];
-    const operations = [{
-        start: 0, parameters, failure: "Never", affinity: "Independent", reentrant: false, obligation: null,
-    }];
-    const bindings = [{
-        source, start: 0, revision, specifier: "../events.mjs", symbol: "note", convention: "Values", evidence,
-    }];
-    const output = compile(files, { ...options, cwd, names, bindings, contracts: [{ source, text, revision, operations }] });
+    `);
+    const output = compile(files, { ...options, cwd, names });
     if (options.reject) return;
     const path = "./out/" + output.manifest.entries[0].module;
     const script = `

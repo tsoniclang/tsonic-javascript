@@ -3,12 +3,12 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { compileClient } from "@tsonic/host/build";
-import { formats } from "../scripts/target-sources.mjs";
+import { target } from "../scripts/target.mjs";
 import { binary, generate, random } from "./output/generate.mjs";
 import { print } from "./output/lower.mjs";
 import { expected, floatValue, parsed, wideValue } from "./output/shape.mjs";
 
-const api = await compileClient("test/output/client.ts", { contracts: [formats()] });
+const api = await compileClient("test/output/client.ts", { contracts: target.contracts });
 const name = wanted => ({ wanted });
 const reference = binding => ({ kind: "reference", binding });
 const integer = magnitude => ({ kind: "integer", negative: false, magnitude });

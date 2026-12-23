@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileClient } from "@tsonic/host/build";
-import { formats } from "../scripts/target-sources.mjs";
+import { target } from "../scripts/target.mjs";
 import { store } from "./project/build.mjs";
 import { apply, choosePlace, conditional, counter, fibonacci, finish, inspect, loop, main, math, nested, projected, release,
     returned, sum } from "./programs/sources.mjs";
@@ -14,7 +14,7 @@ import { apply, choosePlace, conditional, counter, fibonacci, finish, inspect, l
 let api;
 
 before(async () => {
-    api = await compileClient("test/programs/source.ts", { contracts: [formats()], roots: ["src/index.ts"] });
+    api = await compileClient("test/programs/source.ts", { contracts: target.contracts, roots: ["src/index.ts"] });
 });
 
 async function emit(text, { application = false, dependency = null } = {}) {

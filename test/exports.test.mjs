@@ -32,12 +32,19 @@ test("R459: a function can have several exported names", () => {
 
 test("a position that is not an unsigned number of 32 bits is refused in the call that gets it", () => {
     const options = api.createOptions(false);
-    const target = api.providerFunction("./provider.mjs", "run", false), evidence = api.loadingEvidence("a", "b", "c", true, false);
+    api.linkFunction(options, "id", "function", "library", "named", "run");
     for (const wrong of [-1, 1.5, NaN, 2 ** 32, "0", null, undefined]) {
         assert.throws(() => api.selectName(options, wrong, "run"), RangeError);
         assert.throws(() => api.selectEntry(options, wrong), RangeError);
-        assert.throws(() => api.bindExternal(options, wrong, "r", target, evidence), RangeError);
+        assert.throws(() => api.linkValue(options, "union", wrong), RangeError);
     }
+});
+
+test("a link with an unknown word is refused in the call that gets it", () => {
+    const options = api.createOptions(false);
+    assert.throws(() => api.linkFunction(options, "id", "method", "library", "named", "run"), /Unknown form of a link: method/);
+    assert.throws(() => api.linkFunction(options, "id", "function", "library", "star", "run"), /Unknown access of a link: star/);
+    assert.throws(() => api.linkValue(options, "list", 1), /Unknown conversion: list/);
 });
 
 // Both dependencies define a Cell and a read. The binding, the initializer and the
