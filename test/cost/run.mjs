@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { caseNames, readCase, selected } from "../replay/cases.mjs";
 import { outcome } from "../replay/outcome.mjs";
+import { translated } from "../replay/translate.mjs";
 
 const [driver] = process.argv.slice(2);
 if (!driver) throw new Error("Usage: node test/cost/run.mjs DRIVER");
@@ -21,7 +22,7 @@ async function size(folder) {
 
 const groups = [];
 for (const name of selected(await caseNames(), ["cost"])) {
-    const content = await readCase(name);
+    const content = translated(await readCase(name));
     const root = ["loops.ts", "shared.ts", "worker.ts"].find(file => file in content.files);
     if (root === undefined) continue;
     const folder = join(work, name), found = await outcome(content, resolve(driver), folder);

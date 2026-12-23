@@ -56,7 +56,7 @@ test("the settings can name the output for all targets or for one", () => {
     }
     assert.match(refused(folder({ ...program, targets: { js: { project: "a" } } }, files)), /Unknown field targets\.js\.project/);
     assert.match(refused(folder({ ...program, ambient: ["js:globals"] }, files)), /Ambient modules are not supported yet: js:globals/);
-    assert.match(refused(folder({ ...program, native: "{target}/{path}" }, files)), /native files is not supported yet/);
+    assert.match(refused(folder({ ...program, native: "{target}" }, files)), /Wrong field native in /);
     assert.match(refused(folder(program, files), "src/main.ts"), /^Usage: tsonic-js build/);
     assert.match(run(folder(program, files), [driver, "build", "--out", "x"], { status: 1 }).stderr, /^Usage: tsonic-js build/);
 });

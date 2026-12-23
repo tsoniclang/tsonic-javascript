@@ -1,6 +1,6 @@
 # Tsonic for JavaScript
 
-This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to JavaScript modules for Node. It has the command `tsonic-js` and a programming interface. It has no dependencies.
+This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to JavaScript modules for Node. It has the command `tsonic-js` and a programming interface. It depends on `typescript`, which it uses to read the declarations of libraries.
 
 Tsonic is a language with the syntax of TypeScript, fixed-width numbers and ownership. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/README.md) describes it.
 
