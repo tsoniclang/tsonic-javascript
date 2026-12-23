@@ -1,5 +1,5 @@
 import { TextIndex } from "@base/text-index";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 import type { RuntimeFile } from "./catalog.js";
 

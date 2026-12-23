@@ -8,7 +8,7 @@ import { resultOf } from "@core/inputs";
 import { typeAfter } from "../layout/place.js";
 import { UnionShape, ViewShape } from "../layout/shape.js";
 import { compareIdentity, NumericOperation, PlainSubject } from "@types/operators";
-import { is, type mut, type uint32 } from "tsonic/core";
+import { is, type mut, type uint32 } from "@platform/core";
 import { runtimeBounds } from "../runtime/catalog.js";
 import { Reference } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";

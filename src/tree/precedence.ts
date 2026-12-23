@@ -1,4 +1,4 @@
-import type { uint32 } from "tsonic/core";
+import type { uint32 } from "@platform/core";
 
 // Binding strength of JavaScript expressions, from the ECMAScript grammar.
 export const sequenceStrength: uint32 = 1;

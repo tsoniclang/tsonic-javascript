@@ -10,7 +10,7 @@ import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { Inputs, resultOf } from "@core/inputs";
-import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
+import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
 import type { Levels } from "./levels.js";

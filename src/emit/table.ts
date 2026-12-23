@@ -1,7 +1,7 @@
 import { IdList } from "@base/id-list";
 import type { DeliveryId } from "@core/key";
 import type { Program } from "@program/program";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { keyName, releaseName, valueName } from "../layout/view.js";
 import { Binding } from "../tree/binding.js";

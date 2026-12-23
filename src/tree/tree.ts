@@ -1,6 +1,6 @@
 import { Id } from "@base/id";
 import type { IdList } from "@base/id-list";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import type { Binding, Label } from "./binding.js";
 import { Block } from "./block.js";
 import type { Expression, FieldValue } from "./expression.js";

@@ -6,7 +6,7 @@ import type { OperationId } from "@core/operation";
 import type { ReleaseStep, ScopeExit } from "@core/release";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { Id } from "@base/id";
-import { type borrow, type ImplicitlyCopyable, move, type mut, type origins, type uint32 } from "tsonic/core";
+import { type borrow, type ImplicitlyCopyable, move, type mut, type origins, type uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
 import { operatorEqual, operatorGreater } from "../tree/operator.js";
 import { Caught, Finalized, If, Protect, Raise, type Statement, Variable } from "../tree/statement.js";

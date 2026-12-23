@@ -1,6 +1,6 @@
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/program";
-import { type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { emitModule } from "../emit/module.js";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";

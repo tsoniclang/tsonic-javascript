@@ -6,8 +6,7 @@ import type { ClassLayout } from "@core/layout";
 import type { Program } from "@program/program";
 import { type Kind, kindAbsence, kindBoolean, kindString } from "@types/domains";
 import type { Types } from "@types/formation";
-import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { type borrow, Error, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
 
 // What `typeof` or a comparison with `null` can tell about a value.
 class Form implements ImplicitlyCopyable {

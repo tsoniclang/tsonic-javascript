@@ -10,7 +10,7 @@ import type { Slot, SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { Inputs } from "@core/inputs";
-import { type borrow, is, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { written } from "../layout/order.js";
 import { ClassShape } from "../layout/shape.js";

@@ -1,7 +1,7 @@
 import type { TypeId } from "@types/type-rows";
 import { rowAt } from "@platform/list";
 import type { Program } from "@program/program";
-import { is, type uint32 } from "tsonic/core";
+import { is, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { Endless, HoldsLoan, TooLarge } from "../layout/memory.js";
 import { concat } from "../platform/format.js";

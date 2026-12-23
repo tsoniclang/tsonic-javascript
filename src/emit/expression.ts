@@ -1,6 +1,6 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import type { Binding } from "../tree/binding.js";
 import { ArrayBuild, Binary, Create, type Expression, type FieldValue, Invoke, Member, ObjectBuild, Reference, Unary } from "../tree/expression.js";
 import type { Intrinsic } from "../tree/intrinsic.js";

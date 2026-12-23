@@ -10,7 +10,7 @@ import type { Slot } from "@core/slot";
 import { type Library, libraryAtomic, libraryError, libraryMutex, librarySequence, libraryTask, libraryWeak } from "@names/standard";
 import { ArmPart, type Cleanup, type CleanupPart, ElementsPart, FieldPart } from "@core/layout";
 import type { Program } from "@program/program";
-import { type borrow, is, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Bodies } from "./bodies.js";
 import { ResourceShape, type Shapes } from "./shape.js";
 

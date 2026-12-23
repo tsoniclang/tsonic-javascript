@@ -1,5 +1,5 @@
 import type { Program } from "@program/program";
-import { move } from "tsonic/core";
+import { move } from "@platform/core";
 import { Bodies } from "./bodies.js";
 import { FixedTypes } from "./fixed.js";
 import { Loans } from "./loan.js";

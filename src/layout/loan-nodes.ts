@@ -6,7 +6,7 @@ import type { DeliveryKey, InstanceId } from "@core/key";
 import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import { kindCallable } from "@types/domains";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import { type Bodies, SlotSpace } from "./bodies.js";
 
 // Numbers every storage that can hold a loan for change.

@@ -3,8 +3,7 @@ import type { ExternalId, InstanceId, InstanceKey, ModuleConstantId, ModuleConst
 import { appendRow, createList, editRow, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
-import { type borrow, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
 import type { Bindings } from "./bindings.js";
 import { callable, ExportedNames, type Publication } from "./exports.js";

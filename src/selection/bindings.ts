@@ -6,8 +6,7 @@ import { appendRow, createList, type List, rowAt, rowCount } from "@platform/lis
 import { scalarAt, unitLength } from "@platform/strings";
 import type { External } from "@program/boundary";
 import type { Program } from "@program/program";
-import { type ImplicitlyCopyable, move, type owned, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type ImplicitlyCopyable, move, type owned, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { codeProvider, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
 

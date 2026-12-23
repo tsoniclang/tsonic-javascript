@@ -4,8 +4,7 @@ import { ArmStep, type Place, type Step, stepType } from "@core/place";
 import type { Field } from "@core/layout";
 import type { Program } from "@program/program";
 import type { Id } from "@base/id";
-import { is, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, is, type uint32 } from "@platform/core";
 import { ClassShape, type Shapes } from "./shape.js";
 
 export function stepAt(rows: BodyRows, place: Place, position: uint32): Step { return rows.steps.at(rows.pool.at(place.steps, position)); }

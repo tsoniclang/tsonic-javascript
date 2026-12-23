@@ -1,7 +1,7 @@
 import type { Id } from "@base/id";
 import { Uint32Vector } from "@base/uint32-vector";
 import { appendRow, createList, exchangeRow, type List, rowAt } from "@platform/list";
-import type { ImplicitlyCopyable, mut, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, mut, uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 import type { Statement } from "../tree/statement.js";
 

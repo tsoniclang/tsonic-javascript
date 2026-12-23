@@ -3,7 +3,7 @@ import type { InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
 import type { Verified } from "@core/verified";
 import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
-import { type borrow, is, move, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, move, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import type { RuntimeFiles } from "../runtime/files.js";
 import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";

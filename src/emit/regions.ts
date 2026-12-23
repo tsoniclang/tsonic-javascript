@@ -7,7 +7,7 @@ import type { ReleaseListId, ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import type { Verified } from "@core/verified";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
-import { type ImplicitlyCopyable, is, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
 import { type Exits, failure } from "./exits.js";
 import type { Outline, Spot } from "./outline.js";
 

@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 
 // The printer chooses the name. A temporary wants none.
 export class Binding implements ImplicitlyCopyable {

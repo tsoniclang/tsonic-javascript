@@ -1,11 +1,10 @@
 import { Id } from "@base/id";
 import type { ExternalKey } from "@core/key";
-import { invalidRange, isUint32 } from "@platform/core";
+import { type ImplicitlyCopyable, invalidRange, isUint32, move, type mut, type uint32 } from "@platform/core";
 import { appendRow, createList, type List } from "@platform/list";
 import type { Entry, External } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
-import { type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
 import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
     ProviderFunction } from "./selection/bindings.js";

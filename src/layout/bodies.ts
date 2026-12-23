@@ -5,7 +5,7 @@ import type { ClosureId, ClosureKey, InstanceId, InstanceKey } from "@core/key";
 import { isResult, type Slot, type SlotId } from "@core/slot";
 import type { Verified } from "@core/verified";
 import type { Program } from "@program/program";
-import type { borrow, mut, uint32 } from "tsonic/core";
+import type { borrow, mut, uint32 } from "@platform/core";
 
 // All bodies of a program under one number: first the instances, then the closures.
 export class Bodies {

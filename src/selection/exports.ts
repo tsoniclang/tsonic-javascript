@@ -6,8 +6,7 @@ import { appendRow, createList, type List, rowAt, rowCount } from "@platform/lis
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
-import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { codeName, codeRoot, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
 import { type ExportChoice, ExportName, type JavaScriptOptions } from "./options.js";

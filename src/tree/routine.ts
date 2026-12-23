@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Block } from "./block.js";
 import type { Run } from "./run.js";

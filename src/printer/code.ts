@@ -1,7 +1,7 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import { is, type borrow, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import { decimal } from "../platform/format.js";
 import type { Binding, Label } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";

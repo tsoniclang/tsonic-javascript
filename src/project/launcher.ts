@@ -1,7 +1,7 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { appendRow, type List } from "@platform/list";
-import type { mut } from "tsonic/core";
+import type { mut } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { printModule } from "../printer/module.js";
 import { runtimeLaunch } from "../runtime/catalog.js";

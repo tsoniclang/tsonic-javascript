@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import { primaryStrength, unaryStrength } from "./precedence.js";
 
 export class TextLiteral implements ImplicitlyCopyable {

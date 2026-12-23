@@ -5,7 +5,7 @@ import type { DeliveryId, DeliveryKey, InstanceId } from "@core/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
 
 // The names in every interface value: the object or the base of its address, the key, and the function that releases it.

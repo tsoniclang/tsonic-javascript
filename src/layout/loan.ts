@@ -7,7 +7,7 @@ import type { Field } from "@core/layout";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
-import { move, type uint32 } from "tsonic/core";
+import { move, type uint32 } from "@platform/core";
 import type { Bodies } from "./bodies.js";
 import { PlaceLoans } from "./loan-place.js";
 import { LoanScan } from "./loan-scan.js";

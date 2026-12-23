@@ -1,6 +1,6 @@
 import type { Origin } from "@core/origin";
 import type { Program } from "@program/program";
-import type { ImplicitlyCopyable, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 
 class TargetCode implements ImplicitlyCopyable {
     readonly label: string;

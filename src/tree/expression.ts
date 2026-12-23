@@ -1,5 +1,5 @@
 import type { Id } from "@base/id";
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Intrinsic } from "./intrinsic.js";
 import type { FloatLiteral, IntegerLiteral, Keyword, TextLiteral, TruthLiteral, WideLiteral } from "./literal.js";

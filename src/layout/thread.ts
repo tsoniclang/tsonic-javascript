@@ -4,7 +4,7 @@ import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import { libraryAtomic, libraryMutex, libraryShared, libraryWeak } from "@names/standard";
 import type { Program } from "@program/program";
 import type { TypeId, TypeRow } from "@types/type-rows";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
 class Counting implements ImplicitlyCopyable {

@@ -4,7 +4,7 @@ import type { ClosureBuild } from "@core/build";
 import { type PlaceId, TargetStep } from "@core/place";
 import { CaptureSlot, type Slot, type SlotId } from "@core/slot";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { stepAt, storageDepth } from "../layout/place.js";
 import { Binding } from "../tree/binding.js";
 import { Arrow, Element, type Expression, Member } from "../tree/expression.js";

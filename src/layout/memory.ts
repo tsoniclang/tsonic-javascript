@@ -4,7 +4,7 @@ import { type Library, libraryMutex } from "@names/standard";
 import type { Program } from "@program/program";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
 import type { TypeId, TypeRow } from "@types/type-rows";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, ClassShape, formNull, formNumber, formString, FunctionShape, NumberShape, PlainShape, ResourceShape,
     type Shape, type Shapes, UnionShape, width } from "./shape.js";
 

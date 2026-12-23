@@ -7,8 +7,7 @@ import { libraryGuard, librarySequence, libraryShared, libraryTask } from "@name
 import { type Cleanup, FieldPart } from "@core/layout";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
-import { is, move, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { ArrayShape, ClassShape, FunctionShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
 import { runtimeUnlock } from "../runtime/catalog.js";

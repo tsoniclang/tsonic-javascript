@@ -4,7 +4,7 @@ import type { NumericDomain } from "@names/standard";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { floating } from "@types/domains";
-import { type borrow, is, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { armBytes } from "../layout/memory.js";
 import { ArrayShape, ClassShape, formBoolean, formNull, NumberShape, PlainShape, type Shape, UnionShape, wide, width } from "../layout/shape.js";

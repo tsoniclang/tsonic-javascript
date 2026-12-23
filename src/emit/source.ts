@@ -11,7 +11,7 @@ import type { Slot, SlotId } from "@core/slot";
 import type { Verified } from "@core/verified";
 import { Nesting } from "@program/nesting";
 import type { Program } from "@program/program";
-import { type borrow, is, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { temporary } from "../layout/loan-place.js";
 import { Releases } from "./releases.js";

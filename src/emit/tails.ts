@@ -2,7 +2,7 @@ import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { PairIndex } from "@base/pair-index";
 import { Uint32Vector } from "@base/uint32-vector";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import { Finalized, Protect, type Statement, Tail } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import type { Flags } from "./flags.js";

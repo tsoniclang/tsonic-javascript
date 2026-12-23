@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 
 // A file of the runtime, and the one that it imports.
 class RuntimeFile implements ImplicitlyCopyable {

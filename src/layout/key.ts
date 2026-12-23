@@ -1,6 +1,5 @@
 import { TextIndex } from "@base/text-index";
-import type { mut, uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type mut, type uint32 } from "@platform/core";
 
 export const keyUnknown: uint32 = 0;
 export const keyVaries: uint32 = 1;

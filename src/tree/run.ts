@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 
 // Consecutive identities in the pool of one row type.
 export class Run<Row> implements ImplicitlyCopyable {

@@ -8,7 +8,7 @@ import type { OperationId } from "@core/operation";
 import { ByFlag, Either, type Flag, type FlagChange, type FlagId, type ReleaseStep, type ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
 import { Assign, Choice, type Expression } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";

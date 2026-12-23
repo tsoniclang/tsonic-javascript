@@ -1,4 +1,4 @@
-import { move } from "tsonic/core";
+import { move } from "@platform/core";
 import { Exits } from "./exits.js";
 import { Homes } from "./homes.js";
 import { Levels } from "./levels.js";

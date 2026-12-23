@@ -1,6 +1,6 @@
 import type { SlotId } from "@core/slot";
 import { IdList } from "@base/id-list";
-import type { mut } from "tsonic/core";
+import type { mut } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { Binding } from "../tree/binding.js";
 import { ArrayBuild, Assign, Element, type Expression } from "../tree/expression.js";

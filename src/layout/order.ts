@@ -5,7 +5,7 @@ import type { BodyRows } from "@core/body";
 import { Choose, Loop, Protect, Scope } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { is, move, type mut, type uint32 } from "tsonic/core";
+import { is, move, type mut, type uint32 } from "@platform/core";
 
 // Blocks that still have operations. The last one runs next.
 class OpenBlocks {

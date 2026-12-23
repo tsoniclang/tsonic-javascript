@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 
 // A JavaScript global that generated code refers to. No binding may take the root's name.
 class Intrinsic implements ImplicitlyCopyable {

@@ -12,7 +12,7 @@ import type { Operand, PlaceId, Taken } from "@core/place";
 import type { Run } from "@core/run";
 import type { Slot } from "@core/slot";
 import { Borrow, Copy, Move, Pin, type Transfer, Unpin } from "@core/transfer";
-import { is, type mut, type uint32 } from "tsonic/core";
+import { is, type mut, type uint32 } from "@platform/core";
 
 // The constants that one operation reads. What the blocks inside the operation read is not included.
 export class Operands {

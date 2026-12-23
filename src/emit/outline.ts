@@ -5,7 +5,7 @@ import type { Body, BodyRows } from "@core/body";
 import { Choose, Loop, Protect, Scope } from "@core/control";
 import { rootScope, type ScopeId, type ScopeMark } from "@core/marks";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 
 // An operation by its block and its position there.
 export class Spot implements ImplicitlyCopyable {

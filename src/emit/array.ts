@@ -1,8 +1,7 @@
 import type { IdList } from "@base/id-list";
 import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
     type NumericDomain } from "@names/standard";
-import { is, type mut } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, is, type mut } from "@platform/core";
 import { type ArrayShape, formBoolean, formNull, PlainShape, type Shape, UnionShape } from "../layout/shape.js";
 import type { Expression } from "../tree/expression.js";
 import { type Intrinsic, intrinsicArray, intrinsicBigInt64Array, intrinsicBigUint64Array, intrinsicFloat32Array, intrinsicFloat64Array,

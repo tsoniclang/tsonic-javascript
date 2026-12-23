@@ -1,6 +1,6 @@
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
-import { move, type owned, type uint32 } from "tsonic/core";
+import { move, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import type { ExternalBinding, LoadingEvidence } from "../selection/bindings.js";
 import { SourceSite } from "../selection/diagnostic.js";

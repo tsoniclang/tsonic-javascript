@@ -14,7 +14,7 @@ import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
 import { compareIdentity, PlainSubject } from "@types/operators";
-import { is, type mut, type uint32 } from "tsonic/core";
+import { is, type mut, type uint32 } from "@platform/core";
 import type { Bodies } from "./bodies.js";
 import { written } from "./order.js";
 import { stepAt, storageDepth, typeAfter } from "./place.js";

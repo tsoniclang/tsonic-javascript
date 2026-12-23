@@ -3,7 +3,7 @@ import { IdList } from "@base/id-list";
 import type { OperationId } from "@core/operation";
 import type { Slot, SlotId } from "@core/slot";
 import { Borrow, Copy, Move, Pin, type Transfer, Unpin, Write } from "@core/transfer";
-import { is, move, type mut, type owned, type uint32 } from "tsonic/core";
+import { is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { Finalized, Protect, type Statement } from "../tree/statement.js";
 import { keepPlace, lasting } from "./closure.js";
 import type { Frame } from "./frame.js";

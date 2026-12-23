@@ -2,7 +2,7 @@ import type { Id } from "@base/id";
 import { appendRow, createList, type List } from "@platform/list";
 import type { Entry } from "@program/boundary";
 import type { ModuleId } from "@source/project";
-import type { ImplicitlyCopyable, mut } from "tsonic/core";
+import type { ImplicitlyCopyable, mut } from "@platform/core";
 import type { ExternalBinding, Profile } from "./bindings.js";
 
 // The function that a root exports under this name. There must be exactly one.

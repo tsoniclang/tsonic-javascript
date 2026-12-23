@@ -1,4 +1,4 @@
-import { is, type uint32 } from "tsonic/core";
+import { is, type uint32 } from "@platform/core";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, ObjectBuild, Reference,
     Sequence, Unary, YieldValue, type Expression } from "../tree/expression.js";
 import { type Intrinsic } from "../tree/intrinsic.js";

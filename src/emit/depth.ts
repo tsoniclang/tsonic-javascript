@@ -5,7 +5,7 @@ import type { InstanceId } from "@core/key";
 import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
-import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "tsonic/core";
+import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
 import type { Bodies } from "../layout/bodies.js";
 import { blocksOf } from "../layout/order.js";
 

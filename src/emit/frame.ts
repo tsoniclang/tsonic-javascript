@@ -1,8 +1,7 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import { is, type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import type { RuntimeFunction } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";

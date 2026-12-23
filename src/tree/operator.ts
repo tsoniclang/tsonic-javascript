@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import { andStrength, bitAndStrength, bitOrStrength, bitXorStrength, coalesceStrength, equalityStrength, orStrength,
     powerStrength, productStrength, relationStrength, shiftStrength, sumStrength } from "./precedence.js";
 

@@ -3,8 +3,7 @@ import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Wid
 import type { OperationId } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import type { TypeId } from "@types/type-rows";
-import { is, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, ClassShape } from "../layout/shape.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { keywordEmpty } from "../tree/literal.js";
