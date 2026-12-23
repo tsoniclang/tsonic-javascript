@@ -202,8 +202,8 @@ export class LoanScan {
 
     // The node of the result of a body.
     private result(at: LoanBody, body: uint32): uint32 {
-        const slot = at.bodies.code(at.program, body).body.result;
-        return slot === null ? nowhere : this.nodes.slots.at(body, slot);
+        const gives = at.bodies.code(at.program, body).body.result !== null;
+        return gives ? this.nodes.slots.result(at.program, at.bodies, body) : nowhere;
     }
 
     private call(this: mut<LoanScan>, at: LoanBody, call: Call): void {

@@ -16,7 +16,7 @@ Covers `src/layout` and `src/emit`. The tree, the printer, the runtime files and
 | layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
 | layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
 | layout/graph | `Graph`: edges between numbers. `Marks`: a number for each position, which can spread along the edges | what the numbers mean |
-| layout/bodies | one number for each body (instances, then closures) and for each slot | |
+| layout/bodies | one number for each body (instances, then closures), for each slot, and for the result of each body. The result slots of a body have the number of its result. | |
 | layout/order | all operations of a body in written order | control flow |
 | layout/place | the storage of a place, the type after each step | expressions |
 | layout/loan-nodes | one number for each storage that can hold a loan for change | |
@@ -274,7 +274,7 @@ There is no recursion over expressions. The printer does recurse, so an expressi
 - If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
 - `break` and `continue` name a label only if another loop is in between.
 
-**Returns.** If every write of the result slot is followed by the `Leave`, the value is written in the `return`. If a release comes in between, the value gets a name first. The object of a constructor that is one literal ends at the `Leave`, so it is written in the `return` too.
+**Returns.** A body can have several result slots (LLD 08, section 4 of the compiler), and a `ReturnExit` names one. If every write of a result slot is followed by the `Leave`, the value is written in the `return`, and the slot has no variable. If a release comes in between, the value gets a name first. The object of a constructor that is one literal ends at the `Leave`, so it is written in the `return` too.
 
 The construction of an object ends with its `Complete`, or for the object of a constructor with a `Leave` that returns. `Begin`, the writes to its fields and the end become one object literal if
 - the object has a field, and every field is written once, in the order of the class;

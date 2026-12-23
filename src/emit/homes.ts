@@ -1,15 +1,15 @@
 import { Id } from "@base/id";
 import type { Body, BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
+import { Protect } from "@core/control";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { ElementStep, type PlaceId } from "@core/place";
-import { Leave, ReturnExit } from "@core/control";
 import { ByArm, type Continuation, Release, type ScopeExit } from "@core/release";
-import type { Slot, SlotId } from "@core/slot";
+import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { Inputs, resultOf } from "@core/inputs";
-import { type borrow, type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
+import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
 import { Marks } from "../layout/graph.js";
 import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
@@ -46,32 +46,33 @@ function assigned(source: Source, id: PlaceId): SlotId | null {
     return depth === 1 && named !== null ? assigned(source, named) : null;
 }
 
-// Whether every write of the result is followed by the return, and no finalizer runs in between. A literal ends there.
-function returnsAtOnce(code: Verified, outline: Outline, literals: Literals, result: SlotId): boolean {
+// The slots with a write that is not followed by the return of this slot, or with a finalizer in between. A literal ends at
+// the return.
+function delayed(code: Verified, outline: Outline, literals: Literals): Marks {
     const rows: borrow<BodyRows> = code.body.rows;
+    let result = new Marks(rows.slots.count());
     for (let position: uint32 = 0; position < code.facts.continuations.count(); position += 1) {
         const value = code.facts.continuations.at(new Id<Continuation>(position)).value;
-        if (value !== null && value.same(result)) return false;
+        if (value !== null) result.set(value.position, 1);
     }
     for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
         const id = new Id<OperationRow>(position);
         const operation = rows.operations.at(id).operation;
         if (literals.has(id)) {
             const built = builtObject(code.body, operation);
-            if (built === null || built.same(result)) continue;
+            if (built === null || isResult(rows.slots.at(built))) continue;
         }
         const other = resultOf(operation);
-        if (other !== null && other.same(result)) return false;
+        if (other !== null) result.set(other.position, 1);
         if (!is<Write>(operation)) continue;
         const place = rows.places.at(operation.place);
         const root = place.root;
-        if (!is<Id<Slot>>(root) || !root.same(result)) continue;
+        if (!is<Id<Slot>>(root)) continue;
         const next = outline.following(rows, id);
-        if (place.steps.count !== 0 || next === null) return false;
-        const following = rows.operations.at(next).operation;
-        if (!is<Leave>(following) || !is<ReturnExit>(following.exit)) return false;
+        const given = next === null ? null : finished(rows.operations.at(next).operation);
+        if (place.steps.count !== 0 || given === null || !given.same(root)) result.set(root.position, 1);
     }
-    return true;
+    return move(result);
 }
 
 // Finds the home of every slot. An input, the error of a handler and a nested temporary have none.
@@ -86,8 +87,10 @@ export class Homes {
     private starts: Marks;
     private reads: Marks;
     private readonly literals: Literals;
-    // Every write of the result slot is followed by the return.
-    private direct: SlotId | null;
+    // One for a result slot of which every write is followed by the return.
+    private direct: Marks;
+    // One for the error of a handler. The `catch` declares it.
+    private errors: Marks;
 
     constructor(source: Source, outline: Outline, exits: Exits, levels: Levels) {
         const code: borrow<Verified> = source.code;
@@ -99,17 +102,20 @@ export class Homes {
         this.reads = new Marks(slots);
         this.starts = new Marks(slots);
         this.literals = new Literals(source, outline, exits, levels);
-        this.direct = null;
+        this.direct = new Marks(slots);
+        this.errors = new Marks(slots);
         let uses = new Uses(source.releases.lists());
         this.operations(source, levels, uses);
         leaving(source, exits, levels, uses);
         this.releases(source, levels, uses);
         for (let position: uint32 = 0; position < slots; position += 1) if (this.first(code, levels, position)) this.starts.set(position, 1);
-        const result = code.body.result;
-        const direct = result !== null && this.reads.at(result.position) === 0 && returnsAtOnce(code, outline, this.literals, result);
-        this.direct = direct ? result : null;
-        // The return reads it.
-        if (result !== null) this.reads.set(result.position, 1);
+        const late = delayed(code, outline, this.literals);
+        for (let position: uint32 = 0; position < slots; position += 1) {
+            if (!isResult(code.body.rows.slots.at(new Id<Slot>(position)))) continue;
+            if (this.reads.at(position) === 0 && late.at(position) === 0) this.direct.set(position, 1);
+            // The return reads it.
+            this.reads.set(position, 1);
+        }
     }
 
     // Whether the first operation that writes the slot is where the slot is declared.
@@ -129,7 +135,10 @@ export class Homes {
     read(slot: SlotId): boolean { return this.reads.at(slot.position) !== 0; }
 
     // Whether the value is written in the `return` and the slot has no variable.
-    returned(slot: SlotId): boolean { return this.direct !== null && this.direct.same(slot); }
+    returned(slot: SlotId): boolean { return this.direct.at(slot.position) !== 0; }
+
+    // Whether the slot is the error of a handler.
+    caught(slot: SlotId): boolean { return this.errors.at(slot.position) !== 0; }
 
     // Whether an operation writes the slot. An input has its value before.
     written(slot: SlotId): boolean { return this.writes.at(slot.position) !== 0; }
@@ -185,6 +194,8 @@ export class Homes {
             }
             if (object !== null && !is<Write>(operation)) this.write(object, levels, id);
             if (is<ClosureBuild>(operation)) this.captures(source, levels, operation, spot);
+            const handler = is<Protect>(operation) ? operation.handler : null;
+            if (handler !== null) this.errors.set(handler.error.position, 1);
             const result = resultOf(operation);
             if (result !== null && !this.literals.has(id)) this.write(result, levels, id);
             if (is<Write>(operation)) {
@@ -282,7 +293,7 @@ function leaving(source: Source, exits: Exits, levels: Levels, uses: mut<Uses>):
 
 // The object that an operation of a literal builds. `Begin` reads nothing.
 function builtObject(body: Body, operation: Operation): SlotId | null {
-    if (!is<Write>(operation)) return finished(body, operation);
+    if (!is<Write>(operation)) return finished(operation);
     const root = body.rows.places.at(operation.place).root;
     return is<Id<Slot>>(root) ? root : null;
 }

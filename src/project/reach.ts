@@ -172,9 +172,7 @@ export class Reach {
     // A task releases a result that nobody received.
     private outcome(this: mut<Reach>, program: Program, from: ModuleId, code: Verified): void {
         const result = code.body.result;
-        if (result === null) return;
-        const slot = code.body.rows.slots.at(result);
-        if (slot.content.owned()) this.release(program, from, slot.type);
+        if (result !== null && result.content.owned()) this.release(program, from, result.type);
     }
 
     private operation(this: mut<Reach>, program: Program, rows: BodyRows, from: ModuleId, row: OperationRow): void {

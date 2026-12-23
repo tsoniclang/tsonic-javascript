@@ -6,7 +6,7 @@ import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import { type Operand, type Place, type PlaceId, TargetStep } from "@core/place";
-import type { Slot, SlotId } from "@core/slot";
+import { isResult, type Slot, type SlotId } from "@core/slot";
 import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
@@ -97,8 +97,7 @@ export class FixedTypes {
         for (let position: uint32 = 0; position < order.count(); position += 1) {
             const operation = body.rows.operations.at(order.at(position)).operation;
             if (is<Begin>(operation)) {
-                const result = body.result;
-                const kept = shown && result !== null && operation.result.same(result);
+                const kept = shown && isResult(body.rows.slots.at(operation.result));
                 building.set(operation.result.position, kept ? 0 : 1);
             }
             else if (is<Complete>(operation)) building.set(operation.object.position, 0);
@@ -177,9 +176,18 @@ function rootType(program: Program, body: Body, place: Place): TypeId {
     return is<Id<Slot>>(root) ? body.rows.slots.at(root).type : program.rows.moduleConstants.at(root).type;
 }
 
+// The object that a constructor builds, or null in another function.
+function constructed(body: Body): SlotId | null {
+    for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
+        const operation = body.rows.operations.at(new Id<OperationRow>(position)).operation;
+        if (is<Begin>(operation) && isResult(body.rows.slots.at(operation.result))) return operation.result;
+    }
+    return null;
+}
+
 // Whether a constructor copies or lends its object as a whole, so that a later write can be seen from outside.
 function handedOut(body: Body): boolean {
-    const result = body.result;
+    const result = constructed(body);
     if (result === null) return false;
     for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
         const operation = body.rows.operations.at(new Id<OperationRow>(position)).operation;

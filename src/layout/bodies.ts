@@ -1,10 +1,10 @@
 import { Id } from "@base/id";
 import type { Body } from "@core/body";
 import type { ClosureId, ClosureKey, InstanceId, InstanceKey } from "@core/key";
-import type { Slot, SlotId } from "@core/slot";
+import { isResult, type Slot, type SlotId } from "@core/slot";
 import type { Verified } from "@core/verified";
 import type { Program } from "@program/program";
-import type { borrow, uint32 } from "tsonic/core";
+import type { borrow, mut, uint32 } from "tsonic/core";
 import { Marks } from "./graph.js";
 
 // All bodies of a program under one number: first the instances, then the closures.
@@ -26,9 +26,11 @@ export class Bodies {
     }
 }
 
-// One number for each slot of each body.
+// One number for each slot of each body. All result slots of a body have one number, that of its result.
 export class SlotSpace {
     private bases: Marks;
+    // For each number of a result slot one more than that of the result, or zero.
+    private shared: Marks;
     readonly count: uint32;
 
     constructor(program: Program, bodies: Bodies) {
@@ -36,12 +38,33 @@ export class SlotSpace {
         let next: uint32 = 0;
         for (let body: uint32 = 0; body < bodies.count; body += 1) {
             this.bases.set(body, next);
-            next += bodies.code(program, body).body.rows.slots.count();
+            next += bodies.code(program, body).body.rows.slots.count() + 1;
         }
         this.count = next;
+        this.shared = new Marks(next);
+        for (let body: uint32 = 0; body < bodies.count; body += 1) {
+            const base = this.bases.at(body);
+            this.share(bodies.code(program, body).body, base);
+        }
     }
 
-    at(body: uint32, slot: SlotId): uint32 { return this.bases.at(body) + slot.position; }
+    private share(this: mut<SlotSpace>, body: Body, base: uint32): void {
+        const count = body.rows.slots.count();
+        for (let position: uint32 = 0; position < count; position += 1) {
+            if (isResult(body.rows.slots.at(new Id<Slot>(position)))) this.shared.set(base + position, base + count + 1);
+        }
+    }
+
+    at(body: uint32, slot: SlotId): uint32 {
+        const own = this.bases.at(body) + slot.position;
+        const result = this.shared.at(own);
+        return result === 0 ? own : result - 1;
+    }
+
+    // The number of what the body gives.
+    result(program: Program, bodies: Bodies, body: uint32): uint32 {
+        return this.bases.at(body) + bodies.code(program, body).body.rows.slots.count();
+    }
 
     // The slot at a position of the inputs or captures of a body.
     listed(program: Program, bodies: Bodies, body: uint32, capture: boolean, position: uint32): uint32 {

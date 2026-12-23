@@ -91,6 +91,7 @@ This is the complete list of the files in `src`. There is one backend and no pat
         place.ts              places and addresses
         plan.ts               what is known about a body before it is written
         regions.ts            which operations of a scope a `try` contains
+        releases.ts           the lists of releases of a body, without the releases that do nothing
         exits.ts              the exits of each operation, and which releases can fail
         cases.ts              the different lists of a region, and their numbers
         release.ts            a list of releases as statements

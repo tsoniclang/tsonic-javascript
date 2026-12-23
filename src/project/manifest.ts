@@ -64,8 +64,8 @@ export class JavaScriptBinding {
 }
 
 // A caller outside the program passes base and key for a loan with an address.
-function passing(layout: Layout, body: uint32, slot: Id<Slot>, loan: boolean): string {
-    return loan && layout.loans.addressed(layout.loans.slot(body, slot)) ? "Location" : "Direct";
+function passing(layout: Layout, node: uint32, loan: boolean): string {
+    return loan && layout.loans.addressed(node) ? "Location" : "Direct";
 }
 
 function describe(program: Program, layout: Layout, links: Links, row: Publication): JavaScriptExport {
@@ -76,12 +76,10 @@ function describe(program: Program, layout: Layout, links: Links, row: Publicati
     for (let position: uint32 = 0; position < count; position += 1) {
         const input = program.rows.inputs.at(program.rows.pool.at(instance.signature.inputs, position));
         const slot = instance.code.body.rows.pool.at(instance.code.body.inputs, position);
-        appendRow(parameters, passing(layout, body, slot, input.content.mutable()));
+        appendRow(parameters, passing(layout, layout.loans.slot(body, slot), input.content.mutable()));
     }
-    const slot = instance.code.body.result;
-    const loan = instance.signature.content.mutable();
-    if (loan && slot === null) throw new Error("A returned loan without a slot");
-    const result = slot === null ? "Direct" : passing(layout, body, slot, loan);
+    const given = layout.loans.result(program, layout.bodies, body);
+    const result = passing(layout, given, instance.signature.content.mutable());
     return new JavaScriptExport(links.modules.path(row.module), row.name, move(parameters), result);
 }
 
