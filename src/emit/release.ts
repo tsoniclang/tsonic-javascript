@@ -179,7 +179,7 @@ function releaseClass(link: mut<Link>, program: Program, layout: Layout, type: T
             object = link.tree.expressions.add(new Element(box, zero));
         } else inputs.append(value);
         const call = invoke(link.tree, callee, inputs);
-        chain.add(link.tree, new Evaluate(call), false);
+        chain.add(link.tree, new Evaluate(call), layout.releasing.hookThrows(type));
     }
     for (let position: uint32 = 0; position < cleanup.parts.count; position += 1) {
         const part = program.rows.parts.at(program.rows.pool.at(cleanup.parts, position));
