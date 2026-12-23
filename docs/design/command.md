@@ -106,7 +106,7 @@ For `render.ts` the native file is `render.mjs` beside it, or in the place that 
 
 **The exports.** For each function that the program can reach, `exported` reads the native file as text and takes the names that it exports from the parser of TypeScript. It does not run the file. If the file or the export is missing, the command ends with `JS_PROVIDER` at the declaration. A file with `export *` can have more names than its text shows, so a missing name is left to Node there.
 
-**The import** (B9 in part 13). The output refers to the file in place. `pathTo` and `named` in `reader.mjs` make the text:
+**The import** (B9 in part 13). The output refers to the file in place. `pathTo` and `named` in `reader.mjs` make the text, and `planned` for the file of this package that its own first build has not put in its place yet:
 
 | File | Import |
 | --- | --- |

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 
 // What a user gets: packages from `npm pack`, installed without network. The folders are outside of this repository, so
-// nothing is found in a folder above them.
+// nothing is found in a folder above them. This package is built from its sources in a new folder, without an older `dist`.
 const work = mkdtempSync(join(tmpdir(), "tsonic-install-")), packs = join(work, "packs"), sources = join(work, "sources");
 after(() => rmSync(work, { recursive: true }));
 
@@ -40,7 +40,12 @@ const modules = resolve("node_modules"), specifiers = at => new Set(JSON.parse(r
 let command, counting, needed;
 before(() => {
     mkdirSync(packs);
-    command = pack(resolve("."));
+    const fresh = join(sources, "tsonic-js");
+    for (const name of ["LICENSE", "README.md", "package.json", "bin", "command", "compiler", "examples", "libraries", "runtime", "scripts", "src"]) cpSync(name, join(fresh, name), { recursive: true });
+    symlinkSync(modules, join(fresh, "node_modules"));
+    assert.ok(!existsSync(join(fresh, "dist")) && !existsSync(join(fresh, ".temp")));
+    npm(fresh, "run", "build");
+    command = pack(fresh);
     needed = ["@tsonic/node-js", "typescript", "@types/node", "undici-types"].map(name => pack(join(modules, name)));
     write(join(sources, "count"), {
         "package.json": { name: "acme-count", version: "1.0.0", type: "module", files: ["src", "tsonic.json"] }, "tsonic.json": { name: "count", targets: ["js"] },

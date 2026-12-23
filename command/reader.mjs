@@ -68,10 +68,16 @@ function present(folder) {
     return folder;
 }
 
-// How a module in `folder` imports a file by its path.
-export function pathTo(folder, path) {
-    const there = present(folder), url = urlOf(relative(join(realpathSync(there), relative(there, folder)), realpathSync(path)));
+// The import of a path from a module in `folder`. Nothing has to be there yet, and links are not followed.
+export function planned(folder, path) {
+    const url = urlOf(relative(folder, path));
     return url.startsWith("../") ? url : "./" + url;
+}
+
+// How a module in `folder` imports a file by its path. The file is there, and both paths are the real ones.
+export function pathTo(folder, path) {
+    const there = present(folder);
+    return planned(join(realpathSync(there), relative(there, folder)), realpathSync(path));
 }
 
 const lookup = `import { readFileSync } from "node:fs";
