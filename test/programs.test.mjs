@@ -1,3 +1,4 @@
+import { constantPrograms } from "./programs/constants.mjs";
 import { collectionPrograms } from "./programs/collections.mjs";
 import { genericPrograms } from "./programs/generics.mjs";
 import assert from "node:assert/strict";
@@ -125,3 +126,4 @@ test("a condition releases its temporary before branching and a discarded place 
 
 collectionPrograms(library);
 genericPrograms(library);
+constantPrograms(library);
