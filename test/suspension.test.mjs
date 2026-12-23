@@ -153,3 +153,78 @@ test("a moved closure carries transferable state in a task frame until delivery 
         events(9);
     `);
 });
+
+test("generator close unwinds only entered scopes, in order, at every yield", () => {
+    traced(tokens + `
+        export function* rows(n: owned<int32>): Sequence<int32> {
+            const outer = new Token(90);
+            try {
+                for (let i: int32 = 0; i < n; i += 1) {
+                    const inner = new Token(20 + i);
+                    try {
+                        note(i);
+                        yield i * i;
+                    } finally { note(10 + i); }
+                }
+            } finally { note(80); }
+        }
+    `, ["rows"], `
+        for (let n = 0; n <= 8; n++) {
+            for (let stop = 0; stop <= n; stop++) {
+                const rows = api.rows(n);
+                events();
+                for (let i = 0; i < stop; i++) {
+                    assert.deepEqual(rows.next(), {done: false, value: i * i});
+                    if (i === 0) events(0);
+                    else events(9 + i, 19 + i, i);
+                }
+                if (stop === n) assert.equal(rows.next().done, true);
+                rows.return();
+                rows.return();
+                assert.equal(rows.next().done, true);
+                if (stop > 0) events(9 + stop, 19 + stop, 80, 90);
+                else if (n === 0) events(80, 90);
+                else events();
+            }
+        }
+    `);
+});
+
+test("an awaited failure unwinds the current iteration and every enclosing scope once", () => {
+    traced(tokens + `
+        async function quotient(divisor: owned<int32>): Task<int32> { return 12 / divisor; }
+        export async function sum(n: owned<int32>, fail: owned<int32>): Task<int32> {
+            const outer = new Token(90);
+            let total: int32 = 0;
+            try {
+                for (let i: int32 = 0; i < n; i += 1) {
+                    const inner = new Token(20 + i);
+                    try {
+                        note(i);
+                        const value = await quotient(i === fail ? 0 : 2);
+                        total += value;
+                    } finally { note(10 + i); }
+                }
+                return total;
+            } finally { note(80); }
+        }
+    `, ["sum"], `
+        for (let n = 0; n <= 8; n++) {
+            for (let fail = 0; fail <= n; fail++) {
+                const task = api.sum(n, fail);
+                const result = await new Promise(receive => task.take(receive));
+                assert.equal(result.ok, fail === n);
+                if (result.ok) assert.equal(result.value, 6 * n);
+                else {
+                    assert.equal(result.value.category, "ZeroDivisor");
+                    assert.equal(result.value.operation, "Divide");
+                }
+                task.close();
+                task.close();
+                const entered = Math.min(n, fail + 1);
+                const trace = Array.from({ length: entered }, (_, i) => [i, i + 10, i + 20]);
+                events(...trace.flat(), 80, 90);
+            }
+        }
+    `);
+});

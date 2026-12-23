@@ -428,6 +428,15 @@ JS_ROOT and JS_NAME in `exports` (R458, R459), JS_PROVIDER for bindings in `bind
 10. **Comparison with 0.2.0.** The same programs with the released compiler, recorded once. [comparison.md](comparison.md) describes the corpus, the tool and the rule behind each older test.
 11. **Size and speed.** `test/cost.test.mjs` runs the loops of [test/cost](../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 
+The tests of whole programs include these observations in the same files as their shorter examples.
+
+| Test | What it checks |
+| --- | --- |
+| `test/numeric.test.mjs` | Each ordered pair of signed bytes and each pair of unsigned bytes goes through five live operations. Exact integers give the result or the expected fault. |
+| `test/sharing.test.mjs` | A module constant crossing a method call obeys the same sharing rules as a direct return. |
+| `test/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
+| `test/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
+
 ## 8. Open, and differences from 0.2.0
 
 1. There are no source maps. A statement could carry the position it came from.

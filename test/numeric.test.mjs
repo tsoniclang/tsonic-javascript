@@ -142,3 +142,37 @@ test("binary32 rounds once per operation, including uint64 conversion at a doubl
         assert.equal(api.lower(nan), false);
     `);
 });
+
+// Pass each operand through an exported parameter so no pair can be folded at compile time.
+// Every mathematical result is exact in the reference domain before reduction to a byte.
+for (const type of ["int8", "uint8"]) {
+    test(type + " arithmetic on all 65,536 ordered pairs", () => {
+        const output = compile({ "main.ts": `
+            export function add(x: ${type}, y: ${type}): ${type} { return x + y; }
+            export function sub(x: ${type}, y: ${type}): ${type} { return x - y; }
+            export function mul(x: ${type}, y: ${type}): ${type} { return x * y; }
+            export function div(x: ${type}, y: ${type}): ${type} { return x / y; }
+            export function rem(x: ${type}, y: ${type}): ${type} { return x % y; }
+        ` }, { names: ["add", "sub", "mul", "div", "rem"] });
+        exercise(output, `
+            const min = ${type === "int8" ? -128 : 0};
+            const byte = n => Number((n - BigInt(min) + 65536n) % 256n) + min;
+            for (let a = min; a < min + 256; a++) {
+                for (let b = min; b < min + 256; b++) {
+                    const x = BigInt(a), y = BigInt(b);
+                    const args = "(" + a + ", " + b + ")";
+                    assert.equal(api.add(a, b), byte(x + y), "add" + args);
+                    assert.equal(api.sub(a, b), byte(x - y), "sub" + args);
+                    assert.equal(api.mul(a, b), byte(x * y), "mul" + args);
+                    if (b === 0) {
+                        assert.throws(() => api.div(a, b), { category: "ZeroDivisor", operation: "Divide" }, args);
+                        assert.throws(() => api.rem(a, b), { category: "ZeroDivisor", operation: "Remainder" }, args);
+                    } else {
+                        assert.equal(api.div(a, b), byte(x / y), "div" + args);
+                        assert.equal(api.rem(a, b), Number(x % y), "rem" + args);
+                    }
+                }
+            }
+        `);
+    });
+}

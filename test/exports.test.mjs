@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as api from "../dist/index.js";
-import { compile, exercise } from "./support/project.mjs";
+import { compile, exercise, inert } from "./support/project.mjs";
 
 const run = "export function run(): int32 { return 1; }";
 
@@ -39,3 +39,51 @@ test("a position that is not an unsigned number of 32 bits is refused in the cal
         assert.throws(() => api.bindExternal(options, wrong, "r", target, evidence), RangeError);
     }
 });
+
+// Both dependencies define a Cell and a read. The binding, the initializer and the
+// mutable receiver must all belong to the selected module.
+function counter(factor) {
+    return `
+        class Cell {
+            value: int32;
+            constructor(n: int32) { this.value = n; }
+            advance(this: mut<Cell>): void { this.value += ${factor}; }
+        }
+        export function read(n: int32): int32 {
+            let cell = new Cell(n * ${factor});
+            cell.advance();
+            return cell.value;
+        }
+    `;
+}
+
+const label = 'a "quoted" line\nλ🌍\\end';
+const root = `
+    import { read as low } from "./low.js";
+    import { read as high } from "./high.js";
+    export function pair(n: int32): int32 { return high(n) * 100 + low(n); }
+    export function text(): string { return ${JSON.stringify(label)}; }
+    export { pair as other };
+`;
+
+for (const reverse of [false, true]) {
+    for (const names of [["pair"], ["text", "other"], ["other", "pair", "text"]]) {
+        test("publication with " + names.join(", ") + " and reverse=" + reverse, () => {
+            const files = [["low.ts", counter(2)], ["high.ts", counter(7)]];
+            const output = compile({
+                "main.ts": root,
+                ...Object.fromEntries(reverse ? files.reverse() : files),
+            }, { names });
+            assert.deepEqual(output.manifest.entries.map(e => e.name).sort(), [...names].sort());
+            inert(output);
+            exercise(output, `
+                for (const name of ${JSON.stringify(names)}) {
+                    if (name === "text") assert.equal(api.text(), ${JSON.stringify(label)});
+                    else {
+                        for (let n = -8; n <= 8; n++) assert.equal(api[name](n), 702 * (n + 1));
+                    }
+                }
+            `);
+        });
+    }
+}
