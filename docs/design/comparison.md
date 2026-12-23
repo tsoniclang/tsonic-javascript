@@ -104,7 +104,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 
 | Entry | Reason | Shown by |
 | --- | --- | --- |
-| Record types and object literals, `has`, `switch` over a union | They are new forms of the language. | the case groups `records` and `patterns`; the rule for the forms in `test/cases/forms.mjs` of the frontend |
+| Record types and object literals, `has`, `switch` over a union | They are new forms of the language. | the case groups `records` and `unions/switch`; the rule for the forms in `test/cases/forms.mjs` of the frontend |
 | An import that no module of the program and no library answers is LINK07 | A library is found by its name and not by a file, so the finding says why the name has no answer. | the case group `modules/modules` |
 | `...` is one token | The reader takes the longest token, as for every other sign. | the case group `functions/parameters` |
 | After an error in the head of a declaration | A finding that only follows from a broken name does not help. | the case group `modules/names` |
