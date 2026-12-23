@@ -98,7 +98,8 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         closed.ts             the program and the answers about its types
         convert.ts            a value on its way into a library or out of it
         helper.ts             functions for one type
-        homes.ts              where each slot is declared
+        handler.ts            the `try` of a scope with its handler, and releases in place
+        homes.ts              which variable a slot has, and where it is declared
         levels.ts             blocks and `try` blocks as one tree
         library.ts            a function of a library, and an object of plain data
         link.ts               bindings for what a module refers to
@@ -108,6 +109,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         memory.ts             load and store in shared memory
         module.ts             one output module
         number.ts             arithmetic, comparison, conversion
+        part.ts               a complete block with the values that it ends with
         place.ts              places and addresses
         plan.ts               what is known about a body before it is written
         regions.ts            which operations of a scope a `try` contains
@@ -116,7 +118,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         cases.ts              the different lists of a region, and their numbers
         release.ts            a list of releases as statements
         result.ts             the way from an operation to the slot of its result
-        scope.ts              releases on each way out
+        scope.ts              which releases belong to each way out, and the numbers that say it
         shared.ts             the operations of `Shared` and `Weak`
         source.ts             the body that is translated and the answers about it
         storage.ts            where the slots of a body are
@@ -126,6 +128,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         text.ts               the operations of a text and of a position
         transfer.ts           moves, copies, loans, stores
         union.ts              which arm is active, and a value in a wider union
+        variable.ts           the declarations before an operation or a `try`
         view.ts               interface values
       project/                from modules to files
         emission.ts           the order of the steps, and the result
@@ -153,7 +156,7 @@ The folders have one order, and a folder imports only from earlier ones. No file
 | emit | `Program` |
 | project | `Program` |
 
-`Program` stands for the folders `program` and `core`, and for what their rows refer to: `types`, `names/standard`, `source/project`, `source/external`, `source/facts` and `syntax/operators`. `base` and `platform` come with it. `index.ts` is after all folders. `test/structure.test.mjs` checks the order, the circles, the length and the inputs of functions, and that nothing is declared without a use. It gets the rules from the frontend, so another backend uses the same ones.
+`Program` stands for the folders `program` and `core`, and for what their rows refer to: `types`, `names/standard`, `source/project`, `source/external`, `source/facts` and `syntax/operators`. `base` and `platform` come with it. `index.ts` is after all folders. `test/structure.test.mjs` checks the order, the circles, the length and the inputs of functions, and that nothing is declared without a use. It gets the rules from the frontend, so another backend uses the same ones. No file has more than 600 lines, also none of the tests; 500 are preferred. A file is split where it has two subjects.
 
 `tree` and `printer` do not know the language Tsonic. They could print any JavaScript that the tree can express.
 

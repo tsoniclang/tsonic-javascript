@@ -251,6 +251,18 @@ test("what plain data and a slice cannot say is refused with its reason", () => 
     refused('import { Note } from "shapes"; export function main(): void { let value = new Note("a"); value.tags = null; }', /not supported yet/);
 });
 
+test("a text and bytes mean their own part of a union, also if another part takes any list", () => {
+    const list = "string | Uint8Array | Iterable<string | Uint8Array>", types = `export declare function write(data: ${list}): string;
+        export declare function either(data: ${list}): string; export declare function either(data: string[]): number;`;
+    const sample = { types, code: "export const write = data => typeof data === \"string\" ? data : Buffer.from(data).toString(); export const either = write;" };
+    const refused = (source, reject) => built({ sample }, 'import { either, write } from "sample"; export function main(): void { ' + source + " }", null, { reject });
+    exercise(built({ sample }, `import { either, write } from "sample"; export function text(): string { return write("a") + either("b"); }
+        export function bytes(): string { const data = "c".toBytes(); return write(data); }`, ["text", "bytes"]), 'assert.deepEqual([api.text(), api.bytes()], ["ab", "c"]);');
+    refused('const list: string[] = ["a"]; write(list);', /LINK10|CALL0\d/);
+    // The second signature is not the one that TypeScript takes.
+    refused('const list: string[] = ["a"]; either(list);', /LINK10 "either"/);
+});
+
 // A-447. Functions of a program cannot be given to a library yet, so only the choice of the signature is tested.
 test("a function that never returns selects its own signature", () => {
     const never = "export declare function invoke(run: () => never): never;", other = "export declare function invoke(run: () => void): void;";

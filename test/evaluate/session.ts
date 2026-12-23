@@ -18,7 +18,7 @@ import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic
 import { Error } from "tsonic/resources";
 import type { Types } from "@types/formation";
 import type { TypeId } from "@types/type-rows";
-import type { Builder } from "../program/client.js";
+import type { Builder } from "../program/build.js";
 
 // The rows of the test program. Everything is ready.
 class Rows implements Source, ConstantRows {

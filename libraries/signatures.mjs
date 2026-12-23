@@ -89,6 +89,14 @@ const known = item => item.types.length === 0 ? onlyNull : { text: item.text, ki
 const withNull = row => row.empty === null || row.forms.length > 0 ? row : { ...row, forms: [{ types: [], values: null, absent: absentOf(row) }] };
 const absentOf = row => row.empty === "undefined" ? "undefined" : "null";
 
+// The parts of a union without a form. A value that has a form in this signature is passed in it, so it means none of them.
+// `last` says that no later signature takes this number of inputs.
+const whole = { text: "text", number: "number", truth: "truth", bytes: "list", list: "list" };
+function apart({ forms, others }, last) {
+    const taken = new Set(forms.filter(form => form.values === null).map(form => whole[form.kind]).filter(kind => kind !== "list" || last));
+    return others.map(other => other.kinds === undefined ? other : { ...other, kinds: other.kinds.filter(kind => !taken.has(kind)) });
+}
+
 // The inputs of a second candidate that the first one with the same types does not receive, or null if it receives all or
 // refuses the others itself.
 function beyond(first, inputs) {
@@ -110,9 +118,10 @@ export function calls(forms, signatures, at, receiver) {
         if (row.at(-1)?.open) { leave("the number of inputs in " + row.at(-1).name + " is not known", null); continue; }
         for (let count = needed; count <= last; count += 1) {
             const used = Array.from({ length: count }, (_, index) => place(row, index));
+            const final = !rows.slice(number + 1).some(other => takes(other.places, count));
             const generics = at.generics.ofSignature(checker, signature, used.map(item => item.type));
             const given = used.map((item, index) => {
-                const row = forms.give(item.type, { ...inner(item.name), generics });
+                const made = forms.give(item.type, { ...inner(item.name), generics }), row = { ...made, others: apart(made, final) };
                 return index < needed ? withNull(required(row)) : row.empty === "undefined" && row.others.length > 0 ? row : withNull(row);
             });
             const result = forms.take(signature.getReturnType(), { ...inner("result"), generics });

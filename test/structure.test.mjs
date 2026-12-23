@@ -19,7 +19,7 @@ const backend = {
     choices: new Map([
         ["BinaryOperator", "tree/operator.ts"], ["UnaryOperator", "tree/operator.ts"],
         ["Keyword", "tree/literal.ts"], ["RuntimeFile", "runtime/catalog.ts"], ["Form", "layout/shape.ts"], ["Counting", "layout/thread.ts"],
-        ["Profile", "selection/options.ts"], ["LinkForm", "selection/library.ts"], ["LinkAccess", "selection/library.ts"], ["ConversionForm", "selection/library.ts"], ["TargetCode", "selection/diagnostic.ts"],
+        ["Profile", "selection/options.ts"], ["LinkForm", "selection/library.ts"], ["LinkAccess", "selection/library.ts"], ["ConversionForm", "selection/conversion.ts"], ["TargetCode", "selection/diagnostic.ts"],
         ["TryForm", "emit/regions.ts"], ["StepWork", "emit/releases.ts"],
     ]),
 };
@@ -40,6 +40,17 @@ test("the rules refuse a later folder and a stage of the frontend that a program
         ["tree/a.ts", "@core/body"], ["emit/a.ts", "@typing/check"], ["emit/a.ts", "@names/scopes"]]) {
         assert.throws(() => inspect(backend, file, from(path)), /imports/);
     }
+});
+
+test("no file has more than 600 lines", async () => {
+    const found = [];
+    for (const folder of ["src", "cli", "libraries", "scripts", "test"]) {
+        for (const path of await readdir(folder, { recursive: true })) {
+            if (!/\.(ts|js|mjs)$/.test(path) || path.includes("node_modules")) continue;
+            if ((await readFile(folder + "/" + path, "utf8")).split("\n").length > 601) found.push(folder + "/" + path);
+        }
+    }
+    assert.deepEqual(found, []);
 });
 
 test("the files of src are the ones in the design", async () => {

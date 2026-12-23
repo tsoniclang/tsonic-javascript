@@ -17,7 +17,9 @@ import { Binding } from "../../src/tree/binding.js";
 import { Export, FunctionItem } from "../../src/tree/module.js";
 import { plainRoutine, Routine } from "../../src/tree/routine.js";
 import { Return } from "../../src/tree/statement.js";
-import { createBuilder, createDraft, domain, instance, nothing, operator, program } from "./client.js";
+import { createBuilder, domain, instance, nothing } from "./build.js";
+import { createDraft, operator } from "./body.js";
+import { program } from "./client.js";
 import { connect } from "./links.js";
 
 // A program without content. The functions of the test are added to its module.

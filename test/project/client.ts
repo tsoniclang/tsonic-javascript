@@ -39,7 +39,8 @@ import { emitJavaScript, type ExternalSite, externals } from "../../src/index.js
 import type { JavaScriptEmission } from "../../src/project/emission.js";
 import type { JavaScriptOptions } from "../../src/selection/options.js";
 import { absence, array, Builder, callable, changed, cleanup, declared, delivery, field, fieldPart, filled, layoutOf, member, mutex, nothing, numeric,
-    plainFacts, record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
+    record, shared, text, typeItem, union, view, wholeNumber } from "../program/build.js";
+import { plainFacts } from "../program/body.js";
 
 // A program with several modules, written from plain numbers. Every operation and declaration has a node of its own.
 class Project {
