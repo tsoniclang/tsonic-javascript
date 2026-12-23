@@ -145,6 +145,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Calling a name that is no function | The name has to change. The type arguments follow from it. | case `syntax/names:call-of-name-3` of the frontend |
 | Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish-edges:generic-first-1` of the frontend |
 | If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/order:width-from-constant-2` of the frontend |
+| A loan that is made from the payload | What is not there cannot be lent, so nothing can change under the loan. | the group `loans/absent-arms` of the frontend |
 
 The last entry of the list says that any other difference is a defect.
 

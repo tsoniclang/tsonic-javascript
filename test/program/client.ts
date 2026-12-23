@@ -347,7 +347,8 @@ export function copies(draft: mut<Draft>, result: uint32, source: uint32): void 
     add(draft, new Copy(slotAt(result), placeAt(source), false));
 }
 export function lends(draft: mut<Draft>, result: uint32, source: uint32, mode: uint32): void {
-    add(draft, new Borrow(slotAt(result), placeAt(source), passing(mode)));
+    const view = draft.code.places.at(placeAt(source)).type;
+    add(draft, new Borrow(slotAt(result), placeAt(source), passing(mode), view));
 }
 export function writes(draft: mut<Draft>, destination: uint32, value: uint32): void {
     add(draft, new Write(placeAt(destination), slotAt(value)));
