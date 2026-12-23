@@ -2,6 +2,7 @@ import ts from "typescript";
 import { nullable } from "./forms.mjs";
 import { mentions } from "./generics.mjs";
 import { fewest, placesOf, unfit } from "./inputs.mjs";
+import { withoutNames } from "./origins.mjs";
 
 // The most inputs that are described for `...rest`, and the most forms of one number of inputs.
 const most = 8, limit = 64;
@@ -84,7 +85,8 @@ function ordered(checker, signatures) {
 
 // What an input can be, for a signature that is left out.
 const onlyNull = { kinds: ["null"], native: "null" };
-const known = item => item.types.length === 0 ? onlyNull : { text: item.text, kind: item.kind, values: item.values };
+// Who owns the value does not matter for a call that is refused, and a type of its own cannot say it.
+const known = item => item.types.length === 0 ? onlyNull : { text: item.held ?? item.text, kind: item.kind, values: item.values };
 // An input that can be `null` and has no form keeps `null` as a choice, because an earlier signature can receive it.
 const withNull = row => row.empty === null || row.forms.length > 0 ? row : { ...row, forms: [{ types: [], values: null, absent: absentOf(row) }] };
 const absentOf = row => row.empty === "undefined" ? "undefined" : "null";
@@ -150,7 +152,7 @@ export function calls(forms, signatures, at, receiver) {
             }
             const bare = left.findIndex(item => item.types.length === 0);
             if (bare !== -1) { leave("the input " + place(row, bare).name + " can be null", left.map(item => [known(item)])); return; }
-            const key = left.map(item => item.text).join(", "), first = made.get(key), others = first === undefined ? left.map(item => [known(item)]) : beyond(first.inputs, left);
+            const key = left.map(item => withoutNames(item.text)).join(", "), first = made.get(key), others = first === undefined ? left.map(item => [known(item)]) : beyond(first.inputs, left);
             if (others === null) return;
             if (result.text === null) { leave("the result is " + result.reason, others); return; }
             if (first !== undefined) { leave("another signature has the same inputs in Tsonic", others); return; }

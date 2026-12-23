@@ -73,7 +73,10 @@ class Description {
         const exported = this.program.exportsOf(library), row = this.#module(this.homes.ofLibrary(library));
         row.libraries.push(library);
         // Several packages of a program can ask for the same module.
-        for (const name of new Set(names).difference(row.asked)) this.#export(row, library, exported.get(name), name);
+        for (const name of new Set(names).difference(row.asked)) {
+            if (exported === null) this.#omit(row, null, name, null, "the module has no types");
+            else this.#export(row, library, exported.get(name), name);
+        }
         for (const name of names) row.asked.add(name);
     }
 
@@ -89,7 +92,7 @@ class Description {
         }
         const type = this.checker.getTypeOfSymbol(symbol), made = type.getConstructSignatures(), signatures = type.getCallSignatures();
         if (made.length > 0) {
-            if (symbol.flags & S.Interface) return;
+            if (symbol.flags & (S.Interface | S.TypeAlias)) return;
             const result = made[0].getReturnType().symbol;
             if (result?.name === name && result.flags & (S.Class | S.Interface)) return this.#type(row, result, access, name, at, leave, type);
             return this.#calls(row, null, name, made, "new", access, at, null);
@@ -109,8 +112,10 @@ class Description {
         }
         const text = this.#declared(type, { ...at, generics: Generics.ofClass(this.checker, type) });
         if (text === null) return leave("a type without a form: " + this.forms.native(type));
-        this.#need(text);
         const own = this.homes.byKey.get(marks(text)[0]);
+        // The name of a list or of bytes has no class.
+        if (own === undefined || !text.replace(/^owned</, "").startsWith(mark(own))) return leave("a type without a class of its own: " + this.forms.native(type));
+        this.#need(text);
         if (own.home !== row.home || own.name !== name) row.passes.push({ name, id: own.key });
         if (own.handle !== true) return;
         const whole = value ?? (symbol.flags & S.Value ? this.checker.getTypeOfSymbol(symbol) : null);
@@ -135,7 +140,9 @@ class Description {
 
     // The texts of the inputs still have the keys of types here, so the id does not depend on the names in a module.
     #omit(row, owner, name, inputs, reason) {
-        row.omitted.push({ id: digest(row.home.key, owner?.key ?? null, name, "omitted", inputs, reason), owner: owner?.key ?? null, name, inputs, reason });
+        const id = digest(row.home.key, owner?.key ?? null, name, "omitted", inputs, reason);
+        // A method and a static method of one name can be left out with the same inputs and the same reason.
+        if (!row.omitted.some(item => item.id === id)) row.omitted.push({ id, owner: owner?.key ?? null, name, inputs, reason });
     }
 
     // One callable declaration with its facts and its link.
@@ -148,7 +155,7 @@ class Description {
         const open = call.open.length === 0 ? "" : "<" + call.open.join(", ") + ">";
         const head = kind === "new" && owner !== null ? "constructor" : (kind === "static" ? "static " : owner === null ? "export declare function " : "") + name + open;
         this.#add(row, owner, { id, name, native: name, open: call.open, result: { text: result.text }, text: head + text + (kind === "new" && owner !== null ? "" : ": " + own) + ";",
-            inputs: call.inputs.map(item => ({ text: item.text, kind: item.kind, values: item.values ?? null })) });
+            inputs: call.inputs.map(item => ({ text: item.held ?? item.text, kind: item.kind, values: item.values ?? null })) });
         const { facts } = row;
         facts.push(...operation(id, "program"));
         if (result.text === "never") facts.push(["stateFact", id, "whole", 0, "ends", "no"]);
@@ -244,7 +251,8 @@ class Description {
             }
         }
         for (const item of checker.getPropertiesOfType(type.type)) {
-            if (!this.spelled.has(item.name) || !isName(item.name) || hidden(item)) continue;
+            // The `constructor` of an object is not the constructor of a class.
+            if (!this.spelled.has(item.name) || !isName(item.name) || item.name === "constructor" || hidden(item)) continue;
             const shape = checker.getTypeOfSymbol(item), place = { ...at, name: at.name + "_" + item.name };
             const present = checker.getNonNullableType(shape), signatures = present.getCallSignatures();
             if (signatures.length > 0 && present === shape) this.#calls(row, own, item.name, signatures, "method", access, place, type.type);

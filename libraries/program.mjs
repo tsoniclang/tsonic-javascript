@@ -36,9 +36,10 @@ export function open(libraries) {
 
 export const plainSymbol = (checker, symbol) => symbol.flags & S.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 
-// The exports of a library: for each name its symbol and how the output reaches it.
+// The exports of a library: for each name its symbol and how the output reaches it. Null if the types do not describe the
+// module: `@types/node` has no module `node:sys`, and a file of a package can be no module.
 function exportsOf(checker, row, symbol) {
-    if (symbol === undefined) throw new Error("No types for " + row.native);
+    if (symbol === undefined) return null;
     const builtin = row.native.startsWith("node:"), found = new Map(), unnamed = [];
     const common = !builtin && symbol.declarations.some(item => ts.isSourceFile(item) && item.impliedNodeFormat === ts.ModuleKind.CommonJS);
     for (const item of checker.getExportsOfModule(symbol)) {

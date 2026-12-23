@@ -4,8 +4,10 @@
 
 // Whether a result can hold a loan. A task holds none.
 const holds = ({ kind, of }) => kind === "type" || kind === "function" || (["nullable", "list"].includes(kind) && holds(of)) || (kind === "union" && of.some(part => holds(part.form)));
-// Whether a type names one of these type parameters. The names of the inputs of a function are no types.
-const names = (text, open) => (text.replace(/[\w$]+\??: /g, "").match(/[A-Za-z_$][\w$]*/g) ?? []).some(name => open.includes(name));
+// The names of the inputs of a function are no part of its type.
+export const withoutNames = text => text.replace(/[\w$]+\??: /g, "");
+// Whether a type names one of these type parameters.
+const names = (text, open) => (withoutNames(text).match(/[A-Za-z_$][\w$]*/g) ?? []).some(name => open.includes(name));
 const isLent = item => !item.text.startsWith("owned<");
 
 // A function of a library. An input that is copied when it is given is owned, and so is a receiver: then the result does not
