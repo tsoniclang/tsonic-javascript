@@ -134,7 +134,7 @@ export class Project {
 
 export const texts = project => Object.fromEntries(project.files.map(({ path, text }) => [path, text]));
 
-// Writes the output as `cli/publish.js` does, beside the providers, and returns the URL of a file of the output.
+// Writes the output as the command does, beside the providers, and returns the URL of a file of the output.
 export async function store(project, providers = {}) {
     await mkdir(resolve(".temp"), { recursive: true });
     const parent = await mkdtemp(resolve(".temp/project-")), out = join(parent, "out");

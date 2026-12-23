@@ -9,18 +9,18 @@ import { intended } from "./replay/intended.mjs";
 import { respelled } from "./replay/spelling.mjs";
 import { outcome } from "./replay/outcome.mjs";
 
-let folder, driver, count = 0;
+let folder, command, count = 0;
 before(async () => {
     await mkdir(".temp", { recursive: true });
     folder = await mkdtemp(resolve(".temp/replay-test-"));
     // In place of a compiler: a command that runs its last argument, so the source of a case says what happens.
-    driver = join(folder, "driver.mjs");
-    await writeFile(driver, 'import { resolve } from "node:path";\nawait import(resolve(process.argv.at(-1)));\n');
+    command = join(folder, "command.mjs");
+    await writeFile(command, 'import { resolve } from "node:path";\nawait import(resolve(process.argv.at(-1)));\n');
 });
 
 const result = (source, runs = []) => outcome({
     arguments: ["--out", "out", "main.mjs"], files: { "main.mjs": source }, runs,
-}, driver, join(folder, "case" + (count += 1)));
+}, command, join(folder, "case" + (count += 1)));
 
 const accepting = `
     import { mkdirSync, writeFileSync } from "node:fs";
@@ -52,7 +52,7 @@ test("a script finds the module of the first entry, and the names of the modules
         writeFileSync("out/module2.mjs", "export const answer = 42;");
     `;
     const found = await outcome({ arguments: ["--out", "out", "main.mjs"], files: { "main.mjs": source, "run.mjs": script },
-        runs: [{ arguments: ["run.mjs"], environment: {} }] }, driver, join(folder, "case" + (count += 1)));
+        runs: [{ arguments: ["run.mjs"], environment: {} }] }, command, join(folder, "case" + (count += 1)));
     assert.deepEqual(found.manifest.entries.map(entry => entry.module), ["module0.mjs", "module1.mjs", "module0.mjs"]);
     assert.deepEqual(found.runs, [{ status: 0, output: "42\n", error: null }]);
 });

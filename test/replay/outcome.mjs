@@ -30,13 +30,13 @@ function resolved(files, written) {
     return Object.fromEntries(scripts.map(([name, content]) => [name, content.replaceAll("./out/@entry", "./out/" + written.entries[0].module)]));
 }
 
-// What the compiler with this driver does with a case. The folder must not exist.
-export async function outcome({ arguments: words, files, runs }, driver, folder) {
+// What the compiler with this command does with a case. The folder must not exist.
+export async function outcome({ arguments: words, files, runs }, command, folder) {
     await mkdir(folder, { recursive: true });
     // Without this file Node reads the package.json of a folder around it.
     await writeFile(join(folder, "package.json"), '{"type":"module","private":true}');
     await store(folder, files);
-    const { status, error } = await node(folder, [driver, ...words]);
+    const { status, error } = await node(folder, [command, ...words]);
     if (status === 1) {
         const limit = dimension(error), rows = diagnostics(error);
         if (limit !== null) return { result: "limited", dimension: limit };

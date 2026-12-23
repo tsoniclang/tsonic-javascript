@@ -1,8 +1,5 @@
-import { fileURLToPath } from "node:url";
-import { position } from "../cli/project.js";
-import { publish } from "../cli/publish.js";
-import { emissionReport } from "../cli/report.js";
 import { identity, platformFiles } from "./platform-files.mjs";
+import { emitted, position, write } from "./project.mjs";
 import { formats } from "./target-sources.mjs";
 
 function verify(evidence, reviewed) {
@@ -38,8 +35,7 @@ export async function generate(api, program, { declarations, interfaces }, { dir
     // The frontend alone does not use the functions on text.
     if (interfaces.length === 1) for (const name of Object.keys(formats().rules)) unused.delete(name);
     if (unused.size !== 0) throw new Error("Unexpected platform exports " + [...unused].join(", "));
-    const emission = api.emitJavaScript(program, options), { project, diagnostic } = emission;
-    if (diagnostic !== null) throw new Error(emissionReport(emission));
-    await publish(destination, project, { source: fileURLToPath(new URL("../src/runtime/", import.meta.url)), extra: files });
+    const project = emitted(api, program, options);
+    await write(destination, project, { extra: files });
     console.log("Emitted", project.files.length, "modules", project.bindings.length, "required bindings");
 }

@@ -2,7 +2,7 @@
 // allocation counts happen on a worker of its own for both profiles.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,9 +10,10 @@ import { Worker } from "node:worker_threads";
 import { caseNames, readCase, selected } from "../replay/cases.mjs";
 import { outcome } from "../replay/outcome.mjs";
 import { translated } from "../replay/translate.mjs";
+import { settingsOf } from "../support/project.mjs";
 
-const [driver] = process.argv.slice(2);
-if (!driver) throw new Error("Usage: node test/cost/run.mjs DRIVER");
+const [command] = process.argv.slice(2);
+if (!command) throw new Error("Usage: node test/cost/run.mjs COMMAND");
 await mkdir(".temp", { recursive: true });
 const work = await mkdtemp(resolve(".temp/cost-"));
 
@@ -26,7 +27,7 @@ for (const name of selected(await caseNames(), ["cost"])) {
     const content = translated(await readCase(name));
     const root = ["loops.ts", "shared.ts", "worker.ts"].find(file => file in content.files);
     if (root === undefined) continue;
-    const folder = join(work, name), found = await outcome(content, resolve(driver), folder);
+    const folder = join(work, name), found = await outcome(content, resolve(command), folder);
     assert.equal(found.result, "accepted", name);
     for (const run of found.runs) assert.equal(run.status, 0, run.error);
     const { entries, profile } = found.manifest;
@@ -41,7 +42,8 @@ assert.equal(groups.length, 4);
 const maps = join(work, "maps"), names = ["counted", "walked", "collected"];
 await mkdir(maps);
 await copyFile(new URL("maps.ts", import.meta.url), join(maps, "maps.ts"));
-execFileSync(process.execPath, [resolve(driver), "--out", "out", "--library", "maps.ts", ...names.flatMap(name => ["--export", name])], { cwd: maps });
+await writeFile(join(maps, "tsonic.json"), JSON.stringify(settingsOf({ root: "maps.ts", names })));
+execFileSync(process.execPath, [resolve(command), "build"], { cwd: maps });
 const { entries } = JSON.parse(await readFile(join(maps, "out/manifest.json"), "utf8"));
 groups.push({ label: "maps.ts/node", names, url: pathToFileURL(join(maps, "out", entries[0].module)).href, bytes: await size(join(maps, "out")) });
 groups.sort((a, b) => a.label.localeCompare(b.label));

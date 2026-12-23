@@ -53,13 +53,14 @@ Three groups are written for the comparison, because no test had such a program:
 
 ## An outcome
 
-`outcome(case, driver, folder)` writes the files into a new folder, runs `node driver arguments`, and then the runs, one after the other.
+`outcome(case, command, folder)` writes the files into a new folder, runs `node command arguments`, and then the runs, one after the other.
 
 **The form of a case.** A case is written as 0.2.0 takes it. `translated(case)` makes the case for this command ([command.md](command.md)), with what was recorded. `record` and `--exact`, which run 0.2.0, use the case as it is.
 
 | 0.2.0 | This command |
 | --- | --- |
-| every source in the arguments | the root only |
+| `--app FILE` or `--library FILE --export NAME`, `--worker`, and every source in the arguments | `tsonic.json` with `main` or `exports`, `worker` and the folder itself as `source`; the arguments are `build` |
+| `main.ts@30`, the place of a finding of the backend | the line and the column |
 | `--contracts FILE`: rows with the offset of each function | `<name>.rules.json` beside the module, with the same facts under the names of the functions. The facts are translated as in the comparison of projects in the frontend (`test/projects/providers.mjs`). |
 | `--providers FILE`: rows with a specifier and a symbol | the native file `<name>.mjs` beside the module. If the provider has another name, the native file exports its functions again, because the scripts of the case import the provider. If there are no providers for a module, it has no native file. |
 | rows of `bindings` in the recorded manifest | the row that this command writes for the same function |
