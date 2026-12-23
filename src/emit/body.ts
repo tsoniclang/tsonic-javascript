@@ -128,6 +128,7 @@ class Writer {
     // Only operations that are not reached would use these names and constants.
     private drop(this: mut<Writer>): void {
         while (this.frame.pending() !== 0) this.frame.pop();
+        this.frame.gave = false;
     }
 
     // Takes the open expressions that the operation uses.

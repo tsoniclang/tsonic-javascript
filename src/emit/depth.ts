@@ -7,7 +7,7 @@ import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@plat
 import type { Program } from "@program/program";
 import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
-import { blocksOf } from "@program/order";
+import { blocksOf } from "@core/walk";
 
 const deepest: uint32 = 384;
 
