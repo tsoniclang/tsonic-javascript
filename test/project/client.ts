@@ -315,7 +315,9 @@ export function define(module: uint32, name: string, node: uint32): Definition {
 export function closure(project: mut<Project>, draft: owned<Draft>, node: uint32): uint32 {
     const header = signature(project, draft, 0);
     const position = project.builder.rows.closures.count();
-    project.builder.rows.closures.append(new Closure(origin(node), ordinaryForm, header, finish(move(draft), null)));
+    // The function that is being written gets the next number.
+    const owner = instanceAt(project.builder.rows.instances.count());
+    project.builder.rows.closures.append(new Closure(owner, origin(node), ordinaryForm, header, finish(move(draft), null)));
     return position;
 }
 
