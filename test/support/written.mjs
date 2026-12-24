@@ -58,11 +58,34 @@ function fieldsOf(node, aliases) {
     return alias === undefined || ts.isClassDeclaration(alias) ? null : fieldsOf(alias, aliases);
 }
 
-// Types with what the bound asks for: a list, records with more fields, or the classes of the source that name all of its
+// The numeric types of a bound, or null if it has something else.
+function numbersOf(node, aliases) {
+    if (ts.isParenthesizedTypeNode(node)) return numbersOf(node.type, aliases);
+    if (ts.isUnionTypeNode(node)) {
+        const members = node.types.map(member => numbersOf(member, aliases));
+        return members.includes(null) ? null : members.flat();
+    }
+    const name = nameOf(node);
+    if (integers.has(name)) return [name];
+    const alias = aliases.get(name);
+    return alias === undefined || node.typeArguments || ts.isClassDeclaration(alias) ? null : numbersOf(alias, aliases);
+}
+
+// Whether each class that the text of a type names can be copied as the bound asks.
+function copied(type, bound, aliases) {
+    const asked = /\b(ImplicitlyCopyable|Copyable)\b/.exec(bound)?.[1];
+    if (asked === undefined) return true;
+    return [...aliases].filter(([name, row]) => ts.isClassDeclaration(row) && new RegExp(`\\b${name}\\b`).test(type)).every(([, row]) =>
+        (row.heritageClauses ?? []).some(clause => clause.types.some(({ expression }) => [asked, "ImplicitlyCopyable"].includes(expression.getText()))));
+}
+
+// Types with what the bound asks for: each of its numeric types, a list, records with more fields, or the classes of the source that name all of its
 // interfaces. None if the bound depends on another type parameter or if the source has no such class.
 function fitting(bound, names, aliases) {
     if (names.some(name => new RegExp(`\\b${name}\\b`).test(bound.getText()))) return [];
     const parts = (ts.isIntersectionTypeNode(bound) ? [...bound.types] : [bound]).filter(part => !capabilities.has(nameOf(part)));
+    const numbers = parts.length === 1 ? numbersOf(parts[0], aliases) : null;
+    if (numbers !== null) return numbers;
     if (parts.length === 1 && nameOf(parts[0]) === "Indexed") return [`${parts[0].typeArguments[0].getText()}[]`];
     const fields = parts.map(part => fieldsOf(part, aliases));
     if (!fields.includes(null)) {
@@ -124,7 +147,8 @@ function choices(declaration, aliases) {
         if (!free[at] || throwing(bounds[at]) === null) continue;
         lists.push(row(type, 1).map((kept, i) => i === at ? throwing(bounds[i]) : kept));
     }
-    return [...new Map(lists.map(list => [list.join(), list])).values()];
+    const fit = lists.filter(list => list.every((type, i) => fixed[i] || copied(type, bounds[i], aliases)));
+    return [...new Map(fit.map(list => [list.join(), list])).values()];
 }
 
 // The function that calls, or null if an input has no simple value.
