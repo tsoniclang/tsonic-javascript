@@ -48,7 +48,7 @@ export const sample = (context, types, names, members) => wanted(project(context
 const text = "string", bytes = "Slice<uint8>";
 export const needed = {
     "node:path": { basename: ["path: string", "path: string, suffix: string"], dirname: ["path: string"], extname: ["path: string"], isAbsolute: ["path: string"],
-        join: ["paths0: string, paths1: string"], normalize: ["path: string"], relative: ["from: string, to: string"], resolve: ["paths0: string, paths1: string"], sep: [""] },
+        join: ["...paths: Slice<string>"], normalize: ["path: string"], relative: ["from: string, to: string"], resolve: ["...paths: Slice<string>"], sep: [""] },
     "node:os": { EOL: [""], arch: [""], availableParallelism: [""], homedir: [""], hostname: [""], platform: [""], tmpdir: [""] },
     "node:process": { argv: [""], cwd: [""], exit: ["code: float64"], pid: [""], platform: [""], stderr: [""], stdout: [""] },
     "node:fs": { appendFileSync: ["path: string, data: string"], copyFileSync: ["src: string, dest: string"], existsSync: ["path: string"], lstatSync: ["path: string"],

@@ -167,6 +167,12 @@ An export that the library does not have is not an omission. Neither declared no
 | a type parameter with one of these as its bound | those of the bound |
 | `[...A[], B]`, another type parameter and everything else | not known |
 
+**One input for any number of values.** If the last place takes any number of values, the declaration has [an input for the remaining arguments](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/17-arrays.md#10-an-input-for-the-remaining-arguments): `join(...paths: string[])` is `join(...paths: Slice<string>)`. So a program gives single values, none, or a list or a part of one with `...`. The type of one value is the form of `T` inside of another type. A union stays a union there, so the values of one call can have different types. If the values can hold functions, the input is `owned<T[]>`.
+
+- The numbers of inputs up to the last one with a fixed place are compared with the other signatures as before, and one more number stands for all longer calls. What an earlier signature takes is left out with its reason for that number.
+- The call without any of these values is a declaration of its own beside it if several signatures of the function end in this way, because it would fit all of them, or if only these values say what a type parameter is.
+- `T` can have no form of its own inside of another type, for example a union of two classes of the library. Then each number of values up to 8 is a declaration of its own, with one form for each value and at most 64 choices of them. `setMaxListeners` and `pipeline` of Node are such functions.
+
 A signature whose places are not known is left out without its inputs, so it rules nothing out. A later signature with a call that it could take is left out too, for the inputs in front of `...rest` are known. The fewest inputs of a call go up to the last place that is required. An input in front of it that can be left out is then given as `T | null`.
 
 **`this`.** The output calls an exported function without an object, a method with its object and a static function with its class. An input named `this` is no input of the description. Its type has to accept that object, and for an exported function and a function as a value the value `undefined`, as `void` and `unknown` do. Otherwise the signature is left out with this reason and its inputs, so that no other signature passes over it. A function of the program never uses `this`, so it can be given for every such type. A method that an object can lack (`close?(): void`) is not read as a value, because a call of the value would have no object.
@@ -260,6 +266,7 @@ A link has the native module, how the export is reached, the kind (`function`, `
 | nullable (of, empty) | `null` as `null` or `undefined`, as the type says | both become `null` |
 | bytes | the part, copied | copied |
 | list (of) | a new array | a new list |
+| spread (of) | the elements as inputs of their own. The array of the program is spread itself if it has only these elements and none of them changes. | |
 | data (id) | a new object with the fields that are not `null`, and the fixed ones | |
 | function (inputs, result, rest) | a function that converts its inputs from the library and its result to it | the opposite |
 | promise (of) | a `Promise` that the task settles | |

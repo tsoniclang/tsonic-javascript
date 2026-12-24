@@ -2,14 +2,14 @@ import { IdList } from "@base/id-list";
 import type { TypeId } from "@types/type-rows";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, ObjectShape, formNull, formString, FunctionShape, HandleShape, ListShape, PlainShape, replaceable, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
-import { type RuntimeFunction, runtimeAwaitPromise, runtimeBytesFrom, runtimeBytesOfNumbers, runtimeCopyNumbers, runtimeCopyPart, runtimeErrorFrom, runtimeItemsOf, runtimeKeepRelease,
+import { type RuntimeFunction, runtimeAwaitPromise, runtimeBytesFrom, runtimeBytesOfNumbers, runtimeCopyNumbers, runtimeCopyPart, runtimeElementsOf, runtimeErrorFrom, runtimeItemsOf, runtimeKeepRelease,
     runtimePartOf, runtimePlainBytes, runtimePromiseOf, runtimeSequenceFrom, runtimeSequenceTo, runtimeTakeBytes, runtimeTextFrom, runtimeViewOf } from "../runtime/catalog.js";
 import { type ConversionForm, convertAsyncSequence, convertBytes, convertData, convertError, convertFunction, convertList, convertNull, convertPromise, convertRecord,
-    convertRest, type Conversions, convertSame, convertSequence, convertSlice, convertTask, convertText, convertUndefined, convertUnion, convertUnknown,
+    convertRest, type Conversions, convertSame, convertSequence, convertSlice, convertSpread, convertTask, convertText, convertUndefined, convertUnion, convertUnknown,
     convertView } from "../selection/conversion.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { Arrow, Choice, type Expression } from "../tree/expression.js";
+import { Arrow, Choice, type Expression, Spread } from "../tree/expression.js";
 import { intrinsicError, intrinsicIsArray, intrinsicUint8Array } from "../tree/intrinsic.js";
 import { keywordEmpty, keywordNull } from "../tree/literal.js";
 import { operatorAdd, operatorCoalesce, operatorEqual, operatorInstance, operatorTypeof } from "../tree/operator.js";
@@ -195,6 +195,18 @@ function listed(link: mut<Link>, types: Closed, way: Passage, value: ExpressionI
     if (!changed) return invoke(link.tree, made, new IdList<Expression>());
     const call = converter(link, types, item);
     return invoke1(link.tree, made, call);
+}
+
+// ...elementsOf(value), or ...elementsOf(value).map(item => …)
+function spread(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
+    const item = inner(link, types, way);
+    let source = is<SliceShape>(types.layout.shapes.at(way.type)) ? link.invoke1(runtimeElementsOf, value) : value;
+    if (changes(link, types, item)) {
+        const made = member(link.tree, source, "map");
+        const call = converter(link, types, item);
+        source = invoke1(link.tree, made, call);
+    }
+    return link.tree.expressions.add(new Spread(source));
 }
 
 function bytes(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
@@ -406,6 +418,7 @@ export function converted(link: mut<Link>, types: Closed, way: Passage, value: E
     if (kind.same(convertBytes) || (kind.same(convertList) && packed(types.layout.shapes.at(way.type)))) return bytes(link, types, way, value);
     if (kind.same(convertView)) return view(link, types, way, value);
     if (kind.same(convertList)) return listed(link, types, way, value);
+    if (kind.same(convertSpread)) return spread(link, types, way, value);
     if (kind.same(convertSlice)) {
         const items = listed(link, types, way, value);
         return link.invoke1(runtimePartOf, items);

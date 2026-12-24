@@ -17,6 +17,7 @@ export function exchange(data, start, count, first, second, operation, site, fro
     data[start + second] = held;
 }
 
-export function joinPart({ data, start, count }, separator) {
-    return (count === data.length ? data : data.slice(start, start + count)).join(separator);
-}
+// An array with the elements of the part. It is the array itself if the part has all of them.
+export function elementsOf({ data, start, count }) { return count === data.length ? data : data.slice(start, start + count); }
+
+export function joinPart(part, separator) { return elementsOf(part).join(separator); }

@@ -6,7 +6,7 @@ import { decimal } from "../platform/format.js";
 import type { Binding, Label } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, ObjectBuild, Reference,
-    Sequence, Unary, type Expression, type YieldValue } from "../tree/expression.js";
+    Sequence, Spread, Unary, type Expression, type YieldValue } from "../tree/expression.js";
 import { type Intrinsic } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, type Keyword, PatternLiteral, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
@@ -203,6 +203,10 @@ export class Code {
         if (is<Anonymous>(row)) {
             this.out.text(row.form.star ? "function* " : "function ");
             return this.routine(row.routine);
+        }
+        if (is<Spread>(row)) {
+            this.out.text("...");
+            return this.expression(row.value, assignmentStrength);
         }
         if (is<YieldValue>(row)) this.suspend(row);
     }

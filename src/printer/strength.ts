@@ -1,6 +1,6 @@
 import { is, type uint32 } from "@platform/core";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, ObjectBuild, Reference,
-    Sequence, Unary, YieldValue, type Expression } from "../tree/expression.js";
+    Sequence, Spread, Unary, YieldValue, type Expression } from "../tree/expression.js";
 import { type Intrinsic } from "../tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, type PatternLiteral, TextLiteral, TruthLiteral, WideLiteral, type Keyword } from "../tree/literal.js";
 import { operatorCoalesce, operatorPower } from "../tree/operator.js";
@@ -16,7 +16,7 @@ export function strength(row: Expression): uint32 {
     if (is<FloatLiteral>(row)) return floatStrength(row);
     if (is<Unary>(row)) return unaryStrength;
     if (is<Choice>(row)) return choiceStrength;
-    if (is<Assign>(row) || is<Arrow>(row) || is<YieldValue>(row)) return assignmentStrength;
+    if (is<Assign>(row) || is<Arrow>(row) || is<YieldValue>(row) || is<Spread>(row)) return assignmentStrength;
     if (is<Sequence>(row)) return sequenceStrength;
     if (is<Keyword>(row)) return row.strength;
     return whole(row);

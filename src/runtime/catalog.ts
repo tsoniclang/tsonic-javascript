@@ -114,6 +114,7 @@ export const runtimeViewOf = new RuntimeFunction(bytesFile, "viewOf");
 export const runtimePartOf = new RuntimeFunction(sliceFile, "partOf");
 export const runtimeCheckPart = new RuntimeFunction(sliceFile, "checkPart");
 export const runtimeExchange = new RuntimeFunction(sliceFile, "exchange");
+export const runtimeElementsOf = new RuntimeFunction(sliceFile, "elementsOf");
 export const runtimeJoinPart = new RuntimeFunction(sliceFile, "joinPart");
 export const runtimeEntry = new RuntimeFunction(mapFile, "entry");
 export const runtimeGet = new RuntimeFunction(mapFile, "get");

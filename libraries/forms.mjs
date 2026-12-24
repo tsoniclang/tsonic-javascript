@@ -150,6 +150,15 @@ export class Forms {
         return { text: !input ? own : item.calls ? "owned<" + own + ">" : "Slice<" + held(item) + ">", held: own, calls: item.calls, places: item.places, kind: "list", convert: { kind: "list", of: item.convert }, copy: false };
     }
 
+    // Any number of values for `...rest`: the form of one of them, and that of all as one input. Null if one of them has no
+    // form of its own.
+    remaining(type, list, at) {
+        const item = this.giveSingle(type, at, false);
+        if (item.text === null || ["void", "never"].includes(item.kind)) return null;
+        const all = this.#list(item, true);
+        return { one: { ...item, types: [type], values: null }, all: { ...all, rest: true, convert: { ...all.convert, kind: "spread" }, types: [list], values: null } };
+    }
+
     // An object of the library. The program has a name for it, and reads and changes it with functions.
     handle(type, at) {
         const target = type.target ?? type, symbol = this.#named(type), plain = this.isPlain(type), generic = symbol !== null && symbol === type.symbol;
@@ -301,7 +310,7 @@ export class Forms {
         // The places of a union are those that all its parts have, and only the ones in front of it are surely there.
         for (const [index, item] of (more.length > 0 ? places.slice(0, signature.parameters.length - 1) : places).entries()) {
             const { rest, list } = item;
-            if (rest && list === undefined) break;
+            if (item.open) break;
             const made = this.take(rest ? list : item.type, inside(at, item.name));
             if (made.text === null || ["void", "never", "promise"].includes(made.kind)) break;
             const name = names.has(item.name) ? "input" + index : item.name;

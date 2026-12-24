@@ -167,7 +167,7 @@ test("the backend gets members, plain data and its fixed fields", () => {
     assert.deepEqual(rows("of"), [["function", "sample", "named", "Box", "static of", "list 1", "same 0", "same 0"]]);
     assert.deepEqual(rows("size"), [["read", "", "object", "size", "same 0"], ["write", "", "object", "size", "same 0", "same 0"]]);
     assert.deepEqual(rows("wait"), [["function", "", "object", "wait", "task 1", "bytes 0"]]);
-    assert.deepEqual(rows("use")[0], ["function", "sample", "named", "use", "data 0", "same 0", "same 0"]);
+    assert.deepEqual(rows("use")[0], ["function", "sample", "named", "use", "data 0", "same 0", "spread 1", "same 0", "same 0"]);
     assert.deepEqual(rows("run"), [["function", "sample", "named", "run", "rest 2", "list 1", "text 0", "same 0", "same 0"]]);
     const at = calls.findIndex(([word]) => word === "object");
     assert.deepEqual(calls.slice(at + 1), [["field", "name", false, "same 0"], ["field", "more", true, "same 0"], ["fixed", "one", 1], ["fixed", "yes", true], ["fixed", "text", "t"], ["fixed", "none", null]]);

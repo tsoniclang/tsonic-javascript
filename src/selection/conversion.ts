@@ -31,6 +31,8 @@ export const convertData = new ConversionForm("data", 0, false);
 export const convertNull = new ConversionForm("null", 1, false);
 export const convertUndefined = new ConversionForm("undefined", 1, false);
 export const convertList = new ConversionForm("list", 1, false);
+// A list for the last input. The library gets its elements as inputs of their own.
+export const convertSpread = new ConversionForm("spread", 1, false);
 export const convertTask = new ConversionForm("task", 1, false);
 export const convertPromise = new ConversionForm("promise", 1, false);
 // The last part is the result.
@@ -58,6 +60,7 @@ function formNamed(text: string): ConversionForm {
     if (text === convertNull.label) return convertNull;
     if (text === convertUndefined.label) return convertUndefined;
     if (text === convertList.label) return convertList;
+    if (text === convertSpread.label) return convertSpread;
     if (text === convertTask.label) return convertTask;
     if (text === convertPromise.label) return convertPromise;
     if (text === convertFunction.label) return convertFunction;

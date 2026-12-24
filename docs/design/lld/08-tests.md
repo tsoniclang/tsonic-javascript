@@ -47,6 +47,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
 | callbacks.test.mjs | the same for functions that a package gets and gives | |
 | foreign.test.mjs, native-values.test.mjs | native files and their rules, and the form of each value there | |
 | libraries.test.mjs | the forms, the choice of signatures, the names, Node's modules and the packages in `libraries/packages` | |
+| library-rest.test.mjs | programs that call functions with any number of values: single ones, none, a list and a part of one | |
 | library-links.test.mjs | the links of the packages and of Node's modules, carried out on Node | |
 | replay.test.mjs, with `replay/` | the comparison with 0.2.0 ([appendix](#appendix-comparison-with-020)) | what the new compiler does |
 

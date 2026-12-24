@@ -181,9 +181,9 @@ class Description {
     #operation(row, owner, name, call, kind, access) {
         const { result } = call, { texts, text: own, origin, owned } = given(call.inputs, result, call.open);
         const self = owned && (kind === "method" || kind === "read") && owner !== null ? ["this: owned<" + owner.type + ">"] : [];
-        const text = "(" + [...self, ...call.inputs.map((item, index) => item.name + ": " + texts[index])].join(", ") + ")";
+        const text = "(" + [...self, ...call.inputs.map((item, index) => (item.rest ? "..." : "") + item.name + ": " + texts[index])].join(", ") + ")";
         this.#need(text + own);
-        const id = digest(row.home.key, owner?.id ?? null, name, kind, call.signature, call.inputs.map(item => unmark(item.text, key => key)));
+        const id = digest(row.home.key, owner?.id ?? null, name, kind, call.signature, call.inputs.map(item => (item.rest ? "..." : "") + unmark(item.text, key => key)));
         const open = call.open.length === 0 ? "" : "<" + call.open.join(", ") + ">";
         const head = kind === "new" && owner !== null ? "constructor" : (kind === "static" ? "static " : owner === null ? "export declare function " : "") + name + open;
         this.#add(row, owner, { id, name, native: name, open: call.open, result: { text: result.text }, text: head + text + (kind === "new" && owner !== null ? "" : ": " + own) + ";",
