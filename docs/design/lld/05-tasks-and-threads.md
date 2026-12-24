@@ -13,6 +13,7 @@ The frame is a generator and not an `async` function, because a task has to be c
 | runtime/task.mjs | a task: its steps, its result, its close | |
 | runtime/sequence.mjs | an async sequence, and `Item` | |
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | |
+| runtime/iterable.mjs | an async iterable as a sequence, and a sequence with converted items as an async iterable | |
 | runtime/worker.mjs, project/launcher | the start of a program, also in a worker | |
 
 ## 2. The frame
@@ -90,7 +91,7 @@ The body is a generator. It yields a task to wait for it, and an `Item` to give 
 
 ## 9. Results from other threads
 
-A result of a library arrives as a `Promise` or in a callback, on the thread of the program. `awaitPromise` makes a task of a promise, and `promiseOf` a promise of a task ([part 6](06-libraries.md#7-links-and-calls)). A result from a worker of the platform arrives as a message, so it is a callback as well.
+A result of a library or of a native file arrives as a `Promise` or in a callback, on the thread of the program. `awaitPromise` makes a task of a promise, `promiseOf` a promise of a task, and `sequenceFrom` an async sequence of what `for await` takes ([part 6](06-libraries.md#values-of-a-native-file)). A result from a worker of the platform arrives as a message, so it is a callback as well.
 
 ## 10. Threads
 
@@ -98,7 +99,7 @@ With `worker` in `tsonic.json` the program runs in a worker, because the main th
 
 ## 11. An entry that waits
 
-`start.mjs` calls `main`. If its signature says `Task<void>`, the module waits for `promiseOf(run(), null)`, so its end and its error are those of the module. An error that nobody caught has the message and the place of the failure, and Node ends with the code 1. With `worker` the main thread starts the worker and ends with its code ([part 1](01-output.md#9-files-of-a-build)).
+`start.mjs` calls `main`. If its signature says `Task<void>`, the module waits for `promiseOf(main, null)`, so its end and its error are those of the module. An error that nobody caught has the message and the place of the failure, and Node ends with the code 1. With `worker` the main thread starts the worker and ends with its code ([part 1](01-output.md#9-files-of-a-build)).
 
 ## 12. Tests
 

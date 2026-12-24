@@ -27,6 +27,7 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | --- | --- | --- |
 | command/reader.mjs, steps.mjs, support.mjs | [part 7](07-command.md#1-files) | |
 | selection/library, selection/conversion | the links and conversions as the backend stores them ([part 1](01-output.md#8-selection)) | reading types |
+| selection/native | the conversions of a native file, from the types of the program ([section 8](#values-of-a-native-file)) | what a conversion does |
 | emit/library | the function of a module for a function of a library: conversions, the call, the error ([section 7](#7-links-and-calls)) | which link a function has |
 | emit/convert | a value on its way into a library or out of it ([section 7](#7-links-and-calls)) | the call: `emit/library` |
 | emit/unknown | the operations of an `Unknown` ([section 7](#7-links-and-calls)) | |
@@ -263,6 +264,9 @@ A link has the native module, how the export is reached, the kind (`function`, `
 | function (inputs, result, rest) | a function that converts its inputs from the library and its result to it | the opposite |
 | promise (of) | a `Promise` that the task settles | |
 | task (of) | | an object that a task can wait for |
+| sequence (of) | the sequence itself, which `for await` of JavaScript takes | an async sequence |
+| view | bytes without a copy ([section 8](#values-of-a-native-file)) | the same |
+| record (type) | a new object, made by a function of the module | the same |
 | error | the error | any thrown value as an error with a text |
 | unknown | the value | `undefined` as `null` |
 | type (index) | that of the type argument | the same |
@@ -288,7 +292,8 @@ The conversion of a type argument follows from the type that the program has the
 | value of type `T` | the value itself, in both directions. The library got it from the program and knows nothing about it. | |
 | bytes | `bytesFrom(value)`, a list of `uint8` with a copy | `copyPart(v.data, 0, v.count)`, for a slice `copyPart(v.data, v.start, v.start + v.count)` |
 | plain data | does not occur | a function of the module for each class, below |
-| task | `awaitPromise(value, receive)` | `promiseOf(value, give)`, each with an arrow that converts the result, or `null` |
+| task | `awaitPromise(value, receive)` | `promiseOf(() => value, give)`. `receive` and `give` are arrows that convert the result, or `null`. |
+| async sequence | `sequenceFrom(value, receive)` | the sequence. An item that has to be converted is converted by `give` in `sequenceTo(value, give)`. |
 | error | `errorFrom(value)` | the error |
 
 **Plain data.** The module has one function for each class of plain data that it gives to a library:
@@ -346,7 +351,94 @@ A path or a name has the form of a URL. A native file is loaded when the output 
 
 **Classes.** The native file exports the class with its name. `Box.constructor` is `new Box(…)`, a method is called on its object, and a static function on the class. An object of a class with the category `handle` is what the file made, and the program only passes it on. A class with the category `value` has its fields in the object. The program reads them there and copies an object with exactly these fields, so the file must not expect the prototype in a value that it gets back.
 
-A native file gets the values of the program as they are ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md)), and its errors are not changed.
+### Values of a native file
+
+A native file is ordinary JavaScript. It knows nothing of the runtime of the output, imports nothing from it, and its authors work by this table. It is not the table for a caller in JavaScript that uses an exported function of the program. Such a caller gets the values as the program has them ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md)).
+
+| Type | On the side of JavaScript |
+| --- | --- |
+| integers up to 32 bits, floats | `number` |
+| `int64`, `uint64` | `bigint` |
+| `string`, `boolean` | the same |
+| absence | `null`, never `undefined` |
+| nothing, as the result `void` | whatever the function gives is ignored |
+| `uint8[]` | `Uint8Array`. A `Buffer` is one too. |
+| `Slice<uint8>` | a `Uint8Array` on the bytes of the part |
+| another list, a fixed array | an ordinary array |
+| another slice | `{ data, start, count }`: the elements of the array `data` from `start` on |
+| a record | an object with these fields |
+| a function | a function |
+| `Task<T>` | a `Promise` |
+| `Sequence<T>` | a generator: an iterator with `next` and `return` |
+| `AsyncSequence<T>` | an async iterable: what `for await` takes, such as an async generator or a readable stream of Node |
+| a class without a body, of the category `handle` | the object that the file made |
+| a class without a body, of the category `value` | an object with the declared fields |
+| an error | an `Error` |
+| a union | the value of its member. A union whose members JavaScript cannot tell apart is `{ tag, value }`. |
+| `T` of a generic function | the row of the type that it stands for |
+| a place, `mut<T>` | two arguments: an object, and the name or the index of the place in it. In it is the value as the program has it. |
+| everything else: a class of the program, a map, a `Shared`, a position | the object of the program. A native file only passes it on. |
+
+**What is converted.** Four rows differ from what the program has: bytes, a task, an async sequence, and a function in whose inputs or result one of them is. They are converted where they stand by themselves, behind `| null`, as a member of another union, as an element of a list, a field of a record or of a class of the category `value`, the result of a task or an item of a sequence. A result that is a loan and a place are never converted, because they are the storage itself. The type decides everything, so the rules of a native file say nothing about it. A function without such a type is called directly, as before, and costs nothing.
+
+`selection/native` makes the conversions of [section 7](#7-links-and-calls) from the types of the signature, and `emit/library` writes the function of the module with them, as for a described library. A record with something to convert has one function of the module for each direction, like plain data, so its type can contain itself. There are two differences from a described library:
+
+- **Errors.** What a native file throws is not changed. The reason of a `Promise` becomes an error with a text, because it can be anything.
+- **Bytes are not copied.** The declared type says who owns them, which a `.d.ts` file does not:
+
+| Bytes | Form | What the native file can do |
+| --- | --- | --- |
+| an `owned` input | the array of the list, or a view of it if the list has room behind its end | keep and change them |
+| a lent input, a slice | a view on the storage | read them until the call has ended |
+| a result, an input of a function of the program | The list takes the array over. A `Buffer`, which can be a part of a larger array, becomes a plain view of its own bytes. | nothing more: it has given them away |
+
+So reading a file or a socket makes one small object for each piece, whatever its length.
+
+If a member of a union has to be converted and the members cannot be told apart by `typeof`, `Array.isArray` and `instanceof`, the function is refused with `JS_PROVIDER` at its declaration.
+
+**A task from a native file.** `awaitPromise` makes it, for a value that is no `Promise` as well. It listens from the beginning. So an error that arrives before the program waits, or after the task is closed, is no unhandled rejection.
+
+**A task for a native file.** `promiseOf(start, give)` makes the `Promise`. `start` is the call of the function of the program, so an error that it throws by itself rejects too. The file owns the result. If nobody handles the rejection, Node ends the program with this error, as for every `Promise`.
+
+**An async sequence from a native file.** `sequenceFrom(iterable, receive)` asks for one piece at a time, and only when the program wants it. That is the back pressure: a stream of Node reads no further than its buffer. The end, an item and an error arrive as from a sequence of the program. If the loop ends early, `close` calls `return()` of the iterator once. A generator runs its `finally` then, and a stream of Node destroys itself. If a piece is awaited at this moment, both do so only when it has arrived. Nobody can wait for what `return()` gives, so its error is ignored.
+
+    // body.ts
+    export declare function pieces(response: Response): AsyncSequence<uint8[]>;
+
+    // body.mjs
+    export const pieces = response => response.body;
+
+    // in a program
+    for await (const piece of pieces(response)) size += piece.count;
+
+**Stopping the work.** Closing a task ends the waiting. The backend does not tell the native file, and there is no hidden input for it: the language has the means already. When a task is closed, everything that its body owns is released. So the function around the call owns a value with a `@drop` method, and this method stops the work:
+
+    // fetch.ts, in a library
+    export declare class Stop implements ImplicitlyCopyable { constructor(); now(): void; }
+    declare function get(address: string, stop: Stop): Task<Response>;
+
+    class Open {
+        private readonly stop: Stop;
+        constructor(stop: Stop) { this.stop = stop; }
+        @drop end(this: mut<Open>): void { this.stop.now(); }
+    }
+
+    export async function fetch(address: owned<string>): Task<Response> {
+        const stop = new Stop();
+        const open = new Open(stop);
+        const response = await get(address, stop);
+        return response;
+    }
+
+    // fetch.mjs
+    export class Stop {
+        #controller = new AbortController();
+        get signal() { return this.#controller.signal; }
+        now() { this.#controller.abort(); }
+    }
+    export const get = (address, stop) => fetch(address, { signal: stop.signal });
+
+The library makes the `AbortSignal` and decides what stopping means. `now` is also called after an ordinary end, where `abort` does nothing for a request that is over. If the response still has to be read, `Response` holds the `Open` instead of the function. The same form ends a stream at once while a piece is awaited: an async generator of the library loops over the pieces and owns a value whose `@drop` method destroys the stream.
 
 ## 9. Loops over a library
 
