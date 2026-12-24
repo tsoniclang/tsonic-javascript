@@ -63,10 +63,9 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         fixed.ts              types whose objects never change
         key.ts                what is known about the key of an address
         layout.ts             the answers of all files
-        loan-graph.ts         where loans go, and what follows from it
-        loan-nodes.ts         one number for each storage that can hold a loan
-        loan-place.ts         which loans only name a place
-        loan-scan.ts          the operations that make, pass on or use a loan
+        loan-edges.ts         which edges between loans count here, and their keys
+        loan-forms.ts         which loans need an address, and which key reaches them
+        loan-place.ts         what a slot of a loan stands for
         loan.ts               the answers about loans
         memory.ts             the size of a type in shared memory
         place.ts              steps and types of a place
@@ -441,7 +440,7 @@ The names for the caller come first and are never changed. A linked function tha
 
 **Result.** `JavaScriptEmission { project, diagnostic, internal }`, where the project or the diagnostic is null. `internal { diagnostic, cause }` is there for a mistake in this repository. The caller adds the text of `cause`, because Tsonic 0.2.0 cannot read it. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only.
 
-The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists, because a caller outside always passes base and key. A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
+The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists. What a caller passes for each is in [values.md](values.md), section 11. A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
 
 **The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. The command copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
 
@@ -537,7 +536,7 @@ Every file is named here or in the design of [the command](command.md), [the rea
 | cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output |
 | pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin |
 | given-away.test.mjs | programs of the frontend in which a value is given away and its place filled again: each object is released exactly once |
-| bodies.test.mjs | random bodies of protected regions: what each one marks is what the interpreter in the tests of the frontend says. COUNT and SEED choose others |
+| bodies.test.mjs | random bodies of the frontend with values that have to be finished: each one that is accepted gives what the judge of the frontend says, for every input. COUNT and SEED choose others |
 | conditions.test.mjs | programs of the frontend that rely on a condition with several parts: with each member of the union, everything that is made ends once. STEP=1 takes all conditions with up to three tests |
 | known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions |
 | number-bounds.test.mjs | functions with a bound such as `int32 \| float64`: every operation with every pair of numeric types, and generated bodies, against the same body with the type written into it. EVERY=1 takes all pairs, COUNT and FROM choose the generated bodies |

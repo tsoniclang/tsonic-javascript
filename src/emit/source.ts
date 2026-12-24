@@ -5,7 +5,6 @@ import type { BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
 import { BuiltInTarget, Call } from "@core/call";
 import { Copy, Pin, Write } from "@core/transfer";
-import type { ModuleConstantKey } from "@core/key";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { type Place, type PlaceId, selector } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
@@ -17,7 +16,7 @@ import { builtFirst, builtFollowing } from "@types/operations";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { temporary } from "../layout/loan-place.js";
-import { throughSlice } from "../layout/place.js";
+import { rootType, throughSlice } from "../layout/place.js";
 import { FaultSite } from "./frame.js";
 import { Releases } from "./releases.js";
 
@@ -153,12 +152,7 @@ export class Source {
         return this.layout.loans.addressed(node) && this.layout.loans.key(node) === null;
     }
 
-    rootType(place: Place): TypeId {
-        const root = place.root;
-        return is<Id<Slot>>(root) ? this.slot(root).type : this.constantType(root);
-    }
-
-    private constantType(id: Id<ModuleConstantKey>): TypeId { return this.program.rows.moduleConstants.at(id).type; }
+    rootType(place: Place): TypeId { return rootType(this.program, this.code.body.rows, place); }
 }
 
 // What a failure of the operation names.

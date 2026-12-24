@@ -7,7 +7,7 @@ import type { OperationRow } from "@core/operation";
 import type { Place, PlaceId } from "@core/place";
 import { type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
 import { Borrow, Write } from "@core/transfer";
-import { is, type mut, type uint32 } from "@platform/core";
+import { is, move, type mut, type uint32 } from "@platform/core";
 
 export function temporary(rows: BodyRows, id: SlotId): boolean {
     const role = rows.slots.at(id).role;
@@ -18,6 +18,8 @@ export function temporary(rows: BodyRows, id: SlotId): boolean {
 export class PlaceLoans {
     // One more than the borrowed place, or zero.
     private places: Uint32Vector;
+    // How often an operation gives the slot another value as a whole.
+    private readonly writes: Uint32Vector;
 
     constructor(rows: BodyRows) {
         const count = rows.slots.count();
@@ -48,7 +50,10 @@ export class PlaceLoans {
             }
         }
         for (let slot: uint32 = 0; slot < count; slot += 1) if (writes.at(slot) !== 1 || taken.at(slot) !== 0) this.places.replace(slot, 0);
+        this.writes = move(writes);
     }
+
+    written(slot: SlotId): boolean { return this.writes.at(slot.position) !== 0; }
 
     // The place that the loan in the slot names, or null if the slot is something else.
     at(slot: SlotId): PlaceId | null {
