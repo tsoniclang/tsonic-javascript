@@ -158,7 +158,7 @@ Differences from 0.2.0 that are intended. The comparison of both compilers names
 6. An array of numbers is an ordinary array for a native file and for a caller, and no longer an `Int32Array` or another typed array. Only an array of `uint8` is a `Uint8Array`. The reasons are in [part 2](02-values.md#6-lists-and-slices).
 7. The message of a failure of the language is a text, such as `Division by zero`. 0.2.0 had the name of the failure there. The name is still in `category`.
 8. An array whose elements are released is empty afterwards. In 0.2.0 it kept the released elements.
-9. A `Mutex` needs no worker, and its value can have any type. 0.2.0 refused it outside of a worker, and in one every value without a fixed size ([part 2](02-values.md#9-shared-weak-atomic-and-mutex)).
+9. A `Mutex` needs no worker, and its value can have any type. A main thread can wait for a lock. 0.2.0 refused a mutex outside of a worker, in a worker every value without a fixed size, and a lock on the main thread ([part 2](02-values.md#9-shared-weak-atomic-and-mutex)).
 
 **The text of the output.** 
 A program behaves in the same way. The text differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value is made by a constructor, and an address is passed only where a value is replaced.

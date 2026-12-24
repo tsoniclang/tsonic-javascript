@@ -83,7 +83,7 @@ export function compile(files, options = {}) {
     assert.equal(manifest.launcher, names ? null : "start.mjs");
     const modules = readdirSync(out).filter(file => /^module\d+\.mjs$/.test(file));
     assert.ok(modules.length > 0);
-    const launchers = names ? [] : worker ? ["start.mjs", "worker.mjs"] : ["start.mjs"];
+    const launchers = names ? [] : ["start.mjs"];
     const runtime = existsSync(join(out, "runtime")) ? readdirSync(join(out, "runtime")).sort() : [];
     const top = [".tsonic", ...modules, ...launchers, "manifest.json", ...(runtime.length > 0 ? ["runtime"] : [])];
     assert.deepEqual(readdirSync(out).sort(), top.sort());

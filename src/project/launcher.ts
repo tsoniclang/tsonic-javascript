@@ -4,7 +4,7 @@ import { appendRow, type List } from "@platform/list";
 import type { mut } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { printModule } from "../printer/module.js";
-import { runtimeLaunch, runtimePromiseOf } from "../runtime/catalog.js";
+import { runtimePromiseOf } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
 import { Binding } from "../tree/binding.js";
 import { Invoke, Reference, type Expression } from "../tree/expression.js";
@@ -17,13 +17,12 @@ import type { JavaScriptExport } from "./manifest.js";
 export const launcherPath = "start.mjs";
 // A package can name the file as its command.
 const runner = "#!/usr/bin/env node\n";
-const workerPath = "worker.mjs";
 
 // A module that imports one function and calls it. If the function gives a task, it takes the outcome as a promise, for which
 // Node can wait.
-function starter(specifier: string, name: string, wanted: string, waits: boolean, gives: boolean): string {
+function starter(specifier: string, name: string, gives: boolean): string {
     let tree = new Tree();
-    const binding: Id<Binding> = tree.bindings.add(new Binding(wanted));
+    const binding: Id<Binding> = tree.bindings.add(new Binding("run"));
     const callee = tree.expressions.add(new Reference(binding));
     let inputs = new IdList<Expression>();
     let target: Id<Expression> = callee;
@@ -37,18 +36,13 @@ function starter(specifier: string, name: string, wanted: string, waits: boolean
     }
     const run = tree.expressions.run(inputs);
     const call = tree.expressions.add(new Invoke(target, run));
-    tree.items.add(new StartItem(call, waits || gives));
+    tree.items.add(new StartItem(call, gives));
     return printModule(tree);
 }
 
 // `main` is the export with the program. `waits` says whether it gives a task.
-export function addLauncher(files: mut<List<JavaScriptFile>>, runtime: mut<RuntimeFiles>, main: JavaScriptExport, waits: boolean,
-    worker: boolean): void {
+export function addLauncher(files: mut<List<JavaScriptFile>>, runtime: mut<RuntimeFiles>, main: JavaScriptExport, waits: boolean): void {
     if (waits) runtime.use(runtimePromiseOf.file);
-    const program = starter(concat("./", main.module), main.name, "run", false, waits);
-    if (!worker) return appendRow(files, new JavaScriptFile(launcherPath, concat(runner, program)));
-    runtime.use(runtimeLaunch.file);
-    const launch = starter(runtimeSpecifier(runtimeLaunch.file), runtimeLaunch.name, runtimeLaunch.name, true, false);
-    appendRow(files, new JavaScriptFile(launcherPath, concat(runner, launch)));
-    appendRow(files, new JavaScriptFile(workerPath, program));
+    const program = starter(concat("./", main.module), main.name, waits);
+    appendRow(files, new JavaScriptFile(launcherPath, concat(runner, program)));
 }

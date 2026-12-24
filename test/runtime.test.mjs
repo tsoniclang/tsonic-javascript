@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { createAtomic } from "../src/runtime/atomic.mjs";
 import * as fault from "../src/runtime/fault.mjs";
 import { createMutex, lock, unlock } from "../src/runtime/mutex.mjs";
-import { createMutexAcross, lockAcross } from "../src/runtime/mutex-worker.mjs";
+import { createMutexAcross, lockAcross, unlockAcross } from "../src/runtime/mutex-worker.mjs";
 import { round32 } from "../src/runtime/round.mjs";
 import { leaveAcross, keepLocal, shareAcross, upgradeAcross } from "../src/runtime/shared-worker.mjs";
 import { leave, retain, share, upgrade } from "../src/runtime/shared.mjs";
@@ -194,7 +192,8 @@ test("a lock excludes the other threads", async () => {
     await threads(job, job, job);
     assert.equal(mutex.data.getFloat64(0, true), 60000);
     assert.equal(Atomics.load(mutex.owner, 0), 0);
-    assert.throws(() => lockAcross(mutex, () => 0, "Lock", null, 0, 0), /WorkerRequired/);
+    unlockAcross(lockAcross(mutex, view => view.getFloat64(0, true), "Lock", null, 0, 0), store);
+    assert.equal(mutex.data.getFloat64(0, true), 60000);
 });
 
 test("a second lock in one thread fails, and a failed load frees the lock", async () => {
@@ -239,14 +238,4 @@ test("a handle that belongs to one thread cannot be posted", () => {
     assert.throws(() => port1.postMessage(keepLocal(share({}))), { name: "DataCloneError" });
     port1.close();
     port2.close();
-});
-
-test("the launcher runs the program in a worker", async () => {
-    await mkdir(".temp", { recursive: true });
-    const directory = resolve(await mkdtemp(join(".temp", "launch-")));
-    await cp(folder, join(directory, "runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
-    await writeFile(join(directory, "start.mjs"), 'import { launch } from "./runtime/worker.mjs";\nlaunch();\n');
-    await writeFile(join(directory, "worker.mjs"), 'import { isMainThread } from "node:worker_threads";\nconsole.log("main thread:", isMainThread);\n');
-    const child = spawnSync(process.execPath, [join(directory, "start.mjs")], { encoding: "utf8" });
-    assert.deepEqual([child.status, child.stdout, child.stderr], [0, "main thread: false\n", ""]);
 });

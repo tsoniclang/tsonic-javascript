@@ -1,8 +1,8 @@
 import { threadId } from "node:worker_threads";
 import { reentry } from "./fault.mjs";
 
-// A mutex that several threads can have. One word holds the thread that owns the lock, or zero. The value is stored behind it while the lock is free.
-// Taking the lock moves the value out to the guard. Every way out stores it again before the lock is free.
+// A mutex that several threads can have. One word holds the thread that owns the lock, or
+// zero. The main thread has the id 0, so the word has one more than the id. The value is stored behind it while the lock is free. Taking the lock moves the value out to the guard. Every way out stores it again before the lock is free.
 const header = 4;
 
 // `store(view, offset, value)` and `load(view, offset)` are generated for the type of the value.
@@ -19,11 +19,11 @@ function free(mutex) {
 }
 
 export function lockAcross(mutex, load, operation, site, start, end) {
-    if (threadId <= 0 || threadId > 0x7fffffff) throw new Error("WorkerRequired");
+    const own = threadId + 1;
     while (true) {
-        const prior = Atomics.compareExchange(mutex.owner, 0, 0, threadId);
+        const prior = Atomics.compareExchange(mutex.owner, 0, 0, own);
         if (prior === 0) break;
-        if (prior === threadId) reentry(operation, site, start, end);
+        if (prior === own) reentry(operation, site, start, end);
         Atomics.wait(mutex.owner, 0, prior);
     }
     try {

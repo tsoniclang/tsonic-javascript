@@ -9,7 +9,6 @@ After these slices the backend is complete. Each one is a commit of its own, wit
 | | Contents | Files | Tests | Size | Needs |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `node:` is always our library ([part 6](design/lld/06-libraries.md#2-finding)) | `libraries/find.mjs`, `scripts/first-command.mjs`, README | `npm`, `libraries`, `node-types`, `describe`, `library-links` | 10 | the libraries of `@tsonic/node-js` |
-| 2 | the main thread waits for a lock itself; `worker.mjs` and `launch` go away ([part 5](design/lld/05-tasks-and-threads.md#10-threads)) | `runtime/mutex-worker.mjs`, `runtime/worker.mjs`, `runtime/catalog.ts`, `project/launcher` | `thread`, `worker-locks`, `start` | -60 | |
 | 3 | a method of a class of the category `value` in a native file ([part 6](design/lld/06-libraries.md#8-native-files)). Today it fails after a copy with a `TypeError`. | `command/links.ts`, `command/reader.mjs` | `foreign` | 20 | |
 | 4 | source maps ([part 9](design/lld/09-source-maps.md)) | `tree/mark`, `tree/tree`, `emit/body`, `printer/mapping`, `printer/writer`, `printer/code`, `project/start` for `project/launcher`, `project/files`, `command/maps`, `index.ts`, `compiler/target.d.ts` | `source-maps` | 350 | |
 | 5 | the release of long chains in a loop ([part 3](design/lld/03-loans-and-releases.md#9-deep-structures)) | `emit/unwind`, `emit/release`, `emit/closure`, `emit/table`, `runtime/release.mjs` | `chains`, `runtime`, `cost` | 250 | |

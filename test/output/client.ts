@@ -300,10 +300,10 @@ class Project {
     }
 }
 
-export function launch(entry: string, name: string, waits: boolean, worker: boolean): Project {
+export function launch(entry: string, name: string, waits: boolean): Project {
     let made = new Project();
     const main = new JavaScriptExport(entry, name, createList<string>(), "Direct");
-    addLauncher(made.files, made.runtime, main, waits, worker);
+    addLauncher(made.files, made.runtime, main, waits);
     return move(made);
 }
 export function useRuntime(project: mut<Project>): void {

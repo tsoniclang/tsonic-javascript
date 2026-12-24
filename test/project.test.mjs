@@ -358,7 +358,7 @@ test("a diagnostic of emit ends the emission", () => {
     assert.equal(project.refused(), "JS_LIMIT Types are nested too deep at main.ts@200");
 });
 
-for (const worker of [false, true]) test("an application runs" + (worker ? " in a worker" : "") + " with the runtime files it uses", async () => {
+for (const worker of [false, true]) test("an application runs" + (worker ? " with worker" : "") + ", with the runtime files it uses", async () => {
     const { project, main } = library(), print = project.external(project.module("native.ts"), "print");
     const report = project.function(main, "report", code => { code.double(code.input(project.number)); code.external(print); });
     project.main(project.function(main, "main", code => {
@@ -367,11 +367,11 @@ for (const worker of [false, true]) test("an application runs" + (worker ? " in 
     }));
     project.link("print");
     const output = project.done(worker);
-    assert.deepEqual(output.runtime, ["fault.mjs", ...worker ? ["mutex.mjs", "worker.mjs"] : []]);
-    assert.deepEqual(output.files.map(file => file.path), ["module0.mjs", "start.mjs", ...worker ? ["worker.mjs"] : []]);
+    assert.deepEqual(output.runtime, ["fault.mjs", ...worker ? ["mutex.mjs"] : []]);
+    assert.deepEqual(output.files.map(file => file.path), ["module0.mjs", "start.mjs"]);
     const at = await store(output, { "provider.mjs":
         'import { isMainThread } from "node:worker_threads";\nexport function run() { console.log(isMainThread ? "main" : "worker"); }\n' });
-    assert.equal(execFileSync(process.execPath, [fileURLToPath(at("start.mjs"))], { encoding: "utf8", timeout: 15000 }), worker ? "worker\n" : "main\n");
+    assert.equal(execFileSync(process.execPath, [fileURLToPath(at("start.mjs"))], { encoding: "utf8", timeout: 15000 }), "main\n");
 });
 
 test("the output is the same for the same program", () => {

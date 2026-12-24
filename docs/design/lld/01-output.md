@@ -63,7 +63,6 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         shared-worker.mjs
         shared.mjs
         task.mjs
-        worker.mjs
       layout/                 how values and loans are represented
         fixed.ts              types whose objects never change
         key.ts                what is known about the key of an address
@@ -148,7 +147,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         start.ts              the text of `start.mjs` (not written yet)
         emission.ts           the order of the steps, and the result
         files.ts              a generated file
-        launcher.ts           goes away with `start.ts`, and so does `runtime/worker.mjs`
+        launcher.ts           goes away with `start.ts`
         manifest.ts           `manifest.json`
     libraries/                reading npm packages, beside src
       choices.mjs             the types that a class with type parameters is described for

@@ -143,21 +143,15 @@ test("a chain of 100,000 operators needs no deep stack", () => {
     assert.equal(api.print(builder).split(" + ").length, 100001);
 });
 
-test("a program starts directly or in a worker", () => {
-    const first = "#!/usr/bin/env node\n", run = 'import { main as run } from "./module0.mjs";\nrun();\n';
-    const direct = api.launch("module0.mjs", "main", false, false);
-    assert.deepEqual([api.filePath(direct, 0), api.fileText(direct, 0), api.runtimeCount(direct)], ["start.mjs", first + run, 0]);
-    const worker = api.launch("module0.mjs", "main", false, true);
-    assert.deepEqual([api.filePath(worker, 0), api.fileText(worker, 0)],
-        ["start.mjs", first + 'import { launch } from "./runtime/worker.mjs";\nawait launch();\n']);
-    assert.deepEqual([api.filePath(worker, 1), api.fileText(worker, 1)], ["worker.mjs", run]);
-    api.useRuntime(worker);
-    const names = Array.from({ length: api.runtimeCount(worker) }, (_, position) => api.runtimeName(worker, position));
-    assert.deepEqual(names, ["worker.mjs", "mutex.mjs", "fault.mjs", "shared.mjs"]);
-    // A program that gives a task ends with it.
-    const waiting = 'import { main as run } from "./module0.mjs";\nimport { promiseOf } from "./runtime/promise.mjs";\nawait promiseOf(run, null);\n';
-    for (const [inWorker, position] of [[false, 0], [true, 1]]) {
-        const made = api.launch("module0.mjs", "main", true, inWorker);
-        assert.deepEqual([api.fileText(made, position), api.runtimeName(made, 0)], [(inWorker ? "" : first) + waiting, "promise.mjs"]);
-    }
+test("a program starts with main, and one that gives a task ends with it", () => {
+    const first = "#!/usr/bin/env node\n";
+    const plain = api.launch("module0.mjs", "main", false);
+    assert.deepEqual([api.filePath(plain, 0), api.fileText(plain, 0), api.runtimeCount(plain)],
+        ["start.mjs", first + 'import { main as run } from "./module0.mjs";\nrun();\n', 0]);
+    const waiting = api.launch("module0.mjs", "main", true);
+    assert.equal(api.fileText(waiting, 0),
+        first + 'import { main as run } from "./module0.mjs";\nimport { promiseOf } from "./runtime/promise.mjs";\nawait promiseOf(run, null);\n');
+    api.useRuntime(waiting);
+    const names = Array.from({ length: api.runtimeCount(waiting) }, (_, position) => api.runtimeName(waiting, position));
+    assert.deepEqual(names, ["promise.mjs", "library.mjs", "mutex.mjs", "fault.mjs", "shared.mjs"]);
 });

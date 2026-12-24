@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { counted } from "./support/calls.mjs";
-import { compile, execute, exercise, inert, run, write } from "./support/project.mjs";
+import { compile, execute, exercise, inert, run } from "./support/project.mjs";
 import { application, fixture, sources } from "./support/recorder.mjs";
 
 const observed = ["observe", 42, 1, 5, 8];
@@ -14,25 +14,14 @@ function events(output) {
 
 // `readSamples` has two calls with the same width, so it is one function that runs twice. The counts do not depend on
 // what the recorder prints.
-function launch({ cwd, worker }, fail) {
+function launch({ cwd }, fail) {
     const start = (program, counting) => {
         const env = { ...counting, ...(fail ? failure : {}) };
         const result = run(cwd, [program], { status: fail ? 1 : 0, env });
         assert.deepEqual(events(result.stdout), trace);
         if (fail) assert.match(result.stderr, /Error: observation failed/);
     };
-    // An error of the worker ends the process, sometimes before the worker has written its counts. So another start, which
-    // waits for the end of the worker, takes them.
-    const waits = fail && worker;
-    if (waits) {
-        start("out/start.mjs", {});
-        write(cwd, "waits.mjs", `
-            import { Worker } from "node:worker_threads";
-            const worker = new Worker(new URL("./out/worker.mjs", import.meta.url));
-            worker.once("error", error => console.error(error)).once("exit", code => { process.exitCode = code; });
-        `);
-    }
-    const count = counted(cwd, counting => start(waits ? "waits.mjs" : "out/start.mjs", counting));
+    const count = counted(cwd, counting => start("out/start.mjs", counting));
     assert.deepEqual([count("main"), count("readSamples"), count("read")], [[1], [2], [8]]);
 }
 

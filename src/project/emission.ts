@@ -111,7 +111,7 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
         // The body of an `async` function has no result itself, so the signature says it.
         const result = program.types.at(program.rows.instances.at(main.instance).signature.result).shape;
         const waits = is<LibraryType>(result) && result.family.same(libraryTask);
-        addLauncher(files, runtime, rowAt(exports, 0), waits, options.profile.same(profileWorker));
+        addLauncher(files, runtime, rowAt(exports, 0), waits);
     }
     const startup = new Startup(options.profile, application ? launcherPath : null);
     const bindings = bindingRows(program, reach.externals, links.functions.rows);

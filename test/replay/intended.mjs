@@ -21,6 +21,11 @@ export const intended = [
     { name: "worker-locks/nonworker-locking-and-unsupported-worker", reason: target(9), expected: accepted("Node", null, locks, "", []) },
     { name: "worker-locks/nonworker-locking-and-unsupported-worker-2", reason: target(9), expected: accepted("NodeWorker", null, [["build"]], "", []) },
     {
+        // It expects the main thread to refuse the lock.
+        name: "worker-locks/a-contending-worker-reaches-the-wait-wakes", reason: target(9),
+        expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "", error: "AssertionError [ERR_ASSERTION]: Missing expected exception." }] }),
+    },
+    {
         name: "closing/a-finalizer-of-a-sequence-fails-inside-a-handler", reason: target(1),
         expected: recorded => ({ ...recorded, ...output(
             '{"value":10,"done":false} []', '{"done":true} [2,1]', '{"done":true} []',
