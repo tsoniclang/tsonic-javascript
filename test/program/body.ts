@@ -283,7 +283,8 @@ export function testsArm(draft: mut<Draft>, result: uint32, source: uint32, arm:
     let arms = new IdList<TypeRow>();
     if (arm !== null) arms.append(typeAt(arm));
     const run = draft.code.pool.run(arms);
-    add(draft, new Test(slotAt(result), placeAt(source), run, null));
+    const view = draft.code.places.at(placeAt(source)).type;
+    add(draft, new Test(slotAt(result), placeAt(source), run, null, view));
 }
 
 
