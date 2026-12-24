@@ -72,8 +72,8 @@ function checked(modules, imports) {
 }
 
 test("the frontend takes the description of everything in Node", () => {
-    const names = [...new Set(builtinModules.map(name => name.replace(/^node:/, "")))].filter(name => !name.startsWith("_"));
-    const libraries = names.map(name => find("node:" + name, root)), program = open(libraries);
+    const names = builtinModules.filter(name => !/^(_|node:)/.test(name));
+    const libraries = names.map(name => find(name, root)), program = open(libraries);
     const uses = libraries.map(library => ({ library, names: [...program.exportsOf(library)?.keys() ?? ["anything"]] }));
     const modules = supported(describe(root, uses, membersOf(program.program)), support);
     const imports = uses.flatMap(({ library, names }) => {

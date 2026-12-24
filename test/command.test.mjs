@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, readdir, symlink, truncate, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, symlink, truncate, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -58,7 +59,11 @@ test("the first build names the files of its library as Node finds them", async 
         const { bindings } = JSON.parse(await readFile(join(at, "out/manifest.json"), "utf8"));
         const names = bindings.map(row => row.specifier).filter(name => name.includes("node-js/"));
         assert.ok(names.length > 0);
-        for (const name of names) assert.equal(name.slice(0, name.lastIndexOf("/") + 1), from);
+        const { resolve: found } = createRequire(join(at, "out/main.js"));
+        for (const name of names) {
+            assert.ok(name.startsWith(from), name);
+            assert.equal(await realpath(found(name)), await realpath(join(library, "src", name.slice(from.length))));
+        }
     }
 });
 

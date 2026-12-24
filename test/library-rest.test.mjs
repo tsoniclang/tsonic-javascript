@@ -7,9 +7,9 @@ import { built } from "./support/packages.mjs";
 
 test("parts of a path as values and as a list", () => {
     const output = built({}, `
-        import { join, resolve } from "node:path";
-        import { join as posix } from "node:path/posix";
-        import { join as win32 } from "node:path/win32";
+        import { join, resolve } from "path";
+        import { join as posix } from "path/posix";
+        import { join as win32 } from "path/win32";
         export function none(): string { return join(); }
         export function several(): string { return join("a", "..", "b"); }
         export function nine(): string { return join("1", "2", "3", "4", "5", "6", "7", "8", "9"); }

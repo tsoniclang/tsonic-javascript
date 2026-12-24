@@ -40,7 +40,7 @@ const left = standin => [...standin.omitted.values()].map(({ name, inputs, reaso
 const texts = standin => [...standin.declared.values()].map(row => row.text);
 
 const uses = [["texts", ["Store", "Token", "Settings", "count", "version", "increase", "map", "longest", "later", "split", "show", "read", "sum", "compile", "rule", "check", "none"]],
-    ["page", ["Page"]], ["tree", ["grow", "walk", "same", "Node", "Walker"]], ["node:fs", ["readFileSync", "statSync", "existsSync", "readdirSync", "writeFileSync"]]];
+    ["page", ["Page"]], ["tree", ["grow", "walk", "same", "Node", "Walker"]], ["fs", ["readFileSync", "statSync", "existsSync", "readdirSync", "writeFileSync"]]];
 const members = ["set", "get", "size", "label", "each", "text", "at", "limit", "accept", "render", "parse", "use", "value", "children", "enter", "isFile", "encoding", "recursive"];
 const packages = read(installed(), uses, members);
 

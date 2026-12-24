@@ -78,7 +78,7 @@ export async function firstCommand(api, directory, place, { exports, further = [
     let modules = [], open = [];
     const project = await collect(api, false, selected.map(([path]) => source(program, inside + path)), {
         source,
-        library: (instance, specifier) => instance === program ? source(node, specifier.replace(/^node:/, "") + ".ts") : null,
+        library: (_, specifier) => specifier.startsWith("node:") ? source(node, specifier.slice("node:".length) + ".ts") : null,
         others: (_, rows) => { open = rows; },
     });
     if (open.length > 0) modules = await described(api, project, open);

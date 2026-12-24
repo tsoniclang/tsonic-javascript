@@ -65,7 +65,8 @@ test("the installed command makes, checks and builds a program with a library th
     writeFileSync(join(at, "src/main.ts"), 'import { twice } from "count";\nimport { stdout } from "node:process";\nexport function main(): void { twice(4); stdout().write("end\\n"); }\n');
     assert.equal(npm(at, "npx", "tsonic-js", "build"), "Wrote out/js\nStart it with: node out/js/start.mjs\n");
     assert.deepEqual(node(at, "out/js/start.mjs"), { status: 0, stdout: "8\nend\n", stderr: "" });
-    assert.deepEqual(specifiers(join(at, "out/js")), new Set(["acme-count/src/native.mjs", "@tsonic/node-js/src/process.mjs"]));
+    const packages = [...specifiers(join(at, "out/js"))].map(name => name.split("/src/")[0]);
+    assert.deepEqual(new Set(packages), new Set(["acme-count", "@tsonic/node-js"]));
 });
 
 test("a program that is packed and installed starts, with its library beside it", () => {

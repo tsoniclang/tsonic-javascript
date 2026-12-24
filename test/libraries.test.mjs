@@ -12,11 +12,11 @@ const reasons = answer => answer.omitted.map(row => [row.name, row.inputs?.lengt
 
 test("a name that is not installed, or has no types, says so", context => {
     const at = outside(context);
-    for (const [name, own] of [["other", "other"], ["other/part", "other"], ["@a/b/c", "@a/b"], ["js:globals", "js:"], ["js:noSuchModule", "js:"], ["acme:net/http", "acme:"], ["@a/b:net", "@a/b:"], ["acme/part:tool", "acme/part:"]]) {
+    for (const [name, own] of [["other", "other"], ["other/part", "other"], ["@a/b/c", "@a/b"], ["js:globals", "js:"], ["node:fs", "node:"], ["acme:net/http", "acme:"], ["@a/b:net", "@a/b:"], ["acme/part:tool", "acme/part:"]]) {
         assert.deepEqual(find(name, at), { found: false, reason: `No installed package provides the name ${name}. ` +
             `A package does with the name ${own} in its package.json, or in its tsonic.json if it is written in Tsonic.` });
     }
-    assert.match(find("node:fs", at).reason, /@types\/node/);
+    assert.match(find("fs", at).reason, /@types\/node/);
 });
 
 test("two packages with one name are two libraries, also with one version", context => {
@@ -301,7 +301,7 @@ test("options are plain data, and only the fields that are set are passed", cont
 test("Node's modules offer every function of node-js", () => {
     const answer = wanted(host, Object.entries(needed).map(([name, calls]) => [name, Object.keys(calls)]), members);
     for (const [name, calls] of Object.entries(needed)) {
-        const row = answer.find(row => row.module === name);
+        const row = answer.find(row => row.module === "node:" + name);
         for (const [called, all] of Object.entries(calls)) for (const inputs of all) {
             assert.ok(row.items.some(item => item.text.startsWith("export declare function " + called + "(" + inputs + ")")), name + " " + called + "(" + inputs + ")");
         }
@@ -350,9 +350,9 @@ function taken(at, uses, members) {
 }
 
 test("TypeScript takes the same signatures of Node's modules", () => {
-    const more = { "node:fs": ["openSync", "closeSync", "accessSync", "chmodSync", "readlinkSync", "truncateSync", "watch", "readFile", "stat"], "node:crypto": ["getHashes", "createHmac", "scryptSync"],
-        "node:child_process": ["execFileSync", "spawn"] };
-    const uses = Object.entries(needed).filter(([name]) => name !== "node:process").map(([name, calls]) => [name, [...Object.keys(calls), ...more[name] ?? []]]);
+    const more = { fs: ["openSync", "closeSync", "accessSync", "chmodSync", "readlinkSync", "truncateSync", "watch", "readFile", "stat"], crypto: ["getHashes", "createHmac", "scryptSync"],
+        child_process: ["execFileSync", "spawn"] };
+    const uses = Object.entries(needed).filter(([name]) => name !== "process").map(([name, calls]) => [name, [...Object.keys(calls), ...more[name] ?? []]]);
     assert.ok(taken(host, uses, members) > 150);
 });
 

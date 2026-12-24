@@ -43,12 +43,12 @@ function library(name, native, types, from, format) {
 
 // Finds the package that `import … from name` means in a module of `folder`. Nothing of the package is run.
 export function find(name, folder) {
-    if (isBuiltin(name)) {
-        const native = name.startsWith("node:") ? name : "node:" + name;
+    // A name with `node:` belongs to the library that declares it.
+    if (!name.startsWith("node:") && isBuiltin(name)) {
         const types = resolve("@types/node/package.json", folder)?.resolvedFileName
             ?? [folder, ...parents(folder)].map(at => join(at, "node_modules/@types/node/package.json")).find(existsSync);
         if (types === undefined) return missing("The types of Node are not installed. They are in the package @types/node.");
-        return library(name, native, join(dirname(types), "index.d.ts"), folder, "module");
+        return library(name, "node:" + name, join(dirname(types), "index.d.ts"), folder, "module");
     }
     const found = resolve(name, folder);
     if (found === undefined) {
