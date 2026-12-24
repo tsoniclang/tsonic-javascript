@@ -6,7 +6,7 @@
     "exported": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
     "pathTo": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}]},
     "named": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {"escapes": "no"}]},
-    "Reader": {"category": "handle", "identity": true, "contains": [["nothing"]]},
+    "Reader": {"category": "handle", "identity": true},
     "Reader.constructor": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": []},
     "Reader.use": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}, {}]},
     "Reader.name": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},

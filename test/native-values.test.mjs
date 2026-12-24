@@ -193,7 +193,7 @@ test("closing a task stops the work through a value that its body owns, also whi
         export declare class Head implements ImplicitlyCopyable {}
         export declare function get(delay: int32, stop: Stop): Task<Head>;
         export declare function pieces(head: Head): AsyncSequence<uint8[]>;\n`, types: {
-        Stop: { category: "handle", identity: true, contains: [["nothing"]] }, Head: { category: "handle", identity: true, contains: [["nothing"]] },
+        Stop: { category: "handle", identity: true }, Head: { category: "handle", identity: true },
         "Stop.constructor": {}, "Stop.now": { receiver: lent }, get: { ...fails, inputs: [lent, lent] }, pieces: { ...fails, inputs: [lent] },
     } });
     exercise(output, `import { seen } from "./foreign.mjs"; ${outcome}
@@ -243,7 +243,7 @@ test("a native file cannot get a task that somebody else owns", () => {
 });
 
 test("the methods of a class get bytes in the same way, also for a part from the middle of a list", () => {
-    const rules = { ...quiet, ...fails, receiver: {} }, handle = { category: "handle", identity: true, contains: [["nothing"]] };
+    const rules = { ...quiet, ...fails, receiver: {} }, handle = { category: "handle", identity: true };
     const output = foreign(`
         import { Encoder, Decoder } from "./foreign.js";
         export function written(): string {

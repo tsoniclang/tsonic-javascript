@@ -85,6 +85,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         native.ts             the conversions of native files, from their types
         links.ts              names between modules
         modules.ts            which module becomes which file
+        owners.ts             whether JavaScript can do what a class of a library asks for
         options.ts            what the caller selects
       emit/                   from operations to the tree
         array.ts              arrays and lists from elements, and with zeros
@@ -408,6 +409,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
 | selection/library.ts | a function without a body and the export that implements it, with the form of the call; the fields of plain data; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
+| selection/owners.ts | whether JavaScript can do what a class of the category `owner` asks for ([part 6](06-libraries.md#8-native-files)); code JS_PROVIDER | whether the class is stated correctly: the frontend |
 | selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
 
 **Selection.** For an application the only export is `main`, under its declared name, and the caller selects nothing. For a library the caller gives a list of choices, in the order in which they appear in the manifest. A choice is an `ExportName { root, name }`, which must match one function, or the identity of an `Entry`, which selects one of several functions with the same name. A root can export a function of another module. Then the output of the root exports it again.
@@ -484,6 +486,8 @@ The first function in the order of use that fails is reported at that use.
 | N has no link | none with its id |
 | N has two links | more than one |
 | N has a link that does not fit its inputs | another number of conversions, or a loan for change in a form other than `native` |
+| N gets a task that it does not own | an input of a native file that lends a task |
+| N holds a value with a release, … and N cannot be Copyable, … | a class of the category `owner` ([part 6](06-libraries.md#8-native-files)). The place is the class. |
 
 A module that uses such a function imports it itself. The module that declares it is not involved.
 

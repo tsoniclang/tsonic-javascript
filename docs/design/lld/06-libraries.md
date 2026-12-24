@@ -354,6 +354,20 @@ A path or a name has the form of a URL. A native file is loaded when the output 
 
 **Classes.** The native file exports the class with its name. `Box.constructor` is `new Box(…)`, a method is called on its object, and a static function on the class. An object of a class with the category `handle` is what the file made, and the program only passes it on. A class with the category `value` has its fields in the object. The program reads them there and copies an object with exactly these fields, so the file must not expect the prototype in a value that it gets back.
 
+**Owners.** An object of a class with the category `owner` is what the file made as well, with one owner in the program. The private fields in the text say what the object contains, and the output never reads them. The rules state `release`:
+
+| `release` | In JavaScript |
+| --- | --- |
+| `platform` | nothing is written. The garbage collector frees the object. |
+| `finish` | the program calls the method that finishes the object, as every method |
+
+JavaScript has no release that a library could run for the values it holds, and no copy of an object that knows the types of the program. So `selection/owners` answers `JS_PROVIDER` at the class in two cases:
+
+- A type in the program puts a value with a release into the class, such as `Deque<File>` where `File` has a `@drop` method. The library holds the value, and nobody would release it.
+- The class `implements Copyable`. Its author writes a method that makes the second object.
+
+**Example:** `Deque<T>` with `private items: T[]` can hold a `Camera` of the program without a release, and `move(deque)` can be an interface value if the class implements the interface.
+
 ### Values of a native file
 
 A native file is ordinary JavaScript. It knows nothing of the runtime of the output, imports nothing from it, and its authors work by this table. It is not the table for a caller in JavaScript that uses an exported function of the program. Such a caller gets the values as the program has them ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md)).
@@ -374,7 +388,7 @@ A native file is ordinary JavaScript. It knows nothing of the runtime of the out
 | `Task<T>` | a `Promise` |
 | `Sequence<T>` | a generator: an iterator with `next` and `return` |
 | `AsyncSequence<T>` | an async iterable: what `for await` takes, such as an async generator or a readable stream of Node |
-| a class without a body, of the category `handle` | the object that the file made |
+| a class without a body, of the category `handle` or `owner` | the object that the file made |
 | a class without a body, of the category `value` | an object with the declared fields |
 | an error | an `Error` |
 | a union whose members have different results of `typeof` | the value of its member |

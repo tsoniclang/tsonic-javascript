@@ -6,7 +6,7 @@ import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, doma
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassForm, Field } from "@core/layout";
 import type { Run } from "@core/run";
-import { categoryHandle } from "@source/facts";
+import { categoryValue } from "@source/facts";
 import type { Program } from "@program/program";
 import { type Kind, kindAbsence, kindBoolean, kindEntry, kindString } from "@types/domains";
 import type { Types } from "@types/formation";
@@ -254,7 +254,7 @@ function shapeOf(program: Program, type: TypeId): Shape | null {
     const layout = program.rows.classLayout(type);
     if (layout === null) return null;
     const category = layout.form.category;
-    return category !== null && category.same(categoryHandle) ? new HandleShape() : new ObjectShape(layout.fields, layout.form);
+    return category === null || category.same(categoryValue) ? new ObjectShape(layout.fields, layout.form) : new HandleShape();
 }
 
 // The JavaScript form of each closed type of a program.

@@ -13,6 +13,7 @@ import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/library.js";
 import { Links } from "../selection/links.js";
 import { OutputModules } from "../selection/modules.js";
+import { checkOwners } from "../selection/owners.js";
 import { type JavaScriptOptions, type Profile, profileWorker } from "../selection/options.js";
 import { Reach } from "@program/reach";
 import { JavaScriptFile } from "./files.js";
@@ -90,6 +91,8 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     const layout = new Layout(program, options.profile.same(profileWorker));
     const functions = selectLinks(program, layout.shapes, reach.externals, reach.origins, options.links);
     if (is<JavaScriptDiagnostic>(functions)) return refused(functions);
+    const owner = checkOwners(program, layout);
+    if (owner !== null) return refused(owner);
     const modules = new OutputModules(program, publications.rows, reach);
     const links = new Links(program, publications.rows, reach, move(modules), move(functions));
     const entry = checkEntries(program, layout, publications.rows);

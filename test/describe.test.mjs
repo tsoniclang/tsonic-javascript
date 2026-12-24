@@ -69,7 +69,7 @@ test("everything in an answer is declared or omitted, with either support", () =
     const full = given(packages, everything);
     assert.deepEqual(left(full).filter(([, , reason]) => reason.startsWith("not supported yet")), []);
     assert.ok(full.declared.size > 60);
-    assert.ok(["member", "contains", "refer"].every(word => full.steps.some(([name]) => name === word)));
+    assert.ok(["member", "refer"].every(word => full.steps.some(([name]) => name === word)));
 });
 
 test("what the compiler cannot take is omitted with what is missing", () => {

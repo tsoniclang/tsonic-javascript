@@ -142,9 +142,9 @@ test("a class of a native file is made there, and its members are called on its 
             export declare class Point implements ImplicitlyCopyable { x: float64; readonly y: float64; constructor(x: float64, y: float64); sum(): float64; }
             export declare class Pair implements ImplicitlyCopyable { constructor(size: int32); constructor(text: string, size: int32); sum(): int32; static of(size: int32): int32; static of(text: string): int32; }
             export declare function open(path: string): Box | null; export declare function far(point: Point): float64;`,
-        "native.rules.json": JSON.stringify({ Box: { category: "handle", identity: true, contains: [["nothing"]] }, "Box.constructor": { ...rules, inputs: [input] }, "Box.of": { ...rules, inputs: [input] },
+        "native.rules.json": JSON.stringify({ Box: { category: "handle", identity: true }, "Box.constructor": { ...rules, inputs: [input] }, "Box.of": { ...rules, inputs: [input] },
             "Box.size": { ...rules, receiver: input }, "Box.grow": { ...rules, receiver: input, inputs: [input] }, "Box.names": { ...rules, receiver: input, inputs: [lent] },
-            Pair: { category: "handle", identity: true, contains: [["nothing"]] }, "Pair.constructor(int32)": { ...rules, inputs: [input] }, "Pair.constructor(string, int32)": { ...rules, inputs: [input, input] },
+            Pair: { category: "handle", identity: true }, "Pair.constructor(int32)": { ...rules, inputs: [input] }, "Pair.constructor(string, int32)": { ...rules, inputs: [input, input] },
             "Pair.sum": { ...rules, receiver: input }, "Pair.of(int32)": { ...rules, inputs: [input] }, "Pair.of(string)": { ...rules, inputs: [input] },
             Point: { category: "value" }, "Point.constructor": { ...rules, inputs: [input, input] }, "Point.sum": { ...rules, receiver: input }, open: { ...rules, inputs: [input] }, far: { ...rules, inputs: [input] } }),
         "native.mjs": `export const error = new RangeError("too small");
@@ -165,11 +165,45 @@ test("the rules of a class are read, and its file has to export it", () => {
         "native.ts": "export declare class Box implements ImplicitlyCopyable {\n    constructor(size: int32);\n    size(): int32;\n}\n",
         "native.rules.json": JSON.stringify({ Box: type, "Box.constructor": rules, "Box.size": { ...rules, receiver: { escapes: "no" } } }),
         "native.mjs": "export class Other {} export const size = 1;" }, { reject });
-    const box = { category: "handle", identity: true, contains: [["nothing"]] };
+    const box = { category: "handle", identity: true };
     make(box, /^native\.ts:2:5 JS_PROVIDER The native file native\.mjs does not export Box\.\n$/);
     make({ ...box, category: "object" }, /^native\.rules\.json:1:\d+ SET03 .*category/);
-    make({ ...box, contains: [["loan", "a", "write"]] }, /^native\.rules\.json:1:\d+ SET03 A part is/);
-    make({ ...box, contains: [] }, /^native\.ts:1:\d+ EXTERNAL02 /);
+    make({ category: "owner" }, /^native\.ts:1:\d+ EXTERNAL02 /);
+});
+
+test("an owner of a native file holds values of the program, moves, and supplies an interface", () => {
+    const rules = { fails: false, reenters: false, thread: "any", requires: "nothing" }, kept = { ...rules, receiver: { escapes: "no", writes: ["contents", "none"] } };
+    const make = (main, head, options = {}) => compile({
+        "main.ts": `import { Deque, type Source } from "./deque";
+            class Camera { readonly n: int32; constructor(n: int32) { this.n = n; } }
+            class File { n: int32; constructor(n: int32) { this.n = n; } @drop close(this: mut<File>): void { this.n = 0; } }
+            ${main}`,
+        "deque.ts": `export interface Source<T> { next(this: mut<this>): T | null; }
+            export declare class Deque<${head.includes("Copyable") ? "T extends Copyable" : "T"}> implements ${head} {
+                private items: T[];
+                constructor();
+                push(this: mut<Deque<T>>, item: owned<T>): void;
+                next(this: mut<Deque<T>>): T | null;
+                close(this: owned<Deque<T>>): uint32;
+            }`,
+        "deque.rules.json": JSON.stringify({ Deque: { category: "owner", release: options.release ?? "platform", types: [{ takes: "any" }] }, "Deque.constructor": rules,
+            "Deque.push": { ...kept, inputs: [{ keeps: true }] }, "Deque.next": { ...kept, receiver: { ...kept.receiver, escapes: "result" } }, "Deque.close": rules }),
+        "deque.mjs": "export class Deque { #items = []; push(item) { this.#items.push(item); } next() { return this.#items.shift() ?? null; } close() { return this.#items.length; } }",
+    }, options);
+    const views = `function first(source: mut<Source<Camera>>): int32 { const camera = source.next(); return camera === null ? 0 : camera.n; }
+        export function run(): int32 {
+            let deque = new Deque<Camera>();
+            deque.push(new Camera(4));
+            deque.push(new Camera(5));
+            const camera = deque.next();
+            let source: Source<Camera> = move(deque);
+            return (camera === null ? 0 : camera.n) * 10 + first(source);
+        }`;
+    exercise(make(views, "Source<T>", { names: ["run"] }), "assert.equal(api.run(), 45);");
+    const finished = "export function run(): uint32 { let deque = new Deque<Camera>(); deque.push(new Camera(1)); return move(deque).close(); }";
+    exercise(make(finished, "Source<T>", { names: ["run"], release: "finish" }), "assert.equal(api.run(), 1);");
+    make("export function main(): void { let deque = new Deque<File>(); deque.push(new File(1)); }", "Source<T>", { reject: /^deque\.ts:2:\d+ JS_PROVIDER Deque holds a value with a release/ });
+    make("export function main(): void { let deque = new Deque<int32>(); deque.push(1); }", "Source<T>, Copyable", { reject: /^deque\.ts:2:\d+ JS_PROVIDER Deque cannot be Copyable/ });
 });
 
 test("a native file can have a place of its own, with any characters in its path", () => {

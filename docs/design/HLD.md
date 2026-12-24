@@ -105,7 +105,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 | JS_ROOT | the selected functions do not fit the program | `selection/exports` |
 | JS_NAME | two functions would have one name, or the name is `then` | `selection/exports` |
 | JS_ENTRY | code outside could not tell the members of a union apart | `selection/entries` |
-| JS_PROVIDER | a function without a body has no link, two links, or one that does not fit; its library has changed; a native file does not export it | `selection/links`, `command/links` |
+| JS_PROVIDER | a function without a body has no link, two links, or one that does not fit; its library has changed; a native file does not export it; a class of the category `owner` would hold a value with a release, or is `Copyable` | `selection/library`, `selection/owners`, `command/links` |
 | JS_LIMIT | something is nested too deep | `emit/depth`, `emit/link`, `emit/constant` |
 | JS_INTERNAL | a mistake in this repository. The message has the function or the constant that was written, and the type if it was a function for a type. | `emit/module` |
 

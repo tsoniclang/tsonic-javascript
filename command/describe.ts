@@ -43,7 +43,6 @@ function stated(reader: Reader, answer: mut<Answer>, word: string): boolean {
     else if (word === "writes") answer.writes(id, reader.text(1), count(reader, 2), reader.text(3), reader.text(4));
     else if (word === "requires") answer.requires(id, reader.text(1), count(reader, 2), reader.text(3), reader.maybe(4));
     else if (word === "thread") answer.thread(id, reader.text(1), count(reader, 2));
-    else if (word === "contains") answer.contains(id, reader.text(1), reader.maybe(2), reader.maybe(3));
     else if (word === "calls") answer.calls(id, reader.text(1), count(reader, 2), reader.text(3));
     else if (word === "allow") answer.allows(id, count(reader, 1), constantAt(reader, 2));
     else return false;

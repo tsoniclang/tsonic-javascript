@@ -264,7 +264,6 @@ class Description {
         const { checker } = this, at = { home: type.home, name: type.name, depth: 0, generics: type.generics }, access = null;
         const own = { key: type.key, id: type.id, name: type.name, item: type.item, type: mark(type) };
         row.facts.push(["stateFact", type.key, "whole", 0, "category", "handle"]);
-        row.facts.push(["stateContains", type.key, "nothing", null, null]);
         const leave = (name, reason) => this.#omit(row, type, name, null, reason);
         const hidden = item => (ts.getCombinedModifierFlags(item.valueDeclaration ?? item.declarations?.[0] ?? {}) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !== 0;
         const value = this.#constructors.get(type.key);
