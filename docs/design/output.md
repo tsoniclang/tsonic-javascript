@@ -536,7 +536,7 @@ Every file is named here or in the design of [the command](command.md), [the rea
 | cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output |
 | pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin |
 | given-away.test.mjs | programs of the frontend in which a value is given away and its place filled again: each object is released exactly once |
-| bodies.test.mjs | random bodies of protected regions: what each one marks is what the interpreter in the tests of the frontend says. COUNT and SEED choose others |
+| bodies.test.mjs | random bodies of the frontend with values that have to be finished: each one that is accepted gives what the judge of the frontend says, for every input. COUNT and SEED choose others |
 | conditions.test.mjs | programs of the frontend that rely on a condition with several parts: with each member of the union, everything that is made ends once. STEP=1 takes all conditions with up to three tests |
 | known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions |
 | examples.test.mjs, f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program |
