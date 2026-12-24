@@ -1,4 +1,4 @@
-import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, Test, Unary } from "@core/compute";
+import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, OpenCompute, Test, Unary } from "@core/compute";
 import { Id } from "@base/id";
 import type { OperationId } from "@core/operation";
 import type { Operand, Place } from "@core/place";
@@ -8,7 +8,7 @@ import { resultOf } from "@core/inputs";
 import { typeAfter } from "../layout/place.js";
 import { UnionShape, ViewShape } from "../layout/shape.js";
 import { compareIdentity, NumericOperation, PlainSubject, positions } from "@types/operators";
-import { is, type mut, type uint32 } from "@platform/core";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import { runtimeBounds, runtimeForeign } from "../runtime/catalog.js";
 import { Reference } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
@@ -97,7 +97,8 @@ function positionOrder(frame: mut<Frame>, source: Source, id: OperationId, opera
 }
 
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
-    operation: Arithmetic | Unary | Compare | Not | Convert | Test | Find): ExpressionId {
+    operation: Arithmetic | Unary | Compare | Not | Convert | OpenCompute | Test | Find): ExpressionId {
+    if (is<OpenCompute>(operation)) throw new Error("A body of an instance has an operation of a template");
     if (is<Find>(operation)) return findEntry(frame, source, id, operation);
     if (is<Arithmetic>(operation)) {
         const left = operand(frame, source, operation.left);

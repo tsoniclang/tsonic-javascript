@@ -38,5 +38,5 @@ test("the results have the fields that the declarations name", async () => {
     assert.deepEqual(Object.keys(output.bindings[0]), fields("JavaScriptBinding"));
     assert.deepEqual(Object.keys(program().project.externals()[0]), fields("ExternalSite"));
     const { diagnostic } = program().project.emit();
-    assert.deepEqual([diagnostic.code, Object.keys(diagnostic.site)], ["JS_PROVIDER", ["source", "start"]]);
+    assert.deepEqual([diagnostic.code, Object.keys(diagnostic.site)], ["JS_PROVIDER", ["instance", "source", "start"]]);
 });

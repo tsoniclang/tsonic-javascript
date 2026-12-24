@@ -197,7 +197,7 @@ export function shape(builder: mut<Builder>): uint32 {
         const field = builder.rows.fields.at(builder.fields.at(position));
         names.append(field.name, field.type);
     }
-    const type = builder.types.record(names, reports, new Span(new ModuleKey("app", "main"), 0, 0));
+    const type = builder.types.record(names, reports, new Span(new ModuleKey("app", "main", 0), 0, 0));
     if (type === null) throw new Error("Too many fields");
     const fields = builder.rows.pool.run(builder.fields);
     builder.fields.clear();
@@ -257,7 +257,7 @@ export function closure(builder: mut<Builder>, draft: owned<Draft>, result: uint
     const form = bodyForm(draft.form);
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.closures.count();
-    builder.rows.closures.append(new Closure(origin(), form, header, finish(move(draft), result)));
+    builder.rows.closures.append(new Closure(new Id<InstanceKey>(0), origin(), form, header, finish(move(draft), result)));
     return position;
 }
 

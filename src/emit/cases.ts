@@ -82,19 +82,23 @@ export class Restored implements ImplicitlyCopyable {
     constructor(number: uint32 | null) { this.number = number; }
 }
 
-// The number of each exit that goes through the `try` of its scope.
+// The number that the variable of a scope has at each exit.
 export class Numbers {
     private readonly code: borrow<Verified, code>;
     private readonly outline: borrow<Outline, outline>;
     private readonly exits: borrow<Exits, exits>;
-    // One more than the number, or zero.
+    // One more than the number, or zero if the exit does not need one.
     private values: Uint32Vector;
+    // Whether the `try` of the scope releases the list of the exit. If not, the list is written in place. It has a number even so if
+    // the `try` catches the errors of the list: that of the empty list.
+    private inner: Uint32Vector;
 
     constructor(code: Verified, outline: Outline, exits: Exits) {
         this.code = code;
         this.outline = outline;
         this.exits = exits;
         this.values = zeros(code.facts.exits.count());
+        this.inner = zeros(code.facts.exits.count());
     }
 
     at(exit: ExitId): uint32 | null {
@@ -102,16 +106,30 @@ export class Numbers {
         return value === 0 ? null : value - 1;
     }
 
-    // The number with which an edge leaves the scope, or null.
+    // Whether the list of the exit is written in place.
+    placed(exit: ExitId): boolean { return this.inner.at(exit.position) === 0; }
+
+    // Whether the exit gives the variable of its scope another number than this one.
+    changes(exit: ExitId, known: uint32): boolean {
+        const number = this.at(exit);
+        return number !== null && number !== known;
+    }
+
+    // The number that the variable of the scope has while an edge is on its way out, or null. If a release can fail after a `Leave`,
+    // it is that of the failure: control comes to the `try` only then, or the list is the same.
     private leaving(scope: ScopeId, edge: Edge): uint32 | null {
+        const throws = edge.way.same(wayLeft) && this.exits.endThrows(edge.operation);
+        let number: uint32 | null = null;
         let next = this.exits.first(edge.operation);
         while (next !== null) {
             const id: ExitId = next;
             next = this.exits.after(id);
             const exit = this.code.facts.exits.at(id);
-            if (exit.scope.same(scope) && exit.edge.way.same(edge.way)) return this.at(id);
+            if (!exit.scope.same(scope)) continue;
+            const failed = throws && exit.edge.way.same(wayReleased);
+            if (failed || (number === null && exit.edge.way.same(edge.way))) number = this.at(id) ?? number;
         }
-        return null;
+        return number;
     }
 
     // Null if no edge that waits for the finalizer needs its number afterwards, or nothing in the finalizer sets another one.
@@ -134,8 +152,7 @@ export class Numbers {
         const run = this.code.facts.scopes.at(scope);
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const exit = this.code.facts.pool.at<ScopeExit>(run, position);
-            const number = this.at(exit);
-            if (number === null || (equal && number === common)) continue;
+            if (equal ? !this.changes(exit, common) : this.at(exit) === null) continue;
             if (this.outline.within(finalizer, this.code.facts.exits.at(exit).edge.operation)) return result;
         }
         return null;
@@ -180,10 +197,16 @@ export class Numbers {
         result.sort(releases);
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const exit = this.code.facts.pool.at<ScopeExit>(run, position);
-            if (!this.inside(region, exit)) continue;
+            if (!this.inside(region, exit)) {
+                const nothing = this.escapes(region, exit) ? result.number(0, 0) : null;
+                if (nothing !== null) this.values.replace(exit.position, nothing + 1);
+                continue;
+            }
             const late = this.late(releases, region, exit);
             const number = result.number(releases.of(this.code.facts.exits.at(exit).releases), late);
-            if (number !== null) this.values.replace(exit.position, number + 1);
+            if (number === null) continue;
+            this.values.replace(exit.position, number + 1);
+            this.inner.replace(exit.position, 1);
         }
         return move(result);
     }

@@ -18,12 +18,14 @@ export const codeLimit = new TargetCode("JS_LIMIT");
 // A mistake in this repository, and none of the program.
 export const codeInternal = new TargetCode("JS_INTERNAL");
 
-// The name of a source module and an offset in its text.
+// The package and the name of a source module, and an offset in its text. Two packages can have modules with the same name.
 export class SourceSite implements ImplicitlyCopyable {
+    readonly instance: string;
     readonly source: string;
     readonly start: uint32;
 
-    constructor(source: string, start: uint32) {
+    constructor(instance: string, source: string, start: uint32) {
+        this.instance = instance;
         this.source = source;
         this.start = start;
     }
@@ -55,5 +57,6 @@ export class InternalError {
 
 export function siteOf(program: Program, origin: Origin): SourceSite {
     const site = program.site(origin);
-    return new SourceSite(program.rows.modules.at(site.module).name, site.start);
+    const module = program.rows.modules.at(site.module);
+    return new SourceSite(module.packageInstance, module.name, site.start);
 }

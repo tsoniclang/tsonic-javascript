@@ -38,7 +38,7 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `worker` | `false` | the output can start threads |
-| `exports` | none | functions that JavaScript calls: for each file a list of names. Only a package without `main` can have it. |
+| `exports` | none | functions that JavaScript calls: for each file a list of names. The path is that of the module, so it is `src/greet.ts` also if `src/greet.js.ts` is in force. Only a package without `main` can have it. |
 | `output` | see part 13 | |
 
     { "targets": { "js": { "exports": { "src/greet.ts": ["greet", "leave"] } } } }

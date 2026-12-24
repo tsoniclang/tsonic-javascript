@@ -1,4 +1,6 @@
 // The text of a source of 0.2.0 as the language is written now. What follows a changed part keeps its position where the new text is not longer.
+import { failureTexts } from "../support/failure-texts.mjs";
+
 const close = { "<": ">", "(": ")", "[": "]", "{": "}" };
 
 // The position after the bracket that belongs to the one at `start`.
@@ -53,10 +55,7 @@ export function respelled(text) {
 }
 
 // The language has a text for each failure.
-const failures = {
-    Bounds: "The index is out of range", ConversionRange: "The value does not fit the type", LockReentry: "The lock is already held",
-    Overflow: "The result does not fit the type", ShiftRange: "The shift count is out of range", ZeroDivisor: "Division by zero",
-};
+const failures = await failureTexts();
 
 // A script that uses the output: arrays are ordinary, and the message of an error is a text.
 export function respelledScript(text) {

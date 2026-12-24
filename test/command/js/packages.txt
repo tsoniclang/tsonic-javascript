@@ -42,7 +42,7 @@ import { play } from "music";
 export function main(): void { sing(); play(); }
 $ check
 ! src/main.ts:1:10 LINK03 "sing" The selected module does not export this name.
-! src/main.ts:2:22 LINK07 "music" No installed library and no library of the target has this name. There is no package music in node_modules.
+! src/main.ts:2:22 LINK07 "music" No installed library and no library of the target has this name. No installed package provides the name music. A package does with the name music in its package.json, or in its tsonic.json if it is written in Tsonic.
 = 1
 -- src/main.ts
 import { Box } from "words";
@@ -172,7 +172,7 @@ $ check
 import { use } from "user";
 export function main(): void { use(); }
 $ check
-! node_modules/user/src/index.ts:1:24 LINK07 "hidden" No installed library and no library of the target has this name. There is no package hidden in node_modules.
+! node_modules/user/src/index.ts:1:24 LINK07 "hidden" No installed library and no library of the target has this name. No installed package provides the name hidden. A package does with the name hidden in its package.json, or in its tsonic.json if it is written in Tsonic.
 = 1
 
 == a native file of a library has the name of its package, in another version its path
@@ -430,3 +430,23 @@ $ node look.mjs
 $ node out/js/start.mjs
 > one
 = 0
+
+== what the output cannot do in a library has its place in the library
+-- package.json
+{ "type": "module", "dependencies": { "acme": "1.0.0" } }
+-- tsonic.json
+{ "main": "src/index.ts", "targets": ["js"] }
+-- node_modules/acme/package.json
+{ "name": "acme", "version": "1.0.0", "type": "module" }
+-- node_modules/acme/tsonic.json
+{ "name": "acme", "targets": ["js"] }
+-- node_modules/acme/src/index.ts
+export function make(): void {
+    const m = new Mutex<int32>(1);
+}
+-- src/index.ts
+import { make } from "acme";
+export function main(): void { make(); }
+$ check
+! node_modules/acme/src/index.ts:2:15 JS_PROVIDER Synchronous mutex operations require the Node worker profile
+= 1

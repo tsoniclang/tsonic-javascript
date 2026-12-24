@@ -1,4 +1,4 @@
-import { product } from "./product.js";
+import { product } from "./product.ts";
 
 export class Matrix<R extends comptime<uint32>, C extends comptime<uint32>> {
     cells: float32[R][C];

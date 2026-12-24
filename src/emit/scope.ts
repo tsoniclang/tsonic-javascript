@@ -115,8 +115,7 @@ export class Scopes {
         const run = this.source.code.facts.scopes.at(scope);
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const exit = this.source.code.facts.pool.at<ScopeExit>(run, position);
-            const number = this.numbers.at(exit);
-            if (number === null || number === known) continue;
+            if (!this.numbers.changes(exit, known)) continue;
             if (this.outline.contains(operation, this.source.code.facts.exits.at(exit).edge.operation)) return true;
         }
         return false;
@@ -142,7 +141,6 @@ export class Scopes {
     // Begins the `try` of a scope. Its statements follow until `leave`.
     enter(this: mut<Scopes>, frame: mut<Frame>, scope: ScopeId, region: Region): void {
         const cases = this.numbers.cases(this.source.releases, scope, region);
-        const nothing = cases.number(0, 0);
         let state: Id<Binding> | null = null;
         let known: uint32 = 0;
         frame.flush();
@@ -154,7 +152,7 @@ export class Scopes {
             state = binding;
         }
         appendRow(this.cases, move(cases));
-        appendRow(this.open, new Open(scope, region, state, nothing));
+        appendRow(this.open, new Open(scope, region, state));
         this.known.append(known + 1);
         this.places.replace(scope.position, rowCount(this.open));
         frame.enter();
@@ -177,7 +175,7 @@ export class Scopes {
             next = this.exits.after(id);
             const exit = this.source.code.facts.exits.at(id);
             if (!exit.scope.same(scope) || !exit.edge.way.same(wayCompleted)) continue;
-            const list: uint32 = this.numbers.at(id) === null ? this.source.releases.of(exit.releases) : 0;
+            const list: uint32 = this.numbers.placed(id) ? this.source.releases.of(exit.releases) : 0;
             this.finish(frame, last, list);
             return;
         }
@@ -203,22 +201,12 @@ export class Scopes {
             const id: ExitId = next;
             next = this.exits.after(id);
             const exit = this.source.code.facts.exits.at(id);
-            if (!exit.edge.way.same(wayLeft) || failure(this.source.code, exit.edge) || this.numbers.at(id) !== null) continue;
+            if (!exit.edge.way.same(wayLeft) || failure(this.source.code, exit.edge) || !this.numbers.placed(id)) continue;
             const own = this.source.releases.of(exit.releases);
             if (own !== 0) lists.append(own);
-            const scope = exit.scope;
-            if (throws && this.exits.late(this.source.code.facts, id) === null) this.empty(frame, scope);
         }
         if (throws) this.on(frame, operation, wayReleased);
         this.handlers.inPlace(frame, this.flags, lists);
-    }
-
-    // The `try` of the scope releases nothing any more.
-    private empty(this: mut<Scopes>, frame: mut<Frame>, scope: ScopeId): void {
-        const place = this.places.at(scope.position);
-        if (place === 0) return;
-        const nothing = rowAt(this.open, place - 1).nothing;
-        if (nothing !== null) this.set(frame, place - 1, nothing);
     }
 
     // At the beginning of a finalizer: for each open region the variable with the number that the finalizer would replace, or null.

@@ -79,6 +79,69 @@ $ node use.mjs
 > 5 Hello Ada
 = 0
 
+== such a function can be in the file for js
+-- package.json
+{ "type": "module" }
+-- tsonic.json
+{ "targets": { "js": { "exports": { "src/greet.ts": ["greet"] } } } }
+-- src/greet.ts
+export function greet(): int32 { return 1; }
+-- use.mjs
+import { readFileSync } from "node:fs";
+const { entries } = JSON.parse(readFileSync("out/js/manifest.json", "utf8"));
+console.log((await import("./out/js/" + entries[0].module)).greet());
+$ build
+> Wrote out/js
+= 0
+$ node use.mjs
+> 1
+= 0
+-- src/greet.js.ts
+export function greet(): int32 { return 2; }
+$ check
+> Checked 1 modules
+= 0
+$ build
+> Wrote out/js
+= 0
+$ node use.mjs
+> 2
+= 0
+-- tsonic.json
+{ "targets": { "js": { "exports": { "src/greet.ts": ["greet"] } } }, "files": "{target}/{path}" }
+-- src/js/greet.ts
+export function greet(): int32 { return 3; }
+$ build
+> Wrote out/js
+= 0
+$ node use.mjs
+> 3
+= 0
+
+== the module with main can have a file for js
+-- package.json
+{ "type": "module" }
+-- tsonic.json
+{ "main": "src/main.ts", "targets": ["js"] }
+-- src/main.ts
+export function main(): void {}
+-- src/main.js.ts
+import { say } from "./say";
+export function main(): void { say(2); }
+-- src/say.ts
+export declare function say(n: int32): void;
+-- src/say.rules.json
+{ "say": { "fails": false, "thread": "any", "requires": "nothing", "inputs": [{}] } }
+-- src/say.mjs
+export function say(n) { console.log(n); }
+$ build
+> Wrote out/js
+> Start it with: node out/js/start.mjs
+= 0
+$ node out/js/start.mjs
+> 2
+= 0
+
 == what callers in JavaScript cannot use
 -- package.json
 { "type": "module" }

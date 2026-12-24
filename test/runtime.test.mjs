@@ -13,6 +13,7 @@ import { leaveAcross, keepLocal, shareAcross, upgradeAcross } from "../src/runti
 import { leave, retain, share, upgrade } from "../src/runtime/shared.mjs";
 import { startTask } from "../src/runtime/task.mjs";
 import { random } from "./output/generate.mjs";
+import { failureTexts } from "./support/failure-texts.mjs";
 
 const folder = new URL("../dist/runtime/", import.meta.url);
 const store = (view, offset, value) => view.setFloat64(offset, value, true);
@@ -45,23 +46,19 @@ test("the catalog lists every function and every import of the files", async () 
     }
 });
 
-test("a fault carries its category, operation and place", () => {
+test("a fault carries its category, operation and place, and the text of the language", async () => {
     const site = { packageInstance: "project", source: "main.ts" };
-    const failures = {
-        divisor: ["ZeroDivisor", "Division by zero"], overflow: ["Overflow", "The result does not fit the type"],
-        shift: ["ShiftRange", "The shift count is out of range"], conversion: ["ConversionRange", "The value does not fit the type"],
-        bounds: ["Bounds", "The index is out of range"], foreign: ["Foreign", "The position belongs to another text"],
-        order: ["Order", "The end is before the start"], separator: ["Separator", "The separator is empty"], missing: ["Key", "The key is not in the map"],
-    };
-    for (const [name, [category, message]] of Object.entries(failures)) {
-        assert.throws(() => fault[name]("Operation", site, 4, 9), error => {
-            assert.ok(error instanceof RangeError);
-            assert.deepEqual({ ...error, message: error.message },
-                { message, category, operation: "Operation", packageInstance: "project", source: "main.ts", start: 4, end: 9 });
+    const texts = {};
+    for (const [name, fail] of Object.entries(fault)) {
+        if (name === "uncopied") continue;
+        assert.throws(() => fail("Operation", site, 4, 9), error => {
+            assert.equal(error instanceof RangeError, name !== "reentry", name);
+            assert.deepEqual({ ...error }, { category: error.category, operation: "Operation", packageInstance: "project", source: "main.ts", start: 4, end: 9 });
+            texts[error.category] = error.message;
             return true;
         });
     }
-    assert.throws(() => fault.reentry("Lock", site, 1, 2), error => !(error instanceof RangeError) && error.category === "LockReentry" && error.message === "The lock is already held");
+    assert.deepEqual(texts, await failureTexts());
 });
 
 test("a 64-bit integer is rounded once to float32, ties to even", () => {

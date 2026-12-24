@@ -1,4 +1,4 @@
-import { Microphone } from "./fixtures.js";
+import { Microphone } from "./fixtures.ts";
 
 export function readSamples<N extends comptime<uint32>>(
     microphone: mut<Microphone>

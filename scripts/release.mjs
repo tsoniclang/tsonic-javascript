@@ -11,12 +11,12 @@ import { promisify } from "node:util";
 import { frontend, nodeLibrary } from "./inputs.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), beside = name => join(root, "..", name);
-const library = /^(tsonic\.json|src\/[a-z/-]+\.(ts|mjs|rules\.json))$/;
+const sources = /^(tsonic\.json|src\/[a-z/-]+\.(ts|mjs|rules\.json))$/;
 const quiet = ["--ignore-scripts", "--no-audit", "--no-fund"];
 // In the order of publishing, with the files that an archive can have besides package.json, LICENSE and README.md.
 const packages = [
-    { name: "@tsonic/node-js", folder: beside("node-js"), files: library },
-    { name: "@tsonic/globals-js", folder: beside("globals-js"), files: library },
+    { name: "@tsonic/node-js", folder: beside("node-js"), files: sources },
+    { name: "@tsonic/globals-js", folder: beside("globals-js"), files: sources },
     { name: "@tsonic/javascript", folder: root, files: /^(command\/[a-z]+\.mjs|libraries\/[a-z]+\.mjs|dist\/((index|build)\.\w+|index\.d\.ts|LICENSE-tsonic\.md|runtime\/[a-z0-9-]+\.mjs|compiler\/platform\/([a-z]+\.js|package\.json)|(compiler|command)\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs)))$/ },
     { name: "tsumo", folder: beside("tsumo"), files: /^(src\/command\/web\.mjs|layouts\/[\w/.-]+\.(html|xml|txt)|out\/js\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs))$/ },
     // It is not needed to use the others, so it can be published later or not at all.
@@ -109,6 +109,28 @@ export function main(): void {
     expect(await run(at, "node", "load.mjs"), "function function\n", "The programming interface");
 }
 
+// A library as the handbook makes it, and a program that uses it from its folder.
+async function library(at) {
+    const words = join(at, "words"), reader = join(at, "reader");
+    for (const folder of [words, reader]) {
+        mkdirSync(folder, { recursive: true });
+        await run(folder, "npm", "install", ...quiet, "--save-dev", "@tsonic/javascript");
+    }
+    await run(words, "npx", "tsonic-js", "new", "--library", "words");
+    await run(words, "npm", "pkg", "set", "name=words", "version=0.1.0");
+    write(words, { "src/index.ts": 'export function greet(name: string): string { return `Hello ${name}`; }\n' });
+    await run(words, "npx", "tsonic-js", "check");
+    await run(reader, "npm", "install", ...quiet, "@tsonic/globals-js", "../words");
+    await run(reader, "npx", "tsonic-js", "new");
+    write(reader, { "src/main.ts": `import { console } from "js:globals";
+import { greet } from "words";
+
+export function main(): void { console.log(greet("reader")); }
+` });
+    await run(reader, "npx", "tsonic-js", "build");
+    expect(await run(reader, "node", "out/js/start.mjs"), "Hello reader\n", "The output of the program with a library");
+}
+
 async function site(at) {
     await run(at, "npx", "tsumo", "new", "site", "site");
     const folder = join(at, "site");
@@ -143,6 +165,7 @@ try {
     rows.push(await pack(launcher, launcher.folder, output));
     const user = join(work, "user");
     await program(user);
+    await library(join(work, "library"));
     await site(user);
     expect(readdirSync(output).length, rows.length, "The number of archives");
     console.log("");

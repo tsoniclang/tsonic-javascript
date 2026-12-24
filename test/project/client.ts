@@ -233,7 +233,7 @@ function calls(draft: mut<Draft>, node: uint32, target: Target): void {
 // `from` is the value for a new mutex, or the mutex that is locked.
 export function locks(draft: mut<Draft>, node: uint32, creates: boolean, type: uint32, from: uint32): void {
     takeSlot(draft, from);
-    calls(draft, node, new BuiltInTarget(creates ? builtMutex : builtLock, typeAt(type)));
+    calls(draft, node, new BuiltInTarget(creates ? builtMutex : builtLock, typeAt(type), null));
 }
 export function callsInstance(draft: mut<Draft>, node: uint32, instance: uint32): void { calls(draft, node, instanceAt(instance)); }
 export function callsExternal(draft: mut<Draft>, node: uint32, external: uint32): void { calls(draft, node, new Id<ExternalKey>(external)); }
@@ -248,7 +248,7 @@ export function doubles(draft: mut<Draft>, node: uint32, slot: uint32, type: uin
 // Replaces what the loan in the slot refers to.
 export function replaces(draft: mut<Draft>, node: uint32, slot: uint32, type: uint32, value: uint32): void {
     const target = place(draft, slot, type, true);
-    add(draft, node, new Write(target, slotAt(value)));
+    add(draft, node, new Write(target, slotAt(value), null));
 }
 export function reads(draft: mut<Draft>, node: uint32, result: uint32, constant: uint32, type: uint32): void {
     const steps = draft.code.pool.run(new IdList<Step>());
@@ -315,7 +315,9 @@ export function define(module: uint32, name: string, node: uint32): Definition {
 export function closure(project: mut<Project>, draft: owned<Draft>, node: uint32): uint32 {
     const header = signature(project, draft, 0);
     const position = project.builder.rows.closures.count();
-    project.builder.rows.closures.append(new Closure(origin(node), ordinaryForm, header, finish(move(draft), null)));
+    // The function that is being written gets the next number.
+    const owner = instanceAt(project.builder.rows.instances.count());
+    project.builder.rows.closures.append(new Closure(owner, origin(node), ordinaryForm, header, finish(move(draft), null)));
     return position;
 }
 

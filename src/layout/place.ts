@@ -11,26 +11,31 @@ import { ObjectShape, type Shapes, SliceShape } from "./shape.js";
 
 export function stepAt(rows: BodyRows, place: Place, position: uint32): Step { return rows.steps.at(rows.pool.at(place.steps, position)); }
 
+export function rootType(program: Program, rows: BodyRows, place: Place): TypeId {
+    const root = place.root;
+    return is<Id<Slot>>(root) ? rows.slots.at(root).type : program.rows.moduleConstants.at(root).type;
+}
+
 // The type of the value after this many steps.
-export function typeAfter(rows: BodyRows, place: Place, count: uint32, rootType: TypeId): TypeId {
-    return count === 0 ? rootType : stepType(stepAt(rows, place, count - 1));
+export function typeAfter(rows: BodyRows, place: Place, count: uint32, root: TypeId): TypeId {
+    return count === 0 ? root : stepType(stepAt(rows, place, count - 1));
 }
 
 // The number of steps up to the storage that holds the place. An arm that is not in a field has the storage of the union.
-export function storageDepth(rows: BodyRows, shapes: Shapes, place: Place, rootType: TypeId): uint32 {
+export function storageDepth(rows: BodyRows, shapes: Shapes, place: Place, root: TypeId): uint32 {
     let depth = place.steps.count;
     while (depth !== 0) {
         const step = stepAt(rows, place, depth - 1);
-        if (!is<ArmStep>(step) || shapes.encloses(typeAfter(rows, place, depth - 1, rootType), step.type)) return depth;
+        if (!is<ArmStep>(step) || shapes.encloses(typeAfter(rows, place, depth - 1, root), step.type)) return depth;
         depth -= 1;
     }
     return depth;
 }
 
 // Whether the place goes through an element of a slice, so that its expression uses the slice twice.
-export function throughSlice(rows: BodyRows, shapes: Shapes, place: Place, rootType: TypeId): boolean {
+export function throughSlice(rows: BodyRows, shapes: Shapes, place: Place, root: TypeId): boolean {
     for (let position: uint32 = 0; position < place.steps.count; position += 1) {
-        if (is<ElementStep>(stepAt(rows, place, position)) && is<SliceShape>(shapes.at(typeAfter(rows, place, position, rootType)))) return true;
+        if (is<ElementStep>(stepAt(rows, place, position)) && is<SliceShape>(shapes.at(typeAfter(rows, place, position, root)))) return true;
     }
     return false;
 }

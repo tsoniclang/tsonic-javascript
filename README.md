@@ -6,7 +6,7 @@ Tsonic is a language with the syntax of TypeScript, fixed-width numbers and owne
 
 ## Compile a function
 
-Node 22.18, 24.24 or 26.13 is needed, or a later release of one of these versions.
+It needs Node 22 from 22.18 on, Node 24 from 24.24 on, or Node 26.13.1 or later.
 
 ```sh
 npm install --save-dev @tsonic/javascript
@@ -105,13 +105,13 @@ if (output.diagnostic !== null) throw new Error(output.diagnostic.message);
 for (const { path, text } of output.project.files) console.log(path, text.length);
 ```
 
-Nothing is read from disk or written to it. If a module imports another one, `wantedModules(project)` says which modules are missing. Add them, or say with `answerMissing` and `answerUnknown` that there are none, and ask again until its `state` is not `open`. [The design of the command](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#6-collecting) shows the steps. The types say what each function takes. The first half describes a project from top to bottom, and [its guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) shows every function with an example. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
+Nothing is read from disk or written to it. If a module imports another one, `wantedModules(project)` says which modules are missing. Add them, or say with `answerMissing` and `answerUnknown` that there are none or with `answerSeveral` that several libraries have the name, and ask again until its `state` is not `open`. [The design of the command](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#6-collecting) shows the steps. The types say what each function takes. The first half describes a project from top to bottom, and [its guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) shows every function with an example. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
 
 - `createOptions(worker)` begins the choice of what to emit. For a library, `selectName(options, root, name)` selects an exported function of a module. The root is the position of the module in `programModules(program)`. For an application nothing is selected.
 - If several functions have the same exported name, `selectEntry(options, entry)` selects one by its position in `programEntries(program)`.
 - `externals(program)` lists the functions without a body, and `linkFunction` says which export of which module one of them is, by its id. The compiler never runs it. [Its design](docs/design/output.md#5-selection-and-project) has the forms of a link.
 - `output.project` has the `files`, the `exports` with the way each parameter is passed, the `bindings`, the `launcher` of an application, and in `runtime` the names of the files that must be copied from `dist/runtime` of the package into the folder `runtime` beside the output.
-- `output.diagnostic` is set if the target cannot emit the program. It has a `code`, a `message` and, if known, the place.
+- `output.diagnostic` is set if the target cannot emit the program. It has a `code`, a `message` and the `site`: the package, the module and the offset in its text, or `null` if the options are the cause.
 
 A checked program belongs to the compiler that made it. Use one copy of this package for both steps.
 

@@ -38,6 +38,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | `add(v)` | `x.push(v)` | `addByte(x, v)` |
 | `pop()` | `x.pop() ?? null`, for an `Unknown` `foundUnknown(x.pop(), tag)` | `popByte(x)` |
 | `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
+| `exchange(i, j)` | `exchange(x, 0, x.length, i, j, …)`, as for an array and a slice | `exchange(x.data, 0, x.count, i, j, …)` |
 | `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |
 | `reserve(n)` | nothing, because JavaScript has no such operation. `n` is still computed. | `reserveBytes(x, n)` |
 | `resize(n, v)` | `resizeList(x, n, v, copy, release)` | `resizeBytes(x, n, v)` |
@@ -61,6 +62,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 | `part.slice(p, q)` | the same with `part.data`, `part.start + p` and `part.count` |
 | `const [low, high] = row.split(p)` | `checkPart(row.length, 0, p, …);`, then `low = { data: row, start: 0, count: p }` and `high = { data: row, start: p, count: row.length - p }` |
 | `part.split(p)` | the same with `part.data`, `part.start` and `part.count` |
+| `part.exchange(i, j)` | `exchange(part.data, part.start, part.count, i, j, …)`. It checks `i` and then `j`, and calls `bounds`. |
 | `part.count` | `part.count` |
 | `part[i]` | `part.data[part.start + i]`, after the check of `i` against `part.count` |
 | `parts.join(b)` | `joinPart(parts, b)` |
@@ -97,6 +99,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 ## 4. Text and positions
 
 - `string` is the text of JavaScript. A text from outside that contains half of a surrogate pair is refused where it comes in.
+- `upper` and `lower` have the letters of Unicode 17.0 (part 18 of the frontend, section 1). Node 26.13.1 and 24.24.0 have this version, and the oldest one, 22.18.0, has 16.0. `letters.mjs` asks once when it is loaded whether the platform knows U+16EBB. If it does, the two functions are `toUpperCase` and `toLowerCase`. If not, they correct what is different: 28 letters that get an upper case and 28 that get a lower case, and the characters that decide which `Σ` is at the end of a word. A text without them costs one search with a pattern more, and only there. The file has 2 KB. The result has to stay that of 17.0 on a Node with a later version too. No such Node exists yet, and the file does not correct one: it would know more letters than the language. `test/letters.test.mjs` fails there. Then the file gets the other direction, before that Node is supported.
 - `Position` is an object `{ text, at }` with a number in UTF-16. It never changes. A walk through a text with one object for each step took 0.3 ms, with plain numbers 0.2 ms.
 - An operation with a position of another text fails. The check compares the two texts with `!==`, which is quick for the same object. A comparison of two positions checks this too and then compares the numbers. It can be left out where the program says that the position belongs to the text; the frontend does not say it yet.
 - Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.
@@ -107,7 +110,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | --- | --- |
 | `isEmpty`, `contains`, `startsWith`, `endsWith` | `x === ""`, `x.includes(y)`, `x.startsWith(y)`, `x.endsWith(y)` |
 | `byteCount`, `characterCount`, `compare`, `trim` | `countBytes(x)`, `countCharacters(x)`, `compareText(x, y)`, `trimText(x)` |
-| `upper`, `lower` | `x.toUpperCase()`, `x.toLowerCase()` |
+| `upper`, `lower` | `upperText(x)`, `lowerText(x)` |
 | `split(y)` | `x.split(y)` if `y` is a constant that is not empty, else `splitText(x, y, …)` |
 | `join` of a list | `x.join(y)` |
 | `toBytes`, `fromBytes` | `encodeText(x)`, `decodeText(b.data, 0, b.count)` |
@@ -121,7 +124,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | in a loop over characters | `x.length`, `x.codePointAt(i)`, `code > 0xffff ? 2 : 1` |
 
 `…` stands for `operation, site, start, end`. The texts of a `slice` are both checked before the order of the positions.
-- Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before `float32`, which needs the shortest digits for its own width, from a runtime file. Constants from the compiler have the same text.
+- Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before `float32`, which needs the shortest digits for its own width, from a runtime file. `toExponential` finds them. In the middle between two texts it takes the larger one, and the rule of the language is the even one, so the runtime decides this case itself. Constants from the compiler have the same text.
 - Measured for the runtime file, 200,000 texts: `String(x)` 100 ns for each, the text of a `float32` 230 ns, reading a `float32` 125 ns and `Number(text)` 45 ns. The order by characters takes 27 ns for a text of 10 characters, and `<` 12 ns.
 
 ## 5. Maps and sets
@@ -141,6 +144,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | `new Map()`, `new Set()` | the same |
 | `m.count` | `m.size` |
 | `m.has(k)` | `m.has(k)`. The `Find` gives the truth value, and the question whether it found something is this value. |
+| `m.get(k)` as a loan | `m.get(k)`: the entry, or `undefined`. The question whether it found something is this value, and it is only asked in a condition. Then `.value`, or `null`. |
 | `m[k]` | `entry(m, k, …)`, which fails if there is none, and then `.value`. The entry is what the slot of the `Find` holds. |
 | `m.get(k)` | `get(m, k) ?? null`, then a copy if the type of the result needs one |
 | `m.set(k, v)` | `put(m, k, v, release)`. `release` is `null` if a value needs none. |
@@ -235,6 +239,7 @@ It is used for every call and wherever the program uses the function as a value.
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 |
+| runtime/letters.mjs | `upper` and `lower` with the letters of Unicode 17.0 |
 | runtime/position.mjs | `Position` |
 | runtime/map.mjs | entries, the cursor of a loop, and the operations of section 5 |
 | runtime/pattern.mjs, runtime/pattern-text.mjs | matches; a pattern from a text (section 10) |
@@ -244,7 +249,7 @@ It is used for every call and wherever the program uses the function as a value.
 
 *Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime.
 
-**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
+**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts. `test/runtime.test.mjs` reads both from that file and compares them with every function here, so neither side has one more. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
 
 **The state of an `AsyncSequence`.** The body is a generator. It yields a task to wait for it, and an `Item` to give an item. `startSequence(frame, release)` makes the object; `release` drops an item that nobody took. The states are `idle` (not started, or at an item), `running`, `waiting` for a task, and `ended`. One request can be open.
 
@@ -291,3 +296,20 @@ The rules are in part 19 of the frontend.
 - **An empty match** at the place where the last one ended goes on by one character, not by one unit.
 
 **The reader.** `createPattern` asks `src/patterns` of the frontend whether the pattern is right, and only then makes the object. So an engine that knows more changes nothing. When this repository is built, the compiler that was just built compiles these files as a library. `scripts/pattern-reader.mjs` puts the output modules and the functions of the platform that they use into one file, `dist/runtime/reader.mjs`: each module becomes a function that gives its exports, in the order of their imports. A program gets this file only if it has a `new RegExp`. The message of the `Error` is the reason of the reader.
+
+## 11. Loans between the output and a caller outside
+
+This is the rule for JavaScript that calls an exported function itself. The manifest says for each input and for the result which of the two forms it has.
+
+| In the manifest | What it is |
+| --- | --- |
+| `Direct` | the value. The function can change an object or a list that it gets, and the caller sees it. It never puts another value in its place. |
+| `Location` | a place: a base and a key, so that `base[key]` is the value. The function can put another value there. |
+
+1. **An input that is a `Location` takes two arguments**, the base and the key, in the position of the input. The base is any object or array that has the value under this key. The key is always passed, also if every call inside of the program has the same one. For a value in a variable, `const cell = [value]; put(cell, 0); value = cell[0];` does it.
+2. **A result that is a `Location` needs one argument more**, after all others: an array. The function returns the base and puts the key into element 0 of the array: `const keys = [], base = pick(…, keys); base[keys[0]] = value;`. The array can be used for the next call.
+3. **The caller answers for the place.** It exists before the call and keeps a value of the declared type. Two inputs of one call do not name the same place or a part of it, if one of them is for change. The compiler proves this for its own calls and does not check it here.
+
+A loan is a `Location` only if something in the program replaces the whole value through it. So a change of the body of a function can change the form, and a caller reads the manifest of the output that it loads. A loan for reading is always `Direct`. A result for change that nothing in the program writes to as a whole is `Direct` too, and for a number that is the number alone.
+
+`LoanFlow` does not know these callers. It lists the exported functions apart, and `layout/loan-forms` begins a key that varies at each of their inputs and results. External functions have the same rule in the other direction: the program gives them a base and a key.

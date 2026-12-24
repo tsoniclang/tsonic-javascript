@@ -21,9 +21,10 @@ import type { Homes } from "./homes.js";
 import { listCall, reusesList } from "./list.js";
 import { mapCall, newMap } from "./map.js";
 import { patternCall } from "./pattern.js";
+import { replacedBy } from "../layout/loan-place.js";
 import { takenType } from "../layout/place.js";
 import { Address, behind, handed, incoming, Stored } from "./place.js";
-import { give } from "./result.js";
+import { assign, give } from "./result.js";
 import { share, upgrade } from "./shared.js";
 import { faultSite, type Source } from "./source.js";
 import { reusesText, textCall } from "./text.js";
@@ -31,9 +32,12 @@ import { unknownCall } from "./unknown.js";
 import { memberName, receiver } from "./view.js";
 
 // Whether the operation uses a value that it takes more than once. Then all open expressions get names first.
-export function reusesInput(operation: Call): boolean {
+export function reusesInput(source: Source, operation: Call): boolean {
     const target = operation.target;
     if (is<BuiltInTarget>(target)) {
+        // The place is read and written. A loan that only names it is made of names already.
+        const loan = replacedBy(source.code.body.rows, operation);
+        if (loan !== null) return source.named(loan) === null;
         // A position is looked for in the text that is searched.
         if (target.operation.same(builtMatch)) return operation.inputs.count === 3;
         return reusesList(target.operation) || reusesText(target.operation);
@@ -213,7 +217,20 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     return unknownCall(frame, source, target, first) ?? patternCall(frame, source, id, target, inputs);
 }
 
+// const old = this.count; this.count = 0;
+function replace(frame: mut<Frame>, source: Source, homes: Homes, operation: Call): void {
+    const place = behind(frame, source, inputAt(source, operation, 0));
+    const value = incoming(frame, source, inputAt(source, operation, 1), null).value;
+    const result = operation.result;
+    if (result !== null && homes.read(result)) give(frame, source, homes, result, new Stored(place, null));
+    assign(frame, place, value);
+}
+
 export function call(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Call): void {
+    if (replacedBy(source.code.body.rows, operation) !== null) {
+        replace(frame, source, homes, operation);
+        return;
+    }
     const target = operation.target;
     const value = is<BuiltInTarget>(target) ? builtIn(frame, source, id, operation, target) : invocation(frame, source, operation);
     if (value === null) return;

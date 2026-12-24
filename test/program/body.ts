@@ -169,7 +169,7 @@ export function lends(draft: mut<Draft>, result: uint32, source: uint32, mode: u
     add(draft, new Borrow(slotAt(result), placeAt(source), passing(mode), view));
 }
 export function writes(draft: mut<Draft>, destination: uint32, value: uint32): void {
-    add(draft, new Write(placeAt(destination), slotAt(value)));
+    add(draft, new Write(placeAt(destination), slotAt(value), null));
 }
 export function pins(draft: mut<Draft>, result: uint32, source: uint32): void { add(draft, new Pin(slotAt(result), placeAt(source))); }
 export function unpins(draft: mut<Draft>, pin: uint32): void { add(draft, new Unpin(slotAt(pin))); }
@@ -283,7 +283,8 @@ export function testsArm(draft: mut<Draft>, result: uint32, source: uint32, arm:
     let arms = new IdList<TypeRow>();
     if (arm !== null) arms.append(typeAt(arm));
     const run = draft.code.pool.run(arms);
-    add(draft, new Test(slotAt(result), placeAt(source), run, null));
+    const view = draft.code.places.at(placeAt(source)).type;
+    add(draft, new Test(slotAt(result), placeAt(source), run, null, view));
 }
 
 
@@ -333,7 +334,7 @@ function builtIn(name: string): BuiltIn {
     return name === "store" ? builtStore : builtLock;
 }
 export function callsBuiltIn(draft: mut<Draft>, result: uint32, name: string, type: uint32): void {
-    calls(draft, result, new BuiltInTarget(builtIn(name), typeAt(type)));
+    calls(draft, result, new BuiltInTarget(builtIn(name), typeAt(type), null));
 }
 export function buildsArray(draft: mut<Draft>, result: uint32, type: uint32): void {
     const elements = draft.code.pool.run(draft.taken);
@@ -347,7 +348,7 @@ export function widens(draft: mut<Draft>, result: uint32, from: uint32, to: uint
     add(draft, new Widen(slotAt(result), typeAt(from), typeAt(to), value));
 }
 export function writesConstant(draft: mut<Draft>, destination: uint32, value: uint32): void {
-    add(draft, new Write(placeAt(destination), new Id<Constant>(value)));
+    add(draft, new Write(placeAt(destination), new Id<Constant>(value), null));
 }
 export function callsMember(draft: mut<Draft>, result: uint32, member: uint32): void { calls(draft, result, new SlotTarget(member)); }
 
