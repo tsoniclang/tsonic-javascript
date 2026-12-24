@@ -40,7 +40,7 @@ export interface JavaScriptProject {
 export interface JavaScriptDiagnostic {
     readonly code: TargetCode;
     readonly message: string;
-    readonly site: { readonly source: string; readonly start: number } | null;
+    readonly site: { readonly instance: string; readonly source: string; readonly start: number } | null;
 }
 // A mistake in this repository. The diagnostic says what was written.
 export interface InternalError { readonly diagnostic: JavaScriptDiagnostic; readonly cause: Error }
