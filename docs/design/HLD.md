@@ -159,9 +159,6 @@ Not built yet, and designed:
 
 | | Part |
 | --- | --- |
-| source maps | [9](lld/09-source-maps.md) |
-| the release of long chains in a loop | [3](lld/03-loans-and-releases.md#9-deep-structures) |
-| a main thread that waits for a lock itself | [5](lld/05-tasks-and-threads.md#10-threads) |
 | a method of a class of the category `value` | [6](lld/06-libraries.md#8-native-files) |
 | `insert` and `append` of a list, `replaceAll` of a text, a `switch` in the output | [2](lld/02-values.md#6-lists-and-slices), [4](lld/04-functions.md#8-control-flow) |
 

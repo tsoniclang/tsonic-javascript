@@ -54,6 +54,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         position.mjs
         promise.mjs
         power.mjs
+        release.mjs
         round.mjs
         sequence.mjs
         iterable.mjs
@@ -134,7 +135,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         tails.ts              lists of releases as statements that several exits share
         text.ts               the operations of a text and of a position
         transfer.ts           moves, copies, loans, stores
-        unwind.ts             the release of a type whose values can own each other (not written yet)
+        unwind.ts             the function that releases a type, also one whose values can own each other
         union.ts              which arm is active, and a value in a wider union
         unknown.ts            the operations of an `Unknown`
         variable.ts           the declarations before an operation or a `try`
@@ -372,10 +373,10 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | mutex-worker.mjs | `createMutexAcross(size, store, value)`, `lockAcross(mutex, load, operation, site, start, end)`, `unlockAcross(guard, store)`: a mutex in shared memory | fault |
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
-| release.mjs | `unwind(step, value)`: releases a value whose parts can own values of its type ([part 3](03-loans-and-releases.md#9-deep-structures)) | |
+| release.mjs | `unwind(step, value)`: releases a value whose parts can own values of its type; `unwindClosure()`: the function `release` of a closure of such a type ([part 3](03-loans-and-releases.md#9-deep-structures)) | |
 | bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `dropBytes(list, count)` for the first bytes, `reserveBytes`, `resizeBytes`, and for a library `copyPart(data, start, end)` and `bytesFrom(data)`, and `copyNumbers(data, start, end)` and `bytesOfNumbers(list)` where it has a list of a type parameter. For a native file `plainBytes(data)`, `takeBytes(data)` and `viewOf(data, start, end)`, which copy nothing. | |
 | slice.mjs | `checkPart(count, from, to, …)`, `exchange(data, start, count, first, second, …)`: two elements of a part change places, `joinPart(part, separator)`, `partOf(data)`: the part with all elements | fault |
-| map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, and for a loop `first(map)`, `following(cursor)` | fault |
+| map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, `spreadMap(map, step, work)`, and for a loop `first(map)`, `following(cursor)` | fault |
 | pattern.mjs | `test(pattern, text)`, `search(pattern, text, from)`, `matches(pattern, text)`, `swap`, `swapAll`, `rewrite`, `rewriteAll` `(text, pattern, by)`, `divide(text, pattern)`, `matchStart(match)`, `matchEnd(match)`, `groupText`, `groupStart`, `groupEnd` `(match, number, …)`, `namedText`, `namedStart`, `namedEnd` `(match, name, …)` | position |
 | pattern-text.mjs | `createPattern(text, flags)` | reader |
 | reader.mjs | `readPattern(text)`, `readMistake(flags)`: the reader of the frontend. Each gives a mistake or null. It is made when this repository is built ([part 4](04-functions.md#13-regular-expressions)). | |

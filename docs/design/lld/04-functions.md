@@ -156,11 +156,11 @@ An arrow is emitted where it is built and uses the variables around it. There is
     const send = () => { … };
     send.release = () => { close(second); close(first); };
 
-If a release can throw, the others are in a `finally` ([part 3](03-loans-and-releases.md#7-releases)). `Releasing` knows for each function type whether any closure in the program has the function. If not, values of this type have nothing to release. A function of the program that is used as a value has no `release`, so `emit/release` tests for it.
+If a release can throw, the others are in a `finally` ([part 3](03-loans-and-releases.md#7-releases)). `Releasing` knows for each function type whether any closure in the program has the function. If not, values of this type have nothing to release. A function of the program that is used as a value has no `release`, so the output tests for it. A closure whose type can own another one of the same type has a function `step` as well ([part 3](03-loans-and-releases.md#9-deep-structures)).
 
 ## 7. Interface values
 
-**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `value`, `key`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
+**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `step`, `value`, `key`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
 
     function Circle_view(value) { this.value = value; }
     Circle_view.prototype = { draw: draw, release: close };

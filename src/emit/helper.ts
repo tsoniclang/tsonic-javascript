@@ -18,10 +18,10 @@ import { type ExpressionId, integer, invoke, invoke1, member, nothing, reference
 import { writeLibrary, writeObject, writeRecord } from "./library.js";
 import type { Link } from "./link.js";
 import { writeLoad, writeStore } from "./memory.js";
-import { writeRelease } from "./release.js";
 import { retainer } from "./shared.js";
 import { writeView } from "./table.js";
 import { active } from "./union.js";
+import { writeRelease, writeStep } from "./unwind.js";
 
 // Whether a copy can be the value itself.
 export function same(layout: Layout, type: TypeId): boolean {
@@ -137,7 +137,9 @@ function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
     const copy = link.nextCopy();
     if (copy !== null) writeCopy(link, program, layout, copy);
     const release = link.nextRelease();
-    if (release !== null) writeRelease(link, program, layout, release);
+    if (release !== null) writeRelease(link, new Closed(program, layout), release);
+    const step = link.nextStep();
+    if (step !== null) writeStep(link, new Closed(program, layout), step);
     const external = link.nextExternal();
     if (external !== null) writeLibrary(link, new Closed(program, layout), external);
     const object = link.nextObject();
@@ -154,7 +156,7 @@ function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
     if (store !== null) writeStore(link, program, layout, store);
     const constant = link.nextValue();
     if (constant !== null) writeConstant(link, program, layout, constant);
-    return copy !== null || release !== null || external !== null || object !== null || given !== null || received !== null || view !== null
+    return copy !== null || release !== null || step !== null || external !== null || object !== null || given !== null || received !== null || view !== null
         || load !== null || store !== null || constant !== null;
 }
 

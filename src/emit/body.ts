@@ -17,13 +17,13 @@ import type { List } from "@platform/list";
 import { Inputs } from "@core/inputs";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { Binding, type Label } from "../tree/binding.js";
-import { Element } from "../tree/expression.js";
+import { Arrow, Element } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
 import { Caught, Finalized, If, Protect as Guarded, Raise, Return, type Statement } from "../tree/statement.js";
 import { build, finish, reusesValue } from "./build.js";
 import { call, reusesInput } from "./call.js";
 import { Closing } from "./closing.js";
-import { type Captured, captured, closureValue, install } from "./closure.js";
+import { type Captured, captured, install, owns, setRelease } from "./closure.js";
 import { compute } from "./compute.js";
 import { afterTest, doWhile, headTest, Loops, repeat, separated, stepValue } from "./control.js";
 import type { Exits } from "@program/exits";
@@ -243,7 +243,9 @@ class Writer {
         const plan = new Plan(inside);
         const captures = captured(this.frame, source, inside, plan.homes, operation);
         const written = arrow(this.frame, inside, plan, captures);
-        const value = closureValue(this.frame, inside, captures, written.routine, source.name(operation.result));
+        const made = this.frame.link.tree.expressions.add(new Arrow(written.routine, false));
+        const value = owns(captures) ? this.frame.keep(made, source.name(operation.result)) : made;
+        if (owns(captures)) setRelease(this.frame, inside, captures, source.slot(operation.result).type, value);
         give(this.frame, source, this.homes, operation.result, new Stored(value, null));
     }
 

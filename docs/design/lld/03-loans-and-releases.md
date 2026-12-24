@@ -14,13 +14,13 @@ How loans and releases look in JavaScript. The rules are in [part 3](https://git
 | layout/place | the storage of a place, the type after each step, the type of a function or an interface value | expressions |
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/place | a place as an expression, or as base and key | |
-| emit/release | releases as statements, the release function of a type | when a list applies |
+| emit/release | releases as statements, which function releases a type | when a list applies |
 | `Releases`, `Exits`, `Regions` and `Cases` of the frontend ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md)) | the lists of a body without the releases that do nothing, the exits of each operation, what the `try` of a scope contains, and the number of each exit | statements |
 | emit/flags | the variables of flags, and the assignments on their edges | |
 | emit/tails | a whole list of releases as one statement, once for each list and what follows it | what one release does, and when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
 | emit/handler | the `try` of a scope with its handler, and releases in place | which list applies |
-| emit/unwind | the step of a type whose values can own each other ([section 9](#9-deep-structures)) | the release of every other type: `emit/release` |
+| emit/unwind | the release function of a type, and the step of one whose values can own each other ([section 9](#9-deep-structures)) | who calls it |
 | runtime/release.mjs | the loop over the pending work | |
 
 ## 2. The forms of a loan
@@ -266,13 +266,14 @@ The error of a close is passed on, and a written handler catches it like any oth
 
 A chain of any length is released: the release of a type whose values can own each other uses no native stack that grows with the depth. `Releasing.group(type)` of the frontend names these types ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md) of the specification, section 8). Every other type keeps the function of [section 7](#7-releases).
 
-**The step of a type.** A type of a group gets two functions, both in `emit/unwind`. The step releases one value and leaves what comes back to the group in a list of pending work. The release of the type starts the loop:
+**The step of a type.** A type of a group gets two functions, both written by `emit/unwind`. The step releases one value and leaves what comes back to the group in a list of pending work. The release of the type starts the loop:
 
     function release_Node(value) { unwind(step_Node, value); }
     function step_Node(value, work) {
         end(value.file);
-        if (value.next !== null) work.push(step_Node, value.next);
+        work.push(step_Next, value.next);
     }
+    function step_Next(value, work) { if (value !== null) step_Node(value, work); }
 
 `unwind` is in `runtime/release`:
 
@@ -297,16 +298,19 @@ A chain of any length is released: the release of a type whose values can own ea
 | Type | Step |
 | --- | --- |
 | class, record | the hook, then the parts as above |
-| array, list | if it is not empty: it puts itself into the list, and above it the element that it has popped |
-| map | takes its values out, as `clearMap` does, and is then a list of them |
-| union | the active arm |
-| `Shared` | `if (leave(value))`, then the payload |
-| function | `release(work)` of the closure |
-| interface | the entry `release` of the table takes `(value, work)` |
+| array, list | if it is not empty: it goes into the list itself, and above it the element that it has popped |
+| map | `spreadMap(map, step, work)`: all its values go into the list, the last one on top, and the map is empty |
+| union | the step of the active arm, as a call. An arm is no union, so this goes one deep. An arm that does not come back is released in place. |
+| `Shared` | `if (leave(value))`, the value inside goes into the list |
+| `Mutex` | the value inside goes into the list. The mutex itself needs nothing. |
+| function | `step(work)` of the closure, if it owns something |
+| interface | the entry `step` of the table, with `(value, work)`. The table has it in place of `release`. For a class outside of the group it is the release of the class. |
+
+A closure of such a type has `release` as well, because a native file that keeps one may call it. It is the same function of the runtime for all, `unwindClosure`, and starts the loop with the closure itself.
 
 A task and a sequence are not in a group through what they contain. Closing one runs its body, so a chain of tasks in which each waits for the next is closed by nested calls. JavaScript ends such a chain with a `RangeError` when the native stack is full: 10,000 tasks are closed, and of 100,000 only the outer 11,000 or so (J17). The specification leaves this to the platform.
 
-**Cost.** Measured with a chain of nodes with one hook each: a call for each node 5 to 14 ns, this loop 17 to 28 ns, and 8 to 17 ns if the parts before the next node are released in place. A chain of 1,000,000 nodes takes 57 ms (J16). A type without a group pays nothing.
+**Cost.** `test/cost/chain` releases chains of nodes with one hook each. If the hook runs before the next node, a node takes 7 to 8 ns, as long as with a call for each node. If the hook of a node has to wait for the whole rest of the chain, it takes 20 ns, and 36 with 1,000,000 nodes, because then the list is as long as the chain (J16). A type without a group pays nothing.
 
 ## 10. What the platform releases by itself
 
@@ -317,5 +321,5 @@ The garbage collector frees all memory, so most releases of `Program` are plain 
 1. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
    Releases that throw are part of it: the others still run, and the last error arrives. If the body fails with E and then the releases A and B fail, the error is that of B. A test has this case for an ordinary function, for one with releases inside of each other, and for a task that is closed.
 2. **Loans.** Section 5.
-3. **Long chains.** `test/chains.test.mjs`: 1,000,000 nodes of a class, a chain through a union, a list, a map, a `Shared`, a closure and an interface in turn, and each of them with a release in the middle that fails: every hook runs once, in the order of the plan, and the last error arrives. Random values of a group with a few nodes are compared with the model of the language.
+3. **Long chains.** `test/chains.test.mjs`: 1,000,000 nodes of a class, 200,000 nodes through a union, a list, an array, a map, a `Shared`, a `Mutex`, a closure and an interface, each with the hook before and after the rest of the chain, and with two releases in the middle that fail: every hook runs once, in the order of the plan, and the last error arrives. Random values of a class with several such fields are compared with the order of the plan and its last error.
 4. `test/nested-releases.test.mjs`, `test/pairs.test.mjs`, `test/given-away.test.mjs`, `test/bodies.test.mjs` and `test/conditions.test.mjs` compare programs with releases with a model of the language ([part 8](08-tests.md#2-groups)).

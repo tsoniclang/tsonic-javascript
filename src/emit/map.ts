@@ -15,12 +15,14 @@ import type { Expression } from "../tree/expression.js";
 import { intrinsicMap, intrinsicSet } from "../tree/intrinsic.js";
 import { operatorNot } from "../tree/operator.js";
 import { create, type ExpressionId, member, unary, invokeMember } from "./expression.js";
+import { Closed } from "./closed.js";
 import type { Frame } from "./frame.js";
 import { copied } from "./helper.js";
 import { operand, placeValue } from "./place.js";
-import { emptied, releaser } from "./release.js";
+import { releaser } from "./release.js";
 import { faultSite, type Source } from "./source.js";
 import { orNothing } from "./unknown.js";
+import { emptied } from "./unwind.js";
 
 // new Map() or new Set()
 export function newMap(frame: mut<Frame>, source: Source, type: TypeId): ExpressionId {
@@ -62,7 +64,10 @@ function get(frame: mut<Frame>, source: Source, operation: Call, element: TypeId
 }
 
 function clear(frame: mut<Frame>, source: Source, type: TypeId, shape: MapShape, map: ExpressionId): ExpressionId {
-    if (source.layout.releasing.has(type)) return emptied(frame.link, source.program, source.layout, shape, map);
+    if (source.layout.releasing.has(type)) {
+        const types = new Closed(source.program, source.layout);
+        return emptied(frame.link, types, shape, map);
+    }
     return invokeMember(frame.link.tree, map, "clear", new IdList<Expression>());
 }
 

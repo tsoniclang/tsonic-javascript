@@ -27,10 +27,10 @@ What was measured with JavaScript. The other parts refer to the ids.
 | J12 | nested closures | 512 inside each other take about 70 % of the default stack | not kept |
 | J13 | loops against the same by hand | 0.50 to 2.40 times. The largest is `location`, a call that changes a field through a loan; `dispatch`, a call through an interface, has 2.01. | `test/cost/run.mjs`; the table is in its README |
 | J14 | the compiler on its own source, against 0.2.0 | check 1.17 times, emission 0.49 times, output 0.85 times | the README of `test/cost` |
-| J15 | the release of a chain of nodes, each with a release of its own | 1,000 and 5,000 nodes are released. 8,000, 10,000, 20,000, 100,000 and 1,000,000 in a new process end with a `RangeError`, and none is released. After six chains of 1,000 in the same process the engine has compiled the functions: 20,000 and 50,000 are released, 100,000 are not. | `test/cost/chain`: `tsonic-js build` there, then `node call.mjs 1000 100000` |
-| J16 | the same with a loop and a list of pending work, written by hand | a call for each node 5 to 14 ns; the loop 17 to 28 ns, and 8 to 17 ns with the other parts released in place; 1,000,000 nodes in 57 ms | with the code, in `test/cost/chain` |
-| J17 | closing a chain of tasks in which each one waits for the next | 10,000 are closed. Of 100,000 the outer 11,384 are closed, then a `RangeError` arrives. | with the code, in `test/cost/chain` |
-| J18 | source maps on Node 22.18.0, 24.24.0 and 26.13.1 | the table in [part 9](lld/09-source-maps.md#5-cost) | with the code, in `test/cost/maps` |
+| J15 | the release of a chain of nodes with a call inside the other for each node | 1,000 and 5,000 nodes are released. Longer ones end with a `RangeError`: 8,000 in a new process, 100,000 after the engine has compiled the functions. | as J16, "a call for each node" |
+| J16 | the release of the output, a loop with a list of pending work | for each node 6.8 to 8.3 ns, with the hook after the rest of the chain 20 ns, and 36 with 1,000,000 nodes; a call for each node 7.0 ns; a loop by hand 4.8 to 6.0 ns | `test/cost/chain`: `tsonic-js build` there, then `node call.mjs 1000 100000 1000000` |
+| J17 | closing a chain of tasks in which each one waits for the next | 1,000 are closed, and 10,000 in a new process. Of 100,000 the outer 7,800 to 11,400 are closed, then a `RangeError` arrives. | `test/cost/chain` |
+| J18 | source maps on Node 22.18.0, 24.24.0 and 26.13.1 | the table in [part 9](lld/09-source-maps.md#5-cost) | not kept |
 | J19 | the package built by our compiler and not by 0.2.0 | the build 15.4 s and not 22.6; a check of 645 modules 10.7 to 11.1 s and 8.9 GB allocated, and not 13.1 to 14.0 s and 21.5 GB | `npm run build`, `test/cost/README.md` |
 
 ## 3. Not measured

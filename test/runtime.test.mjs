@@ -5,8 +5,10 @@ import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { createAtomic } from "../src/runtime/atomic.mjs";
 import * as fault from "../src/runtime/fault.mjs";
+import { spreadMap } from "../src/runtime/map.mjs";
 import { createMutex, lock, unlock } from "../src/runtime/mutex.mjs";
 import { createMutexAcross, lockAcross, unlockAcross } from "../src/runtime/mutex-worker.mjs";
+import { unwind } from "../src/runtime/release.mjs";
 import { round32 } from "../src/runtime/round.mjs";
 import { leaveAcross, keepLocal, shareAcross, upgradeAcross } from "../src/runtime/shared-worker.mjs";
 import { leave, retain, share, upgrade } from "../src/runtime/shared.mjs";
@@ -58,6 +60,20 @@ test("a fault carries its category, operation and place, and the text of the lan
         });
     }
     assert.deepEqual(texts, await failureTexts());
+});
+
+test("pending work is released from the top, also after an error, and the last error arrives", () => {
+    const seen = [], step = ({ id, inside = [], bad = false }, work) => {
+        seen.push(id);
+        for (const one of inside) work.push(step, one);
+        if (bad) throw new Error("" + id);
+    };
+    const value = { id: 1, inside: [{ id: 5, bad: true }, { id: 2, bad: true, inside: [{ id: 4 }, { id: 3 }] }] };
+    assert.throws(() => unwind(step, value), { message: "5" });
+    assert.deepEqual(seen.splice(0), [1, 2, 3, 4, 5]);
+    const map = new Map([[1, { value: { id: 1 } }], [2, { value: { id: 2 } }]]);
+    unwind((given, work) => spreadMap(given, step, work), map);
+    assert.deepEqual([map.size, seen], [0, [2, 1]]);
 });
 
 test("a 64-bit integer is rounded once to float32, ties to even", () => {

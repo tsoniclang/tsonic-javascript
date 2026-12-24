@@ -109,6 +109,7 @@ export class Link {
     // What only this module uses: functions for a type, constructors of interface values, constants with parts.
     private copies: Known;
     private releases: Known;
+    private steps: Known;
     private loads: Known;
     private stores: Known;
     private views: Known;
@@ -145,6 +146,7 @@ export class Link {
         this.received = new Known();
         this.copies = new Known();
         this.releases = new Known();
+        this.steps = new Known();
         this.loads = new Known();
         this.stores = new Known();
         this.views = new Known();
@@ -338,6 +340,15 @@ export class Link {
         return binding;
     }
 
+    // The function that releases a value of the type and leaves what comes back to its group in the list of pending work.
+    step(this: mut<Link>, type: TypeId): Id<Binding> {
+        const known = this.steps.at(type.position);
+        if (known !== null) return known;
+        const binding = this.declare("step");
+        this.steps.request(type.position, binding, this.work);
+        return binding;
+    }
+
     // The function that reads a value of the type from shared memory.
     load(this: mut<Link>, type: TypeId): Id<Binding> {
         const known = this.loads.at(type.position);
@@ -411,6 +422,10 @@ export class Link {
     // What has to be written next, or null.
     nextRelease(this: mut<Link>): TypeId | null {
         const next = this.releases.next();
+        return this.startType(next);
+    }
+    nextStep(this: mut<Link>): TypeId | null {
+        const next = this.steps.next();
         return this.startType(next);
     }
     nextCopy(this: mut<Link>): TypeId | null {

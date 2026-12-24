@@ -236,6 +236,31 @@ test("a function without such a type is used directly, and one that owns somethi
     `);
 });
 
+test("a closure that a native file keeps is released with everything that its nodes own", () => {
+    const output = foreign(`
+        import { add, keep } from "./foreign.js";
+        class Held { @drop end(this: mut<Held>): void { add(1); } }
+        @reference class Node { next: (() => int32) | null; held: Held; constructor(next: owned<(() => int32) | null>) { this.next = move(next); this.held = new Held(); } }
+        function closure(node: owned<Node>): () => int32 { return move(() => { const own: borrow<Node> = node; return own.next === null ? 1 : 2; }); }
+        export function sum(): int32 { return add(0); }
+        export function hold(count: int32): void {
+            let node = new Node(null);
+            for (let i = 1; i < count; i += 1) node = new Node(closure(move(node)));
+            keep(closure(move(node)));
+        }
+    `, ["sum", "hold"], [
+        { declaration: "add(value: int32): int32", rules: { inputs: [lent] } },
+        { declaration: "keep(make: owned<() => int32>): void", rules: { inputs: [{ ...lent, ...keeps, calls: ["later", "repeated"], accepts: "native" }] } },
+    ], { native: "export let sum = 0, kept; export const add = value => sum += value; export const keep = make => { kept = make; };" });
+    exercise(output, `
+        import { sum, kept } from "./foreign.mjs";
+        api.hold(100000);
+        assert.deepEqual([kept(), sum], [2, 0]);
+        kept.release();
+        assert.equal(sum, 100000);
+    `);
+});
+
 test("a native file cannot get a task that somebody else owns", () => {
     foreign(`import { watch } from "./foreign.js"; async function one(): Task<int32> { return 1; }
         export async function run(): Task<int32> { const task = one(); watch(task); return await move(task); }`, ["run"],

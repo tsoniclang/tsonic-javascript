@@ -100,15 +100,15 @@ The times vary with the load. Two runs on the same day with the revision before 
 
 ## A long chain
 
-[chain](chain) is a package that builds a chain of nodes and releases it. Each node has a release of its own. `call.mjs` prints for each length whether the chain was released and how many nodes were:
+[chain](chain) is a package that builds chains of nodes and releases them. Each node has a release of its own. `call.mjs` prints for each length how long the release takes for a node, against two forms written by hand. It also closes a chain of tasks.
 
 ```sh
 cd test/cost/chain
 node ../../../dist/command/start.mjs build
-node call.mjs 1000 100000
+node call.mjs 1000 100000 1000000
 ```
 
-The results are in the [measurements](../../docs/design/measurements.md#2-results), J15.
+The results are in the [measurements](../../docs/design/measurements.md#2-results), J15 to J17.
 
 ## Known costs
 
