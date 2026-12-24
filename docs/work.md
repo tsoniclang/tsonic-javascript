@@ -10,10 +10,9 @@ After these slices the backend is complete. Each one is a commit of its own, wit
 | --- | --- | --- | --- | --- | --- |
 | 1 | `node:` is always our library ([part 6](design/lld/06-libraries.md#2-finding)) | `libraries/find.mjs`, `scripts/first-command.mjs`, README | `npm`, `libraries`, `node-types`, `describe`, `library-links` | 10 | the libraries of `@tsonic/node-js` |
 | 3 | a method of a class of the category `value` in a native file ([part 6](design/lld/06-libraries.md#8-native-files)). Today it fails after a copy with a `TypeError`. | `command/links.ts`, `command/reader.mjs` | `foreign` | 20 | |
-| 6 | the package is one program that our compiler builds ([part 7](design/lld/07-command.md#6-how-the-command-is-built)) | `scripts/build`, `first-command`, `command-package`, `verify-platform`, `release`, `package.json`, [rebuild.md](rebuild.md), [release.md](release.md) | `command-js`, `dist`, `exports`, `install` | -50 | |
 | 7 | `insert`, `append`, `replaceAll` ([part 2](design/lld/02-values.md#6-lists-and-slices)) | `emit/list`, `emit/text`, `runtime/array.mjs`, `bytes.mjs`, `text.mjs` | `elements`, `runtime`, `cases` | 80 | the operations of the core |
 | 8 | a `switch` in the output ([part 4](design/lld/04-functions.md#8-control-flow)) | `tree/statement`, `printer/code`, `emit/control` | `output`, `cases`, `cost` | 150 | the `switch` over values of the frontend |
-| 9 | what a new user does, on each Node ([release.md](release.md)) | `scripts/release.mjs` | the script itself | 80 | 6 |
+| 9 | what a new user does, on each Node ([release.md](release.md)) | `scripts/release.mjs` | the script itself | 80 | |
 
 ## 2. Corrections of the code
 

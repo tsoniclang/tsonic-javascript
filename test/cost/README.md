@@ -9,7 +9,7 @@ Machine: Linux x64, AMD Ryzen 9 5900X, Node 26.13.1 with V8 14.6.202.34-node.40,
 Build this repository and the frontend beside it, as the [README](../../README.md) says. Then, in this repository:
 
 ```sh
-node test/cost/run.mjs dist/command/start.mjs
+node test/cost/run.mjs dist/start.mjs
 ```
 
 This compiles the loops and measures them. To measure the compiler, unpack the package `@tsonic/javascript` 0.2.0 into a folder, here `.temp/released`, and [rebuild the compiler](../../docs/rebuild.md) with itself into `.temp/first`:
@@ -104,7 +104,7 @@ The times vary with the load. Two runs on the same day with the revision before 
 
 ```sh
 cd test/cost/chain
-node ../../../dist/command/start.mjs build
+node ../../../dist/start.mjs build
 node call.mjs 1000 100000 1000000
 ```
 

@@ -38,7 +38,7 @@ The first command that builds downloads the published compiler that `tsonic` sta
 The two libraries are tested with the command that was built here:
 
 ```sh
-export TSONIC_JS="$PWD/dist/command/start.mjs"
+export TSONIC_JS="$PWD/dist/start.mjs"
 cd ../node-js && npm test
 cd ../globals-js && npm test
 cd ../tsonic-js

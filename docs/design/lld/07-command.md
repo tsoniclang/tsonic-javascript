@@ -52,9 +52,9 @@ The program consists of the frontend, `src`, `command` of `tsonic` and `command`
 | --- | --- | --- |
 | the first compiler | the installed release 0.2.0, from the frontend and `src` | a folder in `.temp`. Nothing of it is in the package. |
 | the package, a part of `npm run build` | the first compiler, with `scripts/first-command.mjs`. It knows all files, so it has no settings, no patterns and no search. | `dist/compiler` |
-| by the command itself, a test | `node scripts/command-package.mjs FOLDER` writes the same sources as one package, with the exports in `tsonic.json`, and `tsonic-js build` builds it | the same bytes as `dist/compiler` |
+| by the command itself, a test | `node scripts/command-package.mjs FOLDER` writes the same sources as one package, with the exports in `tsonic.json`, and `tsonic-js build` builds it | the same modules as in `dist/compiler`. The build of the package writes no source maps, because the archive has no sources, and it names the native files and the sources of `@tsonic/node-js` from another folder. |
 
-Beside `dist/compiler` the build writes three files with a fixed form:
+The names that are exported are in `compiler/target.d.ts` and in the declarations of the frontend. Beside `dist/compiler` the build writes three files with a fixed form:
 
 | File | Contents |
 | --- | --- |

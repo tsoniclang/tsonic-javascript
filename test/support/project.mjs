@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The command of the package, as it was built.
-export const command = fileURLToPath(new URL("command/start.mjs", import.meta.resolve("@tsonic/javascript")));
+export const command = fileURLToPath(new URL("start.mjs", import.meta.resolve("@tsonic/javascript")));
 
 export function sandbox(files = {}) {
     const parent = resolve(process.env.TMPDIR || ".temp");

@@ -17,7 +17,7 @@
     "libraries"
   ],
   "bin": {
-    "tsonic-js": "dist/command/start.mjs"
+    "tsonic-js": "dist/start.mjs"
   },
   "exports": {
     ".": {

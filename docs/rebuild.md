@@ -12,8 +12,8 @@ node scripts/check-frontend.mjs .temp/input .temp/first --target .temp/second
 diff -qr .temp/first .temp/second
 ```
 
-The released compiler 0.2.0 writes `dist/compiler`. The compiler in `dist` writes `.temp/first`, whose text is different,
-because the output of this compiler is different. From then on each compiler must write the same files as the one before.
+The compiler in `dist` writes `.temp/first`. It has the frontend and this backend without the command, so it has fewer modules than
+`dist/compiler`. From then on each compiler must write the same files as the one before.
 
 `.temp/input` has the source of the frontend and, in `project.json`, the functions without a body with their names and rules.
 The scripts add the source of this repository. Each step loads the platform files in a fresh Node process and compares their digests, the exported
@@ -26,20 +26,24 @@ checks the combined compiler without emitting files.
 
 ## The command
 
-`npm run build` also builds the command `tsonic-js`, the frontend and this repository as one program into `dist/command`. The command can build
-itself from the same sources, which one script writes as an ordinary package. The first result moves to a folder at the same depth,
-because the output has relative paths to the native files.
+`dist/compiler` is one program: the command `tsonic-js`, the frontend and this backend. `npm run build` makes it in two steps.
+The released compiler 0.2.0 compiles the frontend and the backend into a folder in `.temp`, and that compiler writes `dist/compiler`.
+
+The command can build itself from the same sources, which one script writes as an ordinary package. The first result moves to a
+folder at the same depth, because the output has relative paths to the native files. It is a library, so a file that calls its
+`main` is needed: a copy of `dist/start.mjs` that names the module in `out/first`.
 
 ```sh
 node scripts/command-package.mjs .temp/command
 cd .temp/command
-node ../../dist/command/start.mjs build
+node ../../dist/start.mjs build
 mv out/js out/first
-node out/first/start.mjs build
+sed 's#./compiler/#./first/#' ../../dist/start.mjs > out/start.mjs
+node out/start.mjs build
 diff -r out/first out/js
 ```
 
-`test/command-js.test.mjs` does the same.
+`test/command-js.test.mjs` does the same, and compares the modules with those in `dist/compiler`.
 
 ## Without a checkout
 

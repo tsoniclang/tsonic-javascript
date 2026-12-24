@@ -1,5 +1,5 @@
-// The first build of the command. The released compiler cannot compile it, so this compiler does it, with the list of files
-// from `command-package`. The command itself builds the same package afterwards.
+// The first build of the command and the programming interface. The released compiler cannot compile them, so this compiler
+// does it, with the list of files from `command-package`. The command itself builds the same package afterwards.
 import { existsSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join } from "node:path";
@@ -7,10 +7,11 @@ import { named, pathTo, planned } from "../command/reader.mjs";
 import { linkSteps } from "../command/steps.mjs";
 import { support, supported } from "../command/support.mjs";
 import { contentOf } from "../libraries/homes.mjs";
-import { commandSources, platform, root } from "./command-package.mjs";
-import { accepted, collect, emitted, write } from "./project.mjs";
+import { commandExports, commandSources, platform, root } from "./command-package.mjs";
+import { accepted, collect, emitted, position, write } from "./project.mjs";
 
-const program = "@tsonic/javascript", node = "@tsonic/node-js";
+// As in the package that the command builds, so that both have the same modules.
+const program = "project", inside = "src/", node = "@tsonic/node-js";
 
 // The names of Node, as the reader describes them. What the reader leaves out is not told to the compiler here. The build
 // by the command itself checks this too.
@@ -53,33 +54,44 @@ function linkNative(api, options, { id, name, method }, from) {
     if (member !== undefined && !made) api.linkStatic(options, member);
 }
 
-// Writes the command into the new folder `directory`. `place` is where this folder will be, `main` is the file with `main`, and
-// `installed` is the folder of `@tsonic/node-js`.
-export async function firstCommand(api, directory, place, main = "command/main.ts", installed = join(root, "node_modules", node)) {
+// The text of a file that starts the command, as this compiler writes it for a program. `folder` is the way to the output.
+export const startText = (entries, folder) => `#!/usr/bin/env node
+import { setSourceMapsSupport } from "node:module";
+setSourceMapsSupport(true, { nodeModules: true });
+const { main } = await import("${folder}/${entries.find(row => row.name === "main").module}");
+main();
+`;
+
+// Writes the program into the new folder `directory` and gives its exports. `place` is where this folder will be, `further` has
+// files that are not in `command`, and `installed` is the folder of `@tsonic/node-js`.
+export async function firstCommand(api, directory, place, { exports, further = [], installed = join(root, "node_modules", node) } = {}) {
     const library = join(installed, "src"), nativeOf = module => join(library, module.replace(/ts$/, "mjs"));
-    const sources = await commandSources(main), entry = "backend/" + main;
+    const sources = await commandSources(further), selected = Object.entries(exports ?? await commandExports());
     const source = (instance, module) => {
         if (instance === program) {
-            const row = sources.get(module);
+            const row = sources.get(module.slice(inside.length));
             return row === undefined ? null : { instance, module, bytes: Buffer.from(row.text), named: row.rules === null ? null : row };
         }
         const bytes = readFileSync(join(library, module)), rules = join(library, module.replace(/ts$/, "rules.json"));
         return { instance, module, bytes, named: existsSync(rules) ? { text: bytes.toString(), rules: JSON.parse(readFileSync(rules, "utf8")) } : null };
     };
     let modules = [], open = [];
-    const project = await collect(api, true, [source(program, entry)], {
+    const project = await collect(api, false, selected.map(([path]) => source(program, inside + path)), {
         source,
         library: (instance, specifier) => instance === program ? source(node, specifier.replace(/^node:/, "") + ".ts") : null,
         others: (_, rows) => { open = rows; },
     });
     if (open.length > 0) modules = await described(api, project, open);
     const checked = accepted(api, project), options = api.createOptions(false), sites = api.externals(checked);
+    for (const [path, names] of selected) for (const name of names) api.selectName(options, position(api, checked, program, inside + path), name);
     const ownPath = native => native === platform ? planned(place, native) : pathTo(place, native);
     const used = [...new Set(sites.filter(row => row.instance === node).map(row => row.source))], names = named(place, used.map(nativeOf));
     for (const site of sites) {
-        if (site.instance === program) linkNative(api, options, site, ownPath(sources.get(site.source).native));
+        if (site.instance === program) linkNative(api, options, site, ownPath(sources.get(site.source.slice(inside.length)).native));
         else if (site.instance === node) linkNative(api, options, site, names[used.indexOf(site.source)]);
     }
     for (const row of linkSteps(sites.map(row => ({ ...row, module: row.source })), modules, { loads: ({ module }) => isBuiltin(module), contentOf })) step(api, options, row);
-    await write(directory, emitted(api, checked, options));
+    const made = emitted(api, checked, options);
+    await write(directory, made);
+    return made.exports;
 }
