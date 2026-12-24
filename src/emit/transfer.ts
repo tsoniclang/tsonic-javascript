@@ -156,7 +156,8 @@ export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: Op
         }
         if (!homes.read(operation.result) && ownRead(frame, old.value)) return;
         const slot = source.slot(operation.result);
-        const value = slot.content.owned() ? copied(frame.link, source.layout, slot.type, old.value) : old.value;
+        const own = slot.content.owned() && !source.code.facts.spare.at(id);
+        const value = own ? copied(frame.link, source.layout, slot.type, old.value) : old.value;
         give(frame, source, homes, operation.result, new Stored(value, old.key));
     }
 }
