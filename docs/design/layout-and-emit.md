@@ -18,11 +18,10 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
 | layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
 | layout/place | the storage of a place, the type after each step, the type of a function or an interface value | expressions |
-| layout/loan-nodes | one number for each storage that can hold a loan for change | |
-| layout/loan-scan | reads all operations and adds an edge for each loan that is passed on | |
-| layout/loan-graph | what follows from the edges: which nodes need an address, which keys reach them | |
+| layout/loan-edges | which edges of `LoanFlow` JavaScript follows, and the key and the slot of each loan that begins at a place | where loans go: `LoanFlow` of the frontend |
+| layout/loan-forms | what follows from these edges: which nodes need an address, which keys reach them, which variable a closure assigns | |
 | layout/key | what is known about a key: nothing, one constant, different ones | |
-| layout/loan-place | for each loan that only names a place, that place | what an operation reads: `core/inputs` of the frontend |
+| layout/loan-place | what a slot of a body stands for: a loan that only names a place, a capture that is never assigned, a temporary | what an operation reads: `core/inputs` of the frontend |
 | layout/loan | the answers: direct or address, the key, slots that are kept in an array, and the loans of each body that only name a place | |
 | layout/layout | `Layout`, which holds the answers of the files above | |
 | emit/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
@@ -162,22 +161,34 @@ A loan for change is one of two:
     function raise(base, key) { base[key] = base[key] + 1 | 0; }      // address
     raise(pixel, "red");
 
-This is a calculation of `tsonic-js` itself, in `layout/loan*`. The frontend has `LoanFlow` for the native targets, which answers the same question for all loans ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md), section 7).
+**What the frontend answers.** `LoanFlow` ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md) of the compiler, section 7) has a node for everything that is lent or that holds a loan, an edge from each loan to what comes from it, and for each node whether something replaces everything that the loan refers to. All functions that are used as a value of one function type share the nodes of that type, and all implementations of an interface member share its nodes. `layout` has no scan of the operations for this. It adds only what is a fact of JavaScript:
 
-**Graph.** Every storage of a loan for change is a node: an input, a result, a local slot, a capture, a field of a class, and an input or result of a function type or an interface member. All functions that are used as a value of one function type share the nodes of that type. All implementations of an interface member share its nodes.
+| Question | Where | Why it is not in the frontend |
+| --- | --- | --- |
+| Which edges pass an address on? | `layout/loan-edges` | A loan for reading is a value, and the arm of a union with a tag has a storage of its own. Both follow from the forms of this target. |
+| What is the key? | `layout/loan-edges`, `layout/loan-forms` | A key is the name of a property. |
+| Which loan only names a place? Which variable does a closure assign? | `layout/loan-place`, `layout/loan-forms` | It says that no variable and no address is written, because the output repeats the place. |
+| Which inputs get a key from outside? | `layout/loan-forms` | A caller in JavaScript passes a base and a key. |
 
-An edge goes from a node to the node that a loan is passed on to. A node needs an address if
-- an operation writes or moves the whole referent through it, or
-- a node that it is passed on to needs one, or
+**The edges that count.** `layout/loan-edges` stops an edge if
+
+- one of its nodes is a slot or a field with a loan for reading, or a value while it is released. The first is the value, and for the second `emit/release` puts the object into an array if the hook needs an address.
+- it lends a part of a list, an array or a slice. The part is an object of its own, and nothing replaces what a loan of it refers to.
+- it lends a place that has a storage of its own after the last loan on the way to it (table "Where a place is" below). Then the new loan has another base and another key. Only the referent of a loan, absence, and an arm without a storage of its own leave the loan as it is.
+
+**Address.** A node needs an address if
+
+- the frontend says that everything it refers to is replaced through it, or
+- an edge that counts leads from it to a node that needs one, or
 - it belongs to a function without a body. A native file always gets a base and a key, and a library has no such loans.
 
 A function that a caller outside the program can use passes the key as well if it has an address, whatever its callers inside do. The manifest says which inputs are addresses.
 
 This is computed backward along the edges until nothing changes. So a function gets an address only if it, or something it calls, replaces the value.
 
-**Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward: no key yet, one constant, or different ones. Typical is `"value"` or one field name.
+**Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward along the edges that count: no key yet, one constant, or different ones. A key begins where a loan of a place with a storage of its own begins. Typical is `"value"` or one field name.
 
-An interface value is a node of its own, one for each interface, because the function gets the loan inside the value and not a loan of the value. The node passes its loan on to the receivers of the functions. A call through an interface therefore makes no edge from its first input.
+An interface value is a node of its own, one for each interface, because the function gets the loan inside the value and not a loan of the value. The node passes its loan on to the receivers of the functions. A call through an interface therefore makes no edge from its first input. If a value of the interface has the object itself (`owned` of `LoanFlow`) or a loan for reading, the key `0` reaches the node: such a value is put into an array if the functions need an address.
 
 **Passing a loan on.** The storage that takes a loan can need less than the one that gives it. The three cases are the same for a store, a move, an input and a result:
 
@@ -212,7 +223,7 @@ A loan with an address in a field takes two fields. The second has the name of t
 
 `layout/loan-place` finds these loans: temporaries that one `Borrow` for change writes, that no operation takes, and from which no operation makes another loan for change. No other access can change such a place, or the path to it, while the loan lives (LLD 00, section 3 of the compiler). So nothing in it needs a constant, except the temporaries that hold an index or the beginning of the path.
 
-In the graph such a loan passes on what it needs without needing it: if the whole referent is written through it, the loan that its place goes through needs an address. A variable whose loan it is needs none and is not kept in an array. For `emit/homes`, a write of the whole place of such a loan is a write of the variable, and each use of the loan mentions the variables in its place.
+For the forms such a loan passes on what it needs without needing it: if the whole referent is written through it, the loan that its place goes through needs an address. A variable whose loan it is needs none and is not kept in an array. For `emit/homes`, a write of the whole place of such a loan is a write of the variable, and each use of the loan mentions the variables in its place.
 
 **Calls.** The function comes first, then the inputs in their order. A loan with a passed key is two inputs.
 

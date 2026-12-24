@@ -62,10 +62,9 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         fixed.ts              types whose objects never change
         key.ts                what is known about the key of an address
         layout.ts             the answers of all files
-        loan-graph.ts         where loans go, and what follows from it
-        loan-nodes.ts         one number for each storage that can hold a loan
-        loan-place.ts         which loans only name a place
-        loan-scan.ts          the operations that make, pass on or use a loan
+        loan-edges.ts         which edges between loans count here, and their keys
+        loan-forms.ts         which loans need an address, and which key reaches them
+        loan-place.ts         what a slot of a loan stands for
         loan.ts               the answers about loans
         memory.ts             the size of a type in shared memory
         place.ts              steps and types of a place
