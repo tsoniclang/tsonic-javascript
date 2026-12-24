@@ -115,6 +115,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | A function with a type error | A body with a type error has no complete operations. An ownership error in it can be a consequence of the first error. | `language/a-type-error-together-with-an-ownership-error` |
 | Work limits count language events | The number of internal rows changes with every change of the compiler. The events belong to the program. | the group `limits`: the dimension is compared, the numbers are not |
 | References from another program | The functions take texts and numbers, and a result is plain rows. A caller has no reference that could belong to another program. | not visible with the command |
+| An input of a call can read what the call changes | The call changes the place after all its inputs were read. | the groups `loans/read-before-change`, `loans/compound` and `loans/waiting-loans` of the frontend |
 | A class can implement a generic requirement | The requirement is compared after the substitution. `T | null` is then the ordinary type `int32 | null`. | `language/a-generic-requirement-that-becomes-nullable` |
 | Moving a releasable arm out of a union | The new owner gets the value. 0.2.0 lost it on the way. | `language/a-releasable-arm-moved-out-of-a-union` |
 | A copy of a project object | A project is an ordinary object with readonly fields. A check that an object is genuine costs an accessor for each field and cannot be written for another target. | not visible with the command; `test/project/input` of the frontend |
@@ -133,6 +134,8 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | A type error behind an operand that never returns | The end of the function is not reached, so no result is missing there. | case `failure/paths:nothing-follows-operand-never-returns-9` |
 | What a finalizer changes holds after the `try` | The finalizer runs last. The fact from before it can be wrong. | cases `failure/facts:finalizer-changes-holds-afterwards-5` and `-7` |
 | `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver-points-to-unknown-escapes-and-the-first` and `-2` |
+| A method such as `on(this: mut<Events>, f: owned<() => void>): void { this.all.add(move(f)); }` | The caller knows which loans a function holds, so the check is there. | the group `loans/kept-inputs` of the frontend |
+| A method that keeps an input cannot supply | A caller of the interface sees only what the interface says. | the group `loans/kept-inputs` of the frontend |
 | A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/retention:function-can-keep-view-only-1` |
 | While a sequence or a task is being closed | Nobody asks the body for a value or gives it one while it is closed. | case `concurrency/waiting-loans:no-suspension-while-sequence-closed-2` |
 | A value that a generator yields | The consumer can keep the value longer than the generator exists. | case `concurrency/waiting:task-sequence-as-value-6` |
@@ -142,6 +145,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | An assignment knows what the tests before it say about the old value | A place that was tested as `null` holds nothing that could be lost. | cases `ownership/conditions:a-field-that-was-null`, `ownership/conditions:an-arm-that-is-released-once`, `generics/instances:after-an-early-return` and those behind it |
 | A part of a condition that never returns is a way out of its own | Each way on which the owner is lost has its place. | case `ownership/conditions:with-an-owner-that-is-lost` |
 | A local of a function type that only gets one arrow | What the arrow does is known, so nothing has to be assumed about its thread. | case `concurrency/thread-bounds:variable-that-gets-one-function` |
+| `ast<T>()`, `ast(r)`, an input of the type `ast<F>` | They are new forms of the language. | the case groups `ast` and `code` of the frontend |
 | A bound can be a union of numeric types | A function for several numeric types is written once, and each instance has the operations of its type. | cases `generics/numeric-bounds`, `generics/numeric-members`, `generics/numeric-operators`, `generics/numeric-values`, `generics/numeric-tests`, `generics/numeric-failures` |
 | A generic method can have a result such as `F<B>` | The result is compared after the type constructor of the interface has its value. | cases `interfaces/interfaces:a-class` to `interfaces/interfaces:from-an-owned-value` |
 | A function cannot return a closure whose release uses a loan | The type of a function does not say what its release reads, so a caller could change that value too early. | `test/verify` of the compiler; no older test returns such a closure |
