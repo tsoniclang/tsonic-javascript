@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { frontend, nodeLibrary } from "./inputs.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), beside = name => join(root, "..", name);
-const sources = /^(tsonic\.json|src\/[a-z/-]+\.(ts|mjs|rules\.json))$/;
+const sources = /^(tsonic\.json|src\/[a-z0-9_/-]+\.(ts|mjs|rules\.json))$/;
 const quiet = ["--ignore-scripts", "--no-audit", "--no-fund"];
 // In the order of publishing, with the files that an archive can have besides package.json, LICENSE and README.md.
 const packages = [
