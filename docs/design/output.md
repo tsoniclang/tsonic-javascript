@@ -42,6 +42,7 @@ This is the complete list of the files in `src`. `test/structure.test.mjs` compa
         bytes.mjs
         fault.mjs
         files.ts              the runtime files that the output uses
+        letters.mjs
         library.mjs
         map.mjs
         pattern-text.mjs
@@ -281,6 +282,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | pattern-text.mjs | `createPattern(text, flags)` | reader |
 | reader.mjs | `readPattern(text)`, `readMistake(flags)`: the reader of the frontend. Each gives a mistake or null. It is made when this repository is built ([values.md](values.md), section 10). | |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
+| letters.mjs | `upperText`, `lowerText` | |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
 | library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
 | promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(task, give)` | library |
@@ -519,7 +521,7 @@ Every file is named here or in the design of [the command](command.md), [the rea
 | --- | --- |
 | structure.test.mjs | folders, imports, sizes, and the files of the designs |
 | output.test.mjs, with `output/` | the printer: generated trees, names, parentheses, numbers, texts |
-| runtime.test.mjs, with `runtime/thread.mjs` | each file of the runtime, and the catalog |
+| runtime.test.mjs, with `runtime/thread.mjs` | each file of the runtime, the catalog, and the texts of the failures against the frontend, which `support/failure-texts.mjs` reads |
 | project.test.mjs, with `project/` | selection, links, manifest and messages, for programs built by hand |
 | body.test.mjs, number.test.mjs, layout.test.mjs, callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls |
 | scope.test.mjs, release.test.mjs, order.test.mjs | random bodies: what each way out releases, and in which order |
@@ -527,7 +529,7 @@ Every file is named here or in the design of [the command](command.md), [the rea
 | programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, loans |
 | cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans |
 | views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records |
-| elements.test.mjs, values.test.mjs, slices.test.mjs | arrays, lists, maps, texts, slices |
+| elements.test.mjs, values.test.mjs, slices.test.mjs, letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case |
 | dispatch.test.mjs, interfaces.test.mjs, specialization.test.mjs | interface values, one body for each closed type |
 | suspension.test.mjs, waiting.test.mjs, async.test.mjs, start.test.mjs | tasks and sequences, and the start of a program |
 | shared.test.mjs, thread.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` |

@@ -1,8 +1,10 @@
+import type { IdList } from "@base/id-list";
 import type { Convert } from "@core/compute";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, type NumericDomain } from "@names/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive,
     opRemainder, opShiftRight, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
+import { within } from "@types/numbers";
 import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual,
     relationLess, relationLessEqual } from "@types/operators";
 import { Error, is, type mut, type uint32 } from "@platform/core";
@@ -10,6 +12,7 @@ import { wide, width } from "../layout/shape.js";
 import { runtimeConversion, runtimeDivisor, runtimeOverflow, runtimeRound32, runtimeShift } from "../runtime/catalog.js";
 import { intrinsicAsIntN, intrinsicAsUintN, intrinsicBigInt, intrinsicFround, intrinsicImul, intrinsicNumber,
     intrinsicTrunc } from "../tree/intrinsic.js";
+import type { Expression } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, WideLiteral } from "../tree/literal.js";
 import { type BinaryOperator, operatorAdd, operatorAnd, operatorBitAnd, operatorBitOr, operatorBitXor, operatorComplement, operatorDivide,
     operatorEqual, operatorGreater, operatorGreaterEqual, operatorLess, operatorLessEqual, operatorMultiply, operatorNegate, operatorNot,
@@ -21,6 +24,20 @@ import type { FaultSite, Frame } from "./frame.js";
 
 export function signed(domain: NumericDomain): boolean {
     return domain.same(domainInt8) || domain.same(domainInt16) || domain.same(domainInt32) || domain.same(domainInt64);
+}
+
+// Appends the smallest and the largest number of an integer type.
+export function appendLimits(tree: mut<Tree>, domain: NumericDomain, inputs: mut<IdList<Expression>>): void {
+    const negative = signed(domain);
+    if (wide(domain)) {
+        inputs.append(tree.expressions.add(new WideLiteral(negative ? 0x8000_0000 : 0, 0, negative)));
+        inputs.append(tree.expressions.add(new WideLiteral(negative ? 0x7fff_ffff : 0xffff_ffff, 0xffff_ffff, negative)));
+        return;
+    }
+    const all: uint32 = 0xffff_ffff >> (32 - width(domain));
+    const largest = negative ? all >> 1 : all;
+    inputs.append(tree.expressions.add(new IntegerLiteral(negative, negative ? largest + 1 : 0)));
+    inputs.append(integer(tree, largest));
 }
 
 function symbol(operator: NumericOperator): BinaryOperator {
@@ -45,10 +62,7 @@ export function relation(relation: Relation): BinaryOperator {
 
 // The value of the type that has the same low bits.
 function wrap(tree: mut<Tree>, domain: NumericDomain, value: ExpressionId): ExpressionId {
-    if (wide(domain)) {
-        const bits = integer(tree, 64);
-        return intrinsic2(tree, signed(domain) ? intrinsicAsIntN : intrinsicAsUintN, bits, value);
-    }
+    if (wide(domain)) return lowBits(tree, domain, value);
     const bits = width(domain);
     if (bits === 32) {
         const zero = integer(tree, 0);
@@ -240,18 +254,20 @@ function truncate(frame: mut<Frame>, to: NumericDomain, value: ExpressionId, sit
     return intrinsic1(frame.link.tree, intrinsicBigInt, kept);
 }
 
-// Whether every value of the first integer type is one of the second.
-function included(from: NumericDomain, to: NumericDomain): boolean {
-    if (signed(from) === signed(to)) return width(from) <= width(to);
-    return signed(to) && width(from) < width(to);
+// The `bigint` with the low bits of another one, in the range of the type.
+function lowBits(tree: mut<Tree>, to: NumericDomain, value: ExpressionId): ExpressionId {
+    const bits = integer(tree, width(to));
+    return intrinsic2(tree, signed(to) ? intrinsicAsIntN : intrinsicAsUintN, bits, value);
 }
 
 function narrow(frame: mut<Frame>, to: NumericDomain, checked: boolean, value: ExpressionId, site: FaultSite | null): ExpressionId {
-    if (checked && site === null) return intrinsic1(frame.link.tree, intrinsicNumber, value);
-    const source = checked ? frame.keep(value, null) : value;
-    const bits = integer(frame.link.tree, width(to));
-    const low = intrinsic2(frame.link.tree, signed(to) ? intrinsicAsIntN : intrinsicAsUintN, bits, source);
-    if (!checked || site === null) return intrinsic1(frame.link.tree, intrinsicNumber, low);
+    if (!checked) {
+        const kept = lowBits(frame.link.tree, to, value);
+        return intrinsic1(frame.link.tree, intrinsicNumber, kept);
+    }
+    if (site === null) return intrinsic1(frame.link.tree, intrinsicNumber, value);
+    const source = frame.keep(value, null);
+    const low = lowBits(frame.link.tree, to, source);
     const differs = binary(frame.link.tree, operatorNotEqual, source, low);
     frame.fault(differs, runtimeOverflow, site);
     return intrinsic1(frame.link.tree, intrinsicNumber, source);
@@ -266,6 +282,6 @@ export function convert(frame: mut<Frame>, conversion: Convert, value: Expressio
     const checked = conversion.policy.same(modeChecked);
     if (wide(from) && !wide(to)) return narrow(frame, to, checked, value, site);
     const input = !wide(from) && wide(to) ? intrinsic1(frame.link.tree, intrinsicBigInt, value) : value;
-    if (included(from, to)) return input;
+    if (within(from, to)) return input;
     return checked ? check(frame, to, input, site) : wrap(frame.link.tree, to, input);
 }

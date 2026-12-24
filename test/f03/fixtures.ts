@@ -1,4 +1,4 @@
-import { closed } from "./events.js";
+import { closed } from "./events.ts";
 
 export class Pixel {
     red: int32;

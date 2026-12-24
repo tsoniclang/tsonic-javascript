@@ -5,7 +5,7 @@ import type { BuiltInTarget } from "@core/call";
 import { type Constant, ScalarConstant } from "@core/constant";
 import type { OperationId } from "@core/operation";
 import type { Taken } from "@core/place";
-import { domainFloat32, type NumericDomain } from "@names/standard";
+import { domainFloat32 } from "@names/standard";
 import { floating } from "@types/domains";
 import { type BuiltIn, builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, builtCodeAt, builtCompare, builtContains,
     builtEnd, builtEndsWith, builtFind, builtFindLast, builtFromBytes, builtFromCode, builtIsEmpty, builtJoin, builtLower, builtNext,
@@ -13,18 +13,18 @@ import { type BuiltIn, builtAfter, builtAt16, builtByteCount, builtCharacterCoun
     builtUpper, builtWidth } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { formString, NumberShape, SliceShape, wide, width } from "../layout/shape.js";
+import { formString, NumberShape, SliceShape, wide } from "../layout/shape.js";
 import { type RuntimeFunction, runtimeAfterText, runtimeCodeAt, runtimeCompareText, runtimeCountBytes, runtimeCountCharacters,
-    runtimeDecodeText, runtimeEncodeText, runtimeEndOf, runtimeFindLast, runtimeFindText, runtimeJoinPart, runtimeNextPlace, runtimePlaceAt, runtimePlaceIn,
+    runtimeDecodeText, runtimeEncodeText, runtimeEndOf, runtimeFindLast, runtimeFindText, runtimeJoinPart, runtimeLowerText, runtimeNextPlace, runtimePlaceAt, runtimePlaceIn,
     runtimePreviousPlace, runtimeReadDouble, runtimeReadInteger, runtimeReadSingle, runtimeReadWide, runtimeShowDouble, runtimeShowSingle,
-    runtimeSliceText, runtimeSplitText, runtimeStartOf, runtimeTextOfCode, runtimeTrimText } from "../runtime/catalog.js";
+    runtimeSliceText, runtimeSplitText, runtimeStartOf, runtimeTextOfCode, runtimeTrimText, runtimeUpperText } from "../runtime/catalog.js";
 import { Choice, type Expression } from "../tree/expression.js";
-import { IntegerLiteral, TextLiteral, WideLiteral } from "../tree/literal.js";
+import { TextLiteral } from "../tree/literal.js";
 import { operatorAdd, operatorEqual, operatorGreater } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
 import { binary, type ExpressionId, integer, invoke, member, text } from "./expression.js";
 import type { FaultSite, Frame } from "./frame.js";
-import { signed } from "./number.js";
+import { appendLimits } from "./number.js";
 import { incoming } from "./place.js";
 import { faultSite, type Source } from "./source.js";
 
@@ -38,8 +38,6 @@ function sameMethod(operation: BuiltIn): string | null {
     if (operation.same(builtContains)) return "includes";
     if (operation.same(builtStartsWith)) return "startsWith";
     if (operation.same(builtEndsWith)) return "endsWith";
-    if (operation.same(builtUpper)) return "toUpperCase";
-    if (operation.same(builtLower)) return "toLowerCase";
     return operation.same(builtCodeAt) ? "codePointAt" : null;
 }
 
@@ -50,6 +48,8 @@ function sameFunction(operation: BuiltIn): RuntimeFunction | null {
     if (operation.same(builtCompare)) return runtimeCompareText;
     if (operation.same(builtFromBytes)) return runtimeDecodeText;
     if (operation.same(builtTrim)) return runtimeTrimText;
+    if (operation.same(builtUpper)) return runtimeUpperText;
+    if (operation.same(builtLower)) return runtimeLowerText;
     if (operation.same(builtToBytes)) return runtimeEncodeText;
     if (operation.same(builtStart)) return runtimeStartOf;
     if (operation.same(builtEnd)) return runtimeEndOf;
@@ -115,25 +115,6 @@ function join(frame: mut<Frame>, source: Source, type: TypeId, inputs: IdList<Ex
     return method(frame.link.tree, "join", inputs);
 }
 
-// The smallest and the largest number of an integer type.
-function limits(tree: mut<Tree>, domain: NumericDomain, inputs: mut<IdList<Expression>>): void {
-    const negative = signed(domain);
-    if (wide(domain)) {
-        inputs.append(tree.expressions.add(new WideLiteral(negative ? 0x8000_0000 : 0, 0, negative)));
-        inputs.append(tree.expressions.add(new WideLiteral(negative ? 0x7fff_ffff : 0xffff_ffff, 0xffff_ffff, negative)));
-        return;
-    }
-    const largest: uint32 = 0xffff_ffff >> (32 - width(domain));
-    if (negative) {
-        const half = (largest >> 1) + 1;
-        inputs.append(tree.expressions.add(new IntegerLiteral(true, half)));
-        inputs.append(integer(tree, half - 1));
-        return;
-    }
-    inputs.append(integer(tree, 0));
-    inputs.append(integer(tree, largest));
-}
-
 function parse(frame: mut<Frame>, source: Source, type: TypeId, value: ExpressionId): ExpressionId {
     const shape = source.layout.shapes.at(type);
     if (!is<NumberShape>(shape)) throw new Error("Expected a number type");
@@ -141,7 +122,7 @@ function parse(frame: mut<Frame>, source: Source, type: TypeId, value: Expressio
     if (floating(domain)) return frame.link.invoke1(domain.same(domainFloat32) ? runtimeReadSingle : runtimeReadDouble, value);
     let inputs = new IdList<Expression>();
     inputs.append(value);
-    limits(frame.link.tree, domain, inputs);
+    appendLimits(frame.link.tree, domain, inputs);
     return frame.link.invoke(wide(domain) ? runtimeReadWide : runtimeReadInteger, inputs);
 }
 

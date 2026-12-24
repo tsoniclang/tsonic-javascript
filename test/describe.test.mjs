@@ -127,7 +127,7 @@ test("the reader answers each name with its module or a reason", () => {
     while (reader.next()) steps.push(reader.word() === "found" ? [reader.word(), reader.number(0), reader.text(1), reader.text(2)] :
         reader.word() === "missing" ? [reader.word(), reader.number(0), reader.text(1)] : [reader.word(), reader.text(0), reader.form(1) === "text" ? reader.text(1) : null]);
     const [, instance, module] = steps.find(([word]) => word === "module");
-    assert.deepEqual(steps.slice(-2), [["found", 0, instance, module], ["missing", 1, "There is no package none in node_modules."]]);
+    assert.deepEqual(steps.slice(-2), [["found", 0, instance, module], ["missing", 1, "No installed package provides the name none. A package does with the name none in its package.json, or in its tsonic.json if it is written in Tsonic."]]);
 });
 
 // The steps for the backend, one row for each link with the names of the functions, and what is refused.
