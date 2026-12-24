@@ -1,10 +1,165 @@
-# Low-level design: comparison with the released compiler
+# 8. Tests
+
+Which tests exist, what each proves, and how the output is compared with that of the released compiler 0.2.0.
+
+## 1. Files
+
+The complete list of the files in `test`, `test/support` and `test/support/forms`. `test/structure.test.mjs` compares the names with the disk. The other folders belong to the test with their name.
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| structure.test.mjs | folders, imports, sizes, and the files of the designs | |
+| output.test.mjs, with `output/` | the printer: generated trees, names, parentheses, numbers, texts | |
+| runtime.test.mjs, with `runtime/thread.mjs` | each file of the runtime, the catalog, and the texts of the failures against the frontend, which `support/failure-texts.mjs` reads | |
+| project.test.mjs, with `project/` | selection, links, manifest and messages, for programs built by hand | |
+| body.test.mjs, number.test.mjs, layout.test.mjs, callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls | |
+| scope.test.mjs, release.test.mjs, order.test.mjs | random bodies: what each way out releases, and in which order | |
+| update.test.mjs, keys.test.mjs, copies.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, constants, literals of objects | |
+| programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, replace.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
+| cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
+| views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records | |
+| elements.test.mjs, values.test.mjs, slices.test.mjs, letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
+| dispatch.test.mjs, interfaces.test.mjs, specialization.test.mjs | interface values, one body for each closed type | |
+| suspension.test.mjs, waiting.test.mjs, async.test.mjs, start.test.mjs | tasks and sequences, and the start of a program | |
+| shared.test.mjs, thread.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` | |
+| module.test.mjs, exports.test.mjs, loading.test.mjs | the modules of the output, what they export, loading them | |
+| cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output | |
+| pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin | |
+| given-away.test.mjs | programs of the frontend in which a value is given away and its place filled again: each object is released exactly once | |
+| bodies.test.mjs | random bodies of the frontend with values that have to be finished: each one that is accepted gives what the judge of the frontend says, for every input. COUNT and SEED choose others | |
+| conditions.test.mjs | programs of the frontend that rely on a condition with several parts: with each member of the union, everything that is made ends once. STEP=1 takes all conditions with up to three tests. The same for a write behind a condition, with a change in between | |
+| known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions | |
+| number-bounds.test.mjs | functions with a bound such as `int32 \| float64`: every operation with every pair of numeric types, and generated bodies, against the same body with the type written into it. EVERY=1 takes all pairs, COUNT and FROM choose the generated bodies | |
+| examples.test.mjs, f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program | |
+| cost.test.mjs, with `cost/` | size and speed | |
+| declarations.test.mjs, dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
+| command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
+| command-js.test.mjs, with `command/` | the cases in `test/command/js`, and the command that builds itself. `faults.mjs` makes the calls that change files fail, and refuses every path outside of the temporary folder of the case. | |
+| install.test.mjs | packages from `npm pack`, installed without network outside of the repository, and started there | |
+| describe.test.mjs | the steps for an answer and for the links, with a stand-in for the command | |
+| node-types.test.mjs | the description of every export and member of Node at once, checked by the frontend | |
+| npm.test.mjs | programs that use functions of Node and of packages, compiled and run | |
+| shapes.test.mjs | the ways in which packages write their exports, each one called by a program | |
+| choices.test.mjs | classes with type parameters, described for the types that a package names | |
+| typings.test.mjs | ways to write a type that well-known packages use, each one called by a program | |
+| callbacks.test.mjs | the same for functions that a package gets and gives | |
+| foreign.test.mjs | native files and their rules | |
+| libraries.test.mjs | the forms, the choice of signatures, the names, Node's modules and the packages in `libraries/packages` | |
+| library-links.test.mjs | the links of the packages and of Node's modules, carried out on Node | |
+| replay.test.mjs, with `replay/` | the comparison with 0.2.0 ([appendix](#appendix-comparison-with-020)) | what the new compiler does |
+
+    test/
+      libraries/
+        carry.mjs             carries out the links with the conversions of part 6, on Node itself
+        projects.mjs          makes projects with packages, and what the tests ask of them
+        packages/             packages that the test copies into a node_modules folder
+          texts/              ESM: generics, callbacks, promises, live exports, signatures chosen by a field
+          page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`
+          tree/               a default export, data that contains itself
+      support/
+        project.mjs           a program for a test: write, compile, run
+        calls.mjs             how often a function of the output was called
+        failure-texts.mjs     the texts of the failures in the shared compiler
+        foreign.mjs           a program with native files
+        magnitude.c           a native function for one of those
+        packages.mjs          a project with packages
+        recorder.mjs          the program of F03 and its native file
+        releases.mjs          random values that contain others, and the expected order of their releases
+        run-text.mjs          compiles and runs one text
+        standin.mjs           takes the steps of the reader in place of the command
+        trace.mjs             a program that notes events
+        written.mjs           a generic function, and the same with its types written into the body
+        forms/                random functions, each in four forms
+          bodies.mjs          the bodies
+          programs.mjs        the forms
+          values.mjs          the classes and the types
+
+## 2. Groups
+
+| Group | Proves | How |
+| --- | --- | --- |
+| structure | section 5 | reads files |
+| printer | [part 1, section 10](01-output.md#10-tests) | printed text is parsed and evaluated |
+| runtime | each file of the runtime at its limits, the catalog, the texts of the failures | directly in Node, with two threads where a file needs them |
+| bodies | what `layout` and `emit` make of single operations; order, releases and loans | small and random programs as data, compared with interpreters ([part 4](04-functions.md#14-tests), [part 3](03-loans-and-releases.md#11-tests)) |
+| whole programs | results, errors, order of releases, messages | the command, and its output in Node |
+| models | programs of the shared compiler whose releases a model of the language predicts | below |
+| cases | the results of the shared cases | section 3 |
+| waiting | tasks and sequences that are closed at each point where they wait | [part 5](05-tasks-and-threads.md#12-tests) |
+| libraries | descriptions, links, native files | [part 6](06-libraries.md#12-tests) |
+| command | what the command writes and says, packages from npm | [part 7](07-command.md#7-tests) |
+| replay | the behaviour of 0.2.0, except for the intended differences | [appendix](#appendix-comparison-with-020) |
+| cost | size and speed against functions written by hand | section 6 |
+
+**What each kind of proof shows.** A test shows that a form works. That the design holds, and that a rule is checked in the right place, is shown by reading the source.
+
+### Observations
+
+The tests of whole programs include these observations in the same files as their shorter examples.
+
+| Test | What it checks |
+| --- | --- |
+| `test/numeric.test.mjs` | Each ordered pair of signed bytes and each pair of unsigned bytes goes through five live operations. Exact integers give the result or the expected fault. |
+| `test/sharing.test.mjs` | A module constant crossing a method call obeys the same sharing rules as a direct return. |
+| `test/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
+| `test/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
+
+### Random programs
+
+`test/nested-releases.test.mjs` runs random programs with fixed seeds: values up to three levels inside of others, some of which fail when they are released, in a function that clears, removes, replaces or drops them. `test/support/releases.mjs` also gives the expected order of the releases and the errors that arrive. If several releases fail, the last error arrives, and all values are released once.
+
+`test/generic-forms.test.mjs` runs random functions with loops, errors, tasks, sequences and closures, also with fixed seeds. Each program has four forms: generic, and written out for each of its types, both with and without a test in each function that could throw. All four give the same result, and all values are released once. `programs.mjs` in `test/support/forms` makes the forms, `bodies.mjs` the bodies, and `values.mjs` has the classes and the types. `test/support/run-text.mjs` compiles and runs such a text.
+
+## 3. Shared cases
+
+**Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
+
+`test/written.test.mjs` runs each generic function of the cases with chosen types, and the same function with these types written into its body. Both have to give the same result or the same error. The types are `int32`, the numeric types of a bound that has some, the shapes that the body asks about, a union with each of them, and a type whose release throws, which the template cannot know: `Task<void>`, or a `Shared` of a class with such a field if the bound asks for `Copyable`. `test/support/written.mjs` makes the two programs and the inputs. For a bound with fields it takes records with these fields, also with one more and with one whose release throws, for `Indexed` a list, and for an interface each class of the source that names it. A function is left out if its bound depends on another type parameter or names an interface that no class of the source has, or if no simple value exists for an input, and a choice if the frontend refuses the written body, for example because the answer of a test is known there.
+
+## 4. Native runs
+
+Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. A program with `worker` runs in a worker. The versions of Node that are supported are in `engines` of `package.json`.
+
+## 5. Structure
+
+- The list of [part 1](01-output.md#1-directory-structure) and the disk agree in both directions, except in the folders that the list leaves open.
+- The other files of the tests are named in section 1, and no page names a test that is gone.
+- A folder imports only from earlier ones, no file imports in a circle, and nothing is declared without a use. These rules are those of the shared compiler.
+- No written file has more than 600 lines, also in `test`.
+
+## 6. Cost
+
+`test/cost.test.mjs` runs the loops of [test/cost](../../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
+
+## 7. Limits of a run
+
+- `npm test` runs two test files at a time.
+- A program that a test starts has a limit of time: 15 seconds for a whole program, 60 for one command, 120 for `npm`. A program that is stopped by it has failed.
+- The replay runs up to four cases at the same time.
+- The tests need no network.
+
+## Appendix: comparison with 0.2.0
 
 The released compiler 0.2.0 is the reference for what the new one does with a whole program. What it did is recorded once in the corpus. Any compiler can then be compared with the record. The comparison knows a compiler only as the path of its command, so nothing depends on the functions of the API.
 
 The tests in `test/*.test.mjs` describe the new compiler. They do not know that another one existed.
 
-## Files
+### Differences
+
+Differences from 0.2.0 that are intended. The comparison of both compilers names them, and any other difference is a defect.
+
+1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
+2. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
+3. 0.2.0 had a third convention for a `mut` parameter, `Cell`: an array with one element. Such a parameter is `Location` now, or `Direct` if the function changes the object and never puts another one in its place.
+4. An object that is fixed by the rules for a copy ([part 2](02-values.md#10-copies)) can be shared with the caller instead of copied, also if it comes from a module constant. A `readonly` field with a changeable object in it does not make an object fixed. So two results can be the same object. If the caller changes a `readonly` field of it, the program sees that. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md#ownership) says that a caller must not.
+5. 0.2.0 took contracts by the offset of a declaration, with a revision, and providers with evidence that loading them does nothing. Now a function without a body has an id. Its rules are in a file beside the declaration and its code in a native file beside both ([part 6](06-libraries.md#8-native-files)), or it belongs to a library. There is no revision, no evidence, no profile of a provider and no choice of a convention, so no program is refused because of them, and a row of `bindings` in the manifest has other fields.
+6. An array of numbers is an ordinary array for a native file and for a caller, and no longer an `Int32Array` or another typed array. Only an array of `uint8` is a `Uint8Array`. The reasons are in [part 2](02-values.md#6-lists-and-slices).
+7. The message of a failure of the language is a text, such as `Division by zero`. 0.2.0 had the name of the failure there. The name is still in `category`.
+8. An array whose elements are released is empty afterwards. In 0.2.0 it kept the released elements.
+
+**The text of the output.** 
+A program behaves in the same way. The text differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value is made by a constructor, and an address is passed only where a value is replaced.
+### Files
 
     test/
       replay.test.mjs         tests of the comparison itself
@@ -18,21 +173,10 @@ The tests in `test/*.test.mjs` describe the new compiler. They do not know that 
         spelling.mjs          a source and a script of 0.2.0 in the present language
         difference.mjs        two outcomes compared, and the differences that are intended
         intended.mjs          the rows of intended differences
-        corpus/               one folder for each group, one file for each case
-      support/
-        project.mjs           a program for a test: write, compile, run
-        calls.mjs             how often a function of the output was called
-        foreign.mjs           a program with native files
-        magnitude.c           a native function for one of those
-        recorder.mjs          the program of F03 and its native file
-        trace.mjs             a program that notes events
-        packages.mjs          a project with packages ([command.md](command.md), section 9)
-        standin.mjs           takes the steps of the reader in place of the command
-        written.mjs           a generic function, and the same with its types written into the body
 
 `cases`, `command` and `spelling` import nothing of the others, and `translate` only `spelling`. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases`, `translate` and `outcome`.
 
-## A case
+### A case
 
 A file is `corpus/<group>/<name>.json`. The group is the test file that the program comes from. The name is taken from the title of the test, with a number if the test compiles several programs.
 
@@ -54,11 +198,11 @@ Three groups are written for the comparison, because no test had such a program:
 - `language`: the intended differences of the frontend that a source file can show;
 - `limits`: programs that reach a limit of the frontend.
 
-## An outcome
+### An outcome
 
 `outcome(case, command, folder)` writes the files into a new folder, runs `node command arguments`, and then the runs, one after the other.
 
-**The form of a case.** A case is written as 0.2.0 takes it. `translated(case)` makes the case for this command ([command.md](command.md)), with what was recorded. `record` and `--exact`, which run 0.2.0, use the case as it is.
+**The form of a case.** A case is written as 0.2.0 takes it. `translated(case)` makes the case for this command ([part 7](07-command.md)), with what was recorded. `record` and `--exact`, which run 0.2.0, use the case as it is.
 
 | 0.2.0 | This command |
 | --- | --- |
@@ -90,18 +234,18 @@ What a contract or a provider says beyond that, such as a revision or evidence, 
 
 The text of the output modules is never read. A compiler that ends with a stack trace is `failed`, so it cannot be mistaken for one that refuses the program.
 
-## Differences
+### How outcomes are compared
 
 Both outcomes are JSON values. `differences(recorded, found)` walks through both and returns rows `{ at, recorded, found }`, where `at` is a path such as `diagnostics.0.code` and a part that is missing is null. There is one exception: a recorded convention `Cell` stands for a loan with an address or without one, and is equal to `Location` and to `Direct`.
 
-An intended difference is in one of two lists: section 8 of [output.md](output.md), or section 11 of `spec/current/HLD.md` in tsonic. A row `{ name, reason, expected }` belongs to one case:
+An intended difference is in one of two lists: the list above, or section 11 of `spec/current/HLD.md` in tsonic. A row `{ name, reason, expected }` belongs to one case:
 - `name` is the case;
-- `reason` is `{ document, entry }`: the document and the entry of its list. The entry is the number in `output.md` and the first words in `HLD.md`, whose list has no numbers;
+- `reason` is `{ document, entry }`: the document and the entry of its list. The entry is the number in the list above and the first words in `HLD.md`, whose list has no numbers;
 - `expected` makes the complete outcome that the new compiler must have from the recorded one.
 
 So a second, unintended difference in the same case is reported, and so is a row whose case does what was recorded. A row for a case that does not exist is an error.
 
-### The list of the frontend
+#### The list of the frontend
 
 One row for each entry of the list in `HLD.md`, in its order. The first column has the first words of the entry. A name in the last column is a case of this corpus. A name after the word case belongs to the [cases of the frontend](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md), whose `intended.mjs` has a row for it.
 
@@ -202,7 +346,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 
 The last entry of the list says that any other difference is a defect.
 
-## The command
+### The command
 
     node test/replay/run.mjs compare DRIVER [CASE ...]
     node test/replay/run.mjs record DRIVER [CASE ...]
@@ -213,13 +357,13 @@ Rows apply to the new compiler. To compare 0.2.0 with its own record, `--exact` 
 
 Cases are independent, and up to four run at the same time. The folders are created below `.temp` and stay there, so a difference can be examined.
 
-## Tests
+### Tests
 
 `test/replay.test.mjs` uses a small command in place of a compiler. The source says what it does, so each form of an outcome has a test: accepted, refused with each form of a place, limited, a stack trace, and an end by a signal. The other tests change a copy of recorded data in every part (result, code, place, order, manifest, output of a run) and expect exactly this difference, and they check the rules for rows. One test reads the whole corpus: each case is complete, each file of `examples` occurs in one, each row has its case, and each number of `output.md` in a row exists there. Another test compares the table above with the list in `HLD.md`, which it reads beside the installed `@tsonic/host`.
 
 The comparison of 0.2.0 with its record takes about 15 seconds with four at a time. It is done when the corpus changes, not with the tests, because the tests do not download a compiler.
 
-## Tests of whole programs
+### Tests of whole programs
 
 Some of the older tests looked for the text of helper functions. This lists the rule behind each, and how it is tested now.
 

@@ -81,7 +81,7 @@ node out/js/start.mjs
 }
 ```
 
-`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) has more about each of them, and [the design of the command](docs/design/command.md) the fields for JavaScript.
+`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) has more about each of them, and [the design of the command](docs/design/lld/07-command.md) the fields for JavaScript.
 
 ## Use it from a program
 
@@ -109,7 +109,7 @@ Nothing is read from disk or written to it. If a module imports another one, `wa
 
 - `createOptions(worker)` begins the choice of what to emit. For a library, `selectName(options, root, name)` selects an exported function of a module. The root is the position of the module in `programModules(program)`. For an application nothing is selected.
 - If several functions have the same exported name, `selectEntry(options, entry)` selects one by its position in `programEntries(program)`.
-- `externals(program)` lists the functions without a body, and `linkFunction` says which export of which module one of them is, by its id. The compiler never runs it. [Its design](docs/design/output.md#5-selection-and-project) has the forms of a link.
+- `externals(program)` lists the functions without a body, and `linkFunction` says which export of which module one of them is, by its id. The compiler never runs it. [Its design](docs/design/lld/01-output.md#8-selection) has the forms of a link.
 - `output.project` has the `files`, the `exports` with the way each parameter is passed, the `bindings`, the `launcher` of an application, and in `runtime` the names of the files that must be copied from `dist/runtime` of the package into the folder `runtime` beside the output.
 - `output.diagnostic` is set if the target cannot emit the program. It has a `code`, a `message` and the `site`: the package, the module and the offset in its text, or `null` if the options are the cause.
 

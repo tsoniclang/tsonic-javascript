@@ -1,6 +1,6 @@
 # Comparison with the released compiler
 
-The corpus contains whole programs and what the compiler 0.2.0 does with each. [The design](../../docs/design/comparison.md) describes the format of a case, what is compared, and the intended differences.
+The corpus contains whole programs and what the compiler 0.2.0 does with each. [The design](../../docs/design/lld/08-tests.md#appendix-comparison-with-020) describes the format of a case, what is compared, and the intended differences.
 
 Compare a compiler, given as the path of its command, with the record:
 

@@ -1,8 +1,10 @@
-# Reading npm packages
+# 6. Libraries
 
-How the target js answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
+How the backend answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
 
-The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([command.md](command.md), sections 4 to 6). What the frontend cannot take, such as plain data with a list in a field, it leaves out.
+The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([section 3](#3-reading)). What the frontend cannot take, such as plain data with a list in a field, it leaves out.
+
+[Tsonic libraries](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md), such as `@tsonic/node-js`, are source and need no reader.
 
 ## 1. Files
 
@@ -21,6 +23,15 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | libraries/signatures.mjs | the calls of a function with several signatures | text of a module |
 | libraries/describe.mjs | the answer: modules, declarations, facts, links, omissions | the rules of the checker |
 
+| File | Owns | Excludes |
+| --- | --- | --- |
+| command/reader.mjs, steps.mjs, support.mjs | [part 7](07-command.md#1-files) | |
+| selection/library, selection/conversion | the links and conversions as the backend stores them ([part 1](01-output.md#8-selection)) | reading types |
+| emit/library | the function of a module for a function of a library: conversions, the call, the error ([section 7](#7-links-and-calls)) | which link a function has |
+| emit/convert | a value on its way into a library or out of it ([section 7](#7-links-and-calls)) | the call: `emit/library` |
+| emit/unknown | the operations of an `Unknown` ([section 7](#7-links-and-calls)) | |
+| runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | |
+
 `libraries` imports nothing from `src`, and `src` nothing from it. `command/reader.mjs` is the only file of the command that uses the reader. It loads it when a program has a name for npm, because loading TypeScript takes about 0.2 seconds.
 
 ## 2. Finding
@@ -32,7 +43,23 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 4. **The types of Node in a package.** A package can use `Buffer`, `NodeJS` or a module of Node in its types and not say so with a reference. The same holds for `URL`, `Response` and the other names that Node has in common with a browser. So the types of Node are always there: those of a used module of Node, else those that a package finds, else those of the project. If there are none, the reason for a type that was not found says so.
 5. **Content:** a digest of `package.json` and of all files with types of this package that were read. `contentOf(origin)` computes it again from the disk, so that the command sees whether a package was changed after it was described.
 
-## 3. The answer
+- The `dependencies`, `optionalDependencies` and `peerDependencies` in the `package.json` of the package that asks are looked up in the folders `node_modules` from the package upwards, as Node does it. For the package of the command, `devDependencies` count too. No folder is searched.
+- The instance of a package is its name in npm, its version and its place from the folder of the command. So two copies are two instances. The reader for npm makes the same text for its packages.
+
+## 3. Reading
+
+The reader for npm needs the compiler of TypeScript, so it is a native file. Its answer has many small rows of different forms, and a description of such objects is not possible yet. So it gives them one after the other: `next()` goes to the next step, `word()` is its name and `text(i)`, `number(i)`, `truth(i)` are its values. A step is one call of `Answer` or of the backend and has its name. `describe.ts` and `links.ts` make the call. A word that they do not know is a defect and ends the command.
+
+| Steps for | Words |
+| --- | --- |
+| the description | `module`, `item`, `type`, `member`, `refer`, `pass`, `fact`, `writes`, `calls`, `requires`, `thread`, `contains`, `allow`, `omit`, then `call`, `input`, `kind`, `alternative`, `value` and `end` for an omission with inputs, and `found`, `missing` for each name |
+| the links | `function`, `static`, `value`, `object`, `field`, `fixed`, and `refuse` |
+
+TypeScript is loaded at the first question and not at the start. A program without a library of npm and without native files does not pay for it.
+
+An export that the library does not have is not an omission. Neither declared nor omitted, it is LINK03 at its import.
+
+### The answer
 
 `describe(folder, uses, members)` takes all uses of a program at once. `folder` is the folder of the application. A use is `{ library, names }`: what `find` returned for the name in the folder of the package that asks, and `names` of the row of `wantedModules`. `members` is the list of `spelledMembers`. It gives one row for each module, also for those that only a type refers to.
 
@@ -48,6 +75,8 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | absent | the names that a program imports and the package does not have. If the package has no types for the module, as `@types/node` for `node:sys`, each name is left out with that reason. |
 | omitted | what was left out: its id, the id of its class or `null`, its name, what is known about its inputs, its reason. The inputs are `null` for something that is no function. |
 | links | for the backend: one row for each function, and for each class of plain data and its constructor, with the id |
+
+## 4. Names
 
 - **Home.** A type is declared in the module where the package declares it: the module `node:fs` for `Stats`, a file for a type of a package, `global` for a type without a module. `fs/promises` refers to the same `Stats`.
 - **Names.** A type inside a namespace is `Outer_Inner`. A type without a name is called after its place: `readFileSync_options` for the input `options` of `readFileSync`, `f_result` for a result. A second one with the same name gets `_2`, in the order of the signatures. A program can import these names too, if something that it imports needs them: `import { readFileSync, readFileSync_options_2 } from "node:fs"`.
@@ -70,7 +99,7 @@ The command makes the inputs of `describe` and turns its answer into calls of th
     So `export =` is always the default export, for a function with properties, a class and an object. Its properties are members of the same object. The values of Node's modules are always read as members, because the import of a name only copies the value at the start.
 - **A package that has only types** has nothing to load. Its types can be used, and its functions and values are left out with this reason.
 
-## 4. Forms
+## 5. Forms
 
 | TypeScript | As an input | As a result |
 | --- | --- | --- |
@@ -121,11 +150,11 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 - **Base classes.** `asBase()` gives the base class with the types of this choice: for `class Names extends List<string>` it is `List_string`.
 - **Constructors and static methods.** Only the class of the bare name has a constructor and static methods, because the program imports them by this name. A `new Store()` has `unknown` where nothing else is known, so its `set` takes an `Unknown`. A static method that names a type parameter of its own, `of<T>(value: T): Box<T>`, is left out, like every function whose result is a class for a type that the caller chooses. The program cannot say `Box<T>`, and `new Box<string>()` is SIG03. A function without such an input, `make<T>(): Box<T>`, gives the choice for the default.
 
-**Absence and type parameters.** `get(key: K): V | undefined` gives `V | null`. If `V` is itself `string | null`, both kinds of absence are one. That is so in TypeScript too, where `V | undefined` is then one union, so the description loses nothing. `Unknown` can be empty itself, so `{} | undefined` is `Unknown`. If `V` is `Unknown`, the backend keeps the outer absence apart (section 7 of [values.md](values.md)).
+**Absence and type parameters.** `get(key: K): V | undefined` gives `V | null`. If `V` is itself `string | null`, both kinds of absence are one. That is so in TypeScript too, where `V | undefined` is then one union, so the description loses nothing. `Unknown` can be empty itself, so `{} | undefined` is `Unknown`. If `V` is `Unknown`, the backend keeps the outer absence apart ([section 7](#7-links-and-calls)).
 
 **Type parameters.** A class whose only parameter is `K extends string` can be a `Store<"a" | "b">` of the library. Its type here has no place for `"a" | "b"`, so a method cannot take a `K`. A parameter that no used input mentions stands for its default, else for its bound, else for `unknown`. So `setTimeout<T = void>(delay)` gives `Task<void>`. What a parameter of a function stands for is put into the types of the inputs and the result before their forms are asked for, so TypeScript computes them: `addDays<D extends Date>(date: D | string)` takes a `Date`, and a result `Answer<T>` with `T = null` is an `Answer<null>`. `instantiate` in types.mjs does it.
 
-## 5. The inputs of a signature
+### The inputs of a signature
 
 **Places.** An ordinary input has one place. `...rest` has places by its type:
 
@@ -141,7 +170,7 @@ A signature whose places are not known is left out without its inputs, so it rul
 
 **`this`.** The output calls an exported function without an object, a method with its object and a static function with its class. An input named `this` is no input of the description. Its type has to accept that object, and for an exported function and a function as a value the value `undefined`, as `void` and `unknown` do. Otherwise the signature is left out with this reason and its inputs, so that no other signature passes over it. A function of the program never uses `this`, so it can be given for every such type. A method that an object can lack (`close?(): void`) is not read as a value, because a call of the value would have no object.
 
-## 6. Several signatures
+### Several signatures
 
 TypeScript takes the first signature that accepts the arguments. Its order is not always the written one: signatures with an input whose type is written as one literal (`"end"`, `1`, `true` or `null`, not a union or an alias) come first. `ordered` in signatures.mjs does the same as `reorderCandidates` of TypeScript 6. The link keeps the number of the signature as it is written. For each signature in this order, each number of inputs and each choice of parts of the unions there is one candidate:
 
@@ -151,18 +180,7 @@ TypeScript takes the first signature that accepts the arguments. Its order is no
 4. If an earlier signature would accept some of the inputs and it cannot be said which, the candidate is left out with this reason. An open type parameter is such a case, unless the input fits for no type at all: a text is no `T extends Stream` and no function `(x: T) => void`. That is tested with `any` for every type parameter. An earlier signature with a field that can be left out is another one, if the type of the candidate has no such field: TypeScript first looks for a signature for whose inputs the arguments are subtypes, and there such a field is required.
 5. If an earlier signature takes some fixed values of a text or a number where the candidate takes any, the candidate stays. The calls with these values belong to the earlier one. If its result does not fit the result of the candidate, the values are left out of the candidate with the reason `an earlier signature takes these values`. So after `f(x: string): string` and `f(x: "end"): [number]` a call `f("end")` is refused, `f("start")` is a text, and a text that is not known is refused. In TypeScript such a text gives the result of the first one, which can be wrong when the program runs.
 
-## 7. What is known about something left out
-
-An omitted signature has one entry for each input. Each entry is a list of what the input can be. If no row of the list can be the argument of a call, the signature is ruled out. A type in a row has no `owned` around it, because who owns the value does not matter for a call that is refused.
-
-| Row | Meaning |
-| --- | --- |
-| `{ text, kind, values }` | a type of Tsonic, what kind of value it is, and the values if there is a list |
-| `{ kinds, native }` | a type without a form. `kinds` says which arguments could be meant: `text`, `number`, `truth`, `list`, `function`, `object`, `null`. An empty list means none. |
-
-The kinds are those whose values TypeScript accepts for some choice of the type parameters: a text is no `object`. If that is not known, the first six are in the list. If one input has only empty lists, no call of a program can mean this signature. It is then only stated, without its inputs, if nothing else has its name ([command.md](command.md), section 5). `null` is there if the input can be `null` and no other row has a type with it. An input that can only be `null` or left empty (`null`, `undefined`, `void`) has no type in Tsonic, so its one row is `null`: the candidate is left out, and a later signature that takes `null` does not pass over it. [command.md](command.md), section 7, says which calls these rows become. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
-
-**A type without a form beside one with a form.** An input of one signature can be `string | Iterable<…>`. A text is passed as a text, whatever other part of the union it also fits, so `text` is no kind of the other parts then. The same holds for `number` and `truth`. It holds for `list` only if no later signature takes this number of inputs: the program can have a list that only the part without a form takes, and it must not reach a later signature. **Example:** `writeFile` of `fs/promises` takes `string | Uint8Array | Iterable<string | Uint8Array>`. Without this rule every call with a text would be refused.
+## 6. Facts
 
 **`escapes`** is stated for every input that is lent and is not a text, a number, a truth value or one of these or `null`. It is `no`: a list is copied, and an object of the library is passed as another name for it, which is no loan. For an input that the result names as its origin it is `result`.
 
@@ -182,7 +200,55 @@ So `log(name: string): (text: string) => void` becomes `log(name: owned<string>)
 
 A function that the library gives has its text from the same rules. For a function of the program that the library calls, the result names all inputs, `(a: T, b: T) => origins<T, a | b>`, because the program decides which one it gives back.
 
-## 8. Conversions
+### What is known about something left out
+
+An omitted signature has one entry for each input. Each entry is a list of what the input can be. If no row of the list can be the argument of a call, the signature is ruled out. A type in a row has no `owned` around it, because who owns the value does not matter for a call that is refused.
+
+| Row | Meaning |
+| --- | --- |
+| `{ text, kind, values }` | a type of Tsonic, what kind of value it is, and the values if there is a list |
+| `{ kinds, native }` | a type without a form. `kinds` says which arguments could be meant: `text`, `number`, `truth`, `list`, `function`, `object`, `null`. An empty list means none. |
+
+The kinds are those whose values TypeScript accepts for some choice of the type parameters: a text is no `object`. If that is not known, the first six are in the list. If one input has only empty lists, no call of a program can mean this signature. It is then only stated, without its inputs, if nothing else has its name ([section 6](#the-limits-of-the-reader)). `null` is there if the input can be `null` and no other row has a type with it. An input that can only be `null` or left empty (`null`, `undefined`, `void`) has no type in Tsonic, so its one row is `null`: the candidate is left out, and a later signature that takes `null` does not pass over it. [section 8](#8-native-files), says which calls these rows become. An example is `f(x: string): string` and `f(call: SomeFunctionWithTwoSignatures): string`: the second one is left out with the kind `function`, so `f("a")` is not affected and `f(() => …)` is refused with the reason.
+
+**A type without a form beside one with a form.** An input of one signature can be `string | Iterable<…>`. A text is passed as a text, whatever other part of the union it also fits, so `text` is no kind of the other parts then. The same holds for `number` and `truth`. It holds for `list` only if no later signature takes this number of inputs: the program can have a list that only the part without a form takes, and it must not reach a later signature. **Example:** `writeFile` of `fs/promises` takes `string | Uint8Array | Iterable<string | Uint8Array>`. Without this rule every call with a text would be refused.
+
+### The limits of the reader
+
+The declarations of a library can need more than the frontend takes. What it takes is in one place, `support.mjs`:
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `data` | no | plain data with parts that are not copied or that can be of any type (`Unknown`), and a list of values for a field. The frontend copies a value of a library field by field, so it takes only fields that it can copy, and no statement about a field ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 5). |
+| `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned`, `Slice`, `uint8`, `[]`, `Error`, `Task`, `Unknown` | the names that the text of a declaration can use, besides the types that the answer declares |
+
+A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: plain data that is not copied`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written is given by its kinds. An omission with an input that no value of Tsonic can be, such as a `symbol`, rules nothing out, so it is dropped if something with its name is declared, and else stated without its inputs. The frontend takes an input without kinds for one of which nothing is known. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
+
+**Type parameters of functions** are declared as they are. A program chooses the types, and each choice is checked like a declaration with the types written out. The frontend refuses a type with a loan or with something to release. A function as a `T` is refused too: an input with the type `T` is lent, and a library could keep the function that it gets there. An input that contains a function by its type is `owned` and says how it is called.
+
+**Classes.** The answer has no class with type parameters ([section 5](#5-forms)). The compiler copies plain data field by field, so each field has to be a value that it can copy. From this follows:
+
+- An optional field that cannot be declared is left out alone, and the output never passes it.
+- A required field that cannot be declared leaves the whole class out, because no object can be made without it. What uses the class is left out then too, and this is repeated until nothing changes.
+- A field with a list of values has no place for the list. If it is required, it becomes `readonly`: the constructor has the list, and nothing can change the field later. If it is optional, it is left out.
+
+`node-types.test.mjs` gives the frontend everything in Node with these limits.
+
+## 7. Links and calls
+
+A link says how the output reaches a function of a library. The frontend never sees it. The reader makes one for each declaration, with the id that the frontend got.
+
+After the check the command asks the backend for the functions without a body that the program can reach, `externals(program)`. For each one with a link of the reader it gives the link to the backend: `linkFunction` with the import and the form of the call, then `linkValue` for each conversion ([part 1](01-output.md#8-selection)). Links that the program does not reach are not passed on. The classes of plain data are passed with `linkObject` and `linkField`, without the fields that `support.mjs` left out.
+
+**One owner for each comparison.** Each one is made where both sides are known, before anything is written.
+
+| Finding | When | Who |
+| --- | --- | --- |
+| no link, two links, a link that does not fit | the number of rows with this id is not one, or the conversions do not fit the inputs | backend |
+| another state | the files of the library are not those that were described | command |
+| cannot be loaded | the output is in a place from which the name of the import leads to another copy of the package | command |
+
+For the second one the reader gives the folder of each described package and the files that it has read, and `contentOf` computes the state again when the links are made. For Node itself this is the package `@types/node`. All findings of the command are printed, and nothing is written then. The code is `JS_PROVIDER` for all of them.
 
 A link has the native module, how the export is reached, the kind (`function`, `method`, `static`, `new`, `read`, `write`, `base`, `data`, and `make` for the constructor of plain data), the types of TypeScript for its inputs, and one conversion for each input and the result:
 
@@ -206,17 +272,110 @@ A link has the native module, how the export is reached, the kind (`function`, `
 
 The conversion of a type argument follows from the type that the program has there: text for `string`, bytes for `uint8[]`, and so on. It is the same for every read and call of that object.
 
-## 9. Tests
+### Values
 
-    test/
-      libraries.test.mjs      the forms, the choice of signatures, the names, Node's modules and the packages below
-      library-links.test.mjs  the links of the packages and of Node's modules, carried out on Node
-      libraries/
-        carry.mjs             carries out the links with the conversions of section 8, on Node itself
-        projects.mjs          makes projects with packages, and what the tests ask of them
-        packages/             packages that the test copies into a node_modules folder
-          texts/              ESM: generics, callbacks, promises, live exports, signatures chosen by a field
-          page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`
-          tree/               a default export, data that contains itself
+- A handle is the object itself. A copy of it is the same object, two handles are compared with `===`, and it never goes to another thread. In `layout/shape` it has a form of its own and not that of a class, because the program sees no field in it.
+- Options and other plain data are a class of the category `value`. In the program such a value is an object with all fields of the class, like any other class. For the library it is a new object with the fields that are not `null` and with the fixed ones. A result of this kind is a handle, and its fields are read when the program asks.
+- An array that a library returns is copied into a list, because the library may keep it. The other direction is copied too ([section 5](#5-forms)). For bytes, the visible part is copied into a new plain `Uint8Array`. The `slice` of a `Buffer` would share the memory, and that of `Uint8Array` would give a `Buffer` again, so the list would have two kinds of storage.
+- A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library. An error that comes later is ignored then. A task that a library gets becomes a `Promise`.
+
+**Conversions and types.** A conversion is applied together with the type that the program has at this place. The type says what the conversion does not say again: whether the value is a list or a slice of one, whether a union has tags and which number each of its types has, and which class plain data has. So a link has no second description of these forms that could differ from the first.
+
+| Value | From the library | To the library |
+| --- | --- | --- |
+| list | `value.slice()`, or `value.map(item => …)` if the elements change | the same, for a slice `v.data.slice(v.start, v.start + v.count)` |
+| list of `T`, if `T` is `uint8` | `bytesOfNumbers(value)`. The library has an array of numbers and the program the storage of bytes. | `copyNumbers(v.data, 0, v.count)`, for a slice with its start and end |
+| value of type `T` | the value itself, in both directions. The library got it from the program and knows nothing about it. | |
+| bytes | `bytesFrom(value)`, a list of `uint8` with a copy | `copyPart(v.data, 0, v.count)`, for a slice `copyPart(v.data, v.start, v.start + v.count)` |
+| plain data | does not occur | a function of the module for each class, below |
+| task | `awaitPromise(value, receive)` | `promiseOf(value, give)`, each with an arrow that converts the result, or `null` |
+| error | `errorFrom(value)` | the error |
+
+**Plain data.** The module has one function for each class of plain data that it gives to a library:
+
+    function give(value) {
+        const made = { path: value.path, withFileTypes: true };
+        if (value.recursive !== null) made.recursive = value.recursive;
+        return made;
+    }
+
+The constructor of such a class is no function of the library either. The module writes it: `function MakeDirectoryOptions() { return { recursive: null, mode: null }; }`. Its inputs are the required fields in their order.
+
+### Calls
+
+**Members.** A method gets its object as the first input: `function isFile(self) { try { return self.isFile(); } … }`. A constructor is called with `new`, and a static function is a member of what the import gives. A field of a handle is read by one function and written by another. `asBase` returns its input.
+
+**A call.** For each function of a library that an output module uses, the module has one function of its own. It converts the inputs, calls, converts the result, and turns whatever is thrown into an `Error`:
+
+    import { readFileSync } from "node:fs";
+    import { errorFrom, textFrom } from "./runtime/library.mjs";
+    function readFileSync_1(path, options) {
+        try {
+            return textFrom(readFileSync(path, options));
+        } catch (error) {
+            throw errorFrom(error);
+        }
+    }
+
+It is used for every call and wherever the program uses the function as a value. The conversions are written into it, so nothing is looked up when the program runs. An import is written once in each module, also if several functions come from the same object.
+
+- **Reason for a function of its own:** an expression at the call has no place for the `try`, and a handler around the call would catch the errors of other code too.
+- An error of the program that passes through a library on its way back is the same object afterwards, because `errorFrom` keeps an `Error` with a text.
+- **A function of the program** that a library gets is passed itself if nothing has to be converted, for example `(index: float64) => void`. Else it is an arrow that converts, a new one each time it is passed. So a library cannot find it again by its identity then. If the last input is `...args`, the arrow takes the rest in the same way, and the program gets one list.
+- **A function of a library** that the program gets is an arrow in every case, because what it throws has to be converted.
+- `null` and `undefined` from a library become `null` with `??`. For the other direction the link says which of the two the library expects.
+- **A union** from a library is converted by the part whose test fits: `typeof` tells a text, a number, a truth value and a function apart. `Array.isArray` tells a list, and `instanceof` bytes and an error. An object of the library is what is left. If the union of the program has no tags, only parts with a conversion are tested. If it has tags, because two of its types are objects for JavaScript, the value gets its tag here and loses it on the way out. A type that has a constructor signature is not in a union: `typeof` calls such an object a function.
+
+## 8. Native files
+
+For `render.ts` the native file is `render.mjs` beside it, or in the place that `native` in `tsonic.json` names. Each function has the export with its name. Overloads share one export. The rules are in `render.rules.json` ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 4).
+
+**The exports.** For each function that the program can reach, `exported` reads the native file as text and takes the names that it exports from the parser of TypeScript. It does not run the file. If the file or the export is missing, the command ends with `JS_PROVIDER` at the declaration. A file with `export *` can have more names than its text shows, so a missing name is left to Node there.
+
+**The import** (B9 in part 13). The output refers to the file in place. `pathTo` and `named` in `reader.mjs` make the text, and `planned` for the file of this package that its own first build has not put in its place yet:
+
+| File | Import |
+| --- | --- |
+| of the package itself | the path from the folder of the output |
+| of an installed library, and Node finds it by the name of the npm package and its path there from the folder of the output | this name: `@tsonic/node-js/src/process.mjs` |
+| of another installed library: one inside of another library, or one whose `exports` leave the file out | the path from the folder of the output. Such an output works where it was built, and not when it is installed elsewhere. |
+
+`named` gets the files of all libraries at once and asks Node: one new process in the folder of the output, or in the first folder above it that is there, calls `import.meta.resolve` with each name. This function asks from its own module, and a text that Node evaluates is a module of the current folder. The process starts without `NODE_OPTIONS` and without the options of the one that builds, so only the default conditions count. The real path of what it finds has to be the file. `require.resolve` has other conditions, and the lookup of TypeScript, which the reader uses for described packages ([section 7](#7-links-and-calls)), prefers types.
+
+A path or a name has the form of a URL. A native file is loaded when the output is loaded. It must do nothing then that can be noticed, also not through what it imports: it may prepare private data, and it may not print, open or write something, start a thread or register a function. Its author guarantees this ([boundaries](https://github.com/tsoniclang/tsonic/blob/main/spec/current/BOUNDARIES.md)); the compiler does not test it.
+
+**Classes.** The native file exports the class with its name. `Box.constructor` is `new Box(…)`, a method is called on its object, and a static function on the class. An object of a class with the category `handle` is what the file made, and the program only passes it on. A class with the category `value` has its fields in the object. The program reads them there and copies an object with exactly these fields, so the file must not expect the prototype in a value that it gets back.
+
+A native file gets the values of the program as they are ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md)), and its errors are not changed.
+
+## 9. Loops over a library
+
+The reader describes no loop. A list that a library returns is copied, so the loop over it is that of a list ([part 4](04-functions.md#9-loops-over-values)). Any other type that JavaScript could loop over, such as `Iterable<T>` or an iterator, is a handle with the functions that its package gives it.
+
+## 10. Unknown
+
+- `Unknown` is the value itself. `undefined` becomes `null` where it comes in, because the language has one state for both and `void 0` marks empty storage here.
+- A union with `Unknown` always has tags, also after type arguments are put in. Absence of the union stays `null`, and an `Unknown` that holds nothing is `{ tag, value: null }`. An object of a library that itself has the fields `tag` and `value` is inside such an object and is never read as one.
+
+What comes back to a library is in [section 7](#7-links-and-calls). The operations of an `Unknown` are a test and a reading for each type (emit/unknown).
+
+## 11. Functions of the interface
+
+The words of [section 3](#3-reading) are the calls of `Answer`, and `command/describe` makes them in the order of the reader:
+
+| Question of the shared command | Answered by |
+| --- | --- |
+| which packages can a package see | `installed` of `command/reader` |
+| what does a library contain | `describe` of `libraries/describe`, through `command/describe` |
+| how is a function of a library reached | `command/links`, for the functions of `externals(program)` |
+| has the library changed since it was described | `contentOf` of `libraries/homes` |
+
+`command/target` says which file answers which question ([part 7](07-command.md#1-files)).
+
+## 12. Tests
 
 Three proofs: TypeScript takes for each described call the signature that its link names. The described calls give on Node what a direct call gives. The text of each module has no error of syntax, and each name in it is declared there or comes from `refers`.
+
+The stand-in in `describe.test.mjs` keeps the rules of part 11 that the reader can break: an id is used once and declared before a fact names it, no kind comes twice, a member follows its class, every operation has `requires` and `thread`. It runs with these limits and with everything switched on.
+
+The files are in [part 8](08-tests.md#1-files).

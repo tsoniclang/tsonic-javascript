@@ -5,7 +5,7 @@ import { foreign, lent } from "./support/foreign.mjs";
 import { traced } from "./support/trace.mjs";
 
 // The elements of arrays, lists and maps at the edges: a release that fails, zeros in rows, and the named cases of
-// docs/design/values.md, section 9.
+// docs/design/lld/02-values.md, section 13.
 
 const tasks = `
     async function step(): Task<void> { }

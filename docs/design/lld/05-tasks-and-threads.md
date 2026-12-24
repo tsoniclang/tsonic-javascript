@@ -1,0 +1,108 @@
+# 5. Tasks, sequences and threads
+
+How a body that waits becomes a generator of JavaScript, and what runs it. The rules are in [part 9](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/09-concurrency.md) and [part 15](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/15-iteration-and-async.md) of the specification.
+
+The frame is a generator and not an `async` function, because a task has to be closed: `return()` of a generator runs its `finally` blocks, and nothing of JavaScript ends an `async` function from outside.
+
+## 1. Files
+
+| File | Owns | Excludes |
+| --- | --- | --- |
+| emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
+| emit/closing | which handlers an error passes while the body is closed, and the variable for it | |
+| runtime/task.mjs | a task: its steps, its result, its close | |
+| runtime/sequence.mjs | an async sequence, and `Item` | |
+| runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | |
+| runtime/worker.mjs, project/launcher | the start of a program, also in a worker | |
+
+## 2. The frame
+
+The body becomes a generator function. `Await` is `yield task`, `Yield` is `yield value`. In an async sequence `Yield` is `yield new Item(value)`, so that the runtime can tell an item from a task. An `Advance` that waits is `yield sequence.next()`. Closing a generator runs its `finally` blocks.
+
+| Form | Output |
+| --- | --- |
+| task | an ordinary function with `return startTask(function* () { … }(), release);`. The parameters belong to the outer function. |
+| sequence that owns something at `Start` | an ordinary function that creates the generator in place, calls `next()` once and returns it |
+| any other sequence | `function* name(…) { … }`. `Start` is nothing. |
+| async sequence | an ordinary function with `return startSequence(frame, release);`. `frame` is the generator, which has run up to its first `yield` if the body owns something at `Start`. |
+
+`release` is the function for a result that nobody received, or `null` if a value of the result type needs no release. It is the hook of a class that has only a hook, otherwise the function of the type. The table of an interface value names its function in the same way.
+
+A generator that has not started has no block to run, so closing it would release nothing. A sequence therefore begins with `Start`. Here it is a first `yield`, and the function calls `next()` once before it returns the generator. Closing it then runs the blocks around `Start`. If nothing has to be released there, closing a generator that has not started is already correct.
+
+A `Sequence` is the generator. An item is `next().value`, the end is `next().done`, so an item `null` is not the end. An `async` method is a function with `startTask`, as an async function is.
+
+## 3. Where a frame lies
+
+JavaScript decides this. A generator is an object, and the collector frees it.
+
+## 4. Await
+
+- **Calling an async function** runs its body inside the call, up to its first `yield`.
+- **`await`** is a `yield` of the task. `Task` then asks the task that it got for its outcome with `take(consumer)`.
+- **The outcome is delivered once, in a microtask,** also if the task has ended before. That is the order of JavaScript itself, where an `await` always goes on in a later microtask. The specification does not say which of two tasks that are ready goes on first, and a program must not rely on it.
+- So a chain of ended tasks does not grow the stack.
+
+A task waits for any object with `take` and `close`, so a platform can provide its own tasks. If a task is closed, it closes the task it waits for, runs its own cleanup and releases a result that nobody received.
+
+## 5. The loop of a thread
+
+It is the event loop of the platform. The output has no queue of its own: `queueMicrotask` keeps the order, and timers and callbacks of a library come from the platform. When nothing is left to do, Node ends the program.
+
+## 6. Closing
+
+**Closing.** Closing is final: an error of a release or of a finalizer passes every handler around the suspension (part 0 of the specification, section 5). In JavaScript `return()` runs the `finally` blocks, and a `catch` further out would catch their errors. So a handler that such an error can reach begins with a test:
+
+    let closing = false;
+    try {
+        try {
+            closing = true;
+            try { value = yield task; } catch (error) { closing = false; throw error; }
+            closing = false;
+        } finally {
+            child.close();
+        }
+    } catch (error) {
+        if (closing) throw error;
+        …
+    }
+
+Only a handler needs the test that has a suspension in its `try` and between the two a finalizer or a release that can fail. Only these suspensions set the variable. A handler inside a finalizer has no suspension in its `try`, so it works as always. A `yield` of a sequence cannot fail and needs no `catch`.
+
+A finalizer can leave to a loop outside of it. JavaScript then ends the closing as well, and the body goes on. The variable is set to false where control arrives: after the loop for a `break`, as the first part of the step for a `continue`. Only a finalizer counts that has a suspension in its `try`: a `break` out of another one, inside a finalizer that runs because of the closing, does not end the closing.
+
+## 7. Sequences
+
+- `next()` of the generator gives an item or the end. The loop over it is in [part 4](04-functions.md#9-loops-over-values).
+- `yield*` is the same loop with a `yield` in it.
+- Before the first step nothing has run, or only the first `yield` of [section 2](#2-the-frame), so `return()` releases the inputs.
+
+## 8. Async sequences
+
+The body is a generator. It yields a task to wait for it, and an `Item` to give an item. `startSequence(frame, release)` makes the object; `release` drops an item that nobody took. The states are `idle` (not started, or at an item), `running`, `waiting` for a task, and `ended`. One request can be open.
+
+- `next()` opens the request and runs the body until it waits, gives an item or ends. It gives the sequence itself, which has `take(consumer)` like a task. So a step makes no object besides its item. A second `next()` while a request is open is `SequenceBusy`.
+- The outcome is delivered in a microtask, once. So 100,000 items that are ready do not grow the stack.
+- `close()` ends the waiting, releases an item that was not delivered, and runs the cleanup of the body. An open request gets the end. The body that waits for the item owns the sequence, and closing that body closes what it waits for, which is the sequence. This is the edge `closed` of `Advance`.
+- Inputs of a body that has not started are released as for a `Sequence`: if there are any, the body begins with a `yield`, and the function calls `next()` of the generator once before `startSequence` gets it.
+
+**For a caller in JavaScript,** `Symbol.asyncIterator` gives another object: its `next()` gives a `Promise` of `{ done, value }`, and its `return()` closes the sequence once. Both share the state of the table in part 15 of the specification, section 3, so `SequenceBusy` holds for both.
+
+## 9. Results from other threads
+
+A result of a library arrives as a `Promise` or in a callback, on the thread of the program. `awaitPromise` makes a task of a promise, and `promiseOf` a promise of a task ([part 6](06-libraries.md#7-links-and-calls)). A result from a worker of the platform arrives as a message, so it is a callback as well.
+
+## 10. Threads
+
+With `worker` in `tsonic.json` the program runs in a worker, because the main thread of Node cannot wait for a lock. `Shared` then counts in shared memory if its value can be in another thread, and `Atomic` and `Mutex` use `Atomics` ([part 2](02-values.md#9-shared-weak-atomic-and-mutex)). What may change its thread is decided by the shared compiler. A task stays on its thread.
+
+## 11. An entry that waits
+
+`start.mjs` calls `main`. If its signature says `Task<void>`, the module waits for `promiseOf(run(), null)`, so its end and its error are those of the module. An error that nobody caught has the message and the place of the failure, and Node ends with the code 1. With `worker` the main thread starts the worker and ends with its code ([part 1](01-output.md#9-files-of-a-build)).
+
+## 12. Tests
+
+1. `test/suspension.test.mjs`, `test/waiting.test.mjs` and `test/async.test.mjs` close tasks, sequences and async sequences at each point where they wait.
+2. `test/start.test.mjs` runs programs with each form of `main`.
+3. `test/worker-locks.test.mjs` and `test/shared.test.mjs` use several threads.
+4. 100,000 items and tasks that are ready do not grow the stack.

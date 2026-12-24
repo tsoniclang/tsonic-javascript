@@ -153,7 +153,7 @@ test("the table of the differences has the entries of the high-level design, in 
     const list = await readFile(new URL("../spec/current/HLD.md", import.meta.resolve("@tsonic/host/build")), "utf8");
     const section = list.slice(list.indexOf("\n## 11."), list.indexOf("\n## 12."));
     const entries = [...section.matchAll(/^- (.*)$/gm)].map(([, text]) => text).slice(0, -1);
-    const table = await readFile("docs/design/comparison.md", "utf8");
+    const table = await readFile("docs/design/lld/08-tests.md", "utf8");
     const rows = [...table.slice(table.indexOf("| Entry | Reason |")).split("\n\n")[0].matchAll(/^\| (.*?) \|/gm)].map(([, text]) => text).slice(2);
     assert.deepEqual(entries.filter((entry, position) => !entry.startsWith(rows[position] ?? "(no row)")), []);
     assert.equal(rows.length, entries.length);
@@ -176,7 +176,7 @@ test("the corpus is complete", async () => {
     for (const file of await readdir("examples")) {
         assert.ok(texts.has(bare(await readFile("examples/" + file, "utf8"))), "no case has examples/" + file);
     }
-    const design = await readFile("docs/design/output.md", "utf8"), entries = design.slice(design.indexOf("Differences from 0.2.0"));
+    const design = await readFile("docs/design/lld/08-tests.md", "utf8"), entries = design.slice(design.indexOf("Differences from 0.2.0"));
     for (const { name, reason, expected } of intended) {
         assert.ok(names.includes(name), "a row for a case that does not exist: " + name);
         if (typeof reason.entry === "number") assert.ok(entries.includes("\n" + reason.entry + ". "), name);

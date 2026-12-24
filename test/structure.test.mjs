@@ -56,33 +56,40 @@ test("no written file has more than 600 lines", async () => {
     }
 });
 
-test("the files of src are the ones in the design", async () => {
-    const design = await readFile("docs/design/output.md", "utf8");
-    const listing = design.slice(design.indexOf("    src/\n") + 9).split("\n\n")[0].split("\n");
-    const written = [], planned = [], folders = [];
-    for (const line of listing) {
-        const top = line.match(/^ {6}([a-z]+\.ts) /)?.[1];
-        if (top) { (line.endsWith("(not written yet)") ? planned : written).push(top); continue; }
-        const folder = line.match(/^ {6}([a-z]+)\/ /)?.[1], file = line.match(/^ {8}([a-z0-9-]+\.(?:ts|mjs))/)?.[1];
-        assert.ok(folder ?? file, "unexpected line: " + line);
-        if (folder) folders.push(folder);
-        else (line.endsWith("(not written yet)") ? planned : written).push(folders.at(-1) + "/" + file);
+// The files of the list in section 1. A folder without files there is open: it can contain any.
+function listing(design) {
+    const written = [], planned = [], folders = [], path = [];
+    for (const line of design.slice(design.indexOf("    src/\n")).split("\n\n")[0].split("\n")) {
+        const [, space, name] = line.match(/^( +)(\S+)/);
+        path.length = (space.length - 4) / 2;
+        const full = path.join("") + name;
+        if (name.endsWith("/")) { path.push(name); folders.push(full); }
+        else (line.endsWith("(not written yet)") ? planned : written).push(full);
     }
-    const entries = await readdir("src", { withFileTypes: true });
-    const top = entries.filter(entry => !entry.isDirectory()).map(entry => entry.name);
-    const files = top.concat((await Promise.all(folders.map(async folder => (await readdir("src/" + folder)).map(file => folder + "/" + file)))).flat());
-    assert.deepEqual(files.filter(file => !written.includes(file)), [], "not in the design, or still marked as not written");
+    return { written, planned, open: folders.filter(folder => !written.concat(planned).some(file => file.startsWith(folder))) };
+}
+
+async function filesOf(folder) {
+    const rows = await readdir(folder, { recursive: true, withFileTypes: true });
+    return rows.filter(row => row.isFile()).map(row => (row.parentPath + "/" + row.name).replaceAll("\\", "/"));
+}
+
+test("the files are the ones in the design", async () => {
+    const { written, planned, open } = listing(await readFile("docs/design/lld/01-output.md", "utf8"));
+    const files = (await Promise.all(["src", "command", "compiler", "examples", "libraries", "runtime", "scripts", "test"].map(filesOf))).flat();
+    assert.deepEqual(files.filter(file => !written.includes(file) && !open.some(folder => file.startsWith(folder))), [], "not in the design, or still marked as not written");
     assert.deepEqual(written.filter(file => !files.includes(file)), [], "in the design, but there is no such file");
-    const directories = entries.filter(entry => entry.isDirectory()).map(entry => entry.name);
-    assert.deepEqual(directories.filter(name => !folders.includes(name)), [], "a folder that is not in the design");
+    assert.equal(new Set([...written, ...planned]).size, written.length + planned.length);
+    assert.deepEqual(open, ["examples/", "test/"]);
 });
 
-test("the designs name every other file of the repository's code, and no test that is gone", async () => {
-    const pages = await readdir("docs/design"), text = (await Promise.all(pages.map(page => readFile("docs/design/" + page, "utf8")))).join("\n");
-    const named = new Set(text.match(/[a-z0-9-]+(?:\.[a-z0-9]+)*\.(?:mjs|ts|json|c)\b/g)), files = [];
-    for (const folder of ["command", "libraries", "scripts", "test", "test/support", "test/support/forms"]) {
+test("the design of the tests names their files, and no page names a test that is gone", async () => {
+    const own = await readFile("docs/design/lld/08-tests.md", "utf8");
+    const text = (await Promise.all((await filesOf("docs/design")).map(page => readFile(page, "utf8")))).join("\n");
+    const names = page => new Set(page.match(/[a-z0-9-]+(?:\.[a-z0-9]+)*\.(?:mjs|ts|json|c)\b/g)), named = names(own), files = [];
+    for (const folder of ["test", "test/support", "test/support/forms"]) {
         for (const entry of await readdir(folder, { withFileTypes: true })) if (entry.isFile()) files.push(entry.name);
     }
-    assert.deepEqual(files.filter(file => !named.has(file)), [], "not in a design");
-    assert.deepEqual([...named].filter(file => file.endsWith(".test.mjs") && !files.includes(file)), [], "in a design, but there is no such file");
+    assert.deepEqual(files.filter(file => !named.has(file)), [], "not in the design");
+    assert.deepEqual([...names(text)].filter(file => file.endsWith(".test.mjs") && !files.includes(file)), [], "in a design, but there is no such file");
 });

@@ -1,7 +1,7 @@
-// Intended differences from 0.2.0. `reason` names the entry of a list: section 8 of docs/design/output.md by its number,
+// Intended differences from 0.2.0. `reason` names the entry of a list: the appendix of docs/design/lld/08-tests.md by its number,
 // or section 11 of spec/current/HLD.md in tsonic by its first words. `expected` makes the outcome of the new compiler
 // from the recorded one.
-const target = entry => ({ document: "docs/design/output.md", entry });
+const target = entry => ({ document: "docs/design/lld/08-tests.md", entry });
 const frontend = entry => ({ document: "tsonic/spec/current/HLD.md", entry });
 const output = (...lines) => ({ runs: [{ status: 0, output: lines.join("\n") + "\n", error: null }] });
 const refused = (code, ...places) => () => ({ result: "refused", diagnostics: places.map(place => ({ code, place })) });

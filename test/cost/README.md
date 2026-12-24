@@ -96,9 +96,21 @@ The times vary with the load. Two runs on the same day with the revision before 
 
 0.2.0 has no maps, so these loops are in [maps.ts](maps.ts) and have no recorded case. `counted` is faster than the control because a change of a number finds its key once. `walked` makes one cursor for a loop. The control makes an array for each entry, which is what `for (const [key, value] of map)` does. An entry of a map is an object, so a map that only grows needs more memory than a `Map` with bare numbers. That is not measured here.
 
+## A long chain
+
+[chain](chain) is a package that builds a chain of nodes and releases it. Each node has a release of its own. `call.mjs` prints for each length whether the chain was released and how many nodes were:
+
+```sh
+cd test/cost/chain
+node ../../../dist/command/start.mjs build
+node call.mjs 1000 100000
+```
+
+The results are in the [measurements](../../docs/design/measurements.md#2-results), J15.
+
 ## Known costs
 
-- **A call through an interface.** `dispatch` takes twice as long as methods of two classes written by hand. The call passes the object inside the interface value as an input. With eight classes at one call, a call takes about 23 ns; with four it takes 4. The likely reason is that V8 no longer inlines the functions. Classes written by hand lose the same there ([layout](../../docs/design/layout-and-emit.md)).
+- **A call through an interface.** `dispatch` takes twice as long as methods of two classes written by hand. The call passes the object inside the interface value as an input. With eight classes at one call, a call takes about 23 ns; with four it takes 4. The likely reason is that V8 no longer inlines the functions. Classes written by hand lose the same there ([functions](../../docs/design/lld/04-functions.md#7-interface-values)).
 - **Unsigned counters.** An increment of a `uint32` wraps with `>>> 0`, and a conversion to `int32` is `| 0`. `scalar` and `location` do both in each step and take 1.45 and 2.4 times as long as the control. `guarded` also tests a conversion that the control leaves out, and takes 1.4 times as long. The measurement does not separate the two operations.
 - **The check of the compiler** takes longer than in 0.2.0, as the table shows.
 - **Memory of the compiler.** One sample of `compiler.mjs` with the revision before had a peak of 856 MB, and 428 MB for 0.2.0.
