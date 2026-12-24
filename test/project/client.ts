@@ -163,7 +163,7 @@ export function optional(project: mut<Project>, type: uint32): uint32 {
 export function moduleConstant(project: mut<Project>, module: uint32, name: string, type: uint32, value: uint32, node: uint32): uint32 {
     const position = project.builder.rows.moduleConstants.count();
     const definition = new Definition(origin(node), moduleAt(module), name);
-    project.builder.rows.moduleConstants.append(new ModuleConstant(definition, typeAt(type), new Id<Constant>(value)));
+    project.builder.rows.moduleConstants.append(new ModuleConstant(definition, null, typeAt(type), new Id<Constant>(value)));
     return position;
 }
 

@@ -10,7 +10,7 @@ import type { Layout } from "../layout/layout.js";
 import { concat } from "../platform/format.js";
 import type { RuntimeFiles } from "../runtime/files.js";
 import { codeInternal, codeLimit, InternalError, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
-import type { ExportLink, Links } from "../selection/links.js";
+import { constantName, type ExportLink, type Links } from "../selection/links.js";
 import type { OutputModule } from "../selection/modules.js";
 import { ConstantItem, Export, FunctionItem, Reexport } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
@@ -86,8 +86,8 @@ function nameAt(program: Program, module: OutputModule, origin: Origin): string 
         if (program.rows.instances.at(id).origin.node.same(origin.node)) return textOfInstance(program, id);
     }
     for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
-        const row = program.rows.moduleConstants.at(module.constants.at(position));
-        if (row.origin.node.same(origin.node)) return row.name;
+        const id = module.constants.at(position);
+        if (program.rows.moduleConstants.at(id).origin.node.same(origin.node)) return constantName(program, id);
     }
     return "a module";
 }

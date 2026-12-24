@@ -6,7 +6,7 @@ import { Release, type ReleaseList, type ReleaseListId, type ReleaseStep } from 
 import type { Verified } from "@core/verified";
 import { appendRow, createList, exchangeRow, type List, rowAt } from "@platform/list";
 import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
-import type { Releasing } from "../layout/release.js";
+import type { Releasing } from "@program/releasing";
 
 // What a step does in this program.
 class StepWork implements ImplicitlyCopyable {

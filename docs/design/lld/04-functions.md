@@ -156,7 +156,7 @@ An arrow is emitted where it is built and uses the variables around it. There is
     const send = () => { … };
     send.release = () => { close(second); close(first); };
 
-If a release can throw, the others are in a `finally` ([part 3](03-loans-and-releases.md#7-releases)). `layout/release` knows for each function type whether any closure in the program has the function. If not, values of this type have nothing to release. A function of the program that is used as a value has no `release`, so `emit/release` tests for it.
+If a release can throw, the others are in a `finally` ([part 3](03-loans-and-releases.md#7-releases)). `Releasing` knows for each function type whether any closure in the program has the function. If not, values of this type have nothing to release. A function of the program that is used as a value has no `release`, so `emit/release` tests for it.
 
 ## 7. Interface values
 

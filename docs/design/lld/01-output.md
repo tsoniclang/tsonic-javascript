@@ -70,7 +70,6 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         loan.ts               the answers about loans
         memory.ts             the size of a type in shared memory
         place.ts              steps and types of a place
-        release.ts            types that have something to release
         shape.ts              the form of each closed type
         thread.ts             how the owners of a `Shared` are counted
         union.ts              the tag of each arm
@@ -235,9 +234,10 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | one number for each body and slot | `BodyList`, `SlotSpace` | `layout`, `emit/source` |
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, `fields`, types | `layout/shape`, `layout/union`, `emit/helper` |
 | whether a value can be copied | `copies` | `emit/helper` |
-| what a release does | `cleanup`, `cleanups` | `layout/release`, `emit/release` |
+| what a release does | `cleanup`, `cleanups` | `emit/release` |
+| which types have something to release, and which can own each other | `Releasing` | `layout/layout`, `emit/release`, `emit/releases` |
 | when what is released | the exits, `continuations`, the flags | `emit/releases`, `emit/exits`, `emit/flags` |
-| what can fail | `fails` | `emit/number`, `emit/compute`, `layout/release` |
+| what can fail | `fails` | `emit/number`, `emit/compute` |
 | which temporaries can be written at their use, and which operations are left out | `Nesting` with `spares` | `emit/source` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan-edges`, `layout/loan-forms` |
 | functions behind an interface | `deliveries` | `layout/view`, `emit/table` |
@@ -347,7 +347,7 @@ All names of a scope are given when the scope is entered: first the module, then
 
 **Link names.** The name that a module exports is data of the tree (`Export { binding, name }`), and importers use the same text. The name inside the module can differ. So modules can be printed in any order.
 
-The names for the caller come first and are never changed. A linked function that its own module exports to the caller is imported under the first of these names. Any other linked function or constant is exported under its declared name. If the module exports something else under it, or if it is `then`, a number is added: `size_1`. Functions come before constants, both in the order of the program.
+The names for the caller come first and are never changed. A linked function that its own module exports to the caller is imported under the first of these names. Any other linked function or constant is exported under its declared name. A constant of a class has the name of the class in front of it, also inside its module: `Math_PI`. If the module exports something else under it, or if it is `then`, a number is added: `size_1`. Functions come before constants, both in the order of the program.
 
 `site`, the constant with package and path for faults, exists if the module contains a check.
 

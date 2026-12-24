@@ -12,7 +12,6 @@ How loans and releases look in JavaScript. The rules are in [part 3](https://git
 | layout/key | what is known about a key: nothing, one constant, different ones | |
 | layout/loan-place | what a slot of a body stands for: a loan that only names a place, a capture that is never assigned, a temporary | what an operation reads: `core/inputs` of the frontend |
 | layout/place | the storage of a place, the type after each step, the type of a function or an interface value | expressions |
-| layout/release | types that have something to release, closures that own something | the order, which is in `Program` |
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/place | a place as an expression, or as base and key | |
 | emit/release | releases as statements, the release function of a type | when a list applies |
@@ -241,7 +240,7 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 
 ## 8. Releases that fail
 
-**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `fails` of its body says so. `layout/release` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
+**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `fails` of its body says so. `Releasing` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
     try { task.close(); } finally { close(file); }
 
@@ -272,7 +271,7 @@ Whether the language promises every length is open: [question 1](../HLD.md#7-ope
 
 ## 10. What the platform releases by itself
 
-The garbage collector frees all memory, so most releases of `Program` are plain and have no output. `layout/release` marks the types whose release does something: a class with a hook, every `Shared`, task, sequence and guard, a function type with a closure that owns one of these, and everything that contains one of these. A `Weak`, an `Atomic`, a `Mutex` and an error need nothing themselves.
+The garbage collector frees all memory, so most releases of `Program` are plain and have no output. `Releasing` of the frontend marks the types whose release does something. `layout/layout` names the types of the library for which JavaScript has something to do. So a release remains for a class with a hook, every `Shared`, task, sequence and guard, a function type with a closure that owns one of these, and everything that contains one of these. A `Weak`, an `Atomic`, a `Mutex` and an error need nothing themselves.
 
 ## 11. Tests
 

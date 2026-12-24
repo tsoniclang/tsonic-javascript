@@ -17,7 +17,7 @@ import type { RuntimeFile, RuntimeFunction } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
 import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
 import { accessNamed, type LibraryExport } from "../selection/library.js";
-import { ImportLink, type Links } from "../selection/links.js";
+import { constantName, ImportLink, type Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
 import { PatternLiteral, TextLiteral } from "../tree/literal.js";
@@ -296,7 +296,7 @@ export class Link {
         const known = this.constants.at(id.position);
         if (known !== null) return known;
         const link = this.links.constant(this.id, id);
-        const binding = this.use(program.rows.moduleConstants.at(id).name, link);
+        const binding = this.use(constantName(program, id), link);
         this.constants.add(id.position, binding);
         return binding;
     }

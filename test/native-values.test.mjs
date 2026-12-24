@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { foreign, lent } from "./support/foreign.mjs";
+import { foreign, lent, quiet } from "./support/foreign.mjs";
 import { exercise, text } from "./support/project.mjs";
 
 const fails = { fails: true }, keeps = { keeps: true };
@@ -240,4 +240,39 @@ test("a native file cannot get a task that somebody else owns", () => {
     foreign(`import { watch } from "./foreign.js"; async function one(): Task<int32> { return 1; }
         export async function run(): Task<int32> { const task = one(); watch(task); return await move(task); }`, ["run"],
     [{ declaration: "watch(task: Task<int32>): void", rules: { inputs: [lent] } }], { native: "export const watch = () => {};", reject: /JS_PROVIDER watch gets a task that it does not own/ });
+});
+
+test("the methods of a class get bytes in the same way, also for a part from the middle of a list", () => {
+    const rules = { ...quiet, ...fails, receiver: {} }, handle = { category: "handle", identity: true, contains: [["nothing"]] };
+    const output = foreign(`
+        import { Encoder, Decoder } from "./foreign.js";
+        export function written(): string {
+            let bytes: uint8[] = [0];
+            const encoder = new Encoder();
+            encoder.encodeInto("A", bytes);
+            let more: uint8[] = [1, 2, 3, 4];
+            encoder.encodeInto("BC", more.slice(1, 3));
+            let result = "";
+            for (const byte of bytes) result += \`\${byte}/\`;
+            for (const byte of more) result += \`\${byte},\`;
+            return result;
+        }
+        export function read(): string {
+            const bytes: uint8[] = [65, 0xe2, 0x82, 0xac, 66];
+            const decoder = new Decoder();
+            return decoder.decode(bytes.slice(1, 3), true) + "|" + decoder.decode(bytes.slice(3, 5), false);
+        }
+    `, ["written", "read"], [], {
+        header: `export declare class Encoder implements ImplicitlyCopyable { constructor(); encodeInto(text: string, bytes: mut<Slice<uint8>>): void; }
+            export declare class Decoder implements ImplicitlyCopyable { constructor(); decode(bytes: Slice<uint8>, more: boolean): string; }\n`,
+        types: {
+            Encoder: handle, "Encoder.constructor": { ...quiet }, Decoder: handle, "Decoder.constructor": { ...quiet },
+            "Encoder.encodeInto": { ...rules, inputs: [{}, { ...lent, writes: ["contents", "none"] }] }, "Decoder.decode": { ...rules, inputs: [lent, {}] },
+        },
+        native: `
+            export class Encoder { #own = new TextEncoder(); encodeInto(text, bytes) { this.#own.encodeInto(text, bytes); } }
+            export class Decoder { #own = new TextDecoder(); decode(bytes, more) { return this.#own.decode(bytes, { stream: more }); } }
+        `,
+    });
+    exercise(output, `assert.deepEqual([api.written(), api.read()], ["65/1,66,67,4,", "|\u20acB"]);`);
 });

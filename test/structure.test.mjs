@@ -8,7 +8,7 @@ const [{ checkLength, checkStructure, inspect }, { unused }] = await Promise.all
 
 // What the rows of a `Program` refer to.
 const program = ["@program/", "@core/", "@types/", "@names/standard", "@patterns/pattern", "@source/project", "@source/external", "@source/facts", "@syntax/operators"];
-const general = ["@base/", "@platform/", "tsonic/", "platform/format.ts"];
+const general = ["@base/", "@platform/", "@patterns/characters", "tsonic/", "platform/format.ts"];
 const backend = {
     folders: ["tree", "runtime", "printer", "layout", "selection", "emit", "project"],
     outside(source, target) {

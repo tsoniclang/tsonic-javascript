@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { field, target } from "./program/build.mjs";
 import { finish, run, start } from "./program/modules.mjs";
+import { compile, exercise, text } from "./support/project.mjs";
 
 test("an object that never changes is one constant of the module, any other is new at each use", async () => {
     const { program, pixel, int32 } = start();
@@ -103,4 +104,24 @@ test("a constant without parts is written in place, and a name of the module nee
     assert.deepEqual([api.plain(), api.sum(2)], [7, 8]);
     assert.match(text, /return 7;/);
     assert.match(text, /return take\(base, \$\d+\);/);
+});
+
+test("a constant of a class has the name of the class in front", () => {
+    const output = compile({
+        "sizes.ts": `
+            export class Packet { static readonly size: int32 = 4; private static readonly half: int32 = Packet.size / 2; static middle(): int32 { return Packet.half; } }
+            export class Box<T> { static readonly size: int32 = 8; static readonly names: string[2] = ["a", "b"]; value: T; constructor(value: owned<T>) { this.value = move(value); } }
+        `,
+        "main.ts": `
+            import { Box, Packet } from "./sizes.ts";
+            const size: int32 = 1;
+            class Limits { static readonly names: string[2] = ["c", "d"]; }
+            export function sum(): int32 { return size + Packet.size + Packet.middle() + Box.size; }
+            export function name(at: uint32): string { return Box.names[at] + Limits.names[at]; }
+        `,
+    }, { names: ["sum", "name"] });
+    exercise(output, `assert.equal(api.sum(), 15); assert.equal(api.name(1), "bd");`);
+    const all = output.modules.map(file => text(output, file)).join("");
+    assert.match(all, /const Limits_names = /);
+    assert.match(all, /const Box_names = /);
 });
