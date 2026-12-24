@@ -1,3 +1,5 @@
+// Code outside can have both, so they are in shared memory.
+export function given(cell: Atomic<int32>, mutex: Mutex<int32>): void {}
 
 export function atomic(n: uint32): int32 {
     const cell = new Atomic<int32>(0);

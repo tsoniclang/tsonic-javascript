@@ -12,7 +12,6 @@ import { checkEntries } from "../selection/entries.js";
 import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/library.js";
 import { Links } from "../selection/links.js";
-import { checkLocks } from "../selection/locks.js";
 import { OutputModules } from "../selection/modules.js";
 import { type JavaScriptOptions, type Profile, profileWorker } from "../selection/options.js";
 import { Reach } from "@program/reach";
@@ -93,8 +92,6 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     if (is<JavaScriptDiagnostic>(functions)) return refused(functions);
     const modules = new OutputModules(program, publications.rows, reach);
     const links = new Links(program, publications.rows, reach, move(modules), move(functions));
-    const lock = checkLocks(program, layout, reach, options.profile);
-    if (lock !== null) return refused(lock);
     const entry = checkEntries(program, layout, publications.rows);
     if (entry !== null) return refused(entry);
     let runtime = new RuntimeFiles();

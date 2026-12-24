@@ -7,7 +7,8 @@ import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { createAtomic } from "../src/runtime/atomic.mjs";
 import * as fault from "../src/runtime/fault.mjs";
-import { createMutex, lock } from "../src/runtime/mutex.mjs";
+import { createMutex, lock, unlock } from "../src/runtime/mutex.mjs";
+import { createMutexAcross, lockAcross } from "../src/runtime/mutex-worker.mjs";
 import { round32 } from "../src/runtime/round.mjs";
 import { leaveAcross, keepLocal, shareAcross, upgradeAcross } from "../src/runtime/shared-worker.mjs";
 import { leave, retain, share, upgrade } from "../src/runtime/shared.mjs";
@@ -188,20 +189,29 @@ test("an atomic holds its value in shared memory", () => {
 });
 
 test("a lock excludes the other threads", async () => {
-    const mutex = createMutex(8, store, 0);
+    const mutex = createMutexAcross(8, store, 0);
     const job = { job: "count", mutex, rounds: 20000 };
     await threads(job, job, job);
     assert.equal(mutex.data.getFloat64(0, true), 60000);
     assert.equal(Atomics.load(mutex.owner, 0), 0);
-    assert.throws(() => lock(mutex, () => 0, "Lock", null, 0, 0), /WorkerRequired/);
+    assert.throws(() => lockAcross(mutex, () => 0, "Lock", null, 0, 0), /WorkerRequired/);
 });
 
 test("a second lock in one thread fails, and a failed load frees the lock", async () => {
-    const [{ twice, broken, owner }] = await threads({ job: "reenter", mutex: createMutex(8, store, 1) });
+    const [{ twice, broken, owner }] = await threads({ job: "reenter", mutex: createMutexAcross(8, store, 1) });
     assert.deepEqual(twice, { message: "The lock is already held", category: "LockReentry", operation: "Lock", packageInstance: "project",
         source: "main.ts", start: 3, end: 9 });
     assert.equal(broken.message, "Broken load");
     assert.equal(owner, 0);
+});
+
+test("a mutex of one thread gives its own value, and a second lock fails until the first one ends", () => {
+    const mutex = createMutex([1]), guard = lock(mutex, "Lock", null, 0, 0);
+    guard.value.push(2);
+    assert.throws(() => lock(mutex, "Lock", { packageInstance: "project", source: "main.ts" }, 3, 9), { category: "LockReentry", start: 3 });
+    unlock(guard);
+    assert.deepEqual(lock(mutex, "Lock", null, 0, 0).value, [1, 2]);
+    assert.throws(() => structuredClone(keepLocal(createMutex([1]))), { name: "DataCloneError" });
 });
 
 test("the last owner is the only one that is told so", () => {

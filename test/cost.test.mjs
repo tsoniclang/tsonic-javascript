@@ -36,8 +36,8 @@ test("cost controls cover ordinary and guarded operations before timing", () => 
 for (const worker of [false, true]) {
     test("cost controls cover retain and weak upgrade with worker=" + worker, () => {
         const output = fixture("shared.ts", ["retain","upgrade"], worker);
-        // Only a worker pays for a count in shared memory.
-        assert.deepEqual(output.runtime, ["atomic.mjs", worker ? "shared-worker.mjs" : "shared.mjs"]);
+        // Only a worker pays for shared memory.
+        assert.deepEqual(output.runtime, worker ? ["atomic.mjs", "shared-worker.mjs"] : ["shared.mjs"]);
         exercise(output, `
             assert.equal(api.retain(100), 100);
             assert.equal(api.upgrade(100), 100);
@@ -55,7 +55,7 @@ test("the loops over maps do what the controls do", () => {
 
 test("cost controls use real atomic storage and the worker mutex", () => {
     const output = fixture("worker.ts", ["atomic","locked"], true);
-    assert.deepEqual(output.runtime, ["atomic.mjs", "fault.mjs", "mutex.mjs"]);
+    assert.deepEqual(output.runtime, ["atomic.mjs", "fault.mjs", "mutex-worker.mjs"]);
     exercise(output, `
         assert.equal(api.atomic(100), 100);
         assert.equal(api.locked(100), 100);

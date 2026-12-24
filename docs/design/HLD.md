@@ -90,8 +90,7 @@ The [tests](lld/08-tests.md) are part 8.
 | **No integers of a fixed width.** `a + b` of two `int32` can leave the range. | the wrapping of the type, or a test if the operation can fail | `emit/number` |
 | **No reference to a variable.** | a variable whose place is lent for a new value is an array with one element | `layout/loan`, `emit/storage` |
 | **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/closing` |
-| **The main thread of Node cannot wait for a lock.** | a program that needs one runs in a worker (`worker` in `tsonic.json`) | `selection/locks`, `project/launcher` |
-| **Threads share only bytes.** | the value of a `Mutex` is written into shared memory, so only types with a fixed size are possible | `layout/memory`, `emit/memory` |
+| **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/thread`, `layout/memory`, `emit/memory` |
 | **A text can contain half of a surrogate pair.** | it is refused where it comes in | `runtime/library` |
 | **The letters depend on the version of Node.** | `upper` and `lower` correct an older version | `runtime/letters` |
 | **`import()` calls a function with the name `then`.** | an export with this name is refused | `selection/exports` |
@@ -106,8 +105,8 @@ What the backend cannot translate ends with a code, a message and the place in t
 | JS_ROOT | the selected functions do not fit the program | `selection/exports` |
 | JS_NAME | two functions would have one name, or the name is `then` | `selection/exports` |
 | JS_ENTRY | code outside could not tell the members of a union apart | `selection/entries` |
-| JS_PROVIDER | a function without a body has no link, two links, or one that does not fit; its library has changed; a native file does not export it; a `Mutex` is used outside of a worker or has a type that cannot be in shared memory | `selection/links`, `selection/locks`, `command/links` |
-| JS_LIMIT | the value of a `Mutex` is too large, or something is nested too deep | `selection/locks`, `emit/depth`, `emit/link`, `emit/constant` |
+| JS_PROVIDER | a function without a body has no link, two links, or one that does not fit; its library has changed; a native file does not export it | `selection/links`, `command/links` |
+| JS_LIMIT | something is nested too deep | `emit/depth`, `emit/link`, `emit/constant` |
 | JS_INTERNAL | a mistake in this repository. The message has the function or the constant that was written, and the type if it was a function for a type. | `emit/module` |
 
 The messages are in [part 1](lld/01-output.md#8-selection). JS_OPERATION of 0.2.0 has no successor: `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
@@ -136,7 +135,7 @@ An expression has no limit, because a part of it gets a name.
 
 ## 6. State
 
-The other parts describe the finished backend. This table says what exists. `test/cases.test.mjs` runs every shared case that has calls, and allows no refusal except those of exports and of a `Mutex` outside of a worker.
+The other parts describe the finished backend. This table says what exists. `test/cases.test.mjs` runs every shared case that has calls, and allows no refusal except those of exports.
 
 | Part of the specification | Built | Not built |
 | --- | --- | --- |

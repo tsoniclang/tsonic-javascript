@@ -129,7 +129,11 @@ test("a value comes back from shared memory as it was", async () => {
         const made = code.builtIn("mutex", mutex, [first], code.local(mutex));
         const held = code.builtIn("lock", mutex, [code.lend(code.temporary(mutex, "read"), [made], "read")], code.temporary(guard));
         finish(code, name, guard, held);
+        const take = program.code();
+        take.input(mutex, "read");
+        take.done(name + "Taken");
     }
+    program.forWorker();
     const values = { small: 200, wide: -(1n << 60n), whole: -7, real: 0.1, yes: true, gone: null, numbers: Uint8Array.of(1, 2, 255),
         pixels: [{ red: 1, blue: -2 }, { red: 3, blue: 4 }], either: 9, none: [], fixed: [null, 5] };
     // The tags are known from the output, because `widen` writes them.

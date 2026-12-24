@@ -14,8 +14,12 @@ const accepted = (profile, launcher, entries, source, names) => () => ({ result:
 const events = profile => accepted(profile, "start.mjs", [["main"]], "events", ["observe", "closed"]);
 const foreign = accepted("Node", null, [["amend", "Direct", "Direct"], ["locate", "Direct"], ["now", "Direct"], ["later", "Direct"]],
     "foreign", ["write", "address", "call", "register"]);
+const locks = [["create", "Direct"], ["flag"], ["mark", "Direct", "Direct"], ["observe", "Direct"], ["hold", "Direct", "Direct"], ["update", "Direct", "Direct"],
+    ["pair", "Direct", "Direct"]];
 
 export const intended = [
+    { name: "worker-locks/nonworker-locking-and-unsupported-worker", reason: target(9), expected: accepted("Node", null, locks, "", []) },
+    { name: "worker-locks/nonworker-locking-and-unsupported-worker-2", reason: target(9), expected: accepted("NodeWorker", null, [["build"]], "", []) },
     {
         name: "closing/a-finalizer-of-a-sequence-fails-inside-a-handler", reason: target(1),
         expected: recorded => ({ ...recorded, ...output(

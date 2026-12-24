@@ -155,12 +155,10 @@ test("a guard writes its value back and lets the next one in", async () => {
     const make = program.code(), from = make.input(int32), out = make.output(mutex);
     make.leave(out, make.builtIn("mutex", mutex, [from], make.temporary(mutex)));
     make.done("make", out);
-    const { path } = await run(program);
-    // A lock needs a worker. If it stayed closed, the second call would report it.
-    const source = `import { parentPort } from "node:worker_threads"; import { make, touch } from "file://${path}";
-        const value = make(4); touch(value); touch(value); parentPort.postMessage("open");`;
-    const worker = new Worker(new URL("data:text/javascript," + encodeURIComponent(source)));
-    assert.equal(await new Promise((done, failed) => worker.once("message", done).once("error", failed)), "open");
+    const { api } = await run(program), value = api.make(4);
+    // If it stayed closed, the second call would report it.
+    api.touch(value);
+    api.touch(value);
 });
 
 test("an owner that is taken out of one union and put into another one keeps its release", async () => {

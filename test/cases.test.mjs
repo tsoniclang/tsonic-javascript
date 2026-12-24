@@ -64,7 +64,7 @@ function* emissions(program, positions) {
 }
 
 test("every function of the accepted cases has an output that can be parsed", async () => {
-    const refused = /^(?:JS_NAME|JS_ROOT|JS_PROVIDER Synchronous mutex)/, wrong = [];
+    const refused = /^(?:JS_NAME|JS_ROOT)/, wrong = [];
     let emitted = 0;
     for (const { name, content } of await readCases()) {
         const row = content.accepted !== undefined ? opened(content) : null;

@@ -332,7 +332,7 @@ export class Program {
     layout(worker = false) {
         const layout = client.layout(client.program(this.builder), worker);
         const ask = name => (...inputs) => client[name](layout, ...inputs);
-        return Object.fromEntries(["tagged", "tag", "fixed", "releases", "throws", "addressed", "key", "boxed", "counting"].map(name => [name, ask(name)]));
+        return Object.fromEntries(["tagged", "tag", "fixed", "releases", "throws", "addressed", "key", "boxed", "way"].map(name => [name, ask(name)]));
     }
 }
 

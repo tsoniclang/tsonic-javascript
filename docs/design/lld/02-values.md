@@ -14,8 +14,8 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | layout/shape | the JavaScript form of a closed type, and whether two forms can be told apart by `typeof` | |
 | layout/union | which unions carry a tag, the tag of each arm | tests as code |
 | layout/fixed | types whose objects never change after they are complete | |
-| layout/memory | how many bytes a value takes in shared memory, and which types cannot be stored there | code |
-| layout/thread | how the owners of a `Shared` are counted | whether a value may go to another thread, which the frontend decides |
+| layout/memory | how many bytes a value takes in shared memory, and which types fit there | code |
+| layout/thread | the way of each `Shared`, `Weak`, `Atomic`, `Mutex` and guard: simple, local or across | what may go to another thread, and which types code outside can have, which the frontend decides |
 | emit/closed | the program, and the answers about its closed types | |
 | emit/build | objects, arrays, and which file builds the other values | |
 | emit/literal | which operations build an object as one literal | writing it |
@@ -26,6 +26,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | emit/map | the operations of a map and a set ([section 8](#8-maps-and-sets)) | |
 | emit/union | the test whether an arm is active, and `Widen` | |
 | emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
+| emit/lock | the operations of an `Atomic`, a `Mutex` and a guard | what is in shared memory |
 | emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
 | emit/constant | constants as expressions, and constants of a module | |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | |
@@ -35,7 +36,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | runtime/letters.mjs | `upper` and `lower` with the letters of Unicode 17.0 | |
 | runtime/position.mjs | `Position` | |
 | runtime/map.mjs | entries, the cursor of a loop, and the operations of section 8 | |
-| runtime/shared.mjs, shared-worker.mjs, atomic.mjs, mutex.mjs | section 9 | |
+| runtime/shared.mjs, shared-worker.mjs, atomic.mjs, mutex.mjs, mutex-worker.mjs | section 9 | |
 
 ## 2. The form of each type
 
@@ -58,7 +59,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | position in a text | an object `{ text, at }` of the runtime, which never changes | an index |
 | function | function. If the closure owns something that has to be released, it has a property `release`. | function |
 | interface | an object with the field `value`, made by a constructor. There is one constructor for each class and interface. Its prototype is the **table**, with a function for each member and `release`, which is a function or `null`. | the object itself, with its methods |
-| `Shared`, `Weak`, `Atomic`, `Mutex`, guard, task | the objects of the runtime files | the object itself; `Atomics` on shared memory; a `Promise` |
+| `Shared`, `Weak`, `Atomic`, `Mutex`, guard, task | the objects of [section 9](#9-shared-weak-atomic-and-mutex) and of the runtime files | the object itself; `Atomics` on shared memory; a `Promise` |
 | sequence | a generator object | the same |
 | async sequence | an object of the runtime ([part 5](05-tasks-and-threads.md#8-async-sequences)) | an async generator |
 | `Unknown` | the value itself ([part 6](06-libraries.md#10-unknown)) | the same |
@@ -114,7 +115,7 @@ Measured with Node 26.13.1, each case in a process of its own and the middle one
 - `int64` in large arrays is the one case where the array is clearly slower. Open: whether that matters in a program.
 - The form is the same everywhere, also for an external function, for the value of a `Mutex` and for a constant.
 - `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes. For `int64` and `uint64` the value is `0n`, for `float64` it is `0`. For `new int32[2][3]()` each row is an array of its own, never the same one twice: `new Array(3).fill(null).map(() => new Array(2).fill(0))`.
-- `Atomic` and `Mutex` keep their typed arrays and their layout in shared memory. The form of a value that is loaded from it does not change them.
+- An `Atomic` and a `Mutex` in shared memory keep their typed arrays and their layout. The form of a value that is loaded from it does not change them.
 
 **Arrays and lists.** From elements: `[a, b]`, for `uint8` `new Uint8Array([a, b])`. With the zero value: `new Uint8Array(4)`, `new Array(4).fill(0)`, and `0n`, `false` or `null` for 64 bits, a boolean or a type with absence. An array of arrays gets a new array for each element: `new Array(3).fill(null).map(() => new Array(2).fill(0))`. No other type has a zero value. A list is changed by its operations and not only through a place, so `layout/fixed` counts a call of an operation that takes the list for change like a `Write`.
 
@@ -234,24 +235,32 @@ The loop over a map or a set is in [part 4](04-functions.md#9-loops-over-values)
 
 ## 9. Shared, Weak, Atomic and Mutex
 
-| Operation | Output |
-| --- | --- |
-| create `Shared`, `Atomic`, `Mutex` | `share(value)`, `createAtomic(Int32Array, value)`, `createMutex(size, store, value)` |
-| `weaken`, `upgrade` | the same object, `upgrade(handle)` |
-| `load`, `store` | `Atomics.load(cell, 0)`, with `!== 0` for a boolean; `Atomics.store(cell, 0, value)` |
-| `lock` | `lock(mutex, load, "Lock", site, start, end)` |
+**Who can reach the value.** Without `worker` the program has one thread. With `worker` only a value that code outside of the program gets or gives can come to another one, and `SharedOwners` of the frontend says for which types that is possible ([part 24 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md), section 7). `layout/thread` selects one of three ways for the owners of a `Shared` or a `Weak`, for an `Atomic` and for a `Mutex`, by the type inside:
 
-**Shared memory.** The value of a `Mutex` is stored without gaps, little endian: numbers in their width, a boolean in 1 byte, an index in 4, the fields of a class and the elements of an array one after the other. A union has the position of its arm in 1 byte (2 for more than 256 arms, 4 for more than 65536), then the arm; its size is that of the largest arm. For each type with parts there are two functions, `load(view, offset)` and `store(view, offset, value)`. A type that does not have a fixed size is refused before anything is emitted (see **Locks** in [part 1](01-output.md#8-selection)).
+| Way | When | Shared | Atomic | Mutex |
+| --- | --- | --- | --- | --- |
+| simple | no other thread, or no code outside has a value of this type | a number: `share(value)` | a field: `{ value }` | an object: `createMutex(value)` |
+| across | the value can be in another thread | a count in shared memory: `shareAcross(value)` | shared memory: `createAtomic(Int32Array, value)` | shared memory: `createMutexAcross(size, store, value)` |
+| local | code outside has such a value, but it has to stay in its thread | as simple, and the handle cannot be posted: `keepLocal(share(value))` | does not occur | the same: `keepLocal(createMutex(value))` |
 
-**Owners of a `Shared`.** `layout/thread` selects one of three ways for each type inside a `Shared` or a `Weak`:
+What has to stay in its thread:
 
-| Way | When | Output |
+- for a `Shared`: functions, interface values, tasks, sequences, guards, errors, objects of a `@reference` class, objects with a loan in a field, a `Mutex` that is local, and everything that contains one of them;
+- for a `Mutex`: an object of a `@reference` class, which would come out as another object, and every value without a fixed size in shared memory. A fixed size have numbers, truth values, `null`, and the classes, unions and arrays of a fixed length that are made of these, up to 2^32 - 8 bytes and 128 types inside each other.
+
+Nothing is refused. Whether code outside posts a value is not known here, and a function that a library keeps can own a `Mutex` with a list without any thread. If such a handle is posted, Node throws a `DataCloneError` at that place.
+
+| Operation | simple and local | across |
 | --- | --- | --- |
-| simple | the output is for the main thread | a number: `share(value)` |
-| across | the output is for a worker, and a copy of the value in another thread cannot be told apart from the value | a count in shared memory: `shareAcross(value)` |
-| local | the output is for a worker, and the value has to stay in its thread | a number, and the handle cannot be posted: `keepLocal(share(value))` |
+| `weaken`, `upgrade` | the same object, `upgrade(handle)` | the same object, `upgradeAcross(handle)` |
+| `load`, `store` | `cell.value`, `cell.value = value` | `Atomics.load(cell, 0)`, with `!== 0` for a boolean; `Atomics.store(cell, 0, value)` |
+| `lock` | `lock(mutex, "Lock", site, start, end)` | `lockAcross(mutex, load, "Lock", site, start, end)` |
+| the end of a guard | `unlock(guard)` | `unlockAcross(guard, store)` |
+| the release of a `Mutex` whose value has something to release | the release of `mutex.value` | the release of `load(mutex.data, 0)` |
 
-These have to stay: functions, interface values, tasks, sequences, guards, errors, objects of a `@reference` class, objects with a loan in a field, and everything that contains one of them. An `Atomic` and a `Mutex` have their state in shared memory, so a copy of the object is the same one.
+**A `Mutex` in one thread** is `{ value, held }`. The guard is this object itself, so `guard.value` is the place of the value, and a list in it is changed where it is. `lock` sets `held`, and `unlock` takes it away on each way out of the block. Nobody ever waits: a guard does not live across a suspension, so whoever finds `held` set is inside the block of the holder, and gets the fault `LockReentry`.
+
+**A `Mutex` in shared memory** has a word with the thread that holds it, and behind it the value. Taking the lock moves the value out to the guard `{ mutex, value }`, and the end of the guard stores it again. The value is stored without gaps, little endian: numbers in their width, a boolean in 1 byte, an index in 4, the fields of a class and the elements of an array one after the other. A union has the position of its arm in 1 byte (2 for more than 256 arms, 4 for more than 65536), then the arm; its size is that of the largest arm. For each type with parts there are two functions, `load(view, offset)` and `store(view, offset, value)`.
 
 ## 10. Copies
 
@@ -275,7 +284,6 @@ A union can have an arm without a copy, for example a class with a list, and the
 
 - A list, an array and a text have the limits of the engine. The output does not check them. A list that cannot grow ends with an error of JavaScript.
 - An index is a `uint32`, and `number` has every one of them exactly.
-- The value of a `Mutex` can have up to 2^32 - 8 bytes. A larger one is JS_LIMIT ([part 1](01-output.md#8-selection)).
 - Constants, types and blocks can be nested only to a certain depth ([high-level design, section 5](../HLD.md#5-limits-and-refusals)).
 
 ## 13. Tests

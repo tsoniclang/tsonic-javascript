@@ -21,7 +21,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
 | elements.test.mjs, values.test.mjs, slices.test.mjs, letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
 | dispatch.test.mjs, interfaces.test.mjs, specialization.test.mjs | interface values, one body for each closed type | |
 | suspension.test.mjs, waiting.test.mjs, async.test.mjs, start.test.mjs | tasks and sequences, and the start of a program | |
-| shared.test.mjs, thread.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` | |
+| shared.test.mjs, thread.test.mjs, mutex.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` in one thread and in several | |
 | module.test.mjs, exports.test.mjs, loading.test.mjs | the modules of the output, what they export, loading them | |
 | cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output | |
 | pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin | |
@@ -156,6 +156,7 @@ Differences from 0.2.0 that are intended. The comparison of both compilers names
 6. An array of numbers is an ordinary array for a native file and for a caller, and no longer an `Int32Array` or another typed array. Only an array of `uint8` is a `Uint8Array`. The reasons are in [part 2](02-values.md#6-lists-and-slices).
 7. The message of a failure of the language is a text, such as `Division by zero`. 0.2.0 had the name of the failure there. The name is still in `category`.
 8. An array whose elements are released is empty afterwards. In 0.2.0 it kept the released elements.
+9. A `Mutex` needs no worker, and its value can have any type. 0.2.0 refused it outside of a worker, and in one every value without a fixed size ([part 2](02-values.md#9-shared-weak-atomic-and-mutex)).
 
 **The text of the output.** 
 A program behaves in the same way. The text differs: checks are written in place, there are no numbered helper functions, objects under construction are literals, an interface value is made by a constructor, and an address is passed only where a value is replaced.
@@ -372,10 +373,10 @@ Some of the older tests looked for the text of helper functions. This lists the 
 | cost, all controls | no `Proxy`, `Reflect`, `checkSource`, `TypeRef`, `originParameter` | generated code does not look at types while it runs | the same, in every file of the output |
 | cost, loops | `$index(`, `$OverflowInt32(` | the programs that are measured contain the checks, so the measurement includes them | `bounds(` and `overflow(` in the module |
 | cost, shared | `BigUint64Array`, `Atomics.compareExchange` only for a worker | owners on one thread do not pay for shared memory | the runtime files: `shared.mjs` for the main thread, `shared-worker.mjs` for a worker |
-| cost, worker | `Atomics.wait`, `Atomics.notify` | the measurement uses the real lock and the real atomic | the runtime files `atomic.mjs` and `mutex.mjs` |
+| cost, worker | `Atomics.wait`, `Atomics.notify` | the measurement uses the real lock and the real atomic | the runtime files `atomic.mjs` and `mutex-worker.mjs` |
 | cost, literal names | `"code": 42`, and not `["code"]:` | a computed name in an object literal is slow, so only `__proto__` has one | no `["code"]`, and one `["__proto__"]` at least |
 | cost, private constants | one `$constant1 = ` | a comparison with a constant does not build the object again | the object is written once in the module, and `compare` calls no copy function |
-| shared, strong copies | `owners: 1n`, one `SharedArrayBuffer`, no `BigUint64Array` | as for cost, shared | the runtime files `atomic.mjs` and `shared.mjs` only |
+| shared, strong copies | `owners: 1n`, one `SharedArrayBuffer`, no `BigUint64Array` | as for cost, shared | the runtime file `shared.mjs` only |
 | foreign, signed minimum | no arrow and no function expression in the module | `unsafe` costs nothing while the program runs | the same |
 | f03, two calls | one entry for both calls of `readSamples` | one function for equal type arguments | one function `readSamples`, called twice (the runs of F03 count this) |
 | specialization, C05 | the entries of the checked program | one function for each width, and none for a value that is only an argument | the functions named `readSamples` and `ordinary`, and how often each was called |

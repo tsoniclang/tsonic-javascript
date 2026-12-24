@@ -12,7 +12,7 @@ Build this repository and the frontend beside it, as the [README](../../README.m
 node test/cost/run.mjs dist/command/start.mjs
 ```
 
-This compiles the loops, runs the scripts of their [recorded cases](../replay/README.md) and measures them. To measure the compiler, unpack the package `@tsonic/javascript` 0.2.0 into a folder, here `.temp/released`, and [rebuild the compiler](../../docs/rebuild.md) with itself into `.temp/first`:
+This compiles the loops and measures them. To measure the compiler, unpack the package `@tsonic/javascript` 0.2.0 into a folder, here `.temp/released`, and [rebuild the compiler](../../docs/rebuild.md) with itself into `.temp/first`:
 
 ```sh
 node test/cost/compiler.mjs .temp/released .temp/first

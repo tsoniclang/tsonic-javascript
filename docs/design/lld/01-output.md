@@ -47,6 +47,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         map.mjs
         pattern-text.mjs
         pattern.mjs
+        mutex-worker.mjs
         mutex.mjs
         position.mjs
         promise.mjs
@@ -82,7 +83,6 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         library.ts            how the output reaches functions without a body, and plain data
         native.ts             the conversions of native files, from their types
         links.ts              names between modules
-        locks.ts              whether the output can use a `Mutex`
         modules.ts            which module becomes which file
         options.ts            what the caller selects
       emit/                   from operations to the tree
@@ -113,6 +113,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         pattern.ts            patterns and matches
         slice.ts              a slice of the whole, of a part and of what is before or after a position
         literal.ts            which objects are written as one literal
+        lock.ts               the calls for an `Atomic`, a `Mutex` and a guard
         memory.ts             load and store in shared memory
         module.ts             one output module
         number.ts             arithmetic, comparison, conversion
@@ -362,7 +363,8 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. `gaps(list, positions)`: a new array with the elements at these positions, as far as the list has them. `leaveOut(list, positions)`: closes the gaps of these elements in the list itself, in one pass, and returns it. | |
 | task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
 | atomic.mjs | `createAtomic(Kind, value)` | |
-| mutex.mjs | `createMutex(size, store, value)`, `lock(mutex, load, operation, site, start, end)`, `unlock(guard, store)` | fault |
+| mutex.mjs | `createMutex(value)`, `lock(mutex, operation, site, start, end)`, `unlock(guard)`: a mutex that stays in one thread | fault |
+| mutex-worker.mjs | `createMutexAcross(size, store, value)`, `lockAcross(mutex, load, operation, site, start, end)`, `unlockAcross(guard, store)`: a mutex in shared memory | fault |
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
 | worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
@@ -386,7 +388,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 
 `catalog.ts` lists every function as a constant `RuntimeFunction { file, name }`, and for each file the files it needs. `emit` can only call what is in the list. A test compares the list with the exports of the files.
 
-**Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex.mjs` gets the load and store functions of the type as inputs. Each is called as `load(view, offset)` and `store(view, offset, value)`.
+**Code that depends on a type** is not runtime. Copying, releasing and storing a type in shared memory are functions that `layout` describes and `emit` builds as trees, once per type and module. `mutex-worker.mjs` gets the load and store functions of the type as inputs. Each is called as `load(view, offset)` and `store(view, offset, value)`.
 
 **The caller copies the runtime.** `JavaScriptProject.runtime` lists the file names. The command copies them from `dist/runtime` into `runtime/` of the output. A caller of the API does the same.
 
@@ -403,7 +405,6 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
 | selection/library.ts | a function without a body and the export that implements it, with the form of the call; the fields of plain data; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
-| selection/locks.ts | for each `Mutex` that is used whether the thread and the value allow it; codes JS_PROVIDER and JS_LIMIT | the layout in memory, which is in `layout/memory` |
 | selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
 
 **Selection.** For an application the only export is `main`, under its declared name, and the caller selects nothing. For a library the caller gives a list of choices, in the order in which they appear in the manifest. A choice is an `ExportName { root, name }`, which must match one function, or the identity of an `Entry`, which selects one of several functions with the same name. A root can export a function of another module. Then the output of the root exports it again.
@@ -483,16 +484,6 @@ The first function in the order of use that fails is reported at that use.
 
 A module that uses such a function imports it itself. The module that declares it is not involved.
 
-**Locks.** `Reach` collects the first operation that creates or locks each type of `Mutex`. The operation is the place of the message.
-
-| Code | Message | Case |
-| --- | --- | --- |
-| JS_PROVIDER | Synchronous mutex operations require the Node worker profile | output for the main thread |
-| JS_PROVIDER | Worker mutex needs finite inline storage | a class that contains itself, or more than 128 types inside each other |
-| JS_PROVIDER | Worker mutex cannot transfer a loan or an unresolved field | a field holds a loan |
-| JS_PROVIDER | Worker mutex has no transferable layout for K | a text, a position, a list, a function, an interface or a resource |
-| JS_LIMIT | Worker mutex payload exceeds the supported buffer size | more than 2^32 - 8 bytes |
-
 **For `emit`.** `project/emission` calls `emitModule` of `emit/module` for each output module. It returns the tree of the module or a diagnostic, and adds the runtime files that the module uses to `RuntimeFiles`.
 
 | Query of `Links` | Answer |
@@ -515,7 +506,7 @@ A module that uses such a function imports it itself. The module that declares i
 | emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
 | emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
 
-    options -> exports -> reach -> library, modules -> links -> layout -> locks -> emit, printer -> files, manifest
+    options -> exports -> reach -> library, modules -> links -> layout -> emit, printer -> files, manifest
 
 Every step before `emit` is finished for the whole program first. If one of them finds an error, nothing is emitted.
 

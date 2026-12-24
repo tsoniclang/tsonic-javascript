@@ -3,14 +3,14 @@ import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { InstanceId } from "@core/key";
 import { ByFlag, Either, Release, type ReleaseStep } from "@core/release";
-import { libraryAsyncSequence, libraryGuard, type Library, librarySequence, libraryShared, libraryTask } from "@names/standard";
+import { libraryAsyncSequence, libraryGuard, type Library, libraryMutex, librarySequence, libraryShared, libraryTask } from "@names/standard";
 import { type Cleanup, FieldPart } from "@core/layout";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { ArrayShape, ObjectShape, FunctionShape, ListShape, MapShape, ResourceShape, UnionShape, ViewShape } from "../layout/shape.js";
-import { runtimeClearMap, runtimeCutList, runtimeUnlock } from "../runtime/catalog.js";
+import { runtimeClearMap, runtimeCutList } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { keywordEmpty, keywordNull, TruthLiteral } from "../tree/literal.js";
@@ -23,6 +23,7 @@ import { binary, type ExpressionId, integer, invoke, invoke1, list, member, noth
 import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
 import type { Link } from "./link.js";
+import { locked, unlock } from "./lock.js";
 import { placeValue } from "./place.js";
 import { leave } from "./shared.js";
 import type { Source } from "./source.js";
@@ -238,22 +239,19 @@ export function emptied(link: mut<Link>, program: Program, layout: Layout, shape
     return link.invoke(runtimeClearMap, inputs);
 }
 
-// unlock(guard, store) writes the value back and lets the next one in.
-function releaseGuard(link: mut<Link>, shape: ResourceShape, value: ExpressionId): IdList<Statement> {
-    const payload = shape.payload;
-    if (payload === null) throw new Error("A guard without a value");
-    const store = link.store(payload);
-    let inputs = new IdList<Expression>();
-    inputs.append(value);
-    inputs.append(reference(link.tree, store));
-    const call = link.invoke(runtimeUnlock, inputs);
-    return one(link.tree, new Evaluate(call));
-}
-
 function releaseResource(link: mut<Link>, program: Program, layout: Layout, type: TypeId, value: ExpressionId): IdList<Statement> {
     const shape = layout.shapes.at(type);
     if (!is<ResourceShape>(shape)) throw new Error("Expected a resource");
-    if (shape.library.same(libraryGuard)) return releaseGuard(link, shape, value);
+    if (shape.library.same(libraryGuard)) {
+        const end = unlock(link, layout, type, value);
+        return one(link.tree, new Evaluate(end));
+    }
+    const payload = shape.payload;
+    if (shape.library.same(libraryMutex) && payload !== null) {
+        const inside = locked(link, layout, type, value);
+        const call = released(link, program, layout, payload, inside);
+        return one(link.tree, new Evaluate(call));
+    }
     const name = closing(shape.library);
     if (name !== null) {
         const call = method(link.tree, value, name);
@@ -261,7 +259,6 @@ function releaseResource(link: mut<Link>, program: Program, layout: Layout, type
     }
     if (!shape.library.same(libraryShared)) throw new Error("A resource without a release");
     const last = leave(link, layout, type, value);
-    const payload = shape.payload;
     if (payload === null || !layout.releasing.has(payload)) return one(link.tree, new Evaluate(last));
     const inside = member(link.tree, value, "value");
     const call = released(link, program, layout, payload, inside);

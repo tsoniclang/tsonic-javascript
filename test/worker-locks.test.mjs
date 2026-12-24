@@ -103,8 +103,27 @@ test("the worker path packs records and every active arm, including absence", ()
     `);
 });
 
-test("nonworker locking and unsupported worker storage stop before publication", () => {
-    compile({ "main.ts": locks }, { names, reject: /JS_PROVIDER.*worker profile/ });
-    const text = 'export function build():Mutex<string> { return new Mutex<string>("name"); }';
-    compile({ "main.ts": text }, { names:["build"], worker:true, reject:/JS_PROVIDER.*layout.*String/ });
+test("a posted mutex with a number is the same one in both threads, and one with a list cannot be posted", () => {
+    const { cwd, manifest } = compile({ "main.ts": locks + `
+        export function names(): Mutex<string[]> { return new Mutex<string[]>(["a"]); }
+        export function name(m: Mutex<string[]>, text: string): uint32 { using guard = m.lock(); guard.value.add(text); return guard.value.count; }
+    ` }, { names: [...names, "names", "name"], worker: true });
+    const api = "./out/" + manifest.entries[0].module;
+    write(cwd, "other.mjs", `
+        import { parentPort, workerData } from "node:worker_threads";
+        import * as api from "${api}";
+        parentPort.postMessage(api.update(workerData, 1));
+    `);
+    execute(cwd, `
+        import { Worker } from "node:worker_threads";
+        import { once } from "node:events";
+        import assert from "node:assert/strict";
+        import * as api from "${api}";
+        const list = api.names(), number = api.create(1);
+        assert.equal(api.name(list, "b"), 2);
+        assert.throws(() => new Worker(new URL("./other.mjs", import.meta.url), { workerData: list }), { name: "DataCloneError" });
+        assert.throws(() => structuredClone({ inside: [list] }), { name: "DataCloneError" });
+        assert.deepEqual(await once(new Worker(new URL("./other.mjs", import.meta.url), { workerData: number }), "message"), [2]);
+        assert.equal(api.update(number, 1), 3);
+    `, true);
 });

@@ -95,7 +95,13 @@ A result of a library or of a native file arrives as a `Promise` or in a callbac
 
 ## 10. Threads
 
-With `worker` in `tsonic.json` the program runs in a worker, because the main thread of Node cannot wait for a lock. `Shared` then counts in shared memory if its value can be in another thread, and `Atomic` and `Mutex` use `Atomics` ([part 2](02-values.md#9-shared-weak-atomic-and-mutex)). What may change its thread is decided by the shared compiler. A task stays on its thread.
+Without `worker` in `tsonic.json` the program has one thread. An `Atomic` is a field, and a `Mutex` is an object with the value and the mark `held`. Every type can be inside, and a `Shared<Mutex<T>>` is how several owners change one value: a cache, or a list of listeners. A lock never waits, because a guard does not live across an `await`.
+
+With `worker` the program runs in a worker of Node, and values can be posted to other workers that load the same output. What code outside of the program can have is then kept in shared memory, if it fits there: the count of a `Shared`, an `Atomic`, and a `Mutex` with a value of a fixed size. Everything else is as without `worker`. The table of the three ways is in [part 2](02-values.md#9-shared-weak-atomic-and-mutex).
+
+**Posting.** A posted value is copied by the structured clone of the platform. A copy of shared memory is the same memory, so a posted `Mutex<int32>` is one mutex in both workers. A copy of an ordinary object is another object. Two threads would then each have a lock of their own without any message. So an object that code outside can have and that has to stay in its thread is marked with `markAsUncloneable` when it is made (`keepLocal`), and posting it, or anything that contains it, is a `DataCloneError` at that place. The mark is no field, and only output for a worker has it.
+
+What may change its thread is decided by the shared compiler. A task stays on its thread.
 
 ## 11. An entry that waits
 
@@ -105,5 +111,5 @@ With `worker` in `tsonic.json` the program runs in a worker, because the main th
 
 1. `test/suspension.test.mjs`, `test/waiting.test.mjs` and `test/async.test.mjs` close tasks, sequences and async sequences at each point where they wait.
 2. `test/start.test.mjs` runs programs with each form of `main`.
-3. `test/worker-locks.test.mjs` and `test/shared.test.mjs` use several threads.
+3. `test/worker-locks.test.mjs` and `test/shared.test.mjs` use several threads. `test/mutex.test.mjs` has several owners of a list, a map and functions in one thread, with and without `worker`.
 4. 100,000 items and tasks that are ready do not grow the stack.

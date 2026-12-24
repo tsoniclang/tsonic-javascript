@@ -3,7 +3,7 @@ import { Table } from "@base/table";
 import type { InstanceKey } from "@core/key";
 import { hidden, resource } from "@core/layout";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { Site } from "@program/boundary";
+import { Entry, Site } from "@program/boundary";
 import { Program, ProgramRows } from "@program/program";
 import type { Lines } from "@source/position";
 import type { ModuleKey } from "@source/project";
@@ -35,6 +35,12 @@ export function program(builder: owned<Builder>): Program {
     for (let position: uint32 = 0; position < types.count(); position += 1) {
         const type = new Id<TypeRow>(position);
         if (rows.layoutCopies(type) === null) rows.addCopy(type, copied(types.kind(type)));
+    }
+    // Code outside of a program for a worker has its functions, so it can bring their values into another thread.
+    for (let position: uint32 = 0; builder.worker && position < rows.instances.count(); position += 1) {
+        const id = new Id<InstanceKey>(position);
+        const instance = rows.instances.at(id);
+        rows.entries.add(new Entry(instance.module, instance.name, id));
     }
     let sites = new Table<Node, Site>();
     sites.append(new Site(new Id<ModuleKey>(0), 3, 7));
@@ -109,7 +115,7 @@ export function literals(program: Program, instance: uint32): uint32 {
 
 // Answers of layout.
 export function layout(program: Program, worker: boolean): Layout { return new Layout(program, worker); }
-export function counting(layout: Layout, payload: uint32): string { return layout.threads.counting(typeAt(payload)).label; }
+export function way(layout: Layout, handle: uint32): string { return layout.threads.at(typeAt(handle)).label; }
 export function tagged(layout: Layout, type: uint32): boolean { return layout.shapes.tagged(typeAt(type)); }
 export function tag(layout: Layout, type: uint32): uint32 { return layout.tags.at(typeAt(type)); }
 export function fixed(layout: Layout, type: uint32): boolean { return layout.fixed.fixed(typeAt(type)); }

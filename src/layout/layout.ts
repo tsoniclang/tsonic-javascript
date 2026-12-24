@@ -54,7 +54,7 @@ export class Layout {
         this.loans = new Loans(program, shapes, bodies);
         this.views = new Views(program);
         this.memory = new SharedMemory(program, shapes);
-        this.threads = new Threads(program, shapes, worker);
+        this.threads = new Threads(program, shapes, this.memory, bodies, worker);
         this.bodies = move(bodies);
         this.shapes = move(shapes);
     }
