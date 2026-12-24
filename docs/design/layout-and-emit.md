@@ -451,8 +451,8 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
               state = 1;
               return result;
           } finally {
-              if (state > 0) close(task);     // can throw
-              close(file);
+              try { if (state > 0) close(task); }     // can throw
+              finally { close(file); }
           }
       } catch (error) {
           if (state === 1) drop(result);
