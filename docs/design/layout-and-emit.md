@@ -221,7 +221,7 @@ A loan with an address in a field takes two fields. The second has the name of t
     i += 1;                 // i = i + 1 | 0;
     row[next()] += 2;       // const $1 = next(); row[$1] = row[$1] + 2 | 0;
 
-`layout/loan-place` finds these loans: temporaries that one `Borrow` for change writes, that no operation takes, and from which no operation makes another loan for change. No other access can change such a place, or the path to it, while the loan lives (LLD 00, section 3 of the compiler). So nothing in it needs a constant, except the temporaries that hold an index or the beginning of the path.
+`layout/loan-place` finds these loans: temporaries that one `Borrow` for change writes, that no operation takes, and from which no operation makes another loan for change. The first input of `replace value` counts as not taken (`BuiltIn.replaces()`): the call is a write of the whole place, for the forms and for `emit/homes`. No other access can change such a place, or the path to it, while the loan lives (LLD 00, section 3 of the compiler). So nothing in it needs a constant, except the temporaries that hold an index or the beginning of the path.
 
 For the forms such a loan passes on what it needs without needing it: if the whole referent is written through it, the loan that its place goes through needs an address. A variable whose loan it is needs none and is not kept in an array. For `emit/homes`, a write of the whole place of such a loan is a write of the variable, and each use of the loan mentions the variables in its place.
 
@@ -237,6 +237,7 @@ For the forms such a loan passes on what it needs without needing it: if the who
 | `weaken`, `upgrade` | the same object, `upgrade(handle)` |
 | `load`, `store` | `Atomics.load(cell, 0)`, with `!== 0` for a boolean; `Atomics.store(cell, 0, value)` |
 | `lock` | `lock(mutex, load, "Lock", site, start, end)` |
+| `replace value` | the place itself: `const old = this.count; this.count = 0;`, or only the assignment if nobody uses the result. Behind a loan with an address the place is `x[x_key]`, as for a `Write`. |
 | `message` of an error | `error.message` |
 | of a list or a text | [values.md](values.md), sections 1 and 4 |
 

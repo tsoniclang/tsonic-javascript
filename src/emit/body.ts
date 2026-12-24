@@ -187,7 +187,7 @@ class Writer {
     private reuses(operation: Operation): boolean {
         if (is<Transfer>(operation)) return reusesObject(this.source, operation);
         if (is<Build>(operation)) return reusesValue(this.source, operation);
-        return is<Split>(operation) || (is<Call>(operation) && reusesInput(operation));
+        return is<Split>(operation) || (is<Call>(operation) && reusesInput(this.source, operation));
     }
 
     private simple(this: mut<Writer>, id: OperationId): void {

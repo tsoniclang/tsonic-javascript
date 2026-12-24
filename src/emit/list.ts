@@ -1,7 +1,7 @@
 import { IdList } from "@base/id-list";
 import type { BuiltInTarget } from "@core/call";
 import type { OperationId } from "@core/operation";
-import { type BuiltIn, builtAdd, builtClear, builtCount, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
+import { type BuiltIn, builtAdd, builtClear, builtCount, builtExchange, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut } from "@platform/core";
 import { ListShape } from "../layout/shape.js";
@@ -13,12 +13,14 @@ import { binary, type ExpressionId, integer, member, invokeMember } from "./expr
 import type { Frame } from "./frame.js";
 import { copierOf } from "./helper.js";
 import { released, releaser } from "./release.js";
-import { countOf, sliceOf } from "./slice.js";
+import { countOf, sliceOf, Whole } from "./slice.js";
 import { faultSite, type Source } from "./source.js";
 import { orNothing } from "./unknown.js";
 
 // Whether the operation uses the list or another input more than once.
-export function reusesList(operation: BuiltIn): boolean { return operation.same(builtRemove) || lends(operation); }
+export function reusesList(operation: BuiltIn): boolean {
+    return operation.same(builtRemove) || operation.same(builtExchange) || lends(operation);
+}
 
 function lends(operation: BuiltIn): boolean { return operation.same(builtPart) || operation.same(builtPartToChange); }
 
@@ -79,6 +81,10 @@ export function listCall(frame: mut<Frame>, source: Source, id: OperationId, tar
     const operation: BuiltIn = target.operation;
     if (lends(operation)) return sliceOf(frame, source, id, type, inputs);
     if (operation.same(builtCount)) return countOf(frame, source, type, inputs.at(0));
+    if (operation.same(builtExchange)) {
+        const whole = new Whole(frame, source, type, inputs.at(0));
+        return whole.exchange(frame, inputs.at(1), inputs.at(2), faultSite(source, id, "Exchange"));
+    }
     const shape = source.layout.shapes.at(type);
     if (!is<ListShape>(shape)) throw new Error("Expected a list");
     if (operation.same(builtRemove)) return remove(frame, source, id, shape.packed, inputs);

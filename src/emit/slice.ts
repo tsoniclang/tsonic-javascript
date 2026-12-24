@@ -3,7 +3,7 @@ import type { OperationId } from "@core/operation";
 import type { TypeId } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut } from "@platform/core";
 import { ArrayShape, ListShape, SliceShape } from "../layout/shape.js";
-import { runtimeCheckPart } from "../runtime/catalog.js";
+import { runtimeCheckPart, runtimeExchange } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { operatorAdd, operatorSubtract } from "../tree/operator.js";
 import { Evaluate } from "../tree/statement.js";
@@ -51,6 +51,19 @@ export class Whole implements ImplicitlyCopyable {
         frame.locate(inputs, site);
         const checked = frame.link.invoke(runtimeCheckPart, inputs);
         frame.statement(new Evaluate(checked));
+    }
+
+    // Two elements change places. Fails if one of them is not there.
+    exchange(frame: mut<Frame>, first: ExpressionId, second: ExpressionId, site: FaultSite): ExpressionId {
+        const start = this.start ?? integer(frame.link.tree, 0);
+        let inputs = new IdList<Expression>();
+        inputs.append(this.data);
+        inputs.append(start);
+        inputs.append(this.count);
+        inputs.append(first);
+        inputs.append(second);
+        frame.locate(inputs, site);
+        return frame.link.invoke(runtimeExchange, inputs);
     }
 
     // The first elements.

@@ -38,6 +38,7 @@ One form for each type of element, so that a function with a `Slice<T>` sees onl
 | `add(v)` | `x.push(v)` | `addByte(x, v)` |
 | `pop()` | `x.pop() ?? null`, for an `Unknown` `foundUnknown(x.pop(), tag)` | `popByte(x)` |
 | `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
+| `exchange(i, j)` | `exchange(x, 0, x.length, i, j, …)`, as for an array and a slice | `exchange(x.data, 0, x.count, i, j, …)` |
 | `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |
 | `reserve(n)` | nothing, because JavaScript has no such operation. `n` is still computed. | `reserveBytes(x, n)` |
 | `resize(n, v)` | `resizeList(x, n, v, copy, release)` | `resizeBytes(x, n, v)` |
@@ -61,6 +62,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 | `part.slice(p, q)` | the same with `part.data`, `part.start + p` and `part.count` |
 | `const [low, high] = row.split(p)` | `checkPart(row.length, 0, p, …);`, then `low = { data: row, start: 0, count: p }` and `high = { data: row, start: p, count: row.length - p }` |
 | `part.split(p)` | the same with `part.data`, `part.start` and `part.count` |
+| `part.exchange(i, j)` | `exchange(part.data, part.start, part.count, i, j, …)`. It checks `i` and then `j`, and calls `bounds`. |
 | `part.count` | `part.count` |
 | `part[i]` | `part.data[part.start + i]`, after the check of `i` against `part.count` |
 | `parts.join(b)` | `joinPart(parts, b)` |

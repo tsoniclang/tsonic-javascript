@@ -90,6 +90,7 @@ export const runtimeBytesFrom = new RuntimeFunction(bytesFile, "bytesFrom");
 export const runtimeCopyNumbers = new RuntimeFunction(bytesFile, "copyNumbers");
 export const runtimeBytesOfNumbers = new RuntimeFunction(bytesFile, "bytesOfNumbers");
 export const runtimeCheckPart = new RuntimeFunction(sliceFile, "checkPart");
+export const runtimeExchange = new RuntimeFunction(sliceFile, "exchange");
 export const runtimeJoinPart = new RuntimeFunction(sliceFile, "joinPart");
 export const runtimeEntry = new RuntimeFunction(mapFile, "entry");
 export const runtimeGet = new RuntimeFunction(mapFile, "get");
