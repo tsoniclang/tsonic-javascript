@@ -12,7 +12,7 @@ const reasons = answer => answer.omitted.map(row => [row.name, row.inputs?.lengt
 
 test("a name that is not installed, or has no types, says so", context => {
     const at = outside(context);
-    for (const [name, own] of [["other", "other"], ["other/part", "other"], ["@a/b/c", "@a/b"], ["js:globals", "js:"], ["js:noSuchModule", "js:"], ["acme:net/http", "acme:"]]) {
+    for (const [name, own] of [["other", "other"], ["other/part", "other"], ["@a/b/c", "@a/b"], ["js:globals", "js:"], ["js:noSuchModule", "js:"], ["acme:net/http", "acme:"], ["@a/b:net", "@a/b:"], ["acme/part:tool", "acme/part:"]]) {
         assert.deepEqual(find(name, at), { found: false, reason: `No installed package provides the name ${name}. ` +
             `A package does with the name ${own} in its package.json, or in its tsonic.json if it is written in Tsonic.` });
     }
