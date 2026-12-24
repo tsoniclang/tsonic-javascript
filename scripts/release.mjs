@@ -19,7 +19,7 @@ const packages = [
     { name: "@tsonic/node-js", folder: beside("node-js"), files: sources },
     { name: "@tsonic/globals-js", folder: beside("globals-js"), files: sources },
     { name: "@tsonic/javascript", folder: root, files: /^(command\/[a-z]+\.mjs|libraries\/[a-z]+\.mjs|dist\/((index|build)\.\w+|index\.d\.ts|start\.mjs|LICENSE-tsonic\.md|runtime\/[a-z0-9-]+\.mjs|compiler\/platform\/([a-z]+\.js|package\.json)|compiler\/(manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs)))$/ },
-    { name: "tsumo", folder: beside("tsumo"), files: /^(src\/command\/web\.mjs|layouts\/[\w/.-]+\.(html|xml|txt)|out\/js\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs))$/ },
+    { name: "tsumo", folder: beside("tsumo"), files: /^(src\/command\/web\.mjs|layouts\/[\w/.-]+\.(html|xml|txt)|out\/js\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs(\.map)?|runtime\/[a-z0-9-]+\.mjs))$/ },
     // It is not needed to use the others, so it can be published later or not at all.
     { name: "tsonic", folder: beside("tsonic/launcher"), files: /^(start|program)\.mjs$/ },
 ];
