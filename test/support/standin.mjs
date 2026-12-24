@@ -58,9 +58,9 @@ export class StandIn {
         writes: (id, subject, position) => { this.#state(id, "writes", subject, position); },
         requires: (id, subject, position) => { this.#state(id, "requires", subject, position); },
         thread: id => { this.#state(id, "thread"); },
-        calls: (id, subject, position, ...flags) => {
-            assert.ok(flags.length === 5 && flags.every(flag => typeof flag === "boolean"));
-            this.#state(id, "calls", subject, position);
+        calls: (id, subject, position, how) => {
+            assert.ok(["never", "during", "later", "repeated", "foreign", "overlapping"].includes(how), how);
+            this.#state(id, "calls", subject, position, how);
         },
         contains: (id, ...part) => { this.#state(id, "contains", ...part); },
         allow: (id, position, value) => { this.#state(id, "allow", position, value); },

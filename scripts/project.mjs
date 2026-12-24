@@ -4,7 +4,6 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const times = ["during", "later", "repeated", "foreign", "overlapping"];
 const word = value => typeof value === "boolean" ? value ? "yes" : "no" : value;
 
 function condition(api, project, place, value) {
@@ -17,7 +16,7 @@ function stateInput(api, project, place, row) {
     for (const name of ["keeps", "escapes", "accepts"]) if (row[name] !== undefined) api.stateFact(project, ...place, name, word(row[name]));
     if (row.writes !== undefined) api.stateWrites(project, ...place, ...row.writes);
     if (row.requires !== undefined) condition(api, project, place, row.requires);
-    if (row.calls !== undefined) api.stateCalls(project, ...place, ...times.map(name => row.calls.includes(name)));
+    for (const how of row.calls?.length === 0 ? ["never"] : row.calls ?? []) api.stateCalls(project, ...place, how);
 }
 
 // The functions of a module without a body: its text, and the content of its `<name>.rules.json`.
