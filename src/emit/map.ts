@@ -30,14 +30,15 @@ export function newMap(frame: mut<Frame>, source: Source, type: TypeId): Express
     return create(frame.link.tree, callee, new IdList<Expression>());
 }
 
-// The entry of a key, or whether there is one.
+// The entry of a key, or whether there is one. If `null` stands for a missing entry, it is the entry or `undefined`, and a
+// condition takes both as they are.
 export function findEntry(frame: mut<Frame>, source: Source, id: OperationId, operation: Find): ExpressionId {
     const map = placeValue(frame, source, operation.map);
     const key = operand(frame, source, operation.key);
     let inputs = new IdList<Expression>();
     if (!operation.fails) {
         inputs.append(key);
-        return invokeMember(frame.link.tree, map, "has", inputs);
+        return invokeMember(frame.link.tree, map, operation.misses ? "get" : "has", inputs);
     }
     inputs.append(map);
     inputs.append(key);
