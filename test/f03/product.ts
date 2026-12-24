@@ -1,4 +1,4 @@
-import { Matrix } from "./matrix.js";
+import { Matrix } from "./matrix.ts";
 
 export function product<M extends comptime<uint32>, K extends comptime<uint32>, N extends comptime<uint32>>(
     left: Matrix<M, K>, right: Matrix<K, N>

@@ -1,6 +1,6 @@
-import { Pixel, Microphone, Recorder } from "./fixtures.js";
-import { observe } from "./events.js";
-import { readSamples } from "./samples.js";
+import { Pixel, Microphone, Recorder } from "./fixtures.ts";
+import { observe } from "./events.ts";
+import { readSamples } from "./samples.ts";
 
 function advance(target: mut<int32>): void { target += 1; }
 

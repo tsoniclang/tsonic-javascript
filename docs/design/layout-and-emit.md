@@ -41,7 +41,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/union | the test whether an arm is active, and `Widen` | |
 | emit/compute | the operations that compute a value: their operands, the check, the result | how a number is computed |
-| emit/number | arithmetic, comparison, conversion and their checks | places |
+| emit/number | arithmetic, comparison, conversion and their checks, and the smallest and the largest number of an integer type | places |
 | emit/closed | the program, and the answers about its closed types | |
 | emit/variable | for each operation or `try` the slots that are declared before it | where a slot belongs: `emit/homes` |
 | emit/part | a complete block with the values that it ends with, and two of them as one test | |

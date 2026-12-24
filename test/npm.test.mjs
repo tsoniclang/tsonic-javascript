@@ -399,7 +399,7 @@ test("a call that could mean something left out, and a name that is not there, a
     refused('import { g } from "sample"; export function main(): void { g(); }', /LINK03/);
     refused('import { Box } from "sample"; export function main(): void { const box = new Box<string>(); }', /SIG03 expected 0 found 1/);
     refused('import { need } from "sample"; export function main(): void { need(null); }', /LINK10.*not supported yet: Need/);
-    refused('import { f } from "none"; export function main(): void { f(); }', /LINK07 .*There is no package none in node_modules\./);
+    refused('import { f } from "none"; export function main(): void { f(); }', /LINK07 .*No installed package provides the name none\./);
     const output = built(packages, 'import { f } from "sample"; export function main(): void { f("a"); }', null);
     assert.deepEqual(output.manifest.bindings.map(row => [row.name, row.specifier]), [["f", "sample"]]);
 });
