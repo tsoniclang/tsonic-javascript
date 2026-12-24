@@ -91,5 +91,7 @@ test("the design of the tests names their files, and no page names a test that i
         for (const entry of await readdir(folder, { withFileTypes: true })) if (entry.isFile()) files.push(entry.name);
     }
     assert.deepEqual(files.filter(file => !named.has(file)), [], "not in the design");
-    assert.deepEqual([...names(text)].filter(file => file.endsWith(".test.mjs") && !files.includes(file)), [], "in a design, but there is no such file");
+    const planned = [...own.matchAll(/([a-z0-9-]+\.test\.mjs) \(not written yet\)/g)].map(match => match[1]);
+    assert.deepEqual(planned.filter(file => files.includes(file)), [], "still marked as not written");
+    assert.deepEqual([...names(text)].filter(file => file.endsWith(".test.mjs") && !files.includes(file) && !planned.includes(file)), [], "in a design, but there is no such file");
 });

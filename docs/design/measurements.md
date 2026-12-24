@@ -28,10 +28,14 @@ What was measured with JavaScript. The other parts refer to the ids.
 | J13 | loops against the same by hand | 0.50 to 2.40 times. The largest is `location`, a call that changes a field through a loan; `dispatch`, a call through an interface, has 2.01. | `test/cost/run.mjs`; the table is in its README |
 | J14 | the compiler on its own source, against 0.2.0 | check 1.17 times, emission 0.49 times, output 0.85 times | the README of `test/cost` |
 | J15 | the release of a chain of nodes, each with a release of its own | 1,000 and 5,000 nodes are released. 8,000, 10,000, 20,000, 100,000 and 1,000,000 in a new process end with a `RangeError`, and none is released. After six chains of 1,000 in the same process the engine has compiled the functions: 20,000 and 50,000 are released, 100,000 are not. | `test/cost/chain`: `tsonic-js build` there, then `node call.mjs 1000 100000` |
+| J16 | the same with a loop and a list of pending work, written by hand | a call for each node 5 to 14 ns; the loop 17 to 28 ns, and 8 to 17 ns with the other parts released in place; 1,000,000 nodes in 57 ms | with the code, in `test/cost/chain` |
+| J17 | closing a chain of tasks in which each one waits for the next | 10,000 are closed. Of 100,000 the outer 11,384 are closed, then a `RangeError` arrives. | with the code, in `test/cost/chain` |
+| J18 | source maps on Node 22.18.0, 24.24.0 and 26.13.1 | the table in [part 9](lld/09-source-maps.md#5-cost) | with the code, in `test/cost/maps` |
+| J19 | the package built by our compiler and not by 0.2.0 | the build 15.4 s and not 22.6; a check of 645 modules 10.7 to 11.1 s and 8.9 GB allocated, and not 13.1 to 14.0 s and 21.5 GB | `npm run build`, `test/cost/README.md` |
 
 ## 3. Not measured
 
 - Arrays that are kept: `int64` over the full width, rounding of `float32`, the largest memory and the time of the collector.
 - The memory of a large map, whose entries are objects.
-- The release of a long chain with a loop and a list of pending work.
+- The memory of the pending work in a release of a wide value, such as a list of chains.
 - Other engines than that of Node, and other processors.

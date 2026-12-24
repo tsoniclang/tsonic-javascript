@@ -14,7 +14,7 @@ The frame is a generator and not an `async` function, because a task has to be c
 | runtime/sequence.mjs | an async sequence, and `Item` | |
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | |
 | runtime/iterable.mjs | an async iterable as a sequence, and a sequence with converted items as an async iterable | |
-| runtime/worker.mjs, project/launcher | the start of a program, also in a worker | |
+| project/start | the start of a program | |
 
 ## 2. The frame
 
@@ -97,7 +97,7 @@ A result of a library or of a native file arrives as a `Promise` or in a callbac
 
 Without `worker` in `tsonic.json` the program has one thread. An `Atomic` is a field, and a `Mutex` is an object with the value and the mark `held`. Every type can be inside, and a `Shared<Mutex<T>>` is how several owners change one value: a cache, or a list of listeners. A lock never waits, because a guard does not live across an `await`.
 
-With `worker` the program runs in a worker of Node, and values can be posted to other workers that load the same output. What code outside of the program can have is then kept in shared memory, if it fits there: the count of a `Shared`, an `Atomic`, and a `Mutex` with a value of a fixed size. Everything else is as without `worker`. The table of the three ways is in [part 2](02-values.md#9-shared-weak-atomic-and-mutex).
+With `worker` values can be posted to workers that load the same output. The program itself runs on the main thread as without `worker`: `Atomics.wait` works there on every version of Node that is supported, so it can wait for a lock like any other thread. The word of a lock holds `threadId + 1` of its owner, because the main thread has the id 0. What code outside of the program can have is then kept in shared memory, if it fits there: the count of a `Shared`, an `Atomic`, and a `Mutex` with a value of a fixed size. Everything else is as without `worker`. The table of the three ways is in [part 2](02-values.md#9-shared-weak-atomic-and-mutex).
 
 **Posting.** A posted value is copied by the structured clone of the platform. A copy of shared memory is the same memory, so a posted `Mutex<int32>` is one mutex in both workers. A copy of an ordinary object is another object. Two threads would then each have a lock of their own without any message. So an object that code outside can have and that has to stay in its thread is marked with `markAsUncloneable` when it is made (`keepLocal`), and posting it, or anything that contains it, is a `DataCloneError` at that place. The mark is no field, and only output for a worker has it.
 
@@ -105,7 +105,7 @@ What may change its thread is decided by the shared compiler. A task stays on it
 
 ## 11. An entry that waits
 
-`start.mjs` calls `main`. If its signature says `Task<void>`, the module waits for `promiseOf(main, null)`, so its end and its error are those of the module. An error that nobody caught has the message and the place of the failure, and Node ends with the code 1. With `worker` the main thread starts the worker and ends with its code ([part 1](01-output.md#9-files-of-a-build)).
+`start.mjs` calls `main`. If its signature says `Task<void>`, the module waits for `promiseOf(main, null)`, so its end and its error are those of the module. An error that nobody caught has the message and the place of the failure, and Node ends with the code 1. With `worker` the start is the same. The file is in [part 1](01-output.md#9-files-of-a-build).
 
 ## 12. Tests
 

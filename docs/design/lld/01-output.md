@@ -23,12 +23,14 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         operator.ts           operators
         precedence.ts         binding strength
         routine.ts            parameters and body of a function
+        mark.ts               a place in the source file (not written yet)
         rows.ts               rows of one type with lists of them
         run.ts                a list in the pool of one row type
         statement.ts          statements
         tree.ts               one output module
       printer/                the only place that produces text
         code.ts               expressions, statements and functions
+        mapping.ts            the mappings of a source map (not written yet)
         module.ts             imports, items, exports
         names.ts              the final name of each binding
         numbers.ts            numeric literals
@@ -137,14 +139,16 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         tails.ts              lists of releases as statements that several exits share
         text.ts               the operations of a text and of a position
         transfer.ts           moves, copies, loans, stores
+        unwind.ts             the release of a type whose values can own each other (not written yet)
         union.ts              which arm is active, and a value in a wider union
         unknown.ts            the operations of an `Unknown`
         variable.ts           the declarations before an operation or a `try`
         view.ts               interface values
       project/                from modules to files
+        start.ts              the text of `start.mjs` (not written yet)
         emission.ts           the order of the steps, and the result
         files.ts              a generated file
-        launcher.ts           `start.mjs` and `worker.mjs`
+        launcher.ts           goes away with `start.ts`, and so does `runtime/worker.mjs`
         manifest.ts           `manifest.json`
     libraries/                reading npm packages, beside src
       choices.mjs             the types that a class with type parameters is described for
@@ -165,6 +169,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
       links.ts                the steps of the reader as calls of the backend, and the links of native files
       main.ts                 makes the target, runs the command, ends with its code
       manifest.ts             the text of `manifest.json`
+      maps.ts                 the text of a source map (not written yet)
       reader.mjs              npm and Node: packages, the reader, native files
       reader.rules.json       the rules of these functions
       reader.ts               the functions of `reader.mjs`
@@ -268,7 +273,8 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | expression.ts | the union `Expression` |
 | statement.ts | the union `Statement` |
 | routine.ts | `Routine { parameters, body }`, `RoutineForm` with the constants plain and generator |
-| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem { value, waits }` for what runs when the module is loaded: the start of a launcher, and the prototype of a constructor. With `waits` the module waits for the promise that the value gives. |
+| module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem { value }` for what runs when the module is loaded: the prototype of a constructor |
+| mark.ts | `Mark { line, column }`, the place in the source of a statement or an expression ([part 9](09-source-maps.md#2-marks)) |
 | tree.ts | `Tree`: the rows of every type |
 
 **Expressions**
@@ -318,7 +324,7 @@ The exits of `Protect` are types of their own, so an empty one cannot be express
 
 The only code that produces JavaScript text.
 
-    export function printModule(tree: Tree): string
+    export function printModule(tree: Tree): PrintedModule        // the text and its mappings
 
 | File | Owns |
 | --- | --- |
@@ -329,6 +335,7 @@ The only code that produces JavaScript text.
 | numbers.ts | text of numeric literals |
 | strength.ts | where parentheses are needed |
 | code.ts | expressions, statements and functions. They contain each other, so they are one class; everything that does not recurse is in the files above. |
+| mapping.ts | the mappings of a module, from the marks of the tree ([part 9](09-source-maps.md)) |
 | module.ts | imports, items, exports |
 
 **Statements that several blocks share.** A `Tail` is one row of the tree, however many blocks end with it. A binding has one name as long as it is visible, and a `Tail` declares none, so its text depends only on the depth. The first time it is printed like every other statement. The second time at the same depth its text is kept. Each later time this text is joined with the one of the statements after it, up to 64 statements, and appended as one piece. So N exits that release up to N owners need N rows and N texts, and for the output, which grows with the square of N, only pieces of 64 statements are appended.
@@ -371,7 +378,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | mutex-worker.mjs | `createMutexAcross(size, store, value)`, `lockAcross(mutex, load, operation, site, start, end)`, `unlockAcross(guard, store)`: a mutex in shared memory | fault |
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
-| worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
+| release.mjs | `unwind(step, value)`: releases a value whose parts can own values of its type ([part 3](03-loans-and-releases.md#9-deep-structures)) | |
 | bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `dropBytes(list, count)` for the first bytes, `reserveBytes`, `resizeBytes`, and for a library `copyPart(data, start, end)` and `bytesFrom(data)`, and `copyNumbers(data, start, end)` and `bytesOfNumbers(list)` where it has a list of a type parameter. For a native file `plainBytes(data)`, `takeBytes(data)` and `viewOf(data, start, end)`, which copy nothing. | |
 | slice.mjs | `checkPart(count, from, to, …)`, `exchange(data, start, count, first, second, …)`: two elements of a part change places, `joinPart(part, separator)`, `partOf(data)`: the part with all elements | fault |
 | map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, and for a loop `first(map)`, `following(cursor)` | fault |
@@ -505,8 +512,8 @@ A module that uses such a function imports it itself. The module that declares i
 | File | Owns | Excludes |
 | --- | --- | --- |
 | runtime/files.ts | `RuntimeFiles`: the runtime files that the output uses and everything those need | copying them |
-| project/files.ts | `JavaScriptFile`: the path and the text of a generated file | |
-| project/launcher.ts | `start.mjs` and, for workers, `worker.mjs`, as trees. `start.mjs` begins with `#!/usr/bin/env node`, so a package can name it as its command: npm makes the file of `bin` executable, and the first line says what runs it. If the signature of `main` says `Task<void>`, the program is started with `await promiseOf(run(), null);`, so its end and its error are those of the module. If nothing can end the wait of the program, Node ends it with code 13. The main thread ends with the code of the worker. `start.mjs` waits for `launch()`: if it is loaded in a worker, an error of the program is the error of its import. | |
+| project/files.ts | `JavaScriptFile`: the path and the text of a generated file, and its source with the mappings | the text of a map: `command/maps` |
+| project/start.ts | the text of `start.mjs`. It begins with `#!/usr/bin/env node`, so a package can name it as its command: npm makes the file of `bin` executable, and the first line says what runs it. It switches the source maps on, loads the module with `main` and calls it ([part 9](09-source-maps.md#4-who-switches-them-on)). If the signature of `main` says `Task<void>`, the module waits for `promiseOf(main, null)`, so its end and its error are those of the program. If nothing can end the wait, Node ends the program with code 13. | |
 | project/manifest.ts | the data of `manifest.json` | writing it |
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 | emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |

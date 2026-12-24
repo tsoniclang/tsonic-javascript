@@ -12,6 +12,7 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | `target` | which file answers which question of the command | the answers |
 | `settings` | `worker`, `exports` | `output`, which every target has |
 | `describe`, `links` | one call for each word of a step | the form of the answer in JavaScript |
+| `maps` | the text of a source map ([part 9](09-source-maps.md#3-files-of-the-output)) | the mappings |
 | `manifest` | the fields of `manifest.json` and texts in it | what is exported |
 | `reader.mjs` | what only Node can do: `package.json`, the compiler of TypeScript, how the output imports a native file | the calls of the frontend and the backend |
 | `steps.mjs` | the order of the steps, and the comparison of a library with the one that was described | reading types |
@@ -22,7 +23,7 @@ The command line is written in Tsonic in the folder `command` of the repository 
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `worker` | `false` | the output can start threads |
+| `worker` | `false` | values can be posted to other threads ([part 5](05-tasks-and-threads.md#10-threads)) |
 | `exports` | none | functions that JavaScript calls: for each file a list of names. The path is that of the module, so it is `src/greet.ts` also if `src/greet.js.ts` is in force. Only a package without `main` can have it. |
 | `output` | see part 13 | |
 
@@ -45,18 +46,26 @@ The command line is written in Tsonic in the folder `command` of the repository 
 
 ## 6. How the command is built
 
-The program consists of the frontend, `src`, `command` of `tsonic` and `command` of this repository. `commandSources` in `scripts/command-package.mjs` has this list. A name `@folder/name` is a path there.
+The program consists of the frontend, `src`, `command` of `tsonic` and `command` of this repository. `commandSources` in `scripts/command-package.mjs` has this list. A name `@folder/name` is a path there. It is one library with these exports: `main` of `command/main.ts`, and the functions of `index.ts` of the frontend and of `src/index.ts`. So the command and the programming interface are the same modules, and the frontend is in the package once.
 
 | Build | By | Result |
 | --- | --- | --- |
-| the first, a part of `npm run build` | `scripts/first-command.mjs`, with the compiler that was just built. It knows all files, so it has no settings, no patterns and no search. | `dist/command` |
-| by the command itself, a test | `node scripts/command-package.mjs FOLDER` writes the same sources as one package, and `tsonic-js build` builds it | the same bytes as the build after it |
+| the first compiler | the installed release 0.2.0, from the frontend and `src` | a folder in `.temp`. Nothing of it is in the package. |
+| the package, a part of `npm run build` | the first compiler, with `scripts/first-command.mjs`. It knows all files, so it has no settings, no patterns and no search. | `dist/compiler` |
+| by the command itself, a test | `node scripts/command-package.mjs FOLDER` writes the same sources as one package, with the exports in `tsonic.json`, and `tsonic-js build` builds it | the same bytes as `dist/compiler` |
 
-The native files are used in place. So `dist/command` refers to `../../command/reader.mjs` and to `../compiler/platform.mjs`, and `@tsonic/node-js` is a dependency of this package.
+Beside `dist/compiler` the build writes three files with a fixed form:
+
+| File | Contents |
+| --- | --- |
+| `dist/start.mjs` | what `project/start` writes for a program: it switches the source maps on, imports `main` and calls it. `bin` in `package.json` names it. |
+| `dist/index.js`, `index.d.ts` | the functions of the interface under their names, from the modules that `manifest.json` names |
+
+The native files are used in place. So `dist/compiler` refers to `../../command/reader.mjs` and to `./platform.mjs`, and `@tsonic/node-js` is a dependency of this package.
 
 `scripts/project.mjs` is what the scripts need to compile sources that they know: a project from files in memory, the rounds of questions, the rules of functions, and writing the output. A finding ends the script. It gets the functions of the compiler as an input, so it works with any generation of it. It imports nothing from npm, because the compiler has to be built where there are no packages ([rebuild.md](../../rebuild.md)).
 
-`bin` in `package.json` is `dist/command/start.mjs`. The archive for npm has `dist`, `libraries` and the three native files of `command`. The sources and `scripts` are not in it.
+The archive for npm has `dist`, `libraries` and the three native files of `command`. The sources and `scripts` are not in it.
 
 ### The compiler as a project
 
@@ -66,7 +75,7 @@ The compiler as a project selects the functions of `index.ts` of the frontend an
 
 | File | Owns |
 | --- | --- |
-| scripts/build.mjs, target.mjs | building the package with the released compiler: `dist` has the compiled files, the runtime files in `dist/runtime`, and the command in `dist/command`. Only `target.mjs` has the form in which that compiler takes the functions on text. |
+| scripts/build.mjs, target.mjs | building the package with the two builds of [section 6](#6-how-the-command-is-built): `dist` has the compiled files in `dist/compiler`, the runtime files in `dist/runtime` and the files with a fixed form. Only `target.mjs` has the form in which that compiler takes the functions on text. |
 | scripts/command-package.mjs, first-command.mjs | the sources of the command, and its first build ([section 6](#6-how-the-command-is-built)) |
 | scripts/project.mjs | a project of files that a script knows, its check, and writing an output |
 | scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text with their rules, and the files of the frontend that they import as `@folder/name` |

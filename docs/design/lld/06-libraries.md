@@ -37,7 +37,7 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 
 ## 2. Finding
 
-1. A name that Node itself has (`fs`, `node:fs`) is Node's module. Its types come from `@types/node` in the project. If that is missing, the answer says so and names the package.
+1. A name without `node:` that Node itself has, such as `fs`, is Node's module. Its types come from `@types/node` in the project. If that is missing, the answer says so and names the package. A name with `node:`, such as `node:fs`, is never Node's module: it belongs to the library that declares it, which is ours, `@tsonic/node-js`, on every target. Without an installed library that provides it, the answer is that of rule 2.
 2. Any other name is looked up as Node does for an `import`, from the folder of the package that asks: once for the file with the types, and once for the file that Node loads. `exports` can name different types for `import` and `require`, and `typesVersions` other ones for a version of TypeScript. The source that asks is a module, so the types for `import` count. The second file is not run. Its format is that of its ending, else the `type` of its package, else whether it has the syntax of a module.
     If nothing is found, the answer says that no installed package provides the name, and which name a package has to declare for it: the part up to the first `:`, else the name of the package on npm. The text is the same for every name. The reader knows no library in Tsonic, also none of ours, because anybody can provide a name such as `js:globals` ([part 13 of the design of the language](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md), section 6). The handbook says which package to install.
 3. **Identity:** the name, the version, and the place of the package relative to the folder of the application. So two copies of one version are two libraries, and the ids do not contain a path of the computer.
@@ -53,7 +53,7 @@ The reader for npm needs the compiler of TypeScript, so it is a native file. Its
 
 | Steps for | Words |
 | --- | --- |
-| the description | `module`, `item`, `type`, `member`, `refer`, `pass`, `fact`, `writes`, `calls`, `requires`, `thread`, `contains`, `allow`, `omit`, then `call`, `input`, `kind`, `alternative`, `value` and `end` for an omission with inputs, and `found`, `missing` for each name |
+| the description | `module`, `item`, `type`, `member`, `refer`, `pass`, `fact`, `writes`, `calls`, `requires`, `thread`, `allow`, `omit`, then `call`, `input`, `kind`, `alternative`, `value` and `end` for an omission with inputs, and `found`, `missing` for each name |
 | the links | `function`, `static`, `value`, `object`, `field`, `fixed`, and `refuse` |
 
 TypeScript is loaded at the first question and not at the start. A program without a library of npm and without native files does not pay for it.
@@ -73,13 +73,13 @@ An export that the library does not have is not an omission. Neither declared no
 | refers | names in this module for types of another one, for `referTo` |
 | passes | exports that are declared in another module, for `passOn` |
 | facts | one row for each fact: the name of the function of the interface, the id and the inputs, in the order of [part 11](https://github.com/tsoniclang/tsonic/tree/main/spec/current/lld) |
-| absent | the names that a program imports and the package does not have. If the package has no types for the module, as `@types/node` for `node:sys`, each name is left out with that reason. |
+| absent | the names that a program imports and the package does not have. If the package has no types for the module, as `@types/node` for `sys`, each name is left out with that reason. |
 | omitted | what was left out: its id, the id of its class or `null`, its name, what is known about its inputs, its reason. The inputs are `null` for something that is no function. |
 | links | for the backend: one row for each function, and for each class of plain data and its constructor, with the id |
 
 ## 4. Names
 
-- **Home.** A type is declared in the module where the package declares it: the module `node:fs` for `Stats`, a file for a type of a package, `global` for a type without a module. `fs/promises` refers to the same `Stats`.
+- **Home.** A type is declared in the module where the package declares it: the module `fs` for `Stats`, a file for a type of a package, `global` for a type without a module. `fs/promises` refers to the same `Stats`.
 - **Names.** A type inside a namespace is `Outer_Inner`. A type without a name is called after its place: `readFileSync_options` for the input `options` of `readFileSync`, `f_result` for a result. A second one with the same name gets `_2`, in the order of the signatures. A program can import these names too, if something that it imports needs them: `import { readFileSync, readFileSync_options_2 } from "node:fs"`.
 - **An export without a name.** Tsonic has no `import a from "…"`. So what a module exports with `export default` or `export =` gets the first of these names that no other export of the module has:
     1. the name of its declaration: `import { MarkdownIt } from "markdown-it"`, also for `export default function greet()` and `export { greet as default }`. A name with `_` in front is no such name: TypeScript writes `_default` for an expression, and packages use `_instance` for something that nobody imports.
@@ -315,7 +315,7 @@ The constructor of such a class is no function of the library either. The module
 
 **A call.** For each function of a library that an output module uses, the module has one function of its own. It converts the inputs, calls, converts the result, and turns whatever is thrown into an `Error`:
 
-    import { readFileSync } from "node:fs";
+    import { readFileSync } from "fs";
     import { errorFrom, textFrom } from "./runtime/library.mjs";
     function readFileSync_1(path, options) {
         try {
@@ -352,7 +352,13 @@ For `render.ts` the native file is `render.mjs` beside it, or in the place that 
 
 A path or a name has the form of a URL. A native file is loaded when the output is loaded. It must do nothing then that can be noticed, also not through what it imports: it may prepare private data, and it may not print, open or write something, start a thread or register a function. Its author guarantees this ([boundaries](https://github.com/tsoniclang/tsonic/blob/main/spec/current/BOUNDARIES.md)); the compiler does not test it.
 
-**Classes.** The native file exports the class with its name. `Box.constructor` is `new Box(…)`, a method is called on its object, and a static function on the class. An object of a class with the category `handle` is what the file made, and the program only passes it on. A class with the category `value` has its fields in the object. The program reads them there and copies an object with exactly these fields, so the file must not expect the prototype in a value that it gets back.
+**Classes.** The native file exports the class with its name. `Box.constructor` is `new Box(…)`, a method is called on its object, and a static function on the class. An object of a class with the category `handle` is what the file made, and the program only passes it on. A class with the category `value` has its fields in the object. The program reads them there and copies an object with exactly these fields, so the file must not expect the prototype in a value that it gets back. A method of such a class is therefore a static function in the file, which gets the value as its first input:
+
+    export declare class Point implements ImplicitlyCopyable { x: float64; y: float64; constructor(x: float64, y: float64); sum(): float64; }
+
+    export class Point { constructor(x, y) { this.x = x; this.y = y; } static sum(point) { return point.x + point.y; } }
+
+`point.sum()` is `Point.sum(point)` in the output. If the file has only an ordinary method, the class has no such function, and the command ends with `JS_PROVIDER` at the declaration.
 
 **Owners.** An object of a class with the category `owner` is what the file made as well, with one owner in the program. The private fields in the text say what the object contains, and the output never reads them. The rules state `release`:
 

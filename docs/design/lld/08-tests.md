@@ -16,6 +16,8 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
 | scope.test.mjs, release.test.mjs, order.test.mjs | random bodies: what each way out releases, and in which order | |
 | update.test.mjs, keys.test.mjs, copies.test.mjs, inputs.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, also those that an input gets, constants, literals of objects | |
 | programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, replace.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
+| chains.test.mjs (not written yet) | releases of long chains, and of random values whose types can own each other | |
+| source-maps.test.mjs (not written yet) | the mappings, and the lines in the stack of an error | |
 | cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
 | views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records | |
 | elements.test.mjs, values.test.mjs, slices.test.mjs, letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
@@ -118,7 +120,7 @@ The tests of whole programs include these observations in the same files as thei
 
 ## 4. Native runs
 
-Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. A program with `worker` runs in a worker. The versions of Node that are supported are in `engines` of `package.json`.
+Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. The versions of Node that are supported are in `engines` of `package.json`. `scripts/release.mjs` runs what a new user does with each of them: install the archives in an empty folder, `new`, `check`, `build`, run, an error of `check` with its place, and an error at run time with the line of the `.ts` file.
 
 ## 5. Structure
 

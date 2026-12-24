@@ -17,6 +17,8 @@ For JavaScript this means:
 | errors | `throw` with an `Error` |
 | calls | functions; an object is passed by reference |
 
+**Second condition: the tools of the platform build.** The backend writes JavaScript: ordinary ES modules with standard source maps. Everything after that, such as a bundler, a framework or an adapter for a package of npm, belongs to the tools of JavaScript and to those who use them. They can take the output like any other modules, and nothing here is built for one of them.
+
 **Version.** The versions of Node that `engines` in `package.json` names: 22.18.0, 24.24.0 and 26.13.1 are the oldest of each line. The output is the same for all of them.
 
 The language is described in the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/README.md) of the shared compiler. "Part 14 of the specification" is its low-level design with this number, and "part 4" alone is a part of this design. The shared compiler is also called the frontend, in the names of files and in some sentences. Ids such as J9 are rows of the [measurements](measurements.md).
@@ -37,7 +39,7 @@ The language is described in the [specification](https://github.com/tsoniclang/t
 | reading npm packages | `libraries` | descriptions and links | [6](lld/06-libraries.md) |
 | the command line | `command` | | [7](lld/07-command.md) |
 
-The [tests](lld/08-tests.md) are part 8.
+The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-maps.md) part 9.
 
     export function half(a: mut<int32>): int32 {        function half(a, a_key) {
         a = a / 2;                                           const $1 = a[a_key];
@@ -95,6 +97,8 @@ The [tests](lld/08-tests.md) are part 8.
 | **The letters depend on the version of Node.** | `upper` and `lower` correct an older version | `runtime/letters` |
 | **`import()` calls a function with the name `then`.** | an export with this name is refused | `selection/exports` |
 | **A `RegExp` keeps a place inside.** | it is set before each search | `runtime/pattern` |
+| **The native stack ends.** The specification promises that a chain of values of any length is released. | the release of a type that can own another value of its type is a loop with a list of pending work | `emit/unwind`, `runtime/release` |
+| **An error names places of the output.** | each module has a source map, and the start file switches them on | `printer/mapping`, `project/start` |
 
 ## 5. Limits and refusals
 
@@ -129,7 +133,7 @@ An expression has no limit, because a part of it gets a name.
 
 | Limit | Behaviour |
 | --- | --- |
-| the native stack ends at some depth | a `RangeError` of JavaScript. For releases see section 7. |
+| the native stack ends at some depth | a `RangeError` of JavaScript, for calls, for the copy of a long chain, and for closing a chain of tasks in which each one waits for the next. The specification leaves both to the platform. A release does not depend on the stack ([part 3](lld/03-loans-and-releases.md#9-deep-structures)). |
 | a number cannot hold every `int64` | bigint, which is slower |
 | a library does not say whether it keeps or changes a list | lists and bytes are copied in both directions ([part 6](lld/06-libraries.md#5-forms)) |
 
@@ -151,32 +155,21 @@ The other parts describe the finished backend. This table says what exists. `tes
 | command ([21](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md)) | everything | |
 | `ast`, `code` ([22](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/22-ast.md), [23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md)) | everything. Nothing of `ast` reaches a backend. | |
 
-Not built, and not in the specification: source maps. A statement could carry the position it came from.
+Not built yet, and designed:
+
+| | Part |
+| --- | --- |
+| source maps | [9](lld/09-source-maps.md) |
+| the release of long chains in a loop | [3](lld/03-loans-and-releases.md#9-deep-structures) |
+| a main thread that waits for a lock itself | [5](lld/05-tasks-and-threads.md#10-threads) |
+| a method of a class of the category `value` | [6](lld/06-libraries.md#8-native-files) |
+| `insert` and `append` of a list, `replaceAll` of a text, a `switch` in the output | [2](lld/02-values.md#6-lists-and-slices), [4](lld/04-functions.md#8-control-flow) |
+
+The [work](../work.md) has the order. Spread, `export *` and a loop that waits need nothing here, because the core has only operations that are there already.
 
 ## 7. Open decisions
 
-**1. Releases of long chains.** A program can build a chain of any length:
+None. The two that were here are answered:
 
-    class File { @drop end(this: mut<File>): void { count(); } }
-    @reference class Node {
-        file: File;
-        next: Node | null;
-        constructor(next: owned<Node | null>) { this.file = new File(); this.next = move(next); }
-    }
-
-The release of a node releases the next one, by a call. A chain of 5,000 nodes is released. With 8,000 nodes in a new process, and with 100,000 always, the native stack ends: the release gives a `RangeError` of JavaScript, a handler of the program catches it, and none of the nodes is released (J15). The specification does not say what holds.
-
-| | The language promises every length | The language does not promise it |
-| --- | --- | --- |
-| release of a type that contains itself | a loop with a list of pending work, not measured here | calls; a long chain ends with this error, after which nothing of it is released |
-| what a programmer has to do | nothing | release long chains in a loop of their own |
-
-Recommendation: promise it. The decision holds for every target. Until then nothing is built that excludes one of the two.
-
-**2. `node:` and `js:` outside of JavaScript.** Parts 13, 16 and 21 of the specification plan these libraries for every target:
-
-    import { readFileSync } from "node:fs";
-
-Here they are the platform itself, so nothing depends on the answer. The question is in the design of the other targets, which would have to rebuild them. If they are left out there, a program for several targets has one small file for each: `files.js.ts` with `node:fs`, and one for each other platform.
-
-Recommendation: leave them out there, as "native first" says.
+1. A chain of any length is released, on every target. [Part 3, section 9](lld/03-loans-and-releases.md#9-deep-structures) has the form.
+2. A name with `node:` is always our library `@tsonic/node-js`, on every target, and never the module of Node itself. The name without it, `fs`, is the module of Node, and only this target has it ([part 6](lld/06-libraries.md#2-finding)).

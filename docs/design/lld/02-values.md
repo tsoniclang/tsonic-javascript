@@ -132,6 +132,8 @@ Measured with Node 26.13.1, each case in a process of its own and the middle one
 | `pop()` | `x.pop() ?? null`, for an `Unknown` `foundUnknown(x.pop(), tag)` | `popByte(x)` |
 | `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
 | `exchange(i, j)` | `exchange(x, 0, x.length, i, j, …)`, as for an array and a slice | `exchange(x.data, 0, x.count, i, j, …)` |
+| `insert(i, v)` | a test that calls `bounds` if `i` is greater than the count, then `x.splice(i, 0, v)`. If the test fails, `v` is released. | the same test, then `insertByte(x, i, v)` |
+| `append(part)` | `appendAll(x, part.data, part.start, part.count, copy)`: one `push` for each element, with its copy. For a list that is given away, `copy` is `null`. | `appendBytes(x, part.data, part.start, part.count)`, with `set` |
 | `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |
 | `reserve(n)` | nothing, because JavaScript has no such operation. `n` is still computed. | `reserveBytes(x, n)` |
 | `resize(n, v)` | `resizeList(x, n, v, copy, release)` | `resizeBytes(x, n, v)` |
@@ -186,6 +188,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 | `byteCount`, `characterCount`, `compare`, `trim` | `countBytes(x)`, `countCharacters(x)`, `compareText(x, y)`, `trimText(x)` |
 | `upper`, `lower` | `upperText(x)`, `lowerText(x)` |
 | `split(y)` | `x.split(y)` if `y` is a constant that is not empty, else `splitText(x, y, …)` |
+| `replaceAll(y, z)` | `x.replaceAll(y, z)` if `y` is a constant that is not empty and `z` a constant without `$`, else `replaceText(x, y, z, …)`. It fails for an empty `y` as `split` does, and gives `z` as the result of a function, because `$` has a meaning in a text there. |
 | `join` of a list | `x.join(y)` |
 | `toBytes`, `fromBytes` | `encodeText(x)`, `decodeText(b.data, 0, b.count)` |
 | `start`, `end`, `find`, `findLast` | `startOf(x)`, `endOf(x)`, `findText(x, y, 0)`, `findLast(x, y)` |
