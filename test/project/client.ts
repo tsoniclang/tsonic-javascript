@@ -248,7 +248,7 @@ export function doubles(draft: mut<Draft>, node: uint32, slot: uint32, type: uin
 // Replaces what the loan in the slot refers to.
 export function replaces(draft: mut<Draft>, node: uint32, slot: uint32, type: uint32, value: uint32): void {
     const target = place(draft, slot, type, true);
-    add(draft, node, new Write(target, slotAt(value)));
+    add(draft, node, new Write(target, slotAt(value), null));
 }
 export function reads(draft: mut<Draft>, node: uint32, result: uint32, constant: uint32, type: uint32): void {
     const steps = draft.code.pool.run(new IdList<Step>());

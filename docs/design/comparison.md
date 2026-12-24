@@ -176,7 +176,6 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Calling a name that is no function | The name has to change. The type arguments follow from it. | case `syntax/names:call-of-name-3` of the frontend |
 | The message of an error | A text says what is wrong. The name of the fault is in the field `category` of the output. | the group `faults`; the translation of a case knows both |
 | A value of an open type that can be copied | It has no release, so nothing has to be finished. | not in the corpus |
-| A test of a union ends the duty to finish | On a path on which the value can still be there, somebody has to finish it. | cases `ownership/idle-owners:one-side-of-and` and `ownership/known-arms:with-a-second-condition` of the frontend |
 | A value that has to be finished and is overwritten with `null` | A value is lost once. A second finding at the end of the block names a place where nothing is left. | case `ownership/known-arms:local-that-has-a-value-on-one-path` of the frontend |
 | Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish-edges:generic-first-1` of the frontend |
 | If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/order:width-from-constant-2` of the frontend |

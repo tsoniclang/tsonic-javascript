@@ -169,7 +169,7 @@ export function lends(draft: mut<Draft>, result: uint32, source: uint32, mode: u
     add(draft, new Borrow(slotAt(result), placeAt(source), passing(mode), view));
 }
 export function writes(draft: mut<Draft>, destination: uint32, value: uint32): void {
-    add(draft, new Write(placeAt(destination), slotAt(value)));
+    add(draft, new Write(placeAt(destination), slotAt(value), null));
 }
 export function pins(draft: mut<Draft>, result: uint32, source: uint32): void { add(draft, new Pin(slotAt(result), placeAt(source))); }
 export function unpins(draft: mut<Draft>, pin: uint32): void { add(draft, new Unpin(slotAt(pin))); }
@@ -348,7 +348,7 @@ export function widens(draft: mut<Draft>, result: uint32, from: uint32, to: uint
     add(draft, new Widen(slotAt(result), typeAt(from), typeAt(to), value));
 }
 export function writesConstant(draft: mut<Draft>, destination: uint32, value: uint32): void {
-    add(draft, new Write(placeAt(destination), new Id<Constant>(value)));
+    add(draft, new Write(placeAt(destination), new Id<Constant>(value), null));
 }
 export function callsMember(draft: mut<Draft>, result: uint32, member: uint32): void { calls(draft, result, new SlotTarget(member)); }
 

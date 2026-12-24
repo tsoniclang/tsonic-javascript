@@ -175,7 +175,7 @@ export class Scopes {
             next = this.exits.after(id);
             const exit = this.source.code.facts.exits.at(id);
             if (!exit.scope.same(scope) || !exit.edge.way.same(wayCompleted)) continue;
-            const list: uint32 = this.numbers.at(id) === null ? this.source.releases.of(exit.releases) : 0;
+            const list: uint32 = this.numbers.placed(id) ? this.source.releases.of(exit.releases) : 0;
             this.finish(frame, last, list);
             return;
         }
@@ -201,13 +201,9 @@ export class Scopes {
             const id: ExitId = next;
             next = this.exits.after(id);
             const exit = this.source.code.facts.exits.at(id);
-            if (!exit.edge.way.same(wayLeft) || failure(this.source.code, exit.edge) || this.numbers.at(id) !== null) continue;
+            if (!exit.edge.way.same(wayLeft) || failure(this.source.code, exit.edge) || !this.numbers.placed(id)) continue;
             const own = this.source.releases.of(exit.releases);
             if (own !== 0) lists.append(own);
-            // The `try` of the scope releases nothing any more.
-            const place = this.places.at(exit.scope.position);
-            const nothing = this.numbers.empty(id);
-            if (place !== 0 && nothing !== null) this.set(frame, place - 1, nothing);
         }
         if (throws) this.on(frame, operation, wayReleased);
         this.handlers.inPlace(frame, this.flags, lists);
