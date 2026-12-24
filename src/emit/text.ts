@@ -15,9 +15,9 @@ import type { TypeId } from "@types/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { formString, NumberShape, SliceShape, wide } from "../layout/shape.js";
 import { type RuntimeFunction, runtimeAfterText, runtimeCodeAt, runtimeCompareText, runtimeCountBytes, runtimeCountCharacters,
-    runtimeDecodeText, runtimeEncodeText, runtimeEndOf, runtimeFindLast, runtimeFindText, runtimeJoinPart, runtimeNextPlace, runtimePlaceAt, runtimePlaceIn,
+    runtimeDecodeText, runtimeEncodeText, runtimeEndOf, runtimeFindLast, runtimeFindText, runtimeJoinPart, runtimeLowerText, runtimeNextPlace, runtimePlaceAt, runtimePlaceIn,
     runtimePreviousPlace, runtimeReadDouble, runtimeReadInteger, runtimeReadSingle, runtimeReadWide, runtimeShowDouble, runtimeShowSingle,
-    runtimeSliceText, runtimeSplitText, runtimeStartOf, runtimeTextOfCode, runtimeTrimText } from "../runtime/catalog.js";
+    runtimeSliceText, runtimeSplitText, runtimeStartOf, runtimeTextOfCode, runtimeTrimText, runtimeUpperText } from "../runtime/catalog.js";
 import { Choice, type Expression } from "../tree/expression.js";
 import { TextLiteral } from "../tree/literal.js";
 import { operatorAdd, operatorEqual, operatorGreater } from "../tree/operator.js";
@@ -38,8 +38,6 @@ function sameMethod(operation: BuiltIn): string | null {
     if (operation.same(builtContains)) return "includes";
     if (operation.same(builtStartsWith)) return "startsWith";
     if (operation.same(builtEndsWith)) return "endsWith";
-    if (operation.same(builtUpper)) return "toUpperCase";
-    if (operation.same(builtLower)) return "toLowerCase";
     return operation.same(builtCodeAt) ? "codePointAt" : null;
 }
 
@@ -50,6 +48,8 @@ function sameFunction(operation: BuiltIn): RuntimeFunction | null {
     if (operation.same(builtCompare)) return runtimeCompareText;
     if (operation.same(builtFromBytes)) return runtimeDecodeText;
     if (operation.same(builtTrim)) return runtimeTrimText;
+    if (operation.same(builtUpper)) return runtimeUpperText;
+    if (operation.same(builtLower)) return runtimeLowerText;
     if (operation.same(builtToBytes)) return runtimeEncodeText;
     if (operation.same(builtStart)) return runtimeStartOf;
     if (operation.same(builtEnd)) return runtimeEndOf;
