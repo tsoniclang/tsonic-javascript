@@ -14,7 +14,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
 | project.test.mjs, with `project/` | selection, links, manifest and messages, for programs built by hand | |
 | body.test.mjs, number.test.mjs, layout.test.mjs, callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls | |
 | scope.test.mjs, release.test.mjs, order.test.mjs | random bodies: what each way out releases, and in which order | |
-| update.test.mjs, keys.test.mjs, copies.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, constants, literals of objects | |
+| update.test.mjs, keys.test.mjs, copies.test.mjs, inputs.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, also those that an input gets, constants, literals of objects | |
 | programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, replace.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
 | cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
 | views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records | |
