@@ -144,6 +144,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | `new Map()`, `new Set()` | the same |
 | `m.count` | `m.size` |
 | `m.has(k)` | `m.has(k)`. The `Find` gives the truth value, and the question whether it found something is this value. |
+| `m.get(k)` as a loan | `m.get(k)`: the entry, or `undefined`. The question whether it found something is this value, and it is only asked in a condition. Then `.value`, or `null`. |
 | `m[k]` | `entry(m, k, …)`, which fails if there is none, and then `.value`. The entry is what the slot of the `Find` holds. |
 | `m.get(k)` | `get(m, k) ?? null`, then a copy if the type of the result needs one |
 | `m.set(k, v)` | `put(m, k, v, release)`. `release` is `null` if a value needs none. |
