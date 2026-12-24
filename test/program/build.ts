@@ -197,7 +197,7 @@ export function shape(builder: mut<Builder>): uint32 {
         const field = builder.rows.fields.at(builder.fields.at(position));
         names.append(field.name, field.type);
     }
-    const type = builder.types.record(names, reports, new Span(new ModuleKey("app", "main"), 0, 0));
+    const type = builder.types.record(names, reports, new Span(new ModuleKey("app", "main", 0), 0, 0));
     if (type === null) throw new Error("Too many fields");
     const fields = builder.rows.pool.run(builder.fields);
     builder.fields.clear();
