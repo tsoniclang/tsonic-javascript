@@ -248,7 +248,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | module constants and their values | `moduleConstants`, `constants` | `emit/constant`, `selection/links` |
 | what an export needs | `Reach` | `project/emission` |
 | what the caller can select | `main`, `entries` | `selection/exports` |
-| places in the source | `site` | `selection/diagnostic`, `emit/source` |
+| places in the source | `siteOf`, `site` | wherever a program is refused, `emit/source` |
 
 ## 4. Tree
 
@@ -406,7 +406,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | File | Owns | Excludes |
 | --- | --- | --- |
 | selection/options.ts | what the caller selects, one choice after the other: exports, links, main thread or worker | whether the selection is valid |
-| selection/diagnostic.ts | `JavaScriptDiagnostic`, the codes, the place in the source | |
+| selection/diagnostic.ts | the codes, and `InternalError`. The form of a refusal and its place are `Refusal` and `siteOf` of the shared compiler ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#13-a-refusal-of-a-target)). | |
 | selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
 | selection/entries.ts | whether the types of an exported function can be used from outside; code JS_ENTRY | which functions are exported |
 | selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
@@ -520,7 +520,7 @@ A module that uses such a function imports it itself. The module that declares i
 
 Every step before `emit` is finished for the whole program first. If one of them finds an error, nothing is emitted.
 
-**Result.** `JavaScriptEmission { project, diagnostic, internal }`, where the project or the diagnostic is null. `internal { diagnostic, cause }` is there for a mistake in this repository. The caller adds the text of `cause`, because Tsonic 0.2.0 cannot read it. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only. `JavaScriptDiagnostic { code, message, site }` has as its `site` the package, the name of the module and the offset there, or null if the options are the cause.
+**Result.** `JavaScriptEmission { project, diagnostic, internal }`, where the project or the diagnostic is null. `internal { diagnostic, cause }` is there for a mistake in this repository. The caller adds the text of `cause`, because Tsonic 0.2.0 cannot read it. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only. `Refusal { code, message, site }` of the shared compiler has as its `site` the package, the name of the module and the offset there, or null if the options are the cause.
 
 The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. `Cell` no longer exists. What a caller passes for each is in [part 3](03-loans-and-releases.md#a-caller-outside-of-the-program). A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
 

@@ -4,11 +4,12 @@ import { TextIndex } from "@base/text-index";
 import type { InstanceId } from "@core/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { Entry } from "@program/boundary";
+import { Refusal, siteOf } from "@program/refusal";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
-import { codeName, codeRoot, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
+import { codeName, codeRoot } from "./diagnostic.js";
 import { type ExportChoice, ExportName, type JavaScriptOptions } from "./options.js";
 
 // The names that each module exports.
@@ -41,30 +42,30 @@ export class Publications {
         this.names = new ExportedNames();
     }
 
-    add(this: mut<Publications>, program: Program, row: Entry): JavaScriptDiagnostic | null {
+    add(this: mut<Publications>, program: Program, row: Entry): Refusal | null {
         const origin = program.rows.instances.at(row.instance).origin;
         if (callable(row.name)) {
-            return new JavaScriptDiagnostic(codeName, "Export then under a different name for safe dynamic import", siteOf(program, origin));
+            return new Refusal(codeName, "Export then under a different name for safe dynamic import", siteOf(program, origin));
         }
         if (!this.names.take(row.root, row.name)) {
-            return new JavaScriptDiagnostic(codeName, concat("Several selected entries export ", row.name), siteOf(program, origin));
+            return new Refusal(codeName, concat("Several selected entries export ", row.name), siteOf(program, origin));
         }
         appendRow(this.rows, row);
         return null;
     }
 }
 
-function refuse(message: string): JavaScriptDiagnostic { return new JavaScriptDiagnostic(codeRoot, message, null); }
+function refuse(message: string): Refusal { return new Refusal(codeRoot, message, null); }
 
 // The only function that the root exports under this name.
-function named(program: Program, choice: ExportName): Entry | JavaScriptDiagnostic {
+function named(program: Program, choice: ExportName): Entry | Refusal {
     if (choice.root.position >= program.rows.modules.count()) return refuse("Selected module is not a library root");
     let found: InstanceId | null = null;
     for (let position: uint32 = 0; position < program.rows.entries.count(); position += 1) {
         const entry = program.rows.entries.at(new Id<Entry>(position));
         if (!entry.root.same(choice.root) || entry.name !== choice.name) continue;
         if (found !== null && !found.same(entry.instance)) {
-            return new JavaScriptDiagnostic(codeName, concat("Several concrete entries for export ", choice.name), null);
+            return new Refusal(codeName, concat("Several concrete entries for export ", choice.name), null);
         }
         found = entry.instance;
     }
@@ -73,14 +74,14 @@ function named(program: Program, choice: ExportName): Entry | JavaScriptDiagnost
     return refuse(concat(concat("Missing concrete function export ", choice.name), concat(" in ", module)));
 }
 
-function choose(program: Program, choice: ExportChoice): Entry | JavaScriptDiagnostic {
+function choose(program: Program, choice: ExportChoice): Entry | Refusal {
     if (is<ExportName>(choice)) return named(program, choice);
     if (choice.position >= program.rows.entries.count()) return refuse("Entry belongs to another checked program");
     return program.rows.entries.at(choice);
 }
 
 // The functions that the caller can use: `main` of an application, or what was selected from the roots of a library.
-export function selectExports(program: Program, options: JavaScriptOptions): Publications | JavaScriptDiagnostic {
+export function selectExports(program: Program, options: JavaScriptOptions): Publications | Refusal {
     let result = new Publications();
     const count = rowCount(options.exports);
     const main = program.main;
@@ -94,7 +95,7 @@ export function selectExports(program: Program, options: JavaScriptOptions): Pub
     if (count === 0) return refuse("Select concrete exported library entries");
     for (let position: uint32 = 0; position < count; position += 1) {
         const row = choose(program, rowAt(options.exports, position));
-        if (is<JavaScriptDiagnostic>(row)) return row;
+        if (is<Refusal>(row)) return row;
         const refused = result.add(program, row);
         if (refused !== null) return refused;
     }

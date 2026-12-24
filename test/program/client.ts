@@ -4,6 +4,7 @@ import type { InstanceKey } from "@core/key";
 import { hidden, resource } from "@core/layout";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { Entry, Site } from "@program/boundary";
+import { Refusal } from "@program/refusal";
 import { Program, ProgramRows } from "@program/program";
 import { Lines } from "@source/position";
 import type { ModuleKey } from "@source/project";
@@ -17,7 +18,7 @@ import { Layout } from "../../src/layout/layout.js";
 import { concat, decimal } from "../../src/platform/format.js";
 import { printModule } from "../../src/printer/module.js";
 import { SuppliedLinks } from "../../src/selection/library.js";
-import { InternalError, JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
+import { InternalError } from "../../src/selection/diagnostic.js";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
 import { connect } from "./links.js";
@@ -59,7 +60,7 @@ function copied(kind: Kind): boolean {
 export class Output {
     files: List<JavaScriptFile>;
     runtime: RuntimeFiles;
-    diagnostic: JavaScriptDiagnostic | null;
+    diagnostic: Refusal | null;
     // The tests read its text.
     internal: InternalError | null;
 
@@ -83,7 +84,7 @@ export function print(builder: owned<Builder>): Output {
     let output = new Output();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
         const tree = emitModule(whole, layout, links, file, output.runtime);
-        if (is<JavaScriptDiagnostic>(tree)) {
+        if (is<Refusal>(tree)) {
             output.diagnostic = tree;
             return move(output);
         }

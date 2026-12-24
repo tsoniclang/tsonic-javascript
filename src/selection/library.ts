@@ -5,6 +5,7 @@ import type { ExternalId, ExternalKey } from "@core/key";
 import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import type { External } from "@program/boundary";
+import { Refusal, siteOf } from "@program/refusal";
 import type { Program } from "@program/program";
 import { Supply } from "@program/supply";
 import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
@@ -12,7 +13,7 @@ import { concat } from "../platform/format.js";
 import { replaceable, type Shapes } from "../layout/shape.js";
 import type { FloatLiteral, Keyword, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Conversion, Conversions, unknown } from "./conversion.js";
-import { codeProvider, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
+import { codeProvider } from "./diagnostic.js";
 import { NativeValues } from "./native.js";
 
 // How a function without a body is called.
@@ -320,7 +321,7 @@ function lendsTask(program: Program, external: External, native: NativeValues): 
 
 // The link of every function without a body that is used. `origins` has the first use of each.
 export function selectLinks(program: Program, shapes: Shapes, used: IdList<ExternalKey>, origins: List<Origin>,
-    supplied: SuppliedLinks): FunctionLinks | JavaScriptDiagnostic {
+    supplied: SuppliedLinks): FunctionLinks | Refusal {
     let ids = createList<string>();
     for (let position: uint32 = 0; position < rowCount(supplied.functions); position += 1) appendRow(ids, rowAt(supplied.functions, position).id);
     const supply = new Supply(program, used, ids);
@@ -339,7 +340,7 @@ export function selectLinks(program: Program, shapes: Shapes, used: IdList<Exter
             else if (link.form.native && lendsTask(program, external, links.native)) problem = " gets a task that it does not own";
         }
         if (problem === null) continue;
-        return new JavaScriptDiagnostic(codeProvider, concat(external.name, problem), siteOf(program, rowAt(origins, position)));
+        return new Refusal(codeProvider, concat(external.name, problem), siteOf(program, rowAt(origins, position)));
     }
     return move(links);
 }

@@ -39,16 +39,16 @@ export interface JavaScriptProject {
     readonly exports: readonly JavaScriptExport[];
     readonly bindings: readonly JavaScriptBinding[];
 }
-export interface JavaScriptDiagnostic {
+export interface Refusal {
     readonly code: TargetCode;
     readonly message: string;
     readonly site: { readonly instance: string; readonly source: string; readonly start: number } | null;
 }
 // A mistake in this repository. The diagnostic says what was written.
-export interface InternalError { readonly diagnostic: JavaScriptDiagnostic; readonly cause: Error }
+export interface InternalError { readonly diagnostic: Refusal; readonly cause: Error }
 export type JavaScriptEmission =
     | { readonly project: JavaScriptProject; readonly diagnostic: null; readonly internal: null }
-    | { readonly project: null; readonly diagnostic: JavaScriptDiagnostic; readonly internal: InternalError | null };
+    | { readonly project: null; readonly diagnostic: Refusal; readonly internal: InternalError | null };
 
 export function createOptions(worker: boolean): JavaScriptOptions;
 export function selectName(options: JavaScriptOptions, root: number, name: string): void;

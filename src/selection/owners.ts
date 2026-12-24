@@ -1,15 +1,16 @@
 import { Id } from "@base/id";
 import type { uint32 } from "@platform/core";
 import type { Program } from "@program/program";
+import { Refusal, siteOf } from "@program/refusal";
 import { categoryOwner } from "@source/facts";
 import type { TypeRow } from "@types/type-rows";
 import { concat } from "../platform/format.js";
 import type { Layout } from "../layout/layout.js";
-import { codeProvider, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
+import { codeProvider } from "./diagnostic.js";
 
 // The first class of a library that asks for something that JavaScript does not have. An object of a library has no release
 // and no copy that knows the types of the program.
-export function checkOwners(program: Program, layout: Layout): JavaScriptDiagnostic | null {
+export function checkOwners(program: Program, layout: Layout): Refusal | null {
     for (let position: uint32 = 0; position < program.types.count(); position += 1) {
         const type = new Id<TypeRow>(position);
         if (!layout.shapes.closed(type)) continue;
@@ -20,7 +21,7 @@ export function checkOwners(program: Program, layout: Layout): JavaScriptDiagnos
         let problem: string | null = null;
         if (layout.releasing.has(type)) problem = " holds a value with a release, and JavaScript does not release what a library holds";
         else if (program.copies(type)) problem = " cannot be Copyable, because JavaScript does not copy an object of a library";
-        if (problem !== null) return new JavaScriptDiagnostic(codeProvider, concat(row.name, problem), siteOf(program, row.origin));
+        if (problem !== null) return new Refusal(codeProvider, concat(row.name, problem), siteOf(program, row.origin));
     }
     return null;
 }

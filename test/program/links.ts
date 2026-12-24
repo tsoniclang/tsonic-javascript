@@ -2,11 +2,11 @@ import { Id } from "@base/id";
 import type { InstanceKey } from "@core/key";
 import { appendRow, createList } from "@platform/list";
 import { Entry } from "@program/boundary";
+import { Refusal } from "@program/refusal";
 import type { Program } from "@program/program";
 import { is, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { Shapes } from "../../src/layout/shape.js";
-import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
 import { ExportedNames } from "../../src/selection/exports.js";
 import { selectLinks, type SuppliedLinks } from "../../src/selection/library.js";
 import { Links } from "../../src/selection/links.js";
@@ -24,7 +24,7 @@ export function connect(program: Program, supplied: SuppliedLinks): Links {
     }
     const reach = new Reach(program, publications);
     const functions = selectLinks(program, new Shapes(program), reach.externals, reach.origins, supplied);
-    if (is<JavaScriptDiagnostic>(functions)) throw new Error(functions.message);
+    if (is<Refusal>(functions)) throw new Error(functions.message);
     const modules = new OutputModules(program, publications, reach);
     return new Links(program, publications, reach, move(modules), move(functions));
 }

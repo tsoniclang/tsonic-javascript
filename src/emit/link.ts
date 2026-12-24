@@ -8,6 +8,7 @@ import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { PatternText } from "@patterns/pattern";
 import type { Module } from "@program/boundary";
+import { Refusal, siteOf } from "@program/refusal";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId, TypeRow } from "@types/type-rows";
@@ -15,7 +16,7 @@ import { type borrow, Error, type ImplicitlyCopyable, type mut, type uint32 } fr
 import { concat } from "../platform/format.js";
 import type { RuntimeFile, RuntimeFunction } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
-import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
+import { codeLimit } from "../selection/diagnostic.js";
 import { accessNamed, type LibraryExport } from "../selection/library.js";
 import { constantName, ImportLink, type Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
@@ -202,11 +203,11 @@ export class Link {
         this.problemAt = this.work.origin;
     }
 
-    refusal(program: Program): JavaScriptDiagnostic | null {
+    refusal(program: Program): Refusal | null {
         const message = this.problem;
         const origin = this.problemAt;
         if (message === null) return null;
-        return new JavaScriptDiagnostic(codeLimit, message, origin === null ? null : siteOf(program, origin));
+        return new Refusal(codeLimit, message, origin === null ? null : siteOf(program, origin));
     }
 
     private use(this: mut<Link>, name: string, link: ImportLink | null): Id<Binding> {
