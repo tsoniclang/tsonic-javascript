@@ -257,7 +257,7 @@ export function closure(builder: mut<Builder>, draft: owned<Draft>, result: uint
     const form = bodyForm(draft.form);
     const header = signature(builder, draft, type, mode);
     const position = builder.rows.closures.count();
-    builder.rows.closures.append(new Closure(origin(), form, header, finish(move(draft), result)));
+    builder.rows.closures.append(new Closure(new Id<InstanceKey>(0), origin(), form, header, finish(move(draft), result)));
     return position;
 }
 
