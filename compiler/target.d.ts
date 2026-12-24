@@ -14,6 +14,7 @@ export interface ExternalSite {
     readonly start: number;
     readonly name: string;
     readonly method: boolean;
+    readonly plain: boolean;
     readonly locations: boolean;
     readonly arity: number;
 }

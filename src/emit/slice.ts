@@ -1,7 +1,7 @@
 import { IdList } from "@base/id-list";
 import type { OperationId } from "@core/operation";
 import type { TypeId } from "@types/type-rows";
-import { type ImplicitlyCopyable, is, type mut } from "@platform/core";
+import { type ImplicitlyCopyable, is, move, type mut } from "@platform/core";
 import { ArrayShape, ListShape, SliceShape } from "../layout/shape.js";
 import { runtimeCheckPart, runtimeExchange } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
@@ -64,6 +64,16 @@ export class Whole implements ImplicitlyCopyable {
         inputs.append(second);
         frame.locate(inputs, site);
         return frame.link.invoke(runtimeExchange, inputs);
+    }
+
+    // A list and all elements, as a function takes them that puts them behind the last one.
+    behind(frame: mut<Frame>, list: ExpressionId): IdList<Expression> {
+        let inputs = new IdList<Expression>();
+        inputs.append(list);
+        inputs.append(this.data);
+        inputs.append(this.start ?? integer(frame.link.tree, 0));
+        inputs.append(this.count);
+        return move(inputs);
     }
 
     // The first elements.

@@ -1,7 +1,7 @@
 import type { TypeId } from "@types/type-rows";
 import type { mut } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { wayAcross, wayLocal } from "../layout/thread.js";
+import { wayAcross, wayLocal } from "../layout/counts.js";
 import { type RuntimeFunction, runtimeKeepLocal, runtimeLeave, runtimeLeaveAcross, runtimeRetain, runtimeRetainAcross, runtimeShare,
     runtimeShareAcross, runtimeUpgrade, runtimeUpgradeAcross } from "../runtime/catalog.js";
 import { type ExpressionId, invoke1, reference } from "./expression.js";

@@ -75,7 +75,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         memory.ts             the size of a type in shared memory
         place.ts              steps and types of a place
         shape.ts              the form of each closed type
-        thread.ts             how the owners of a `Shared` are counted
+        counts.ts             how the owners of a `Shared` are counted
         union.ts              the tag of each arm
         view.ts               the names in an interface value
       selection/              what is emitted, into which file, under which name

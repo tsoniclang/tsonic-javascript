@@ -10,7 +10,7 @@ import { FixedTypes } from "./fixed.js";
 import { Loans } from "./loan.js";
 import { SharedMemory } from "./memory.js";
 import { ResourceShape, Shapes } from "./shape.js";
-import { Threads } from "./thread.js";
+import { Threads } from "./counts.js";
 import { Tags } from "./union.js";
 import { Views } from "./view.js";
 

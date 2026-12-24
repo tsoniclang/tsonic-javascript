@@ -4,7 +4,7 @@ import type { TypeId } from "@types/type-rows";
 import { Error, is, type mut } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { formBoolean, NumberShape, ResourceShape } from "../layout/shape.js";
-import { wayAcross, wayLocal } from "../layout/thread.js";
+import { wayAcross, wayLocal } from "../layout/counts.js";
 import { type RuntimeFunction, runtimeCreateAtomic, runtimeCreateMutex, runtimeCreateMutexAcross, runtimeKeepLocal, runtimeLock, runtimeLockAcross,
     runtimeUnlock, runtimeUnlockAcross } from "../runtime/catalog.js";
 import { Assign, type Expression, FieldValue } from "../tree/expression.js";

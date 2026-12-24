@@ -92,7 +92,7 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 | **No integers of a fixed width.** `a + b` of two `int32` can leave the range. | the wrapping of the type, or a test if the operation can fail | `emit/number` |
 | **No reference to a variable.** | a variable whose place is lent for a new value is an array with one element | `layout/loan`, `emit/storage` |
 | **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/closing` |
-| **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/thread`, `layout/memory`, `emit/memory` |
+| **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/memory`, `emit/memory` |
 | **A text can contain half of a surrogate pair.** | it is refused where it comes in | `runtime/library` |
 | **The letters depend on the version of Node.** | `upper` and `lower` correct an older version | `runtime/letters` |
 | **`import()` calls a function with the name `then`.** | an export with this name is refused | `selection/exports` |
@@ -155,14 +155,7 @@ The other parts describe the finished backend. This table says what exists. `tes
 | command ([21](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md)) | everything | |
 | `ast`, `code` ([22](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/22-ast.md), [23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md)) | everything. Nothing of `ast` reaches a backend. | |
 
-Not built yet, and designed:
-
-| | Part |
-| --- | --- |
-| a method of a class of the category `value` | [6](lld/06-libraries.md#8-native-files) |
-| `insert` and `append` of a list, `replaceAll` of a text, a `switch` in the output | [2](lld/02-values.md#6-lists-and-slices), [4](lld/04-functions.md#8-control-flow) |
-
-The [work](../work.md) has the order. Spread, `export *` and a loop that waits need nothing here, because the core has only operations that are there already.
+`export *`, the spread of a record and a loop that waits need nothing here, because the core has only operations that are there already. What is left to do is on the page [work](../work.md).
 
 ## 7. Open decisions
 

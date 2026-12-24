@@ -257,6 +257,12 @@ function shapeOf(program: Program, type: TypeId): Shape | null {
     return category === null || category.same(categoryValue) ? new ObjectShape(layout.fields, layout.form) : new HandleShape();
 }
 
+// Whether a value of the type is an object with fields that the program reads itself.
+export function plain(program: Program, type: TypeId): boolean {
+    const shape = shapeOf(program, type);
+    return shape !== null && is<ObjectShape>(shape);
+}
+
 // The JavaScript form of each closed type of a program.
 export class Shapes {
     private rows: List<Shape | null>;

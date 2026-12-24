@@ -187,7 +187,7 @@ An object with a constructor is the ordinary form of JavaScript, and Node recogn
 - If the result is nested and neither block has a statement, the values become `test ? a : b`, `test && b` or `test || b`.
 - Otherwise the open expressions get their names, then comes an `if`. A nested result gets a `let` before it, and each block ends with an assignment.
 
-**A `switch` of the output.** A `switch` of the language is a chain of `Choose` in the core. If at least four tests in a row compare the same local with different constants (numbers or texts), and nothing stands between them, the output is a `switch` of JavaScript with a block for each case. From this number on an engine can jump. Fewer tests stay `if … else if`. `emit/control` finds the chain; the depth of the output does not grow with the number of cases. A `break` out of a loop around it names the label of the loop then, because a `break` alone would leave the `switch`. A case that does not leave ends with a `break`.
+**A `switch` of the language** is a chain of `Choose` in the core, and the output is `if … else if`. V8 makes the same jump of such a chain as of a `switch` of JavaScript: with 4, 8, 16 and 64 numbers, tags or texts both take the same time (J20). So the output has no `switch`.
 
 **Loops.** `Loop` is a `for (;;)`.
 

@@ -9,19 +9,13 @@ After these slices the backend is complete. Each one is a commit of its own, wit
 | | Contents | Files | Tests | Size | Needs |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `node:` is always our library ([part 6](design/lld/06-libraries.md#2-finding)) | `libraries/find.mjs`, `scripts/first-command.mjs`, README | `npm`, `libraries`, `node-types`, `describe`, `library-links` | 10 | the libraries of `@tsonic/node-js` |
-| 3 | a method of a class of the category `value` in a native file ([part 6](design/lld/06-libraries.md#8-native-files)). Today it fails after a copy with a `TypeError`. | `command/links.ts`, `command/reader.mjs` | `foreign` | 20 | |
-| 7 | `insert`, `append`, `replaceAll` ([part 2](design/lld/02-values.md#6-lists-and-slices)) | `emit/list`, `emit/text`, `runtime/array.mjs`, `bytes.mjs`, `text.mjs` | `elements`, `runtime`, `cases` | 80 | the operations of the core |
-| 8 | a `switch` in the output ([part 4](design/lld/04-functions.md#8-control-flow)) | `tree/statement`, `printer/code`, `emit/control` | `output`, `cases`, `cost` | 150 | the `switch` over values of the frontend |
 | 9 | what a new user does, on each Node ([release.md](release.md)) | `scripts/release.mjs` | the script itself | 80 | |
 
 ## 2. Corrections of the code
 
 | File | Today | Design |
 | --- | --- | --- |
-| `layout/thread` | name of the file | `layout/counts`, the common name |
 | `emit/place` | the value of a constant of a module that only is read is written in place if its type can change | the binding of the constant, for each constant that is only read |
-
-A renamed file changes the list of [part 1](design/lld/01-output.md#1-directory-structure) in the same commit, and `test/structure.test.mjs`, which names `layout/thread.ts`.
 
 ## 3. Risks
 

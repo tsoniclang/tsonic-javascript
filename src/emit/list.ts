@@ -1,15 +1,15 @@
 import { IdList } from "@base/id-list";
 import type { BuiltInTarget } from "@core/call";
 import type { OperationId } from "@core/operation";
-import { type BuiltIn, builtAdd, builtClear, builtCount, builtExchange, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
+import { appends, type BuiltIn, builtAdd, builtAppendOwned, builtClear, builtCount, builtExchange, builtInsert, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut } from "@platform/core";
 import { ListShape } from "../layout/shape.js";
-import { runtimeAddByte, runtimeBounds, runtimeClearBytes, runtimePopByte, runtimeRemoveByte, runtimeReserveBytes, runtimeResizeBytes,
+import { runtimeAddByte, runtimeAppendAll, runtimeAppendBytes, runtimeBounds, runtimeClearBytes, runtimeInsertByte, runtimePopByte, runtimeRemoveByte, runtimeReserveBytes, runtimeResizeBytes,
     runtimeResizeList } from "../runtime/catalog.js";
 import { Assign, Element, type Expression } from "../tree/expression.js";
 import { operatorGreaterEqual } from "../tree/operator.js";
-import { binary, type ExpressionId, integer, member, invokeMember } from "./expression.js";
+import { binary, type ExpressionId, integer, member, invokeMember, nothing } from "./expression.js";
 import type { Frame } from "./frame.js";
 import { copierOf } from "./helper.js";
 import { released, releaser } from "./release.js";
@@ -19,7 +19,7 @@ import { orNothing } from "./unknown.js";
 
 // Whether the operation uses the list or another input more than once.
 export function reusesList(operation: BuiltIn): boolean {
-    return operation.same(builtRemove) || operation.same(builtExchange) || lends(operation);
+    return operation.same(builtRemove) || operation.same(builtExchange) || lends(operation) || appends(operation);
 }
 
 function lends(operation: BuiltIn): boolean { return operation.same(builtPart) || operation.same(builtPartToChange); }
@@ -68,11 +68,25 @@ function resize(frame: mut<Frame>, source: Source, element: TypeId, inputs: IdLi
 
 function ofBytes(frame: mut<Frame>, operation: BuiltIn, inputs: IdList<Expression>): ExpressionId {
     if (operation.same(builtAdd)) return frame.link.invoke(runtimeAddByte, inputs);
+    if (operation.same(builtInsert)) return frame.link.invoke(runtimeInsertByte, inputs);
     if (operation.same(builtPop)) return frame.link.invoke(runtimePopByte, inputs);
     if (operation.same(builtClear)) return frame.link.invoke(runtimeClearBytes, inputs);
     if (operation.same(builtReserve)) return frame.link.invoke(runtimeReserveBytes, inputs);
     if (operation.same(builtResize)) return frame.link.invoke(runtimeResizeBytes, inputs);
     throw new Error("Unknown operation of a list");
+}
+
+// The elements of an array, a list or a slice of the type `given` go behind the last one of the list. How many places will be
+// needed after that has no use here.
+export function append(frame: mut<Frame>, source: Source, target: BuiltInTarget, inputs: IdList<Expression>, given: TypeId): ExpressionId {
+    const shape = source.layout.shapes.at(target.type);
+    if (!is<ListShape>(shape)) throw new Error("Expected a list");
+    const whole = new Whole(frame, source, given, inputs.at(2));
+    let all = whole.behind(frame, inputs.at(0));
+    if (shape.packed) return frame.link.invoke(runtimeAppendBytes, all);
+    const owned = target.operation.same(builtAppendOwned);
+    all.append(owned ? nothing(frame.link.tree) : copierOf(frame.link, source.layout, shape.element));
+    return frame.link.invoke(runtimeAppendAll, all);
 }
 
 // The call of an operation of an array, a list or a slice of this type, or null if nothing is left to do.
@@ -93,6 +107,14 @@ export function listCall(frame: mut<Frame>, source: Source, id: OperationId, tar
     if (operation.same(builtAdd)) {
         const added = others(inputs);
         return invokeMember(frame.link.tree, list, "push", added);
+    }
+    if (operation.same(builtInsert)) {
+        const zero = integer(frame.link.tree, 0);
+        let changed = new IdList<Expression>();
+        changed.append(inputs.at(1));
+        changed.append(zero);
+        changed.append(inputs.at(2));
+        return invokeMember(frame.link.tree, list, "splice", changed);
     }
     if (operation.same(builtPop)) {
         const last = invokeMember(frame.link.tree, list, "pop", new IdList<Expression>());

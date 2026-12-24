@@ -4,7 +4,7 @@ import { BuiltInTarget, type Call, SlotTarget, type Target, ValueTarget } from "
 import type { ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import type { Taken } from "@core/place";
-import { type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
+import { appends, type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
     builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/operations";
 import type { Types } from "@types/formation";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
@@ -15,7 +15,7 @@ import { intrinsicError } from "../tree/intrinsic.js";
 import { create1, type ExpressionId, invoke, member, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
-import { listCall, reusesList } from "./list.js";
+import { append, listCall, reusesList } from "./list.js";
 import { createAtomic, createMutex, loadAtomic, lock, storeAtomic } from "./lock.js";
 import { mapCall, newMap } from "./map.js";
 import { patternCall } from "./pattern.js";
@@ -153,6 +153,7 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     }
     const first = inputs.at(0);
     if (wanted.family.same(familyMap) || is<MapShape>(source.layout.shapes.at(target.type))) return mapCall(frame, source, operation, target, inputs);
+    if (appends(wanted)) return append(frame, source, target, inputs, takenType(source.program, source.code.body.rows, inputAt(source, operation, 2)));
     if (wanted.family.same(familyList)) return listCall(frame, source, id, target, inputs);
     if (wanted.family.same(familyText)) return textCall(frame, source, id, target, inputs);
     if (wanted.same(builtShared)) return share(frame.link, source.layout, target.type, first);

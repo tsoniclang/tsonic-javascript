@@ -15,7 +15,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | layout/union | which unions carry a tag, the tag of each arm | tests as code |
 | layout/fixed | types whose objects never change after they are complete | |
 | layout/memory | how many bytes a value takes in shared memory, and which types fit there | code |
-| layout/thread | the way of each `Shared`, `Weak`, `Atomic`, `Mutex` and guard: simple, local or across | what may go to another thread, and which types code outside can have, which the frontend decides |
+| layout/counts | the way of each `Shared`, `Weak`, `Atomic`, `Mutex` and guard: simple, local or across | what may go to another thread, and which types code outside can have, which the frontend decides |
 | emit/closed | the program, and the answers about its closed types | |
 | emit/build | objects, arrays, and which file builds the other values | |
 | emit/literal | which operations build an object as one literal | writing it |
@@ -133,7 +133,7 @@ Measured with Node 26.13.1, each case in a process of its own and the middle one
 | `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
 | `exchange(i, j)` | `exchange(x, 0, x.length, i, j, …)`, as for an array and a slice | `exchange(x.data, 0, x.count, i, j, …)` |
 | `insert(i, v)` | a test that calls `bounds` if `i` is greater than the count, then `x.splice(i, 0, v)`. If the test fails, `v` is released. | the same test, then `insertByte(x, i, v)` |
-| `append(part)` | `appendAll(x, part.data, part.start, part.count, copy)`: one `push` for each element, with its copy. For a list that is given away, `copy` is `null`. | `appendBytes(x, part.data, part.start, part.count)`, with `set` |
+| a part `...part` of a literal, `append` in the core | `appendAll(x, part.data, part.start, part.count, copy)`: one `push` for each element, with its copy. For a list or an array that is given away, its own elements, from 0 up to its count, and `copy` is `null`. How many places are needed after that is not used. | `appendBytes(x, part.data, part.start, part.count)`, with `set` |
 | `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |
 | `reserve(n)` | nothing, because JavaScript has no such operation. `n` is still computed. | `reserveBytes(x, n)` |
 | `resize(n, v)` | `resizeList(x, n, v, copy, release)` | `resizeBytes(x, n, v)` |
@@ -238,7 +238,7 @@ The loop over a map or a set is in [part 4](04-functions.md#9-loops-over-values)
 
 ## 9. Shared, Weak, Atomic and Mutex
 
-**Who can reach the value.** Without `worker` the program has one thread. With `worker` only a value that code outside of the program gets or gives can come to another one, and `SharedOwners` of the frontend says for which types that is possible ([part 24 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md), section 7). `layout/thread` selects one of three ways for the owners of a `Shared` or a `Weak`, for an `Atomic` and for a `Mutex`, by the type inside:
+**Who can reach the value.** Without `worker` the program has one thread. With `worker` only a value that code outside of the program gets or gives can come to another one, and `SharedOwners` of the frontend says for which types that is possible ([part 24 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md), section 7). `layout/counts` selects one of three ways for the owners of a `Shared` or a `Weak`, for an `Atomic` and for a `Mutex`, by the type inside:
 
 | Way | When | Shared | Atomic | Mutex |
 | --- | --- | --- | --- | --- |

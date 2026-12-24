@@ -28,6 +28,21 @@ export function removeByte(list, index) {
     return value;
 }
 
+// `index` is at most the count. If there is no memory, the list is as before.
+export function insertByte(list, index, value) {
+    if (list.count === list.data.length) grow(list, Math.max(16, list.count * 2));
+    list.data.copyWithin(index + 1, index, list.count);
+    list.data[index] = value;
+    list.count += 1;
+}
+
+export function appendBytes(list, data, start, count) {
+    const end = list.count + count;
+    if (end > list.data.length) grow(list, Math.max(end, list.count * 2));
+    list.data.set(data.subarray(start, start + count), list.count);
+    list.count = end;
+}
+
 export function clearBytes(list) { list.count = 0; }
 
 // Takes away the first bytes, or all if there are fewer.

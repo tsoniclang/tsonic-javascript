@@ -24,13 +24,18 @@ const settle = task => new Promise(resolve => task.take(resolve)), turn = () => 
 test("a list of bytes does what an array of numbers does", () => {
     const next = numbers(7), bytes = list.makeBytes(new Uint8Array(0)); let model = [];
     for (let step = 0; step < 20_000; step += 1) {
-        const value = next(256), pick = next(20);
+        const value = next(256), pick = next(23);
         if (pick < 10) { list.addByte(bytes, value); model.push(value); }
         else if (pick < 13) assert.equal(list.popByte(bytes), model.pop() ?? null);
         else if (pick < 16 && model.length > 0) { const index = next(model.length); assert.equal(list.removeByte(bytes, index), model.splice(index, 1)[0]); }
         else if (pick === 16) list.reserveBytes(bytes, next(300));
         else if (pick === 17) { const count = next(200); list.resizeBytes(bytes, count, value); model = Array.from({ length: count }, (_, index) => model[index] ?? value); }
-        else if (pick === 18 && next(20) === 0) { list.clearBytes(bytes); model = []; }
+        else if (pick === 18) { const index = next(model.length + 1); list.insertByte(bytes, index, value); model.splice(index, 0, value); }
+        else if (pick === 19) {
+            const more = Uint8Array.from({ length: next(60) }, () => next(256)), start = next(more.length + 1), count = next(more.length - start + 1);
+            list.appendBytes(bytes, more, start, count);
+            model.push(...more.subarray(start, start + count));
+        } else if (pick === 20 && next(20) === 0) { list.clearBytes(bytes); model = []; }
         if (step % 50 === 0) assert.deepEqual([...bytes.data.subarray(0, bytes.count)], model);
         assert.equal(bytes.count, model.length);
     }

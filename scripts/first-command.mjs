@@ -46,9 +46,9 @@ function step(api, options, [name, ...values]) {
 }
 
 // A function of a native file, or a member of its class.
-function linkNative(api, options, { id, name, method }, from) {
+function linkNative(api, options, { id, name, method, plain }, from) {
     const [owner, member] = id.slice(id.indexOf("#") + 1).split("(")[0].split(".");
-    if (method) return api.linkFunction(options, id, "native", "", "object", member);
+    if (method && !plain) return api.linkFunction(options, id, "native", "", "object", member);
     const made = member === "constructor";
     api.linkFunction(options, id, made ? "native new" : "native", from, "named", member === undefined ? name : owner);
     if (member !== undefined && !made) api.linkStatic(options, member);

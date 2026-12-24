@@ -8,7 +8,8 @@ export declare function program(): string;
 export declare function runtime(): string;
 // The direct dependencies of a package: for each one its instance and its folder.
 export declare function installed(folder: string, application: string, own: boolean): string[];
-// The names that a JavaScript file exports. `*` says that it can have more of them.
+// The names that a JavaScript file exports. `*` says that it can have more of them. `Point#sum` is a method of a class in the
+// file that has no static function with this name.
 export declare function exported(path: string): string[];
 // How a module in a folder imports a file by its path.
 export declare function pathTo(folder: string, path: string): string;

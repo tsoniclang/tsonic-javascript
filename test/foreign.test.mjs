@@ -151,7 +151,7 @@ test("a class of a native file is made there, and its members are called on its 
             export class Box { static of(size) { return new Box(size); } #size; constructor(size) { if (size < 0) throw error; this.#size = size; } size() { return this.#size; } grow(by) { this.#size += by; }
                 names({ data, start, count }) { return data.slice(start, start + count).reverse(); } }
             export class Pair { constructor(first, second = 0) { this.total = (typeof first === "string" ? first.length : first) + second; } sum() { return this.total; } static of(value) { return typeof value === "string" ? value.length : value; } }
-            export class Point { constructor(x, y) { this.x = x; this.y = y; } sum() { return this.x + this.y; } }
+            export class Point { constructor(x, y) { this.x = x; this.y = y; } static sum({ x, y }) { return x + y; } }
             export const open = path => path === "" ? null : new Box(1), far = ({ x, y }) => x * y;`,
     }, { names: ["handle", "names", "point", "fails", "pair"] });
     exercise(output, `import { error } from "./native.mjs"; assert.equal(api.handle(), 154); assert.equal(api.names(), "y+x+z"); assert.equal(api.point(), 217); assert.equal(api.pair(), 710);
@@ -169,6 +169,17 @@ test("the rules of a class are read, and its file has to export it", () => {
     make(box, /^native\.ts:2:5 JS_PROVIDER The native file native\.mjs does not export Box\.\n$/);
     make({ ...box, category: "object" }, /^native\.rules\.json:1:\d+ SET03 .*category/);
     make({ category: "owner" }, /^native\.ts:1:\d+ EXTERNAL02 /);
+});
+
+test("a method of a class of plain data is a static function of the file", () => {
+    const input = { escapes: "no" }, rules = { fails: false, reenters: false, thread: "any", requires: "nothing", inputs: [input], receiver: input };
+    const make = (body, options) => compile({ "main.ts": 'import { Point } from "./native"; export function run(): float64 { let point = new Point(1, 2); const copy = point; point.x = 5; return copy.times(10) + point.times(100); }',
+        "native.ts": "export declare class Point implements ImplicitlyCopyable {\n    x: float64; y: float64; constructor(x: float64, y: float64);\n    times(by: float64): float64;\n}\n",
+        "native.rules.json": JSON.stringify({ Point: { category: "value" }, "Point.constructor": { ...rules, receiver: undefined, inputs: [input, input] }, "Point.times": rules }),
+        "native.mjs": `export class Point { constructor(x, y) { this.x = x; this.y = y; } ${body} }` }, options);
+    make("times(by) { return this.x * by; }", { names: ["run"], reject: /^native\.ts:3:5 JS_PROVIDER The object of Point\.times is plain data and has no methods\. The native file native\.mjs needs static times\(point\)\.\n$/ });
+    const output = make("times(by) { return 0; } static times(point, by) { return (point.x + point.y) * by; }", { names: ["run"] });
+    exercise(output, "assert.equal(api.run(), 730);");
 });
 
 test("an owner of a native file holds values of the program, moves, and supplies an interface", () => {
