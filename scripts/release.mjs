@@ -1,11 +1,12 @@
 // Makes the archives of a release and checks them as a user gets them. Publishes nothing. docs/release.md is the guide.
-//   node scripts/release.mjs NEW_DIRECTORY
+//   node scripts/release.mjs NEW_DIRECTORY [NODE...]
+// A new user is played with this Node, and with each of the others: the paths of their programs `node`.
 // The repositories tsonic, node-js, globals-js and tsumo are beside this one.
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { frontend, nodeLibrary } from "./inputs.mjs";
@@ -86,6 +87,16 @@ async function registry(rows, further) {
     return server;
 }
 
+// Runs a program that has to fail, and gives what it writes about the error.
+async function failure(cwd, program, ...words) {
+    try {
+        await start(program, words, { cwd, env: environment, encoding: "utf8", timeout: 300_000 });
+    } catch (error) {
+        return error.stdout + error.stderr;
+    }
+    throw new Error(`${program} ${words.join(" ")} in ${cwd} did not fail`);
+}
+
 async function program(at) {
     write(at, { "package.json": '{ "name": "user", "version": "1.0.0", "type": "module" }\n' });
     await run(at, "npm", "install", ...quiet, ...packages.map(row => row.name));
@@ -94,6 +105,14 @@ async function program(at) {
     expect(await run(at, "npx", "tsonic", "js", "--version"), `tsonic-js ${version}\n`, "The version through the command tsonic");
     await run(at, "npx", "tsonic-js", "new");
     await run(at, "npx", "tsonic-js", "check");
+    // Both errors name the place in the source.
+    write(at, { "src/main.ts": 'export function main(): void {\n    const count: int32 = "one";\n}\n' });
+    const found = await failure(at, "npx", "tsonic-js", "check");
+    if (!found.startsWith("src/main.ts:2:")) throw new Error("The message has no place:\n" + found);
+    write(at, { "src/main.ts": 'function stop(): void {\n    throw new Error("stopped");\n}\n\nexport function main(): void { stop(); }\n' });
+    await run(at, "npx", "tsonic-js", "build");
+    const thrown = await failure(at, "node", "out/js/start.mjs");
+    if (!/stopped[^]*src\/main\.ts:2:[^]*src\/main\.ts:5:/.test(thrown)) throw new Error("The error has no place in the source:\n" + thrown);
     write(at, { "src/main.ts": `import { readFileSync, writeFileSync } from "node:fs";
 import { Math, console } from "js:globals";
 
@@ -141,7 +160,7 @@ async function site(at) {
     if (!existsSync(join(folder, "public/index.html"))) throw new Error("The site has no first page");
 }
 
-if (process.argv.length !== 3) throw new Error("Usage: node scripts/release.mjs NEW_DIRECTORY");
+if (process.argv.length < 3) throw new Error("Usage: node scripts/release.mjs NEW_DIRECTORY [NODE...]");
 const output = resolve(process.argv[2]), work = mkdtempSync(join(tmpdir(), "tsonic-release-")), rows = [];
 mkdirSync(output);
 const server = await registry(rows, (await run(work, "npm", "config", "get", "registry")).trim());
@@ -167,6 +186,14 @@ try {
     await program(user);
     await library(join(work, "library"));
     await site(user);
+    const path = environment.PATH;
+    for (const [index, node] of process.argv.slice(3).entries()) {
+        environment.PATH = dirname(resolve(node)) + delimiter + path;
+        const other = join(work, "other" + index);
+        mkdirSync(other);
+        await program(other);
+        console.log("A new user with Node", (await run(other, "node", "--version")).trim());
+    }
     expect(readdirSync(output).length, rows.length, "The number of archives");
     console.log("");
     for (const row of rows) console.log(`${row.name} ${row.version}: ${row.entryCount} files, ${Math.round(row.size / 1000)} kB, ${Math.round(row.unpackedSize / 1000)} kB unpacked`);
