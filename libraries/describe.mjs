@@ -32,7 +32,8 @@ const operation = (id, thread) => [["stateRequires", id, "whole", 0, "nothing", 
 const lent = (id, index, item) => /^\(?(?:owned<|(?:string|float64|boolean|null| \| )+\)?$)/.test(item.text) ? [] : [["stateFact", id, "input", index, "escapes", "no"]];
 
 // A library can call a function at any time and any number of times, on the thread of the program, and its errors can be handled.
-const callable = (id, subject, position) => [["stateCalls", id, subject, position, true, true, true, false, true], ["stateFact", id, subject, position, "accepts", "native"]];
+const callable = (id, subject, position) => [...["during", "later", "repeated", "overlapping"].map(how => ["stateCalls", id, subject, position, how]),
+    ["stateFact", id, subject, position, "accepts", "native"]];
 
 const unloaded = "the package has only types, and no file that Node can load";
 
