@@ -50,12 +50,13 @@ export function find(name, folder) {
         if (types === undefined) return missing("The types of Node are not installed. They are in the package @types/node.");
         return library(name, native, join(dirname(types), "index.d.ts"), folder, "module");
     }
-    if (name.startsWith("js:")) return missing("The names with js: are in the package @tsonic/globals-js, which is not installed.");
     const found = resolve(name, folder);
     if (found === undefined) {
-        const own = name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/");
+        // The name that a package has to have for this one: `js:` for `js:globals`, `@a/b` for `@a/b/c`.
+        const own = /^[^/]*?:/.exec(name)?.[0] ?? name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/");
         const installed = [folder, ...parents(folder)].some(at => existsSync(join(at, "node_modules", own)));
-        return missing(installed ? "The package " + own + " is installed, but it has no code or types for the name " + name + "." : "There is no package " + own + " in node_modules.");
+        return missing(installed ? `The package ${own} is installed, but it has no code or types for the name ${name}.`
+            : `No installed package provides the name ${name}. A package does with the name ${own} in its package.json, or in its tsonic.json if it is written in Tsonic.`);
     }
     if (!/\.d\.[cm]?ts$/.test(found.resolvedFileName)) {
         return missing("The package " + name + " has no types.");

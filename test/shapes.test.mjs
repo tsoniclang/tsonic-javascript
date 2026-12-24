@@ -115,11 +115,15 @@ test("a package that has only types gives its types, and no function", () => {
 });
 
 test("a package that is installed without anything for a name is not called missing", () => {
-    refused('import { a } from "nested"; import { b } from "no-such/part";', /The package nested is installed, but it has no code or types for the name nested\.[^]*There is no package no-such in/);
+    refused('import { a } from "nested"; import { b } from "no-such/part";', /The package nested is installed, but it has no code or types for the name nested\.[^]*No installed package provides the name no-such\/part\./);
 });
 
-test("a name with js: says which package it is in", () => {
+test("a name that no package provides is LINK07 with its reason", () => {
     const cwd = project();
-    writeFileSync(join(cwd, "main.ts"), 'import { Date } from "js:globals"; export function main(): void { }');
-    assert.match(build(cwd, {}, 1).stderr, /js:globals.*@tsonic\/globals-js/);
+    for (const name of ["js:globals", "js:noSuchModule", "acme:part"]) {
+        writeFileSync(join(cwd, "main.ts"), `import { Date } from "${name}"; export function main(): void { }`);
+        const { stderr } = build(cwd, {}, 1);
+        assert.match(stderr, new RegExp(`LINK07 "${name}".*No installed package provides the name ${name}\\. A package does with the name ${name.split(":")[0]}: in`));
+        assert.doesNotMatch(stderr, /@tsonic/);
+    }
 });
