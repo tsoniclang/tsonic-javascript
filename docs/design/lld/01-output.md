@@ -123,10 +123,6 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         part.ts               a complete block with the values that it ends with
         place.ts              places and addresses
         plan.ts               what is known about a body before it is written
-        regions.ts            which operations of a scope a `try` contains
-        releases.ts           the lists of releases of a body, without the releases that do nothing
-        exits.ts              the exits of each operation, and which releases can fail
-        cases.ts              the different lists of a region, and their numbers
         release.ts            a list of releases as statements
         result.ts             the way from an operation to the slot of its result
         scope.ts              which releases belong to each way out, and the numbers that say it
@@ -241,8 +237,8 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, `fields`, types | `layout/shape`, `layout/union`, `emit/helper` |
 | whether a value can be copied | `copies` | `emit/helper` |
 | what a release does | `cleanup`, `cleanups` | `emit/release` |
-| which types have something to release, and which can own each other | `Releasing` | `layout/layout`, `emit/release`, `emit/releases` |
-| when what is released | the exits, `continuations`, the flags | `emit/releases`, `emit/exits`, `emit/flags` |
+| which types have something to release, and which can own each other | `Releasing` | `layout/layout`, `emit/release`, `@program/releases` |
+| when what is released | the exits, `continuations`, the flags | `@program/releases`, `@program/exits`, `emit/flags` |
 | what can fail | `fails` | `emit/number`, `emit/compute` |
 | which temporaries can be written at their use, and which operations are left out | `Nesting` with `spares` | `emit/source` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan-edges`, `layout/loan-forms` |

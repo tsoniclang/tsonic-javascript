@@ -14,7 +14,7 @@ import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { written } from "@program/order";
 import { ObjectShape } from "../layout/shape.js";
-import type { Exits } from "./exits.js";
+import type { Exits } from "@program/exits";
 import type { Levels } from "./levels.js";
 import type { Outline } from "@program/outline";
 import type { Source } from "./source.js";

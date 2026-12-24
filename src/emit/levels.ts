@@ -7,7 +7,7 @@ import type { OperationId, OperationRow } from "@core/operation";
 import type { mut, uint32 } from "@platform/core";
 import { written } from "@program/order";
 import { type Outline, Spot } from "@program/outline";
-import type { Regions } from "./regions.js";
+import type { Regions } from "@program/regions";
 
 // The blocks of the output while a body is written: the blocks of the core without the bodies of scopes, which add no
 // braces, and the regions of the scopes. A region has the number of its scope after all blocks. A position in a block is

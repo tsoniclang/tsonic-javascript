@@ -1,9 +1,9 @@
 import { move } from "@platform/core";
-import { Exits } from "./exits.js";
+import { Exits } from "@program/exits";
 import { Homes } from "./homes.js";
 import { Levels } from "./levels.js";
 import { Outline } from "@program/outline";
-import { Regions } from "./regions.js";
+import { Regions } from "@program/regions";
 import type { Source } from "./source.js";
 
 // What is known about a body before it is written.
@@ -16,7 +16,7 @@ export class Plan {
 
     constructor(source: Source) {
         const outline = new Outline(source.code.body);
-        const exits = new Exits(source, outline);
+        const exits = new Exits(source.code, source.program.types, source.layout.releasing, source.releases, outline);
         const regions = new Regions(source.code, outline, exits);
         const levels = new Levels(outline, regions, source.code.body);
         this.homes = new Homes(source, outline, exits, levels);

@@ -7,13 +7,13 @@ import type { borrow, ImplicitlyCopyable, mut, uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
 import { operatorEqual, operatorGreater } from "../tree/operator.js";
 import { Caught, Finalized, If, Protect, Raise, type Statement } from "../tree/statement.js";
-import type { Cases } from "./cases.js";
+import type { Cases } from "@program/cases";
 import { binary, integer, reference } from "./expression.js";
 import type { Flags } from "./flags.js";
 import type { Frame } from "./frame.js";
-import { finallyForm, type Region } from "./regions.js";
+import { finallyForm, type Region } from "@program/regions";
 import { Chain, releaseSteps } from "./release.js";
-import type { Releases } from "./releases.js";
+import type { Releases } from "@program/releases";
 import type { Source } from "./source.js";
 import { Tails } from "./tails.js";
 

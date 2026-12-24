@@ -6,6 +6,7 @@ import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
 import type { External } from "@program/boundary";
 import type { Program } from "@program/program";
+import { Supply } from "@program/supply";
 import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { replaceable, type Shapes } from "../layout/shape.js";
@@ -317,53 +318,24 @@ function lendsTask(program: Program, external: External, native: NativeValues): 
     return false;
 }
 
-// The links by the ids of the functions that are used. A function with type parameters has a row for each application, and all
-// of them have one id.
-class Supply {
-    // By row that is used: the number of its id.
-    numbers: Uint32Vector;
-    // By number: the position of the link plus one, and whether there is another one.
-    first: Uint32Vector;
-    repeated: Uint32Vector;
-
-    constructor(program: Program, used: IdList<ExternalKey>, supplied: SuppliedLinks) {
-        const count = used.count();
-        let ids = new TextIndex(0xffff_fff0);
-        this.numbers = zeros(count);
-        for (let position: uint32 = 0; position < count; position += 1) {
-            const number = ids.intern(program.rows.externals.at(used.at(position)).rules.id);
-            if (number === null) throw new Error("Too many functions without a body");
-            this.numbers.replace(position, number);
-        }
-        this.first = zeros(count);
-        this.repeated = zeros(count);
-        for (let position: uint32 = 0; position < rowCount(supplied.functions); position += 1) {
-            const found = ids.lookup(rowAt(supplied.functions, position).id);
-            // A function that the output does not use needs no link.
-            if (found === null) continue;
-            if (this.first.at(found) === 0) this.first.replace(found, position + 1);
-            else this.repeated.replace(found, 1);
-        }
-    }
-}
-
 // The link of every function without a body that is used. `origins` has the first use of each.
 export function selectLinks(program: Program, shapes: Shapes, used: IdList<ExternalKey>, origins: List<Origin>,
     supplied: SuppliedLinks): FunctionLinks | JavaScriptDiagnostic {
-    const supply = new Supply(program, used, supplied);
+    let ids = createList<string>();
+    for (let position: uint32 = 0; position < rowCount(supplied.functions); position += 1) appendRow(ids, rowAt(supplied.functions, position).id);
+    const supply = new Supply(program, used, ids);
     let links = new FunctionLinks(program, shapes, supplied);
     for (let position: uint32 = 0; position < used.count(); position += 1) {
         const id = used.at(position);
         const external = program.rows.externals.at(id);
-        const number = supply.numbers.at(position);
-        const found = supply.first.at(number);
+        const found = supply.at(position);
         let problem: string | null = null;
-        if (found === 0) problem = " has no link";
-        else if (supply.repeated.at(number) !== 0) problem = " has two links";
+        if (found === null) problem = " has no link";
+        else if (supply.repeated(position)) problem = " has two links";
         else {
-            const link = rowAt(supplied.functions, found - 1);
+            const link = rowAt(supplied.functions, found);
             const count = wanted(program, external, link);
-            if (count === null || !links.add(id, supplied, found - 1, count)) problem = " has a link that does not fit its inputs";
+            if (count === null || !links.add(id, supplied, found, count)) problem = " has a link that does not fit its inputs";
             else if (link.form.native && lendsTask(program, external, links.native)) problem = " gets a task that it does not own";
         }
         if (problem === null) continue;

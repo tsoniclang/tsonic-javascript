@@ -25,16 +25,7 @@ After these slices the backend is complete. Each one is a commit of its own, wit
 
 A renamed file changes the list of [part 1](design/lld/01-output.md#1-directory-structure) in the same commit, and `test/structure.test.mjs`, which names `layout/thread.ts`.
 
-## 3. Wishes for the shared compiler
-
-| Id | Question | Needed for | Answer |
-| --- | --- | --- | --- |
-| S6 | the choice of releases, the comparison of links and the runner of the shared cases, which are here (`emit/releases`, `emit/exits`, `emit/cases`, `command/links`, `test/cases`) | the other targets, so that they need no second copy | in [part 0 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md#answers-that-the-next-backends-need), to be moved |
-| | whether a position belongs to the text that it is used with | the check of a position can be left out ([part 2](design/lld/02-values.md#7-text-and-positions)) | not described yet |
-
-The ids are those of `tsonic-mojo`.
-
-## 4. Risks
+## 3. Risks
 
 - **A later version of Unicode in Node** gives `upper` and `lower` more letters than the language has. `test/letters.test.mjs` fails then ([part 2](design/lld/02-values.md#7-text-and-positions)).
 - **The order in which TypeScript takes signatures** is repeated in `libraries/signatures.mjs`. A new version of TypeScript can change it. The version is fixed in `package.json`.

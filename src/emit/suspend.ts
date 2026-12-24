@@ -13,7 +13,7 @@ import { Anonymous, type Expression, YieldValue } from "../tree/expression.js";
 import { generatorRoutine, plainRoutine, Routine, type RoutineForm } from "../tree/routine.js";
 import { Constant, Evaluate, Return, type Statement } from "../tree/statement.js";
 import type { Closing } from "./closing.js";
-import type { Exits } from "./exits.js";
+import type { Exits } from "@program/exits";
 import { create, type ExpressionId, invoke, member, nothing, reference, returning } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";

@@ -19,7 +19,7 @@ import { temporary } from "../layout/loan-place.js";
 import { rootType, throughSlice } from "../layout/place.js";
 import { replaceable } from "../layout/shape.js";
 import { FaultSite } from "./frame.js";
-import { Releases } from "./releases.js";
+import { Releases } from "@program/releases";
 
 // The body that is translated, with the answers about it. Nothing here changes.
 export class Source {
@@ -45,7 +45,7 @@ export class Source {
         this.code = code;
         this.body = body;
         this.form = form;
-        this.releases = new Releases(code, layout.releasing);
+        this.releases = new Releases(code, layout.releasing, zeros(code.facts.releases.count()));
         this.nesting = nesting(code);
         this.captured = zeros(code.body.rows.slots.count());
         this.kept = zeros(code.body.rows.slots.count());

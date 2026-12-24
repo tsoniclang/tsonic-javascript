@@ -15,13 +15,10 @@ How loans and releases look in JavaScript. The rules are in [part 3](https://git
 | emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/place | a place as an expression, or as base and key | |
 | emit/release | releases as statements, the release function of a type | when a list applies |
-| emit/releases | the lists of a body without the releases that do nothing: a number for each list, its first step, the rest, and whether one list is the end of another | when a list applies |
-| emit/exits | the exits of each operation from the inner scope to the outer ones, and which of them can happen with the closed types | |
-| emit/cases | the different lists of one region, and the number of each exit | statements |
+| `Releases`, `Exits`, `Regions` and `Cases` of the frontend ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md)) | the lists of a body without the releases that do nothing, the exits of each operation, what the `try` of a scope contains, and the number of each exit | statements |
 | emit/flags | the variables of flags, and the assignments on their edges | |
 | emit/tails | a whole list of releases as one statement, once for each list and what follows it | what one release does, and when a list applies |
 | emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
-| emit/regions | for each scope the operations that its `try` contains, and whether it is a `catch` or a `finally` | the statements |
 | emit/handler | the `try` of a scope with its handler, and releases in place | which list applies |
 | emit/unwind | the step of a type whose values can own each other ([section 9](#9-deep-structures)) | the release of every other type: `emit/release` |
 | runtime/release.mjs | the loop over the pending work | |
@@ -155,7 +152,7 @@ The last access to a place that a loan names can be later in the output than in 
 
 A release that is plain is skipped: the garbage collector does it. What remains is a table: for each scope, the releases on each edge out of it. The root scope has no `Scope` operation. Its body is the root block, and it is written like every other scope: it owns the inputs.
 
-**Lists.** A list of the core is its first release and the list after it, and lists share their ends. `emit/releases` gives a number to each list without the releases that do nothing. Equal lists have one number, and the rest of a list has a smaller number. So a question about all lists is answered in one pass over the numbers, and a question about one list in one step: whether it is empty, whether one of its releases can throw, whether another list is its end.
+**Lists.** A list of the core is its first release and the list after it, and lists share their ends. `Releases` of the frontend gives a number to each list without the releases that do nothing. Equal lists have one number, and the rest of a list has a smaller number. So a question about all lists is answered in one pass over the numbers, and a question about one list in one step: whether it is empty, whether one of its releases can throw, whether another list is its end.
 
 **Lists that several exits have.** What a release writes depends on the step and on the variables of the body, and not on the exit. So `emit/tails` writes each list once, as a `Tail` of the tree: the first release and the `Tail` of the rest. An exit out of several scopes has the list of the inner scope and then the one of the next scope. The key is therefore the number of the list and the row that comes after it. For N owners and N exits the tree gets N rows for the releases, and not one row for each release of each exit. The release before a write is not in it, because it treats the flags in another way, and neither are the groups of a handler that tests a number.
 
