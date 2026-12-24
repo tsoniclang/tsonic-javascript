@@ -267,6 +267,7 @@ A link has the native module, how the export is reached, the kind (`function`, `
 | sequence (of) | the sequence itself, which `for await` of JavaScript takes | an async sequence |
 | view | bytes without a copy ([section 8](#values-of-a-native-file)) | the same |
 | record (type) | a new object, made by a function of the module | the same |
+| slice (of) | a new part of a new array | the same |
 | error | the error | any thrown value as an error with a text |
 | unknown | the value | `undefined` as `null` |
 | type (index) | that of the type argument | the same |
@@ -292,8 +293,10 @@ The conversion of a type argument follows from the type that the program has the
 | value of type `T` | the value itself, in both directions. The library got it from the program and knows nothing about it. | |
 | bytes | `bytesFrom(value)`, a list of `uint8` with a copy | `copyPart(v.data, 0, v.count)`, for a slice `copyPart(v.data, v.start, v.start + v.count)` |
 | plain data | does not occur | a function of the module for each class, below |
-| task | `awaitPromise(value, receive)` | `promiseOf(() => value, give)`. `receive` and `give` are arrows that convert the result, or `null`. |
-| async sequence | `sequenceFrom(value, receive)` | the sequence. An item that has to be converted is converted by `give` in `sequenceTo(value, give)`. |
+| task | `awaitPromise(value, receive, release)` | `promiseOf(() => value, give)`. `receive` and `give` are arrows that convert the result, or `null`. `release` releases a result that nobody gets, or is `null` if its type has no release. |
+| async sequence | `sequenceFrom(value, receive, release)` | the sequence. An item that has to be converted is converted by `give` in `sequenceTo(value, give)`. |
+| plain sequence, if its items change | `itemsOf(value, receive)` | `itemsOf(value, give)` |
+| bytes of a native file | `takeBytes(value)`, for a slice `partOf(plainBytes(value))` | `viewOf(value.data, 0, value.count)`, for a slice with its start and end |
 | error | `errorFrom(value)` | the error |
 
 **Plain data.** The module has one function for each class of plain data that it gives to a library:
@@ -362,11 +365,11 @@ A native file is ordinary JavaScript. It knows nothing of the runtime of the out
 | `string`, `boolean` | the same |
 | absence | `null`, never `undefined` |
 | nothing, as the result `void` | whatever the function gives is ignored |
-| `uint8[]` | `Uint8Array`. A `Buffer` is one too. |
+| `uint8[]`, a fixed array of `uint8` | `Uint8Array`. A `Buffer` is one too. |
 | `Slice<uint8>` | a `Uint8Array` on the bytes of the part |
-| another list, a fixed array | an ordinary array |
+| another list, another fixed array | an ordinary array |
 | another slice | `{ data, start, count }`: the elements of the array `data` from `start` on |
-| a record | an object with these fields |
+| a record type | an object with these fields |
 | a function | a function |
 | `Task<T>` | a `Promise` |
 | `Sequence<T>` | a generator: an iterator with `next` and `return` |
@@ -374,48 +377,60 @@ A native file is ordinary JavaScript. It knows nothing of the runtime of the out
 | a class without a body, of the category `handle` | the object that the file made |
 | a class without a body, of the category `value` | an object with the declared fields |
 | an error | an `Error` |
-| a union | the value of its member. A union whose members JavaScript cannot tell apart is `{ tag, value }`. |
+| a union whose members have different results of `typeof` | the value of its member |
 | `T` of a generic function | the row of the type that it stands for |
-| a place, `mut<T>` | two arguments: an object, and the name or the index of the place in it. In it is the value as the program has it. |
-| everything else: a class of the program, a map, a `Shared`, a position | the object of the program. A native file only passes it on. |
+| an input `mut<Slice<uint8>>` | a `Uint8Array` on exactly these bytes. What the file writes there is in the list. |
+| an input `mut<Slice<T>>` of other elements | `{ data, start, count }`. The file may write `data[start + i]`. |
+| every other place, `mut<T>`, also `mut<uint8[]>` | two arguments: an object, and the name or the index of the place in it. In it is the value as the program has it. |
+| everything else: a class of the program, a map, a `Shared`, a position, a union of two types with the same `typeof` | the object of the program. A native file only passes it on. |
 
-**What is converted.** Four rows differ from what the program has: bytes, a task, an async sequence, and a function in whose inputs or result one of them is. They are converted where they stand by themselves, behind `| null`, as a member of another union, as an element of a list, a field of a record or of a class of the category `value`, the result of a task or an item of a sequence. A result that is a loan and a place are never converted, because they are the storage itself. The type decides everything, so the rules of a native file say nothing about it. A function without such a type is called directly, as before, and costs nothing.
+**A class of the program is passed on as it is,** also if it contains bytes or a task. Its form is not promised. So a function of the library that wants to give such an object to its native file gives it the fields as inputs, or a record type.
 
-`selection/native` makes the conversions of [section 7](#7-links-and-calls) from the types of the signature, and `emit/library` writes the function of the module with them, as for a described library. A record with something to convert has one function of the module for each direction, like plain data, so its type can contain itself. There are two differences from a described library:
+**What is converted.** Four rows differ from what the program has: bytes, a task, an async sequence, and a function in whose inputs or result one of them is. They are converted where they stand by themselves, behind `| null`, as a member of another union, as an element of a list, a field of a record type, the result of a task or an item of a sequence. A place is never converted, because it is the storage itself. A slice for change is no place, also not in a function type: its elements can be written, but nothing puts another slice there ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)). The type decides everything, so the rules of a native file say nothing about it. A function without such a type is called directly, as before, and costs nothing.
 
-- **Errors.** What a native file throws is not changed. The reason of a `Promise` becomes an error with a text, because it can be anything.
+`selection/native` finds the types that change and makes the conversion of each one, in the form of [section 7](#7-links-and-calls). `emit/library` writes the function of the module with them, as for a described library. A record type with something to convert has one function of the module for each direction, like plain data, so it can contain itself. There are two differences from a described library:
+
+- **Errors.** What the function throws is not changed. The reason of a `Promise` becomes an error with a text, because it can be anything.
 - **Bytes are not copied.** The declared type says who owns them, which a `.d.ts` file does not:
 
 | Bytes | Form | What the native file can do |
 | --- | --- | --- |
 | an `owned` input | the array of the list, or a view of it if the list has room behind its end | keep and change them |
 | a lent input, a slice | a view on the storage | read them until the call has ended |
+| a slice for change | the same. It ends where the part ends, also if the list has room behind it. | read and write them until the call has ended |
 | a result, an input of a function of the program | The list takes the array over. A `Buffer`, which can be a part of a larger array, becomes a plain view of its own bytes. | nothing more: it has given them away |
 
-So reading a file or a socket makes one small object for each piece, whatever its length.
+A function that returns a task has ended its call when it returns the `Promise`. So if it needs bytes afterwards, it takes them `owned` and gives them back in its result.
 
-If a member of a union has to be converted and the members cannot be told apart by `typeof`, `Array.isArray` and `instanceof`, the function is refused with `JS_PROVIDER` at its declaration.
+Reading a file or a socket makes one small object for each piece, whatever its length. The author answers for the last row:
 
-**A task from a native file.** `awaitPromise` makes it, for a value that is no `Promise` as well. It listens from the beginning. So an error that arrives before the program waits, or after the task is closed, is no unhandled rejection.
+- A buffer that the file fills again, such as one buffer for every `read`, is given as a copy of the part that was read: `new Uint8Array(buffer.subarray(0, count))`.
+- A small `Buffer` from `Buffer.from` or `Buffer.allocUnsafe` lies in the common pool of Node. Node gives a part of the pool to nobody else, so it can be given away without a copy. It keeps the whole pool in memory as long as it lives. For small pieces that live long, `Buffer.allocUnsafeSlow` or a `new Uint8Array` has memory of its own.
 
-**A task for a native file.** `promiseOf(start, give)` makes the `Promise`. `start` is the call of the function of the program, so an error that it throws by itself rejects too. The file owns the result. If nobody handles the rejection, Node ends the program with this error, as for every `Promise`.
+**A task from a native file.** `awaitPromise` makes it, for a value that is no `Promise` as well. It listens from the beginning. So an error that arrives before the program waits, or after the task is closed, is no unhandled rejection. A result that arrives after the task is closed is converted and released, if its type has a release, such as an async sequence.
 
-**An async sequence from a native file.** `sequenceFrom(iterable, receive)` asks for one piece at a time, and only when the program wants it. That is the back pressure: a stream of Node reads no further than its buffer. The end, an item and an error arrive as from a sequence of the program. If the loop ends early, `close` calls `return()` of the iterator once. A generator runs its `finally` then, and a stream of Node destroys itself. If a piece is awaited at this moment, both do so only when it has arrived. Nobody can wait for what `return()` gives, so its error is ignored.
+**A task for a native file.** `promiseOf(start, give)` makes the `Promise`. `start` is the call of the function of the program, so an error that it throws by itself rejects too. The file owns the result. If nobody handles the rejection, Node ends the program with this error, as for every `Promise`. A task is waited for once, so a file gets only one that it owns. An input that lends a task, or something with a task in it, is `JS_PROVIDER` at the declaration.
+
+**An async sequence from a native file.** `sequenceFrom(iterable, receive, release)` asks for one piece at a time, and only when the program wants it. That is the back pressure: a stream of Node reads no further than its buffer. The end, an item and an error arrive as from a sequence of the program. If the loop ends early, or nobody asks for an item, `close` calls `return()` of the iterator once. For a generator that has begun, this runs its `finally`. A stream of Node destroys itself if a piece was asked for. Before that, `return()` does nothing to it, so a library that must end a stream nobody read uses the value with `@drop` below. If a piece is awaited at this moment, both do so only when it has arrived. Nobody can wait for what `return()` gives, so its error is ignored.
 
     // body.ts
-    export declare function pieces(response: Response): AsyncSequence<uint8[]>;
+    export declare function pieces(head: Head): AsyncSequence<uint8[]>;
 
     // body.mjs
-    export const pieces = response => response.body;
+    export const pieces = head => head.body;
 
     // in a program
-    for await (const piece of pieces(response)) size += piece.count;
+    for await (const piece of pieces(head)) size += piece.count;
 
-**Stopping the work.** Closing a task ends the waiting. The backend does not tell the native file, and there is no hidden input for it: the language has the means already. When a task is closed, everything that its body owns is released. So the function around the call owns a value with a `@drop` method, and this method stops the work:
+**A function.** One that has something to convert is an arrow of the module, and what it owns can still be released through it. The program calls such a function of a native file like one of a described library, so what it throws becomes an error with a text.
+
+**Stopping the work.** Closing a task ends the waiting. The backend does not tell the native file, and there is no hidden input for it: the language has the means already. When a task is closed, everything that its body owns is released. So the function around the call owns a value with a `@drop` method, and this method stops the work. An answer that arrives in pieces is still work after the function has returned, so the value goes with the answer:
 
     // fetch.ts, in a library
-    export declare class Stop implements ImplicitlyCopyable { constructor(); now(): void; }
-    declare function get(address: string, stop: Stop): Task<Response>;
+    declare class Head implements ImplicitlyCopyable {}
+    declare class Stop implements ImplicitlyCopyable { constructor(); now(): void; }
+    declare function get(address: string, stop: Stop): Task<Head>;
+    declare function pieces(head: Head): AsyncSequence<uint8[]>;
 
     class Open {
         private readonly stop: Stop;
@@ -423,11 +438,23 @@ If a member of a union has to be converted and the members cannot be told apart 
         @drop end(this: mut<Open>): void { this.stop.now(); }
     }
 
+    export class Response {
+        private readonly head: Head;
+        private readonly open: Open;
+        constructor(head: Head, open: owned<Open>) { this.head = head; this.open = move(open); }
+
+        async size(this: owned<Response>): Task<uint32> {
+            let sum: uint32 = 0;
+            for await (const piece of pieces(this.head)) sum += piece.count;
+            return sum;
+        }
+    }
+
     export async function fetch(address: owned<string>): Task<Response> {
         const stop = new Stop();
         const open = new Open(stop);
-        const response = await get(address, stop);
-        return response;
+        const head = await get(address, stop);
+        return new Response(head, move(open));
     }
 
     // fetch.mjs
@@ -437,8 +464,15 @@ If a member of a union has to be converted and the members cannot be told apart 
         now() { this.#controller.abort(); }
     }
     export const get = (address, stop) => fetch(address, { signal: stop.signal });
+    export const pieces = head => head.body;
 
-The library makes the `AbortSignal` and decides what stopping means. `now` is also called after an ordinary end, where `abort` does nothing for a request that is over. If the response still has to be read, `Response` holds the `Open` instead of the function. The same form ends a stream at once while a piece is awaited: an async generator of the library loops over the pieces and owns a value whose `@drop` method destroys the stream.
+| The task is closed, or the object is released | What happens |
+| --- | --- |
+| before the head has arrived | the body of `fetch` owns `open`, and its release stops the request |
+| while a piece is awaited | the body of `size` owns the response, and with it `open`. The release stops the stream at once, without waiting for the piece. |
+| after the last piece | `now` is called too, and `abort` does nothing for a request that is over |
+
+The library makes the `AbortSignal` and decides what stopping means. If `open` stayed in `fetch`, its release at the `return` would stop the answer that is still to come.
 
 ## 9. Loops over a library
 

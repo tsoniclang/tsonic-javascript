@@ -88,11 +88,11 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     const publications = selectExports(program, options);
     if (is<JavaScriptDiagnostic>(publications)) return refused(publications);
     const reach = new Reach(program, publications.rows);
-    const functions = selectLinks(program, reach.externals, reach.origins, options.links);
+    const layout = new Layout(program, options.profile.same(profileWorker));
+    const functions = selectLinks(program, layout.shapes, reach.externals, reach.origins, options.links);
     if (is<JavaScriptDiagnostic>(functions)) return refused(functions);
     const modules = new OutputModules(program, publications.rows, reach);
     const links = new Links(program, publications.rows, reach, move(modules), move(functions));
-    const layout = new Layout(program, options.profile.same(profileWorker));
     const lock = checkLocks(program, layout, reach, options.profile);
     if (lock !== null) return refused(lock);
     const entry = checkEntries(program, layout, publications.rows);

@@ -264,26 +264,37 @@ test("values of a library are checked where they come in", () => {
 });
 
 test("a promise can be awaited as a task, and a task as a promise", async () => {
-    assert.deepEqual(await settle(awaitPromise(Promise.resolve(2), value => value + 1)), { ok: true, value: 3 });
-    const failed = await settle(awaitPromise(Promise.reject("bad"), null));
+    assert.deepEqual(await settle(awaitPromise(Promise.resolve(2), value => value + 1, null)), { ok: true, value: 3 });
+    const failed = await settle(awaitPromise(Promise.reject("bad"), null, null));
     assert.deepEqual([failed.ok, failed.value.message], [false, "bad"]);
-    assert.equal((await settle(awaitPromise(Promise.resolve("\ud800"), library.textFrom))).ok, false);
-    const late = awaitPromise(Promise.resolve(1), null);
+    assert.equal((await settle(awaitPromise(Promise.resolve("\ud800"), library.textFrom, null))).ok, false);
+    const late = awaitPromise(Promise.resolve(1), null, null);
     await turn();
     assert.deepEqual(await settle(late), { ok: true, value: 1 });
     assert.throws(() => late.take(() => {}), /TaskConsumed/);
     // Closing ends the waiting. A later failure of the promise is no unhandled rejection.
     let called = false;
-    const closed = awaitPromise(new Promise((_, reject) => setTimeout(reject, 2, new Error("late"))), null);
+    const closed = awaitPromise(new Promise((_, reject) => setTimeout(reject, 2, new Error("late"))), null, null);
     closed.take(() => { called = true; });
     closed.close();
     await new Promise(resolve => setTimeout(resolve, 6));
     assert.equal(called, false);
+    // A result that nobody gets is released, whether it arrives before the end or after it.
+    const released = [];
+    const dropped = value => awaitPromise(value, item => item + 1, item => released.push(item));
+    const arrived = dropped(1), awaited = dropped(new Promise(resolve => setTimeout(resolve, 2, 2)));
+    await turn();
+    arrived.close();
+    awaited.close();
+    assert.deepEqual(released, [2]);
+    assert.deepEqual(await settle(dropped(5)), { ok: true, value: 6 });
+    await new Promise(resolve => setTimeout(resolve, 6));
+    assert.deepEqual(released, [2, 3]);
     const task = frame => startTask(frame, null);
-    assert.equal(await promiseOf(task((function* () { return 5; })()), value => value * 2), 10);
-    await assert.rejects(promiseOf(task((function* () { throw new Error("own"); })()), null), /own/);
-    await assert.rejects(promiseOf(task((function* () { return 1; })()), () => { throw new Error("form"); }), /form/);
-    assert.equal(await promiseOf(task((function* () { return (yield awaitPromise(Promise.resolve(4), null)) + 1; })()), null), 5);
+    assert.equal(await promiseOf(() => task((function* () { return 5; })()), value => value * 2), 10);
+    await assert.rejects(promiseOf(() => task((function* () { throw new Error("own"); })()), null), /own/);
+    await assert.rejects(promiseOf(() => task((function* () { return 1; })()), () => { throw new Error("form"); }), /form/);
+    assert.equal(await promiseOf(() => task((function* () { return (yield awaitPromise(Promise.resolve(4), null, null)) + 1; })()), null), 5);
 });
 
 // A child that a body waits for, settled by the test.
@@ -366,7 +377,7 @@ test("100,000 items that are ready need no more stack than one", async () => {
 });
 
 test("a caller in JavaScript iterates a sequence", async () => {
-    const events = [], make = () => startSequence((function* () { try { yield new Item(1); yield new Item(yield awaitPromise(Promise.resolve(2), null)); yield new Item(3); } finally { events.push("cleanup"); } })(), null), seen = [];
+    const events = [], make = () => startSequence((function* () { try { yield new Item(1); yield new Item(yield awaitPromise(Promise.resolve(2), null, null)); yield new Item(3); } finally { events.push("cleanup"); } })(), null), seen = [];
     for await (const value of make()) seen.push(value);
     for await (const value of make()) { seen.push(value); if (value === 2) break; }
     assert.deepEqual([seen, events], [[1, 2, 3, 1, 2], ["cleanup", "cleanup"]]);

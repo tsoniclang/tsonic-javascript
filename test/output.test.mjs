@@ -155,7 +155,7 @@ test("a program starts directly or in a worker", () => {
     const names = Array.from({ length: api.runtimeCount(worker) }, (_, position) => api.runtimeName(worker, position));
     assert.deepEqual(names, ["worker.mjs", "mutex.mjs", "fault.mjs", "shared.mjs"]);
     // A program that gives a task ends with it.
-    const waiting = 'import { main as run } from "./module0.mjs";\nimport { promiseOf } from "./runtime/promise.mjs";\nawait promiseOf(run(), null);\n';
+    const waiting = 'import { main as run } from "./module0.mjs";\nimport { promiseOf } from "./runtime/promise.mjs";\nawait promiseOf(run, null);\n';
     for (const [inWorker, position] of [[false, 0], [true, 1]]) {
         const made = api.launch("module0.mjs", "main", true, inWorker);
         assert.deepEqual([api.fileText(made, position), api.runtimeName(made, 0)], [(inWorker ? "" : first) + waiting, "promise.mjs"]);

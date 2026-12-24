@@ -14,11 +14,11 @@ import type { Program } from "@program/program";
 import { joinKeys, Keys, keyVaries } from "./key.js";
 import { type PlaceLoans, temporary } from "./loan-place.js";
 import { fieldAt, rootType, stepAt, storageDepth, typeAfter } from "./place.js";
-import type { Shapes } from "./shape.js";
+import { replaceable, type Shapes } from "./shape.js";
 
 // What a node is in JavaScript.
 export const loanPassed: uint32 = 0;
-// A value, or a loan for reading, which is the value.
+// A value, a loan for reading, which is the value, or a slice.
 export const loanValue: uint32 = 1;
 // A closure writes a captured variable itself, without an address.
 export const loanCapture: uint32 = 2;
@@ -26,9 +26,9 @@ export const loanCapture: uint32 = 2;
 export const loanName: uint32 = 3;
 export const loanTemporary: uint32 = 4;
 
-function slotRole(rows: BodyRows, names: PlaceLoans, id: SlotId): uint32 {
+function slotRole(program: Program, rows: BodyRows, names: PlaceLoans, id: SlotId): uint32 {
     const slot = rows.slots.at(id);
-    if (!slot.content.mutable()) return loanValue;
+    if (!replaceable(program.types, slot.type, slot.content.mutable())) return loanValue;
     // A capture that gets another loan is a variable like any other.
     if (is<CaptureSlot>(slot.role) && !names.written(id)) return loanCapture;
     if (names.at(id) !== null) return loanName;
@@ -41,13 +41,14 @@ function loanRoles(program: Program, bodies: BodyList, flow: LoanFlow, names: Li
         const rows: borrow<BodyRows> = bodies.code(program, body).body.rows;
         for (let position: uint32 = 0; position < rows.slots.count(); position += 1) {
             const id = new Id<Slot>(position);
-            const role = slotRole(rows, rowAt(names, body), id);
+            const role = slotRole(program, rows, rowAt(names, body), id);
             roles.replace(flow.nodes.slot(body, id), role);
         }
     }
     for (let position: uint32 = 0; position < program.rows.fields.count(); position += 1) {
         const id = new Id<Field>(position);
-        if (!program.rows.fields.at(id).content.mutable()) roles.replace(flow.nodes.field(id), loanValue);
+        const field = program.rows.fields.at(id);
+        if (!replaceable(program.types, field.type, field.content.mutable())) roles.replace(flow.nodes.field(id), loanValue);
     }
     // The hook of a type gets the object from `emit/release`.
     for (let position: uint32 = 0; position < program.rows.cleanups.count(); position += 1) {

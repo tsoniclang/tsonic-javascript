@@ -66,7 +66,7 @@ A loan with an address in a field takes two fields. The second has the name of t
 
 **The edges that count.** `layout/loan-edges` stops an edge if
 
-- one of its nodes is a slot or a field with a loan for reading, or a value while it is released. The first is the value, and for the second `emit/release` puts the object into an array if the hook needs an address.
+- one of its nodes is a slot or a field with a loan for reading, a slice, or a value while it is released. The first two are the value: nothing puts another slice in the place of a `mut<Slice<T>>`, so it is never an address. For the last `emit/release` puts the object into an array if the hook needs an address.
 - it lends a part of a list, an array or a slice. The part is an object of its own, and nothing replaces what a loan of it refers to.
 - it lends a place that has a storage of its own after the last loan on the way to it (table "Where a place is" below). Then the new loan has another base and another key. Only the referent of a loan, absence, and an arm without a storage of its own leave the loan as it is.
 
@@ -74,7 +74,7 @@ A loan with an address in a field takes two fields. The second has the name of t
 
 - the frontend says that everything it refers to is replaced through it, or
 - an edge that counts leads from it to a node that needs one, or
-- it belongs to a function without a body. A native file always gets a base and a key, and a library has no such loans.
+- it belongs to a function without a body. A native file always gets a base and a key for a place, and a library has no such loans.
 
 A function that a caller outside the program can use passes the key as well if it has an address, whatever its callers inside do. The rule for these callers is in [section 3](#a-caller-outside-of-the-program).
 

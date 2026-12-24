@@ -204,6 +204,13 @@ function bytes(types: Types, element: TypeId): boolean {
     return is<NumericDomain>(subject) && subject.same(domainUInt8);
 }
 
+// Whether a loan refers to a place that can be replaced, so that it can need an address. That is each loan for change
+// except the one of a slice: its elements can be written, and nothing puts another slice in its place.
+export function replaceable(types: Types, type: TypeId, change: boolean): boolean {
+    const shape = types.at(type).shape;
+    return change && !(is<LibraryType>(shape) && shape.family.same(librarySlice));
+}
+
 function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     if (library.same(libraryIndex)) return new PlainShape(formNumber, library.name);
     if (library.same(libraryPosition) || library.same(libraryRegExp) || library.same(libraryMatch)) return new PlainShape(formObject, library.name);

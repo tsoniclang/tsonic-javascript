@@ -17,6 +17,7 @@ import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { temporary } from "../layout/loan-place.js";
 import { rootType, throughSlice } from "../layout/place.js";
+import { replaceable } from "../layout/shape.js";
 import { FaultSite } from "./frame.js";
 import { Releases } from "./releases.js";
 
@@ -139,7 +140,10 @@ export class Source {
     node(id: SlotId): uint32 { return this.layout.loans.slot(this.body, id); }
 
     // Whether the slot holds a base, and its key is somewhere else.
-    addressed(id: SlotId): boolean { return this.slot(id).content.mutable() && this.layout.loans.addressed(this.node(id)); }
+    addressed(id: SlotId): boolean {
+        const slot = this.slot(id);
+        return replaceable(this.program.types, slot.type, slot.content.mutable()) && this.layout.loans.addressed(this.node(id));
+    }
 
     // Whether the key is a value of its own beside the base.
     keyed(id: SlotId): boolean { return this.addressed(id) && this.layout.loans.key(this.node(id)) === null; }
@@ -147,7 +151,7 @@ export class Source {
     // The same for the result of the body.
     returnsKey(): boolean {
         const result = this.code.body.result;
-        if (result === null || !result.content.mutable()) return false;
+        if (result === null || !replaceable(this.program.types, result.type, result.content.mutable())) return false;
         const node = this.layout.loans.result(this.program, this.layout.bodies, this.body);
         return this.layout.loans.addressed(node) && this.layout.loans.key(node) === null;
     }

@@ -102,6 +102,9 @@ export class Link {
     private externals: Known;
     // By class of plain data.
     private objects: Known;
+    // By type: what a native file gets for a record, and what the program gets for one of a native file.
+    private given: Known;
+    private received: Known;
     // What only this module uses: functions for a type, constructors of interface values, constants with parts.
     private copies: Known;
     private releases: Known;
@@ -137,6 +140,8 @@ export class Link {
         this.constants = new Known();
         this.externals = new Known();
         this.objects = new Known();
+        this.given = new Known();
+        this.received = new Known();
         this.copies = new Known();
         this.releases = new Known();
         this.loads = new Known();
@@ -277,7 +282,7 @@ export class Link {
         if (known !== null) return known;
         const link = this.links.functions.at(id);
         const name = link.constructs() ? link.target.name : program.rows.externals.at(id).name;
-        if (link.direct()) {
+        if (this.links.functions.direct(program, id)) {
             const imported = this.library(link.target, name);
             this.externals.add(id.position, imported);
             return imported;
@@ -355,6 +360,16 @@ export class Link {
         return binding;
     }
 
+    // The function that converts a record on its way to a native file, or from one.
+    record(this: mut<Link>, type: TypeId, taking: boolean): Id<Binding> {
+        const known = taking ? this.received.at(type.position) : this.given.at(type.position);
+        if (known !== null) return known;
+        const binding = this.declare(taking ? "receive" : "give");
+        if (taking) this.received.request(type.position, binding, this.work);
+        else this.given.request(type.position, binding, this.work);
+        return binding;
+    }
+
     // An object that all uses of a constant share.
     value(this: mut<Link>, id: ConstantId): Id<Binding> {
         const known = this.values.at(id.position);
@@ -402,6 +417,10 @@ export class Link {
     }
     nextObject(this: mut<Link>): TypeId | null {
         const next = this.objects.next();
+        return this.startType(next);
+    }
+    nextRecord(this: mut<Link>, taking: boolean): TypeId | null {
+        const next = taking ? this.received.next() : this.given.next();
         return this.startType(next);
     }
     nextView(this: mut<Link>): DeliveryId | null {

@@ -9,7 +9,7 @@ import { support, supported } from "./support.mjs";
 
 const root = new URL("../", import.meta.url), load = createRequire(import.meta.url);
 
-export function input({ data, count }) { return data.subarray(0, count); }
+export function input(content) { return content; }
 
 export function program() { return "tsonic-js " + JSON.parse(readFileSync(new URL("package.json", root), "utf8")).version; }
 

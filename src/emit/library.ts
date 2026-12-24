@@ -2,9 +2,8 @@ import { IdList } from "@base/id-list";
 import type { ExternalId } from "@core/key";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
-import { ObjectShape } from "../layout/shape.js";
-import { accessMember, accessObject, type FieldLink, formBase, formMake, formNativeNew, formNew, formRead, formWrite, type FunctionLink,
-    places } from "../selection/library.js";
+import { ObjectShape, replaceable } from "../layout/shape.js";
+import { accessMember, accessObject, type FieldLink, formBase, formMake, formNativeNew, formNew, formRead, formWrite, type FunctionLink } from "../selection/library.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Assign, Element, type Expression, FieldValue } from "../tree/expression.js";
@@ -36,19 +35,31 @@ function reached(link: mut<Link>, row: FunctionLink, self: ExpressionId | null):
     return name === null ? value : member(link.tree, value, name);
 }
 
-// A member of a native file. It gets the values as they are, with a base and a key for each loan for change.
+// The conversion of a value of a native file.
+function nativeWay(link: Link, type: TypeId, taking: boolean): Passage { return new Passage(link.links.functions.native.at(type), type, taking); }
+
+// A function of a native file. A place is a base and a key, and everything else is converted if its type says so.
 function passed(link: mut<Link>, types: Closed, id: ExternalId, row: FunctionLink): Routine {
     const external = types.program.rows.externals.at(id);
     const signature = external.signature;
     const method = row.target.access.same(accessObject);
-    const placed = method && types.program.rows.inputs.at(types.program.rows.pool.at(signature.inputs, 0)).content.mutable();
     let parameters = new IdList<Binding>();
     let inputs = new IdList<Expression>();
-    for (let position: uint32 = 0; position < signature.inputs.count + places(types.program, external); position += 1) {
-        const binding = link.tree.bindings.add(new Binding(null));
-        parameters.append(binding);
-        inputs.append(reference(link.tree, binding));
+    // Whether the object of a method is a place itself.
+    let placed = false;
+    for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
+        const input = types.program.rows.inputs.at(types.program.rows.pool.at(signature.inputs, position));
+        const place = replaceable(types.program.types, input.type, input.content.mutable());
+        const value = parameter(link, parameters);
+        if (position === 0) placed = method && place;
+        // The object of a method is the one that the file made.
+        const own = place || (method && position === 0);
+        const way = nativeWay(link, input.type, false);
+        inputs.append(own ? value : converted(link, types, way, value));
+        if (place) inputs.append(parameter(link, parameters));
     }
+    const located = replaceable(types.program.types, signature.result, signature.content.mutable());
+    if (located) inputs.append(parameter(link, parameters));
     let given = new IdList<Expression>();
     const own: uint32 = !method ? 0 : placed ? 2 : 1;
     for (let position = own; position < inputs.count(); position += 1) given.append(inputs.at(position));
@@ -57,9 +68,16 @@ function passed(link: mut<Link>, types: Closed, id: ExternalId, row: FunctionLin
     else if (method) self = inputs.at(0);
     const target = reached(link, row, self);
     const call = row.form.same(formNativeNew) ? create(link.tree, target, given) : invoke(link.tree, target, given);
-    const body = returning(link.tree, call);
+    const way = nativeWay(link, signature.result, true);
+    const body = located ? returning(link.tree, call) : answered(link, types, way, call);
     const run = link.tree.bindings.run(parameters);
     return new Routine(run, body);
+}
+
+function parameter(link: mut<Link>, parameters: mut<IdList<Binding>>): ExpressionId {
+    const binding = link.tree.bindings.add(new Binding(null));
+    parameters.append(binding);
+    return reference(link.tree, binding);
 }
 
 // A function or a value of a library. All values are converted on their way.
@@ -70,9 +88,7 @@ function carried(link: mut<Link>, types: Closed, id: ExternalId, row: FunctionLi
     let self: ExpressionId | null = null;
     let part = link.links.functions.first(row.owner);
     for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
-        const binding = link.tree.bindings.add(new Binding(null));
-        parameters.append(binding);
-        const input = reference(link.tree, binding);
+        const input = parameter(link, parameters);
         if (position === 0 && row.target.access.same(accessObject)) {
             self = input;
             continue;
@@ -204,6 +220,28 @@ export function writeObject(link: mut<Link>, types: Closed, type: TypeId): void 
     parameters.append(input);
     const run = link.tree.bindings.run(parameters);
     const binding = link.object(type);
+    link.item(new FunctionItem(binding, plainRoutine, new Routine(run, body)));
+}
+
+// function give(value) { return { path: value.path, content: viewOf(value.content.data, 0, value.content.count) }; }
+export function writeRecord(link: mut<Link>, types: Closed, type: TypeId, taking: boolean): void {
+    const shape = dataShape(types, type);
+    const input = link.tree.bindings.add(new Binding("value"));
+    const value = reference(link.tree, input);
+    let fields = new IdList<FieldValue>();
+    for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
+        const field = types.program.rows.fields.at(types.program.rows.pool.at(shape.fields, position));
+        const own = member(link.tree, value, field.name);
+        const way = nativeWay(link, field.type, taking);
+        const next = replaceable(types.program.types, field.type, field.content.mutable()) ? own : converted(link, types, way, own);
+        fields.append(link.tree.fields.add(new FieldValue(field.name, next)));
+    }
+    const result = object(link.tree, fields);
+    const body = returning(link.tree, result);
+    let parameters = new IdList<Binding>();
+    parameters.append(input);
+    const run = link.tree.bindings.run(parameters);
+    const binding = link.record(type, taking);
     link.item(new FunctionItem(binding, plainRoutine, new Routine(run, body)));
 }
 

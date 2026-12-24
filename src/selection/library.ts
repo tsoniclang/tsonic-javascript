@@ -8,14 +8,16 @@ import type { External } from "@program/boundary";
 import type { Program } from "@program/program";
 import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
+import { replaceable, type Shapes } from "../layout/shape.js";
 import type { FloatLiteral, Keyword, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Conversion, Conversions, unknown } from "./conversion.js";
 import { codeProvider, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
+import { NativeValues } from "./native.js";
 
 // How a function without a body is called.
 class LinkForm implements ImplicitlyCopyable {
     readonly label: string;
-    // A native file gets the values of the program as they are.
+    // The function is in a native file. Its conversions follow from the types.
     readonly native: boolean;
 
     constructor(label: string, native: boolean) {
@@ -101,9 +103,6 @@ export class FunctionLink implements ImplicitlyCopyable {
         this.member = member;
         this.owner = owner;
     }
-
-    // Whether the output uses the export itself, without a function of its own.
-    direct(): boolean { return this.form.same(formNative) && this.target.access.same(accessNamed) && this.member === null; }
 
     // Whether it makes an object. The target is the class then.
     constructs(): boolean { return this.form.same(formNew) || this.form.same(formNativeNew) || this.form.same(formMake); }
@@ -198,12 +197,13 @@ export class SuppliedLinks {
     }
 }
 
-// How many of the inputs and the result are loans for change.
+// How many of the inputs and the result are places. Only a native file can have one.
 export function places(program: Program, external: External): uint32 {
     const signature = external.signature;
-    let result: uint32 = signature.content.mutable() ? 1 : 0;
+    let result: uint32 = replaceable(program.types, signature.result, signature.content.mutable()) ? 1 : 0;
     for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
-        if (program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).content.mutable()) result += 1;
+        const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
+        if (replaceable(program.types, input.type, input.content.mutable())) result += 1;
     }
     return result;
 }
@@ -217,10 +217,11 @@ export class FunctionLinks {
     private owners: Uint32Vector;
     private objects: TextIndex;
     private starts: Uint32Vector;
+    readonly native: NativeValues;
     // By external function: the position of its row plus one.
     private positions: Uint32Vector;
 
-    constructor(externals: uint32, supplied: SuppliedLinks) {
+    constructor(program: Program, shapes: Shapes, supplied: SuppliedLinks) {
         this.rows = createList<FunctionLink>();
         this.conversions = new Conversions();
         this.owners = new Uint32Vector(0xffff_ffff);
@@ -244,13 +245,27 @@ export class FunctionLinks {
             this.starts.append(supplied.starts.at(position));
         }
         this.starts.append(rowCount(supplied.fields));
-        this.positions = zeros(externals);
+        this.native = new NativeValues(program, shapes, this.conversions);
+        this.positions = zeros(program.rows.externals.count());
     }
 
     at(external: ExternalId): FunctionLink {
         const position = this.positions.at(external.position);
         if (position === 0) throw new Error("A function without a body that was not found before");
         return rowAt(this.rows, position - 1);
+    }
+
+    // Whether the output uses the export itself, without a function of its own.
+    direct(program: Program, id: ExternalId): boolean {
+        const link = this.at(id);
+        if (!link.form.same(formNative) || !link.target.access.same(accessNamed) || link.member !== null) return false;
+        const signature = program.rows.externals.at(id).signature;
+        if (this.native.changes(signature.result) && !replaceable(program.types, signature.result, signature.content.mutable())) return false;
+        for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
+            const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
+            if (this.native.changes(input.type) && !replaceable(program.types, input.type, input.content.mutable())) return false;
+        }
+        return true;
     }
 
     field(position: uint32): FieldLink { return rowAt(this.fields, position); }
@@ -291,6 +306,17 @@ function wanted(program: Program, external: External, link: FunctionLink): uint3
     return inputs + 1;
 }
 
+// Whether a native file would get a task that somebody else owns. It cannot have the `Promise` of one, because the task is
+// waited for once.
+function lendsTask(program: Program, external: External, native: NativeValues): boolean {
+    const signature = external.signature;
+    for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
+        const input = program.rows.inputs.at(program.rows.pool.at(signature.inputs, position));
+        if (!input.content.owned() && !input.content.mutable() && native.holdsTask(input.type)) return true;
+    }
+    return false;
+}
+
 // The links by the ids of the functions that are used. A function with type parameters has a row for each application, and all
 // of them have one id.
 class Supply {
@@ -322,10 +348,10 @@ class Supply {
 }
 
 // The link of every function without a body that is used. `origins` has the first use of each.
-export function selectLinks(program: Program, used: IdList<ExternalKey>, origins: List<Origin>,
+export function selectLinks(program: Program, shapes: Shapes, used: IdList<ExternalKey>, origins: List<Origin>,
     supplied: SuppliedLinks): FunctionLinks | JavaScriptDiagnostic {
     const supply = new Supply(program, used, supplied);
-    let links = new FunctionLinks(program.rows.externals.count(), supplied);
+    let links = new FunctionLinks(program, shapes, supplied);
     for (let position: uint32 = 0; position < used.count(); position += 1) {
         const id = used.at(position);
         const external = program.rows.externals.at(id);
@@ -335,8 +361,10 @@ export function selectLinks(program: Program, used: IdList<ExternalKey>, origins
         if (found === 0) problem = " has no link";
         else if (supply.repeated.at(number) !== 0) problem = " has two links";
         else {
-            const count = wanted(program, external, rowAt(supplied.functions, found - 1));
+            const link = rowAt(supplied.functions, found - 1);
+            const count = wanted(program, external, link);
             if (count === null || !links.add(id, supplied, found - 1, count)) problem = " has a link that does not fit its inputs";
+            else if (link.form.native && lendsTask(program, external, links.native)) problem = " gets a task that it does not own";
         }
         if (problem === null) continue;
         return new JavaScriptDiagnostic(codeProvider, concat(external.name, problem), siteOf(program, rowAt(origins, position)));

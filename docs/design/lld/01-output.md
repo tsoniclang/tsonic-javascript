@@ -52,7 +52,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         promise.mjs
         round.mjs
         sequence.mjs
-        iterable.mjs          (not written yet)
+        iterable.mjs
         slice.mjs
         text.mjs
         array.mjs
@@ -81,7 +81,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         exports.ts            the functions that the caller can use
         conversion.ts         what happens to a value between the program and a library
         library.ts            how the output reaches functions without a body, and plain data
-        native.ts             the conversions of native files, from their types (not written yet)
+        native.ts             the conversions of native files, from their types
         links.ts              names between modules
         locks.ts              whether the output can use a `Mutex`
         modules.ts            which module becomes which file
@@ -366,8 +366,8 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
 | worker.mjs | `launch()`: starts `worker.mjs` in a worker | |
-| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `dropBytes(list, count)` for the first bytes, `reserveBytes`, `resizeBytes`, and for a library `copyPart(data, start, end)` and `bytesFrom(data)`, and `copyNumbers(data, start, end)` and `bytesOfNumbers(list)` where it has a list of a type parameter. For a native file `takeBytes(data)` and `viewOf(data, start, end)`, which copy nothing. | |
-| slice.mjs | `checkPart(count, from, to, …)`, `exchange(data, start, count, first, second, …)`: two elements of a part change places, `joinPart(part, separator)` | fault |
+| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `dropBytes(list, count)` for the first bytes, `reserveBytes`, `resizeBytes`, and for a library `copyPart(data, start, end)` and `bytesFrom(data)`, and `copyNumbers(data, start, end)` and `bytesOfNumbers(list)` where it has a list of a type parameter. For a native file `plainBytes(data)`, `takeBytes(data)` and `viewOf(data, start, end)`, which copy nothing. | |
+| slice.mjs | `checkPart(count, from, to, …)`, `exchange(data, start, count, first, second, …)`: two elements of a part change places, `joinPart(part, separator)`, `partOf(data)`: the part with all elements | fault |
 | map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, and for a loop `first(map)`, `following(cursor)` | fault |
 | pattern.mjs | `test(pattern, text)`, `search(pattern, text, from)`, `matches(pattern, text)`, `swap`, `swapAll`, `rewrite`, `rewriteAll` `(text, pattern, by)`, `divide(text, pattern)`, `matchStart(match)`, `matchEnd(match)`, `groupText`, `groupStart`, `groupEnd` `(match, number, …)`, `namedText`, `namedStart`, `namedEnd` `(match, name, …)` | position |
 | pattern-text.mjs | `createPattern(text, flags)` | reader |
@@ -375,9 +375,9 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | letters.mjs | `upperText`, `lowerText` | |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
-| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat` | |
-| promise.mjs | `awaitPromise(promise, receive)`, `promiseOf(start, give)` | library |
-| iterable.mjs | `sequenceFrom(iterable, receive)`, `sequenceTo(sequence, give)` | promise, sequence |
+| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat`; for a converted function `keepRelease(made, value)` | |
+| promise.mjs | `awaitPromise(promise, receive, release)`, `promiseOf(start, give)` | library |
+| iterable.mjs | `sequenceFrom(iterable, receive, release)`, `sequenceTo(sequence, give)`, `itemsOf(sequence, change)` | promise, sequence |
 | sequence.mjs | `startSequence(frame, release)`, `Item` | |
 
 `…` stands for `operation, site, start, end`, as in `fault.mjs`. `emit/unknown` uses the readers for an `Unknown` ([part 5](05-tasks-and-threads.md#8-async-sequences)).
@@ -467,9 +467,6 @@ A static function has a second name behind the access: the class is reached as a
 | `list` | 1 | a list or a slice, and the conversion of an element |
 | `task` | 1 | a promise of the library, and the conversion of its result |
 | `promise` | 1 | a task for the library, and the conversion of its result |
-| `sequence` | 1 | an async sequence, and the conversion of an item |
-| `view` | 0 | bytes without a copy |
-| `record` | 0 | a record. The conversions of its fields belong to its type, as those of plain data. |
 | `function` | inputs + 1 | a function: the conversions of its inputs, then the one of its result |
 | `rest` | inputs + 1 | the same, and the last input is a list with all inputs that are left |
 | `union` | any | one of several. The type of the program says which part belongs to which of its types, so two parts of one kind are only possible if they are `same`. |
@@ -551,7 +548,7 @@ The type functions of `emit/helper` are not exported. Each module has its own, o
 | `createOptions(worker)` | `JavaScriptOptions` without a choice |
 | `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
 | `selectEntry(options, entry)` | adds an entry of the program by its position |
-| `externals(program)` | the functions without a body that the program can reach: `ExternalSite { id, instance, source, start, name, method, locations, arity }`. `instance` and `source` are the package and the name of the module, `start` is the offset of the declaration there. `method` says that the first input is the object of the function. `locations` says that the function gets a base and a key for some input or result. `arity` is the number of arguments that it gets then: one for each input, one more for each loan for change, and one more if the result is one. |
+| `externals(program)` | the functions without a body that the program can reach: `ExternalSite { id, instance, source, start, name, method, locations, arity }`. `instance` and `source` are the package and the name of the module, `start` is the offset of the declaration there. `method` says that the first input is the object of the function. `locations` says that the function gets a base and a key for some input or result. `arity` is the number of arguments that it gets then: one for each input, one more for each loan for change that is a place, and one more if the result is one. |
 | `linkFunction(options, id, form, specifier, access, name)` | adds a link |
 | `linkStatic(options, name)` | the function of the last link is a static one with this name, and the link names its class |
 | `linkValue(options, kind, parts)` | adds the next conversion of the last link or of the last field |

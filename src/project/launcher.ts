@@ -25,19 +25,18 @@ function starter(specifier: string, name: string, wanted: string, waits: boolean
     let tree = new Tree();
     const binding: Id<Binding> = tree.bindings.add(new Binding(wanted));
     const callee = tree.expressions.add(new Reference(binding));
-    const inputs = tree.expressions.run(new IdList<Expression>());
-    let call: Id<Expression> = tree.expressions.add(new Invoke(callee, inputs));
+    let inputs = new IdList<Expression>();
+    let target: Id<Expression> = callee;
     tree.items.add(new Import(specifier, name, binding));
     if (gives) {
         const bridge = tree.bindings.add(new Binding(runtimePromiseOf.name));
         tree.items.add(new Import(runtimeSpecifier(runtimePromiseOf.file), runtimePromiseOf.name, bridge));
-        let taken = new IdList<Expression>();
-        taken.append(call);
-        taken.append(tree.expressions.add(keywordNull));
-        const run = tree.expressions.run(taken);
-        const target = tree.expressions.add(new Reference(bridge));
-        call = tree.expressions.add(new Invoke(target, run));
+        inputs.append(callee);
+        inputs.append(tree.expressions.add(keywordNull));
+        target = tree.expressions.add(new Reference(bridge));
     }
+    const run = tree.expressions.run(inputs);
+    const call = tree.expressions.add(new Invoke(target, run));
     tree.items.add(new StartItem(call, waits || gives));
     return printModule(tree);
 }

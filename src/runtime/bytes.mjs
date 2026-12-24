@@ -46,6 +46,15 @@ export function resizeBytes(list, count, value) {
     list.count = count;
 }
 
+// The same bytes as a plain Uint8Array, also if they are a Buffer or a part of a larger array. Nothing is copied.
+export function plainBytes(data) { return new Uint8Array(data.buffer, data.byteOffset, data.length); }
+
+// A list that takes over the bytes that a native file gives away.
+export function takeBytes(data) { return makeBytes(plainBytes(data)); }
+
+// The bytes from `start` to `end` for a native file, in the storage of the program.
+export function viewOf(data, start, end) { return start === 0 && end === data.length ? data : data.subarray(start, end); }
+
 // The bytes from `start` to `end` in memory of their own. A library can keep them, and its Buffer can be a part of a larger one.
 export function copyPart(data, start, end) { return new Uint8Array(data.subarray(start, end)); }
 

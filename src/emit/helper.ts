@@ -15,7 +15,7 @@ import { Evaluate, If, Return, type Statement } from "../tree/statement.js";
 import { Closed } from "./closed.js";
 import { writeConstant } from "./constant.js";
 import { type ExpressionId, integer, invoke, invoke1, member, nothing, reference } from "./expression.js";
-import { writeLibrary, writeObject } from "./library.js";
+import { writeLibrary, writeObject, writeRecord } from "./library.js";
 import type { Link } from "./link.js";
 import { writeLoad, writeStore } from "./memory.js";
 import { writeRelease } from "./release.js";
@@ -142,6 +142,10 @@ function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
     if (external !== null) writeLibrary(link, new Closed(program, layout), external);
     const object = link.nextObject();
     if (object !== null) writeObject(link, new Closed(program, layout), object);
+    const given = link.nextRecord(false);
+    if (given !== null) writeRecord(link, new Closed(program, layout), given, false);
+    const received = link.nextRecord(true);
+    if (received !== null) writeRecord(link, new Closed(program, layout), received, true);
     const view = link.nextView();
     if (view !== null) writeView(link, program, layout, view);
     const load = link.nextLoad();
@@ -150,7 +154,8 @@ function writeNext(link: mut<Link>, program: Program, layout: Layout): boolean {
     if (store !== null) writeStore(link, program, layout, store);
     const constant = link.nextValue();
     if (constant !== null) writeConstant(link, program, layout, constant);
-    return copy !== null || release !== null || external !== null || object !== null || view !== null || load !== null || store !== null || constant !== null;
+    return copy !== null || release !== null || external !== null || object !== null || given !== null || received !== null || view !== null
+        || load !== null || store !== null || constant !== null;
 }
 
 export function writeHelpers(link: mut<Link>, program: Program, layout: Layout): void {

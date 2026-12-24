@@ -7,9 +7,10 @@ import type { Taken } from "@core/place";
 import { type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
     builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
+import type { Types } from "@types/formation";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
-import { formBoolean, MapShape, NumberShape, ResourceShape } from "../layout/shape.js";
+import { formBoolean, MapShape, NumberShape, replaceable, ResourceShape } from "../layout/shape.js";
 import { runtimeCreateAtomic, runtimeCreateMutex, runtimeLock } from "../runtime/catalog.js";
 import type { Expression } from "../tree/expression.js";
 import { intrinsicAtomicsLoad, intrinsicAtomicsStore, intrinsicError, intrinsicUint8Array } from "../tree/intrinsic.js";
@@ -60,28 +61,31 @@ function inputNode(source: Source, operation: Call, position: uint32): uint32 | 
     return loans.member(takenType(source.program, source.code.body.rows, inputAt(source, operation, 0)), target.position, position);
 }
 
-// The node of the loan for change that a function of the program returns, or null.
+// The node of the place that a function of the program returns, or null.
 function instanceResult(source: Source, id: InstanceId): uint32 | null {
-    if (!source.program.rows.instances.at(id).signature.content.mutable()) return null;
+    const signature = source.program.rows.instances.at(id).signature;
+    if (!replaceable(source.program.types, signature.result, signature.content.mutable())) return null;
     return source.layout.loans.result(source.program, source.layout.bodies, source.layout.bodies.instance(id));
 }
 
-// The node of the loan for change that the call returns, or null.
+// The node of the place that the call returns, or null.
 function resultNode(source: Source, operation: Call): uint32 | null {
     const target = operation.target;
     if (is<Id<InstanceKey>>(target)) return instanceResult(source, target);
     if (is<Id<ExternalKey>>(target)) {
-        return source.program.rows.externals.at(target).signature.content.mutable() ? source.layout.loans.outside() : null;
+        const signature = source.program.rows.externals.at(target).signature;
+        return replaceable(source.program.types, signature.result, signature.content.mutable()) ? source.layout.loans.outside() : null;
     }
     if (is<ValueTarget>(target)) {
         const type = takenType(source.program, source.code.body.rows, target.callee);
-        if (!source.program.types.resultBinding(type).access.mutable()) return null;
+        const types: borrow<Types> = source.program.types;
+        if (!replaceable(types, types.resultType(type), types.resultBinding(type).access.mutable())) return null;
         return source.layout.loans.functionResult(source.program, type);
     }
     if (!is<SlotTarget>(target)) return null;
     const seen = takenType(source.program, source.code.body.rows, inputAt(source, operation, 0));
     const known = source.layout.views.function(source.program, seen, target.position);
-    if (known === null || !source.program.rows.instances.at(known).signature.content.mutable()) return null;
+    if (known === null || instanceResult(source, known) === null) return null;
     return source.layout.loans.member(seen, target.position, operation.inputs.count);
 }
 

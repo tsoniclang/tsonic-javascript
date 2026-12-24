@@ -7,8 +7,8 @@ import { build, run, sandbox } from "./support/project.mjs";
 // section 2, of the low-level design of the compiler.
 const native = `
     export function note(code) { console.log(code); }
-    export function later(n) { return { take(receive) { setTimeout(() => receive({ ok: true, value: n }), 5); }, close() {} }; }
-    export function never() { return { take() {}, close() {} }; }
+    export function later(n) { return new Promise(done => setTimeout(done, 5, n)); }
+    export function never() { return new Promise(() => {}); }
 `;
 const declared = moduleOf("events", [{ declaration: "note(code: int32): void", rules: { inputs: [{ escapes: "no" }] } },
     { declaration: "later(n: int32): Task<int32>", rules: { inputs: [{ escapes: "no" }] } }, { declaration: "never(): Task<int32>", rules: { inputs: [] } }]);

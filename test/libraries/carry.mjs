@@ -24,7 +24,7 @@ export class Carrier {
             case "list": return value.map(item => inner(form.of, item));
             case "data": return this.#object(this.links.get(form.id).fields, value, types);
             case "function": return this.#between(form, value, (...row) => this.take(...row, types), inner);
-            case "promise": return promiseOf(value, result => inner(form.of, result));
+            case "promise": return promiseOf(() => value, result => inner(form.of, result), null);
             case "union": return inner(form.of.find(part => kinds[part.test](value)).form, value);
             case "type": return types[form.index] === undefined ? value : inner(types[form.index], value);
             default: return value;

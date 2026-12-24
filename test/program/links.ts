@@ -5,6 +5,7 @@ import { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { is, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
+import { Shapes } from "../../src/layout/shape.js";
 import { JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
 import { ExportedNames } from "../../src/selection/exports.js";
 import { selectLinks, type SuppliedLinks } from "../../src/selection/library.js";
@@ -22,7 +23,7 @@ export function connect(program: Program, supplied: SuppliedLinks): Links {
         if (names.take(instance.module, instance.name)) appendRow(publications, new Entry(instance.module, instance.name, id));
     }
     const reach = new Reach(program, publications);
-    const functions = selectLinks(program, reach.externals, reach.origins, supplied);
+    const functions = selectLinks(program, new Shapes(program), reach.externals, reach.origins, supplied);
     if (is<JavaScriptDiagnostic>(functions)) throw new Error(functions.message);
     const modules = new OutputModules(program, publications, reach);
     return new Links(program, publications, reach, move(modules), move(functions));

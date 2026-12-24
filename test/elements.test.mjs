@@ -112,7 +112,7 @@ test("a list of bytes shows only what it contains, and a part of a part counts f
         export function change(): string { let list: int32[] = [1, 2, 3, 4, 5]; { let part: mut<Slice<int32>> = list.slice(1); let inner: mut<Slice<int32>> = part.slice(1, 3); inner[0] = 9; } return \`\${list[1]}\${list[2]}\${list[3]}\`; }
     `, ["reserved", "part", "change"], [{ declaration: "sum(bytes: Slice<uint8>): float64", rules: { inputs: [lent] } }], { native: `
         export const seen = [];
-        export function sum({ data, start, count }) { const bytes = data.subarray(start, start + count); seen.push(bytes.constructor.name, count); return bytes.reduce((sum, value) => sum + value, 0); }
+        export function sum(bytes) { seen.push(bytes.constructor.name, bytes.length); return bytes.reduce((sum, value) => sum + value, 0); }
     ` });
     exercise(output, `
         import { seen } from "./foreign.mjs";

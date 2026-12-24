@@ -43,7 +43,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
 | choices.test.mjs | classes with type parameters, described for the types that a package names | |
 | typings.test.mjs | ways to write a type that well-known packages use, each one called by a program | |
 | callbacks.test.mjs | the same for functions that a package gets and gives | |
-| foreign.test.mjs | native files and their rules | |
+| foreign.test.mjs, native-values.test.mjs | native files and their rules, and the form of each value there | |
 | libraries.test.mjs | the forms, the choice of signatures, the names, Node's modules and the packages in `libraries/packages` | |
 | library-links.test.mjs | the links of the packages and of Node's modules, carried out on Node | |
 | replay.test.mjs, with `replay/` | the comparison with 0.2.0 ([appendix](#appendix-comparison-with-020)) | what the new compiler does |

@@ -1,13 +1,15 @@
 import type { ImplicitlyCopyable } from "@platform/core";
 
-// A file of the runtime, and the one that it imports. That one can need another one, which the file can import too.
+// A file of the runtime, and the ones that it imports. Those can need another one, which the file can import too.
 class RuntimeFile implements ImplicitlyCopyable {
     readonly name: string;
     readonly needs: string | null;
+    readonly also: string | null;
 
-    constructor(name: string, needs: string | null) {
+    constructor(name: string, needs: string | null, also: string | null) {
         this.name = name;
         this.needs = needs;
+        this.also = also;
     }
 }
 
@@ -23,31 +25,35 @@ class RuntimeFunction implements ImplicitlyCopyable {
 
 export type { RuntimeFile, RuntimeFunction };
 
-const faultFile = new RuntimeFile("fault.mjs", null);
-const roundFile = new RuntimeFile("round.mjs", null);
-const arrayFile = new RuntimeFile("array.mjs", null);
-const taskFile = new RuntimeFile("task.mjs", null);
-const atomicFile = new RuntimeFile("atomic.mjs", null);
-const mutexFile = new RuntimeFile("mutex.mjs", faultFile.name);
-const sharedFile = new RuntimeFile("shared.mjs", null);
-const sharedWorkerFile = new RuntimeFile("shared-worker.mjs", null);
-const workerFile = new RuntimeFile("worker.mjs", null);
-const bytesFile = new RuntimeFile("bytes.mjs", null);
-const sliceFile = new RuntimeFile("slice.mjs", faultFile.name);
-const mapFile = new RuntimeFile("map.mjs", faultFile.name);
-const textFile = new RuntimeFile("text.mjs", faultFile.name);
-const lettersFile = new RuntimeFile("letters.mjs", null);
-const positionFile = new RuntimeFile("position.mjs", faultFile.name);
-const libraryFile = new RuntimeFile("library.mjs", null);
-const promiseFile = new RuntimeFile("promise.mjs", libraryFile.name);
-const sequenceFile = new RuntimeFile("sequence.mjs", null);
-const patternFile = new RuntimeFile("pattern.mjs", positionFile.name);
+const faultFile = new RuntimeFile("fault.mjs", null, null);
+const roundFile = new RuntimeFile("round.mjs", null, null);
+const arrayFile = new RuntimeFile("array.mjs", null, null);
+const taskFile = new RuntimeFile("task.mjs", null, null);
+const atomicFile = new RuntimeFile("atomic.mjs", null, null);
+const mutexFile = new RuntimeFile("mutex.mjs", faultFile.name, null);
+const sharedFile = new RuntimeFile("shared.mjs", null, null);
+const sharedWorkerFile = new RuntimeFile("shared-worker.mjs", null, null);
+const workerFile = new RuntimeFile("worker.mjs", null, null);
+const bytesFile = new RuntimeFile("bytes.mjs", null, null);
+const sliceFile = new RuntimeFile("slice.mjs", faultFile.name, null);
+const mapFile = new RuntimeFile("map.mjs", faultFile.name, null);
+const textFile = new RuntimeFile("text.mjs", faultFile.name, null);
+const lettersFile = new RuntimeFile("letters.mjs", null, null);
+const positionFile = new RuntimeFile("position.mjs", faultFile.name, null);
+const libraryFile = new RuntimeFile("library.mjs", null, null);
+const promiseFile = new RuntimeFile("promise.mjs", libraryFile.name, null);
+const sequenceFile = new RuntimeFile("sequence.mjs", null, null);
+const iterableFile = new RuntimeFile("iterable.mjs", promiseFile.name, sequenceFile.name);
+const patternFile = new RuntimeFile("pattern.mjs", positionFile.name, null);
 // `scripts/pattern-reader.mjs` makes it from the frontend.
-const readerFile = new RuntimeFile("reader.mjs", null);
-const patternTextFile = new RuntimeFile("pattern-text.mjs", readerFile.name);
+const readerFile = new RuntimeFile("reader.mjs", null, null);
+const patternTextFile = new RuntimeFile("pattern-text.mjs", readerFile.name, null);
 
 // What a file needs that another one needs.
-export function needsOf(name: string): string | null { return name === positionFile.name ? positionFile.needs : null; }
+export function needsOf(name: string): string | null {
+    if (name === promiseFile.name) return promiseFile.needs;
+    return name === positionFile.name ? positionFile.needs : null;
+}
 
 export const runtimeDivisor = new RuntimeFunction(faultFile, "divisor");
 export const runtimeOverflow = new RuntimeFunction(faultFile, "overflow");
@@ -89,6 +95,10 @@ export const runtimeCopyPart = new RuntimeFunction(bytesFile, "copyPart");
 export const runtimeBytesFrom = new RuntimeFunction(bytesFile, "bytesFrom");
 export const runtimeCopyNumbers = new RuntimeFunction(bytesFile, "copyNumbers");
 export const runtimeBytesOfNumbers = new RuntimeFunction(bytesFile, "bytesOfNumbers");
+export const runtimePlainBytes = new RuntimeFunction(bytesFile, "plainBytes");
+export const runtimeTakeBytes = new RuntimeFunction(bytesFile, "takeBytes");
+export const runtimeViewOf = new RuntimeFunction(bytesFile, "viewOf");
+export const runtimePartOf = new RuntimeFunction(sliceFile, "partOf");
 export const runtimeCheckPart = new RuntimeFunction(sliceFile, "checkPart");
 export const runtimeExchange = new RuntimeFunction(sliceFile, "exchange");
 export const runtimeJoinPart = new RuntimeFunction(sliceFile, "joinPart");
@@ -136,10 +146,14 @@ export const runtimeReadTruth = new RuntimeFunction(libraryFile, "readTruth");
 export const runtimeReadWhole = new RuntimeFunction(libraryFile, "readWhole");
 export const runtimeReadWideWhole = new RuntimeFunction(libraryFile, "readWideWhole");
 export const runtimeReadFloat = new RuntimeFunction(libraryFile, "readFloat");
+export const runtimeKeepRelease = new RuntimeFunction(libraryFile, "keepRelease");
 export const runtimeAwaitPromise = new RuntimeFunction(promiseFile, "awaitPromise");
 export const runtimePromiseOf = new RuntimeFunction(promiseFile, "promiseOf");
 export const runtimeItem = new RuntimeFunction(sequenceFile, "Item");
 export const runtimeStartSequence = new RuntimeFunction(sequenceFile, "startSequence");
+export const runtimeItemsOf = new RuntimeFunction(iterableFile, "itemsOf");
+export const runtimeSequenceFrom = new RuntimeFunction(iterableFile, "sequenceFrom");
+export const runtimeSequenceTo = new RuntimeFunction(iterableFile, "sequenceTo");
 export const runtimeTest = new RuntimeFunction(patternFile, "test");
 export const runtimeSearch = new RuntimeFunction(patternFile, "search");
 export const runtimeMatches = new RuntimeFunction(patternFile, "matches");
