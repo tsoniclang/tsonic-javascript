@@ -8,7 +8,7 @@ import { parsed } from "./output/shape.mjs";
 // The cases of the frontend belong to its repository. Their calls run there with no backend.
 const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"));
 const load = name => import(new URL(name, cases));
-const [{ build, compiler }, { caseFolder }, { judge }, { projectOf, readCases }] = await Promise.all(["current.mjs", "emitted.mjs", "judge.mjs", "read.mjs"].map(load));
+const [{ addedTo, takes }, { build, compiler }, { caseFolder }, { judge }, { projectOf, readCases }] = await Promise.all(["added.mjs", "current.mjs", "emitted.mjs", "judge.mjs", "read.mjs"].map(load));
 
 // A task gives its outcome to one receiver.
 const outcome = value => typeof value?.take !== "function" ? value
@@ -24,17 +24,26 @@ async function emit(program, root, names) {
     return { folder, exports: project.exports, outcome };
 }
 
-test("the output of every case that the frontend accepts as written gives the results of its calls", async () => {
-    const current = compiler(api, emit), wrong = [];
+async function callAll(current, cases) {
+    const wrong = [];
     let ran = 0;
-    for (const { name, content } of await readCases()) {
-        if (content.calls === undefined) continue;
+    for (const { name, content } of cases) {
         const { result, differences, called } = await judge(current, content);
         if (called) ran += 1;
         if (result !== "agrees" || !called) wrong.push(name + " " + result + " " + differences.join("; "));
     }
     assert.deepEqual(wrong, []);
     assert.ok(ran > 0);
+}
+
+const called = (await readCases()).filter(({ content }) => content.calls !== undefined);
+
+test("the output of every case that the frontend accepts as written gives the results of its calls", () => callAll(compiler(api, emit), called));
+
+// STEP=1 takes all cases, and FIRST other ones.
+test("a case with a text added gives the same results", () => {
+    const step = Number(process.env.STEP ?? 9), first = Number(process.env.FIRST ?? 0);
+    return callAll(addedTo(compiler(api, emit)), called.filter(({ content }) => takes(content)).filter((_, at) => at % step === first));
 });
 
 // The same source as a library in which every function is exported.
