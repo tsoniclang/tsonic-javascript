@@ -22,7 +22,7 @@ import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorSubtract,
     operatorGreater, operatorGreaterEqual, operatorAnd, operatorOr, operatorCoalesce, operatorNegate, operatorNot,
     operatorComplement, operatorTypeof } from "../../src/tree/operator.js";
 import { generatorRoutine, plainRoutine, Routine, type RoutineForm } from "../../src/tree/routine.js";
-import { Break, Caught, Constant, Continue, Evaluate, Finalized, Group, If, Protect, Raise, Repeat, Return, Tail, Variable,
+import { Break, Caught, Constant, Continue, DoWhile, Evaluate, Finalized, Group, If, Protect, Raise, Repeat, Return, Tail, Variable,
     type Statement } from "../../src/tree/statement.js";
 import { Rows } from "../../src/tree/rows.js";
 import type { Run } from "../../src/tree/run.js";
@@ -236,6 +236,10 @@ export function branch(builder: mut<Builder>, test: uint32, yes: uint32, no: uin
 }
 export function repeat(builder: mut<Builder>, label: uint32 | null, test: uint32 | null, step: uint32 | null, body: uint32): uint32 {
     const row = new Repeat(target(label), optional(test), optional(step), block(builder, body));
+    return builder.tree.addStatement(row).position;
+}
+export function doWhile(builder: mut<Builder>, label: uint32 | null, body: uint32, test: uint32): uint32 {
+    const row = new DoWhile(target(label), block(builder, body), expression(test));
     return builder.tree.addStatement(row).position;
 }
 export function leave(builder: mut<Builder>, label: uint32 | null): uint32 {

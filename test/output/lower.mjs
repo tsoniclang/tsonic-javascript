@@ -58,6 +58,7 @@ export function print(api, items) {
             case "return": return api.giveBack(b, maybe(row.value));
             case "raise": return api.raise(b, expression(row.value));
             case "if": return api.branch(b, expression(row.test), block(row.yes), row.no === null ? null : block(row.no));
+            case "do": return api.doWhile(b, label(row.label), block(row.body), expression(row.test));
             case "repeat": return api.repeat(b, label(row.label), maybe(row.test), maybe(row.step), block(row.body));
             case "break": return api.leave(b, label(row.label));
             case "continue": return api.proceed(b, label(row.label));

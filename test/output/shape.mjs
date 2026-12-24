@@ -77,6 +77,7 @@ export function expected(items) {
             case "return": return ["return", maybe(row.value)];
             case "raise": return ["throw", expression(row.value)];
             case "if": return ["if", expression(row.test), block(row.yes), row.no === null ? null : block(row.no)];
+            case "do": return ["do", mark(row.label), block(row.body), expression(row.test)];
             case "repeat": {
                 const forever = row.step === null && row.test?.kind === "truth" && row.test.value;
                 return ["loop", mark(row.label), forever ? null : maybe(row.test), maybe(row.step), block(row.body)];
@@ -210,6 +211,7 @@ export function parsed(text) {
             case S.ReturnStatement: return ["return", value(node.expression)];
             case S.ThrowStatement: return ["throw", value(node.expression)];
             case S.IfStatement: return ["if", value(node.expression), inner(node.thenStatement), inner(node.elseStatement)];
+            case S.DoStatement: return ["do", mark, inner(node.statement), value(node.expression)];
             case S.WhileStatement: return ["loop", mark, node.expression.kind === S.TrueKeyword ? null : value(node.expression), null, inner(node.statement)];
             case S.ForStatement: return ["loop", mark, value(node.condition), value(node.incrementor), inner(node.statement)];
             case S.BreakStatement: return ["break", node.label ? labelled.get(node.label.text) : null];

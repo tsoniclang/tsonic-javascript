@@ -191,7 +191,8 @@ An object with a constructor is the ordinary form of JavaScript, and Node recogn
 
 - The step is translated before the body. If it has only expressions, it goes into the head. If it needs a statement, the body gets a label, `ContinueExit` is a `break` of that label, and the step follows the body.
 - If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
-- `break` and `continue` name a label only if another loop is in between.
+- If the step is only such an `if`, the loop is `do { … } while (test);`. This is what the frontend makes of a `do` of the language. `continue` goes to the test in both. A test that needs statements, for example one that waits, is a step like any other.
+- `break` and `continue` name a label only if another loop is in between. The core names the loop and not the label of the source, so the printer gives the label a name of its own.
 
 **Declarations**
 

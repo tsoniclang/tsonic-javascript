@@ -25,7 +25,7 @@ import { call, reusesInput } from "./call.js";
 import { Closing } from "./closing.js";
 import { type Captured, captured, closureValue, install } from "./closure.js";
 import { compute } from "./compute.js";
-import { afterTest, headTest, Loops, repeat, separated, stepValue } from "./control.js";
+import { afterTest, doWhile, headTest, Loops, repeat, separated, stepValue } from "./control.js";
 import type { Exits } from "./exits.js";
 import { type ExpressionId, integer, member, reference } from "./expression.js";
 import { Frame } from "./frame.js";
@@ -332,16 +332,20 @@ class Writer {
         this.block(loop.step);
         const step = this.frame.leave();
         const value = stepValue(this.frame.link.tree, step);
-        const separate = value === null && step.count() !== 0;
+        // A step that is only the test: `do … while`.
+        const late = step.count() === 1 ? headTest(this.frame.link.tree, step) : null;
+        const separate = value === null && late === null && step.count() !== 0;
         const inner: Id<Label> | null = separate ? this.loops.separate(this.frame.link.tree, loop.mark) : null;
         this.scopes.meet(id, before);
         const whole = this.statements(loop.body);
         this.scopes.meet(id, before);
-        const test = headTest(this.frame.link.tree, whole);
+        const test = late === null ? headTest(this.frame.link.tree, whole) : null;
         const body = test === null ? move(whole) : afterTest(whole);
         this.loops.leave();
         const label = this.loops.label(loop.mark);
-        if (inner === null) {
+        if (late !== null) {
+            doWhile(this.frame, label, body, late);
+        } else if (inner === null) {
             repeat(this.frame, label, test, value, body);
         } else {
             const both = separated(this.frame.link.tree, inner, body, step);

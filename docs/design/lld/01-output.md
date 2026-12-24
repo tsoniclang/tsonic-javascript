@@ -303,6 +303,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Raise` | value |
 | `If` | test, yes, no or null |
 | `Repeat` | label or null, test or null, step or null, body |
+| `DoWhile` | label or null, body, test |
 | `Break`, `Continue` | label or null |
 | `Protect` | body, exit: `Caught { binding or null, handler, finalizer or null }` or `Finalized { finalizer }` |
 | `Group` | label or null, body |

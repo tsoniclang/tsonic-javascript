@@ -14,8 +14,8 @@ import { accessStrength, assignmentStrength, coalesceStrength, sequenceStrength,
     primaryStrength } from "../tree/precedence.js";
 import type { Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
-import { Break, Caught, Constant, Continue, Evaluate, type Finalized, Group, If, Protect, Raise, Repeat, Return,
-    Tail, Variable, type Statement } from "../tree/statement.js";
+import { Break, Caught, Constant, Continue, DoWhile, Evaluate, type Finalized, Group, If, Protect, Raise, Repeat,
+    Return, Tail, Variable, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { Names } from "./names.js";
 import { floatText, wideText } from "./numbers.js";
@@ -306,6 +306,7 @@ export class Code {
         if (is<Return>(row)) return this.simple("return", row.value);
         if (is<Raise>(row)) return this.simple("throw", row.value);
         if (is<Repeat>(row)) return this.repeat(row);
+        if (is<DoWhile>(row)) return this.doWhile(row);
         if (is<Break>(row)) return this.jump("break", row.label);
         if (is<Continue>(row)) return this.jump("continue", row.label);
         if (is<Protect>(row)) return this.protect(row);
@@ -422,6 +423,15 @@ export class Code {
         }
         this.out.text(") ");
         this.block(row.body);
+    }
+
+    private doWhile(this: mut<Code>, row: DoWhile): void {
+        this.marked(row.label);
+        this.out.text("do ");
+        this.block(row.body);
+        this.out.text(" while (");
+        this.expression(row.test, sequenceStrength);
+        this.out.text(");");
     }
 
     private protect(this: mut<Code>, row: Protect): void {
