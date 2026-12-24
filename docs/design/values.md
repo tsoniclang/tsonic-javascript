@@ -97,6 +97,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 ## 4. Text and positions
 
 - `string` is the text of JavaScript. A text from outside that contains half of a surrogate pair is refused where it comes in.
+- `upper` and `lower` have the letters of Unicode 17.0 (part 18 of the frontend, section 1). Node 26.13.1 and 24.24.0 have this version, and the oldest one, 22.18.0, has 16.0. `letters.mjs` asks once when it is loaded whether the platform knows U+16EBB. If it does, the two functions are `toUpperCase` and `toLowerCase`. If not, they correct what is different: 28 letters that get an upper case and 28 that get a lower case, and the characters that decide which `Σ` is at the end of a word. A text without them costs one search with a pattern more, and only there. The file has 2 KB. A Node with a later version than 17.0 would know more letters than the language. `test/letters.test.mjs` fails there, and then the file needs the other direction too.
 - `Position` is an object `{ text, at }` with a number in UTF-16. It never changes. A walk through a text with one object for each step took 0.3 ms, with plain numbers 0.2 ms.
 - An operation with a position of another text fails. The check compares the two texts with `!==`, which is quick for the same object. A comparison of two positions checks this too and then compares the numbers. It can be left out where the program says that the position belongs to the text; the frontend does not say it yet.
 - Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.
@@ -107,7 +108,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | --- | --- |
 | `isEmpty`, `contains`, `startsWith`, `endsWith` | `x === ""`, `x.includes(y)`, `x.startsWith(y)`, `x.endsWith(y)` |
 | `byteCount`, `characterCount`, `compare`, `trim` | `countBytes(x)`, `countCharacters(x)`, `compareText(x, y)`, `trimText(x)` |
-| `upper`, `lower` | `x.toUpperCase()`, `x.toLowerCase()` |
+| `upper`, `lower` | `upperText(x)`, `lowerText(x)` |
 | `split(y)` | `x.split(y)` if `y` is a constant that is not empty, else `splitText(x, y, …)` |
 | `join` of a list | `x.join(y)` |
 | `toBytes`, `fromBytes` | `encodeText(x)`, `decodeText(b.data, 0, b.count)` |
@@ -235,6 +236,7 @@ It is used for every call and wherever the program uses the function as a value.
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 |
+| runtime/letters.mjs | `upper` and `lower` with the letters of Unicode 17.0 |
 | runtime/position.mjs | `Position` |
 | runtime/map.mjs | entries, the cursor of a loop, and the operations of section 5 |
 | runtime/pattern.mjs, runtime/pattern-text.mjs | matches; a pattern from a text (section 10) |
@@ -244,7 +246,7 @@ It is used for every call and wherever the program uses the function as a value.
 
 *Written* means for a runtime file: with its tests in `test/values.test.mjs`, and in the list of the runtime.
 
-**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts; a test compares both. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
+**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts. `test/runtime.test.mjs` reads both from that file and compares them with every function here, so neither side has one more. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
 
 **The state of an `AsyncSequence`.** The body is a generator. It yields a task to wait for it, and an `Item` to give an item. `startSequence(frame, release)` makes the object; `release` drops an item that nobody took. The states are `idle` (not started, or at an item), `running`, `waiting` for a task, and `ended`. One request can be open.
 
