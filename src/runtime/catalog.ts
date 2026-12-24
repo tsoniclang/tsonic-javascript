@@ -27,6 +27,7 @@ export type { RuntimeFile, RuntimeFunction };
 
 const faultFile = new RuntimeFile("fault.mjs", null, null);
 const roundFile = new RuntimeFile("round.mjs", null, null);
+const powerFile = new RuntimeFile("power.mjs", null, null);
 const arrayFile = new RuntimeFile("array.mjs", null, null);
 const taskFile = new RuntimeFile("task.mjs", null, null);
 const atomicFile = new RuntimeFile("atomic.mjs", null, null);
@@ -64,6 +65,10 @@ export const runtimeBounds = new RuntimeFunction(faultFile, "bounds");
 export const runtimeUncopied = new RuntimeFunction(faultFile, "uncopied");
 export const runtimeForeign = new RuntimeFunction(faultFile, "foreign");
 export const runtimeRound32 = new RuntimeFunction(roundFile, "round32");
+export const runtimePower = new RuntimeFunction(powerFile, "power");
+export const runtimePowerWide = new RuntimeFunction(powerFile, "powerWide");
+export const runtimeExactPower = new RuntimeFunction(powerFile, "exactPower");
+export const runtimeExactPowerWide = new RuntimeFunction(powerFile, "exactPowerWide");
 export const runtimeChange = new RuntimeFunction(arrayFile, "change");
 export const runtimeCutList = new RuntimeFunction(arrayFile, "cutList");
 export const runtimeResizeList = new RuntimeFunction(arrayFile, "resizeList");

@@ -51,6 +51,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         mutex.mjs
         position.mjs
         promise.mjs
+        power.mjs
         round.mjs
         sequence.mjs
         iterable.mjs
@@ -360,6 +361,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | --- | --- | --- |
 | fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `foreign`, `order`, `separator`, `missing`, `group`, `reentry` `(operation, site, start, end)`, and `uncopied()` for a mistake in the output: the failures of the language. Each throws and never returns. The message is the text of the language, and `category` the name of the failure. | |
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
+| power.mjs | `power`, `powerWide`, `exactPower`, `exactPowerWide` `(base, exponent)`: `**` of an integer up to 32 bits and of one with 64 bits, wrapping and exact | |
 | array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. `gaps(list, positions)`: a new array with the elements at these positions, as far as the list has them. `leaveOut(list, positions)`: closes the gaps of these elements in the list itself, in one pass, and returns it. | |
 | task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
 | atomic.mjs | `createAtomic(Kind, value)` | |

@@ -296,6 +296,10 @@ How releases run beside handlers is in [part 3](03-loans-and-releases.md#8-relea
 | `float32` | `Math.fround(…)` for each operation | |
 | `float64` | plain | |
 
+`>>>` of a signed type takes the bits as an unsigned number, shifts it and brings the result back into the type: `a >>> n | 0`, `(a & 255) >>> n` for `int8`, `BigInt.asUintN(64, a) >> BigInt(n)` for `int64`. For an unsigned type the frontend gives `>>`.
+
+`**` of a float is the `**` of JavaScript. For an integer it is a function of the runtime, which squares the base and multiplies as often as the exponent has digits in base 2. JavaScript has no form for the wrapping result, and `**` of numbers is not exact in every engine. The checked function gives the exact result up to 2^53, and a larger one stays larger, so the comparison with the wrapped value is right here too. With 64 bits the exponent is limited to 64 or 65: from there on only 0, 1 and −1 have a result that fits.
+
 A conversion from a float to an integer up to 32 bits uses the same comparison, which also finds NaN and the infinities. For 64 bits the truncated number is compared with the limits of the type.
 
 `Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (part 8 of the specification, section 2). If they cannot, there is no test, and the exact result needs no comparison. Nothing is written for such a `Bound`. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
