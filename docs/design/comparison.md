@@ -116,6 +116,9 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Work limits count language events | The number of internal rows changes with every change of the compiler. The events belong to the program. | the group `limits`: the dimension is compared, the numbers are not |
 | References from another program | The functions take texts and numbers, and a result is plain rows. A caller has no reference that could belong to another program. | not visible with the command |
 | An input of a call can read what the call changes | The call changes the place after all its inputs were read. | the groups `loans/read-before-change`, `loans/compound` and `loans/waiting-loans` of the frontend |
+| `replace(place, value)` is new | It is a new operation of the language. | the groups `ownership/replace` and `ownership/replaced-values` of the frontend |
+| Of several inputs that a result can come from, a number, a truth value or a text that is only read does not count | Nobody means the index of a function that gives an element. | the group `loans/chosen-inputs` of the frontend |
+| A written `null` can be lent for reading | It has no parts and no owner, so nothing can change or end it. | the group `loans/null-loans` of the frontend |
 | A class can implement a generic requirement | The requirement is compared after the substitution. `T | null` is then the ordinary type `int32 | null`. | `language/a-generic-requirement-that-becomes-nullable` |
 | Moving a releasable arm out of a union | The new owner gets the value. 0.2.0 lost it on the way. | `language/a-releasable-arm-moved-out-of-a-union` |
 | A copy of a project object | A project is an ordinary object with readonly fields. A check that an object is genuine costs an accessor for each field and cannot be written for another target. | not visible with the command; `test/project/input` of the frontend |
@@ -164,6 +167,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | An access in a branch that never returns | No path has both the access and the call. | cases `ownership/owned-choices:prior-exclusive-grant-blocks-only-8` and `inactive-call-still-checks-own-2` |
 | The thread rule decides a closed type | Whether a value may change its thread depends on the methods that really run. | `test/program` of the compiler |
 | Each type argument that relies on a method | Each type argument needs its own repair. | the files `concurrency/thread-bounds` and `concurrency/threads` of the frontend |
+| SEND01 is related to the first reason in the source | A release is a reason like an operation. | the group `concurrency/thread-bounds` of the frontend |
 | A value that has to be finished and lives across | The body can be closed at each of these points. | case `concurrency/waiting-loans:what-caller-lends-task-sequence-2` |
 | A task whose result has to be finished | The task still makes the value, and nobody is left who finishes it. | case `concurrency/waiting:operand-await-values-task-22` |
 | A moving arrow that uses the payload | The payload stays in the shared storage. The arrow needs an owner of the storage. | the file `concurrency/storage-operands` of the frontend |
@@ -191,6 +195,8 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish-edges:generic-first-1` of the frontend |
 | A shift width or an index that only the evaluation gives | What is wrong in a function does not depend on what the compiler ran before it checked the function. | the groups `constants/later-values`, `constants/later-places`, `constants/later-failures` and `constants/captured-values` of the frontend |
 | If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/order:width-from-constant-2` of the frontend |
+| If an evaluation fails with an error that a cleanup method lets out | A cleanup method has one answer, whether a constant runs it or not. | the groups `constants/cleanup-in-constants` and `constants/later-failures` of the frontend |
+| A finding that depends on the type arguments is related to the application that names them | The application gives the values that the finding depends on. | the case `constants/later-instances:a-shift-one-call-further` of the frontend |
 | The operands of `&` | The expected type reaches every operand of the other arithmetic operators too. | the group `numbers/bit-operands` of the frontend |
 | A loan that is made from the payload | What is not there cannot be lent, so nothing can change under the loan. | the group `loans/absent-arms` of the frontend |
 
