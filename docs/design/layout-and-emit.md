@@ -182,7 +182,7 @@ A loan for change is one of two:
 - an edge that counts leads from it to a node that needs one, or
 - it belongs to a function without a body. A native file always gets a base and a key, and a library has no such loans.
 
-A function that a caller outside the program can use passes the key as well if it has an address, whatever its callers inside do. The manifest says which inputs are addresses.
+A function that a caller outside the program can use passes the key as well if it has an address, whatever its callers inside do. The rule for these callers is in [values.md](values.md), section 11.
 
 This is computed backward along the edges until nothing changes. So a function gets an address only if it, or something it calls, replaces the value.
 

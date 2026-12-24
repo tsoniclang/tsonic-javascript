@@ -5,7 +5,6 @@ import type { BodyRows } from "@core/body";
 import { ClosureBuild } from "@core/build";
 import { BuiltInTarget, Call } from "@core/call";
 import { Copy, Pin, Write } from "@core/transfer";
-import type { ModuleConstantKey } from "@core/key";
 import type { Operation, OperationId, OperationRow } from "@core/operation";
 import { type Place, type PlaceId, selector } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
@@ -154,8 +153,6 @@ export class Source {
     }
 
     rootType(place: Place): TypeId { return rootType(this.program, this.code.body.rows, place); }
-
-    private constantType(id: Id<ModuleConstantKey>): TypeId { return this.program.rows.moduleConstants.at(id).type; }
 }
 
 // What a failure of the operation names.

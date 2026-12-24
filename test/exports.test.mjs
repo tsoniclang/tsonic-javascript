@@ -94,3 +94,40 @@ for (const reverse of [false, true]) {
         });
     }
 }
+
+test("a caller outside gives a base and a key for a loan with an address, and an array for such a result", () => {
+    const output = compile({ "main.ts": `
+        class Point { x: int32; y: int32; constructor(x: int32, y: int32) { this.x = x; this.y = y; } }
+        export function put(p: mut<Point>): void { p = new Point(5, 6); }
+        export function shift(p: mut<Point>): void { p.x += 1; }
+        export function set(n: mut<int32>): void { n = 9; }
+        export function part(p: mut<Point>): mut<int32> { return p.y; }
+        export function whole(p: mut<Point>, x: int32): mut<Point> { p.x = x; return p; }
+        export function look(p: mut<Point>): mut<int32> { return p.x; }
+        export function make(): Point { return new Point(1, 2); }
+        export function use(p: mut<Point>): void { set(part(p)); put(whole(p, 1)); }` },
+    { names: ["put", "shift", "set", "part", "whole", "look", "make", "use"] });
+    const forms = Object.fromEntries(output.manifest.entries.map(row => [row.name, [...row.parameters, row.result].join(" ")]));
+    assert.deepEqual(forms, { put: "Location Direct", shift: "Direct Direct", set: "Location Direct", part: "Direct Location",
+        whole: "Location Direct Location", look: "Direct Direct", make: "Direct", use: "Location Direct" });
+    // Another key than any that the program itself passes.
+    exercise(output, `
+        const cell = [api.make()], row = { mine: api.make() }, keys = [];
+        api.put(cell, 0); api.put(row, "mine");
+        assert.deepEqual([cell[0].x, row.mine.y], [5, 6]);
+        api.shift(row.mine);
+        assert.equal(row.mine.x, 6);
+        let base = api.part(row.mine, keys);
+        base[keys[0]] = 20;
+        assert.equal(row.mine.y, 20);
+        api.set(base, keys[0]);
+        assert.equal(row.mine.y, 9);
+        base = api.whole(row, "mine", 7, keys);
+        assert.equal(base[keys[0]].x, 7);
+        base[keys[0]] = api.make();
+        assert.equal(row.mine.x, 1);
+        assert.equal(api.look(row.mine), 1);
+        api.use(row, "mine");
+        assert.deepEqual([row.mine.x, row.mine.y], [5, 6]);
+    `);
+});

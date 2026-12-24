@@ -291,3 +291,20 @@ The rules are in part 19 of the frontend.
 - **An empty match** at the place where the last one ended goes on by one character, not by one unit.
 
 **The reader.** `createPattern` asks `src/patterns` of the frontend whether the pattern is right, and only then makes the object. So an engine that knows more changes nothing. When this repository is built, the compiler that was just built compiles these files as a library. `scripts/pattern-reader.mjs` puts the output modules and the functions of the platform that they use into one file, `dist/runtime/reader.mjs`: each module becomes a function that gives its exports, in the order of their imports. A program gets this file only if it has a `new RegExp`. The message of the `Error` is the reason of the reader.
+
+## 11. Loans between the output and a caller outside
+
+This is the rule for JavaScript that calls an exported function itself. The manifest says for each input and for the result which of the two forms it has.
+
+| In the manifest | What it is |
+| --- | --- |
+| `Direct` | the value. The function can change an object or a list that it gets, and the caller sees it. It never puts another value in its place. |
+| `Location` | a place: a base and a key, so that `base[key]` is the value. The function can put another value there. |
+
+1. **An input that is a `Location` takes two arguments**, the base and the key, in the position of the input. The base is any object or array that has the value under this key. The key is always passed, also if every call inside of the program has the same one. For a value in a variable, `const cell = [value]; put(cell, 0); value = cell[0];` does it.
+2. **A result that is a `Location` needs one argument more**, after all others: an array. The function returns the base and puts the key into element 0 of the array: `const keys = [], base = pick(…, keys); base[keys[0]] = value;`. The array can be used for the next call.
+3. **The caller answers for the place.** It exists before the call and keeps a value of the declared type. Two inputs of one call do not name the same place or a part of it, if one of them is for change. The compiler proves this for its own calls and does not check it here.
+
+A loan is a `Location` only if something in the program replaces the whole value through it. So a change of the body of a function can change the form, and a caller reads the manifest of the output that it loads. A loan for reading is always `Direct`. A result for change that nothing in the program writes to as a whole is `Direct` too, and for a number that is the number alone.
+
+`LoanFlow` does not know these callers. It lists the exported functions apart, and `layout/loan-forms` begins a key that varies at each of their inputs and results. External functions have the same rule in the other direction: the program gives them a base and a key.
