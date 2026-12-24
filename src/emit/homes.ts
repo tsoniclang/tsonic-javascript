@@ -13,6 +13,7 @@ import { Borrow, Copy, Move, Write } from "@core/transfer";
 import type { Verified } from "@core/verified";
 import { Inputs, partSlots, resultOf } from "@core/inputs";
 import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
+import { replacedBy } from "../layout/loan-place.js";
 import { storageDepth } from "../layout/place.js";
 import type { Exits } from "./exits.js";
 import type { Levels } from "./levels.js";
@@ -290,6 +291,10 @@ export class Homes {
             const from = is<Copy>(operation) ? operation.place : is<Move>(operation) ? operation.place : null;
             if (from !== null) this.copied(source, rows.places.at(from), id);
             if (is<Parts>(operation)) this.fill(partSlots(rows, operation), levels, id);
+            const loan = replacedBy(rows, operation);
+            const named = loan === null ? null : source.named(loan);
+            const replaced = named === null ? null : assigned(source, named);
+            if (replaced !== null) this.write(replaced, levels, id);
             if (is<Write>(operation)) {
                 const target = assigned(source, operation.place);
                 if (target !== null) this.write(target, levels, id);

@@ -6,6 +6,14 @@ export function checkPart(count, from, to, operation, site, start, end) {
     if (from > to) order(operation, site, start, end);
 }
 
+// Two elements of the part change places.
+export function exchange(data, start, count, first, second, operation, site, from, to) {
+    if (first >= count || second >= count) bounds(operation, site, from, to);
+    const held = data[start + first];
+    data[start + first] = data[start + second];
+    data[start + second] = held;
+}
+
 export function joinPart({ data, start, count }, separator) {
     return (count === data.length ? data : data.slice(start, start + count)).join(separator);
 }

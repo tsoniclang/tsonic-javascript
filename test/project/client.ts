@@ -233,7 +233,7 @@ function calls(draft: mut<Draft>, node: uint32, target: Target): void {
 // `from` is the value for a new mutex, or the mutex that is locked.
 export function locks(draft: mut<Draft>, node: uint32, creates: boolean, type: uint32, from: uint32): void {
     takeSlot(draft, from);
-    calls(draft, node, new BuiltInTarget(creates ? builtMutex : builtLock, typeAt(type)));
+    calls(draft, node, new BuiltInTarget(creates ? builtMutex : builtLock, typeAt(type), null));
 }
 export function callsInstance(draft: mut<Draft>, node: uint32, instance: uint32): void { calls(draft, node, instanceAt(instance)); }
 export function callsExternal(draft: mut<Draft>, node: uint32, external: uint32): void { calls(draft, node, new Id<ExternalKey>(external)); }
