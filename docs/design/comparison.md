@@ -185,6 +185,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | A value of an open type that can be copied | It has no release, so nothing has to be finished. | not in the corpus |
 | A value that has to be finished and is overwritten with `null` | A value is lost once. A second finding at the end of the block names a place where nothing is left. | case `ownership/known-arms:local-that-has-a-value-on-one-path` of the frontend |
 | Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish-edges:generic-first-1` of the frontend |
+| A shift width or an index that only the evaluation gives | What is wrong in a function does not depend on what the compiler ran before it checked the function. | the groups `constants/later-values`, `constants/later-places`, `constants/later-failures` and `constants/captured-values` of the frontend |
 | If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/order:width-from-constant-2` of the frontend |
 | The operands of `&` | The expected type reaches every operand of the other arithmetic operators too. | the group `numbers/bit-operands` of the frontend |
 | A loan that is made from the payload | What is not there cannot be lent, so nothing can change under the loan. | the group `loans/absent-arms` of the frontend |
