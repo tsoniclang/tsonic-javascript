@@ -10,7 +10,6 @@ import { Answer } from "@command/project/answer";
 import { Plan } from "@command/project/plan";
 import { Question } from "@command/project/question";
 import { Fields } from "@command/settings/fields";
-import { cleaned } from "@command/settings/paths";
 import { Installed, NewFile, Target } from "@command/target";
 import { join } from "node:path";
 import { cwd } from "node:process";
@@ -51,7 +50,7 @@ export class JavaScript implements Target {
     emit(this: mut<JavaScript>, program: Program, plan: Plan, output: mut<Output>): void {
         let options = createOptions(this.worker);
         for (const entry of plan.entries) {
-            const root = rootOf(program, plan, entry.module);
+            const root = rootOf(program, entry.module);
             selectName(options, root, entry.name);
         }
         link(program, plan, options, this.reader, output);
@@ -63,7 +62,7 @@ export class JavaScript implements Target {
             const internal: borrow<InternalError | null> = emission.internal;
             const message = internal === null ? refused.message : `${refused.message}: ${internal.cause.message}`;
             if (site === null) output.refuse(refused.code, message);
-            else output.refuseAt("project", site.source, site.start, refused.code, message);
+            else output.refuseAt(site.instance, site.source, site.start, refused.code, message);
         }
         const project: borrow<JavaScriptProject | null> = emission.project;
         if (project !== null) write(project, output, shown(plan.output));
@@ -86,13 +85,12 @@ function write(project: JavaScriptProject, output: mut<Output>, folder: string):
     if (launcher !== null) output.next(`Start it with: node ${folder}/${launcher}`);
 }
 
-// The position in the program of a file that the settings name.
-function rootOf(program: Program, plan: Plan, path: string): uint32 {
+// The position in the program of a module of the package itself.
+function rootOf(program: Program, module: string): uint32 {
     const rows = programModules(program);
-    const wanted = shown(join(plan.folder, cleaned(path)));
     for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
         const row: borrow<ModuleRow> = rowAt(rows, position);
-        if (row.instance === "project" && row.path === wanted) return position;
+        if (row.instance === "project" && row.module === module) return position;
     }
-    throw new Error(`The program has no module ${path}`);
+    throw new Error(`The program has no module ${module}`);
 }
