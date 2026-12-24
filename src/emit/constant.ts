@@ -6,6 +6,7 @@ import type { InstanceKey } from "@core/key";
 import type { Program } from "@program/program";
 import { domainFloat32, NumericDomain } from "@names/standard";
 import { floating, kindBoolean } from "@types/domains";
+import { OpenNumber } from "@types/open-numbers";
 import type { TypeId } from "@types/type-rows";
 import type { Scalar } from "@types/value";
 import { Error, is, type mut, type uint32 } from "@platform/core";
@@ -89,7 +90,7 @@ function part(link: mut<Link>, program: Program, layout: Layout, id: ConstantId,
         const callee = is<Id<InstanceKey>>(target) ? link.instance(program, target) : link.external(program, target);
         return reference(link.tree, callee);
     }
-    if (is<StaticConstant>(constant)) throw new Error("A body of an instance has a constant of a template");
+    if (is<StaticConstant | OpenNumber>(constant)) throw new Error("A body of an instance has a constant of a template");
     if (depth < deepest) {
         if (is<FilledConstant>(constant)) return filled(link, program, layout, constant, depth + 1);
         return aggregate(link, program, layout, constant, depth + 1);
@@ -146,7 +147,7 @@ function armOf(program: Program, layout: Layout, union: AggregateConstant): Type
     if (is<AggregateConstant>(value)) return value.type;
     if (is<FilledConstant>(value)) return value.type;
     if (is<CallableConstant>(value)) return value.type;
-    if (is<StaticConstant>(value)) throw new Error("A body of an instance has a constant of a template");
+    if (is<StaticConstant | OpenNumber>(value)) throw new Error("A body of an instance has a constant of a template");
     for (let position: uint32 = 0; position < program.types.alternativeCount(union.type); position += 1) {
         const arm = program.types.alternative(union.type, position);
         if (layout.shapes.form(arm).same(formString)) return arm;
