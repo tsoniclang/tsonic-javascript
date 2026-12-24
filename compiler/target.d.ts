@@ -17,7 +17,8 @@ export interface ExternalSite {
     readonly locations: boolean;
     readonly arity: number;
 }
-export interface JavaScriptFile { readonly path: string; readonly text: string }
+// `source` is the path of the source file as messages show it, and `mappings` the field of a source map with this one source.
+export interface JavaScriptFile { readonly path: string; readonly text: string; readonly source: string | null; readonly mappings: string }
 export interface JavaScriptExport {
     readonly module: string;
     readonly name: string;

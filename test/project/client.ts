@@ -17,11 +17,11 @@ import { always, Release } from "@core/release";
 import { CaptureSlot, InputSlot, localSlot, resultSlot, Slot, type SlotRole, temporarySlot } from "@core/slot";
 import { Copy, Write } from "@core/transfer";
 import { Facts, Verified } from "@core/verified";
-import { createList, type List } from "@platform/list";
+import { appendRow, createList, type List } from "@platform/list";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
 import { Application, Closure, Instance, ordinaryForm, taskForm } from "@core/function";
 import { Program, ProgramRows } from "@program/program";
-import type { Lines } from "@source/position";
+import { Lines } from "@source/position";
 import { Run } from "@core/run";
 import { CallSignature, Definition, Input } from "@core/signature";
 import { type EntryRow, entryRows, type ModuleRow, moduleRows } from "@public/program";
@@ -355,5 +355,8 @@ function finished(project: owned<Project>): Program {
     const noSites = new Table<Node, Site>();
     const sites = move(project.sites);
     project.sites = move(noSites);
-    return new Program(move(types), move(rows), move(sites), createList<Lines>(), project.main);
+    // Each module has one line.
+    let lines = createList<Lines>();
+    for (let position: uint32 = 0; position < rows.modules.count(); position += 1) appendRow(lines, new Lines());
+    return new Program(move(types), move(rows), move(sites), move(lines), project.main);
 }

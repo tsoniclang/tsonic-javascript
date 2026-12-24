@@ -33,7 +33,7 @@ function limited(program: Program, layout: Layout, module: OutputModule): JavaSc
 
 function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
     const code: borrow<Verified> = program.rows.instances.at(id).code;
-    link.begin(program.rows.instances.at(id).origin);
+    link.begin(program, program.rows.instances.at(id).origin);
     const source = new Source(program, layout, code, layout.bodies.instance(id), program.rows.instances.at(id).form);
     const plan = new Plan(source);
     let frame = new Frame(link, code.body.rows.slots.count());
@@ -44,7 +44,7 @@ function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: In
 
 function writeGlobal(link: mut<Link>, program: Program, layout: Layout, id: ModuleConstantId): void {
     const row = program.rows.moduleConstants.at(id);
-    link.begin(row.origin);
+    link.begin(program, row.origin);
     const value = newConstant(link, program, layout, row.value);
     const binding = link.constantBinding(program, id);
     link.item(new ConstantItem(binding, value));

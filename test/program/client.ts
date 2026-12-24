@@ -5,7 +5,7 @@ import { hidden, resource } from "@core/layout";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { Entry, Site } from "@program/boundary";
 import { Program, ProgramRows } from "@program/program";
-import type { Lines } from "@source/position";
+import { Lines } from "@source/position";
 import type { ModuleKey } from "@source/project";
 import type { Node } from "@syntax/node";
 import { insideAt, type Kind, kindShared, kindWeak } from "@types/domains";
@@ -44,7 +44,10 @@ export function program(builder: owned<Builder>): Program {
     }
     let sites = new Table<Node, Site>();
     sites.append(new Site(new Id<ModuleKey>(0), 3, 7));
-    return new Program(move(types), move(rows), move(sites), createList<Lines>(), null);
+    // Each module has one line.
+    let lines = createList<Lines>();
+    for (let position: uint32 = 0; position < rows.modules.count(); position += 1) appendRow(lines, new Lines());
+    return new Program(move(types), move(rows), move(sites), move(lines), null);
 }
 
 // A class of a test has a copy unless the test says that it has none.
@@ -89,7 +92,7 @@ export function print(builder: owned<Builder>): Output {
             output.internal = move(tree);
             return move(output);
         }
-        appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
+        appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree).text, null, ""));
     }
     return move(output);
 }

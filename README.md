@@ -110,7 +110,7 @@ Nothing is read from disk or written to it. If a module imports another one, `wa
 - `createOptions(worker)` begins the choice of what to emit. For a library, `selectName(options, root, name)` selects an exported function of a module. The root is the position of the module in `programModules(program)`. For an application nothing is selected.
 - If several functions have the same exported name, `selectEntry(options, entry)` selects one by its position in `programEntries(program)`.
 - `externals(program)` lists the functions without a body, and `linkFunction` says which export of which module one of them is, by its id. The compiler never runs it. [Its design](docs/design/lld/01-output.md#8-selection) has the forms of a link.
-- `output.project` has the `files`, the `exports` with the way each parameter is passed, the `bindings`, the `launcher` of an application, and in `runtime` the names of the files that must be copied from `dist/runtime` of the package into the folder `runtime` beside the output.
+- `output.project` has the `files`, each with its text, the path of its source and the field `mappings` of a source map, the `exports` with the way each parameter is passed, the `bindings`, the `launcher` of an application, and in `runtime` the names of the files that must be copied from `dist/runtime` of the package into the folder `runtime` beside the output.
 - `output.diagnostic` is set if the target cannot emit the program. It has a `code`, a `message` and the `site`: the package, the module and the offset in its text, or `null` if the options are the cause.
 
 A checked program belongs to the compiler that made it. Use one copy of this package for both steps.

@@ -1,9 +1,11 @@
+import { Arena } from "@base/arena";
 import { Id } from "@base/id";
 import type { IdList } from "@base/id-list";
 import type { mut, uint32 } from "@platform/core";
 import type { Binding, Label } from "./binding.js";
 import { Block } from "./block.js";
 import type { Expression, FieldValue } from "./expression.js";
+import { type Mark, RowMarks } from "./mark.js";
 import type { ModuleItem } from "./module.js";
 import { Rows } from "./rows.js";
 import { Run } from "./run.js";
@@ -17,6 +19,12 @@ export class Tree {
     fields: Rows<FieldValue>;
     private statements: Rows<Statement>;
     items: Rows<ModuleItem>;
+    // A mark has a number: one more than its position here. Zero stands for no mark.
+    private marks: Arena<Mark>;
+    // The number for what is added now.
+    current: uint32;
+    private ofExpressions: RowMarks;
+    private ofStatements: RowMarks;
 
     constructor() {
         this.bindings = new Rows<Binding>();
@@ -25,7 +33,30 @@ export class Tree {
         this.fields = new Rows<FieldValue>();
         this.statements = new Rows<Statement>();
         this.items = new Rows<ModuleItem>();
+        this.marks = new Arena<Mark>();
+        this.current = 0;
+        this.ofExpressions = new RowMarks();
+        this.ofStatements = new RowMarks();
     }
+
+    // The number of a mark. The same mark twice in a row has one number.
+    mark(this: mut<Tree>, mark: Mark): uint32 {
+        const count = this.marks.count();
+        if (count === 0 || !this.marks.at(new Id<Mark>(count - 1)).same(mark)) this.marks.add(mark);
+        return this.marks.count();
+    }
+
+    // What is added from now on has the mark with this number.
+    from(this: mut<Tree>, number: uint32): void {
+        if (number === this.current) return;
+        this.ofExpressions.fill(this.expressions.count(), this.current);
+        this.ofStatements.fill(this.statements.count(), this.current);
+        this.current = number;
+    }
+
+    markAt(number: uint32): Mark | null { return number === 0 ? null : this.marks.at(new Id<Mark>(number - 1)); }
+    ofExpression(id: Id<Expression>): uint32 { return this.ofExpressions.at(id.position, this.current); }
+    ofStatement(id: Id<Statement>): uint32 { return this.ofStatements.at(id.position, this.current); }
 
     addStatement(this: mut<Tree>, statement: Statement): Id<Statement> { return this.statements.add(statement); }
 

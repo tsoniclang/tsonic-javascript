@@ -17,7 +17,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
 | update.test.mjs, keys.test.mjs, copies.test.mjs, inputs.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, also those that an input gets, constants, literals of objects | |
 | programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, replace.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
 | chains.test.mjs (not written yet) | releases of long chains, and of random values whose types can own each other | |
-| source-maps.test.mjs (not written yet) | the mappings, and the lines in the stack of an error | |
+| source-maps.test.mjs | the mappings, and the lines in the stack of an error | |
 | cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
 | views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records | |
 | elements.test.mjs, values.test.mjs, slices.test.mjs, letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
@@ -65,6 +65,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
         foreign.mjs           a program with native files
         magnitude.c           a native function for one of those
         packages.mjs          a project with packages
+        mappings.mjs          a reader of source maps, independent of the printer
         recorder.mjs          the program of F03 and its native file
         releases.mjs          random values that contain others, and the expected order of their releases
         run-text.mjs          compiles and runs one text

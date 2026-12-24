@@ -2,12 +2,12 @@ import { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { move, type mut, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { createList, rowAt, type List } from "@platform/list";
+import { appendRow, createList, rowAt, type List } from "@platform/list";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
-import { addLauncher } from "../../src/project/launcher.js";
 import { JavaScriptExport } from "../../src/project/manifest.js";
-import { printModule } from "../../src/printer/module.js";
+import { startFile } from "../../src/project/start.js";
+import { type PrintedModule, printModule } from "../../src/printer/module.js";
 import { Binding, Label } from "../../src/tree/binding.js";
 import type { Block } from "../../src/tree/block.js";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, FieldValue, ObjectBuild,
@@ -15,6 +15,7 @@ import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, 
 import { intrinsicArray, intrinsicImul } from "../../src/tree/intrinsic.js";
 import { FloatLiteral, IntegerLiteral, keywordEmpty, keywordNull, keywordThis, TextLiteral, TruthLiteral, WideLiteral } from "../../src/tree/literal.js";
 import { runtimeBounds, runtimeLock, runtimeShare } from "../../src/runtime/catalog.js";
+import { Mark } from "../../src/tree/mark.js";
 import { ConstantItem, Export, FunctionItem, Import, Reexport, StartItem } from "../../src/tree/module.js";
 import { type BinaryOperator, type UnaryOperator, operatorAdd, operatorSubtract, operatorMultiply, operatorDivide,
     operatorRemainder, operatorPower, operatorBitAnd, operatorBitOr, operatorBitXor, operatorShiftLeft,
@@ -94,7 +95,10 @@ function unaryOperator(text: string): UnaryOperator {
 }
 
 export function createBuilder(): Builder { return new Builder(); }
-export function print(builder: Builder): string { return printModule(builder.tree); }
+export function print(builder: Builder): PrintedModule { return printModule(builder.tree); }
+// What is added from now on comes from this place, or from none for zero.
+export function mark(builder: mut<Builder>, line: uint32, column: uint32): uint32 { return builder.tree.mark(new Mark(line, column)); }
+export function from(builder: mut<Builder>, number: uint32): void { builder.tree.from(number); }
 
 export function gatherValue(builder: mut<Builder>, id: uint32): void { builder.values.append(expression(id)); }
 export function gatherParameter(builder: mut<Builder>, id: uint32): void { builder.parameters.append(binding(id)); }
@@ -282,14 +286,14 @@ export function constantItem(builder: mut<Builder>, name: uint32, id: uint32): v
     builder.tree.items.add(new ConstantItem(binding(name), expression(id)));
 }
 export function startItem(builder: mut<Builder>, id: uint32): void {
-    builder.tree.items.add(new StartItem(expression(id), false));
+    builder.tree.items.add(new StartItem(expression(id)));
 }
 export function functionItem(builder: mut<Builder>, name: uint32, star: boolean, body: uint32): void {
     const routine = takeRoutine(builder, body);
     builder.tree.items.add(new FunctionItem(binding(name), form(star), routine));
 }
 
-// Files and launchers of a project.
+// The file that starts a program.
 class Project {
     files: List<JavaScriptFile>;
     runtime: RuntimeFiles;
@@ -300,10 +304,11 @@ class Project {
     }
 }
 
-export function launch(entry: string, name: string, waits: boolean): Project {
+export function start(entry: string, name: string, waits: boolean): Project {
     let made = new Project();
     const main = new JavaScriptExport(entry, name, createList<string>(), "Direct");
-    addLauncher(made.files, made.runtime, main, waits);
+    const file = startFile(made.runtime, main, waits);
+    appendRow(made.files, file);
     return move(made);
 }
 export function useRuntime(project: mut<Project>): void {

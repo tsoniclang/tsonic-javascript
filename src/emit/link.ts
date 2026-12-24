@@ -21,6 +21,7 @@ import { constantName, ImportLink, type Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
 import { PatternLiteral, TextLiteral } from "../tree/literal.js";
+import { Mark } from "../tree/mark.js";
 import { ConstantItem, Import, type ModuleItem } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
 import { invoke, reference } from "./expression.js";
@@ -175,7 +176,19 @@ export class Link {
     }
 
     // A function or a constant of the program is written next.
-    begin(this: mut<Link>, origin: Origin): void { this.work = new Work(origin, 0); }
+    begin(this: mut<Link>, program: Program, origin: Origin): void {
+        this.work = new Work(origin, 0);
+        this.from(program, origin);
+    }
+
+    // What is added to the tree from now on comes from this place. An operation can come from another module, and then the place stays.
+    from(this: mut<Link>, program: Program, origin: Origin): void {
+        const site = program.site(origin);
+        if (!site.module.same(this.id)) return;
+        const position = program.position(site.module, site.start);
+        const number = this.tree.mark(new Mark(position.line, position.column));
+        this.tree.from(number);
+    }
 
     // The function or the constant that is written now, or that asked for what is written now.
     cause(): Origin | null { return this.work.origin; }
@@ -383,6 +396,7 @@ export class Link {
     private start<Row>(this: mut<Link>, request: Request | null): Id<Row> | null {
         if (request === null) return null;
         this.work = request.work;
+        this.tree.from(0);
         this.subject = null;
         if (request.work.depth > deepest) this.refuse("Types are nested too deep");
         return new Id<Row>(request.row);

@@ -23,14 +23,14 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         operator.ts           operators
         precedence.ts         binding strength
         routine.ts            parameters and body of a function
-        mark.ts               a place in the source file (not written yet)
+        mark.ts               a place in the source file
         rows.ts               rows of one type with lists of them
         run.ts                a list in the pool of one row type
         statement.ts          statements
         tree.ts               one output module
       printer/                the only place that produces text
         code.ts               expressions, statements and functions
-        mapping.ts            the mappings of a source map (not written yet)
+        mapping.ts            the mappings of a source map
         module.ts             imports, items, exports
         names.ts              the final name of each binding
         numbers.ts            numeric literals
@@ -144,10 +144,9 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         variable.ts           the declarations before an operation or a `try`
         view.ts               interface values
       project/                from modules to files
-        start.ts              the text of `start.mjs` (not written yet)
+        start.ts              the text of `start.mjs`
         emission.ts           the order of the steps, and the result
         files.ts              a generated file
-        launcher.ts           goes away with `start.ts`
         manifest.ts           `manifest.json`
     libraries/                reading npm packages, beside src
       choices.mjs             the types that a class with type parameters is described for
@@ -168,7 +167,7 @@ This is the complete list of the files outside of `test`. The files of `test` ar
       links.ts                the steps of the reader as calls of the backend, and the links of native files
       main.ts                 makes the target, runs the command, ends with its code
       manifest.ts             the text of `manifest.json`
-      maps.ts                 the text of a source map (not written yet)
+      maps.ts                 the text of a source map
       reader.mjs              npm and Node: packages, the reader, native files
       reader.rules.json       the rules of these functions
       reader.ts               the functions of `reader.mjs`
@@ -273,7 +272,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | statement.ts | the union `Statement` |
 | routine.ts | `Routine { parameters, body }`, `RoutineForm` with the constants plain and generator |
 | module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem { value }` for what runs when the module is loaded: the prototype of a constructor |
-| mark.ts | `Mark { line, column }`, the place in the source of a statement or an expression ([part 9](09-source-maps.md#2-marks)) |
+| mark.ts | `Mark { line, column }`, the place in the source of a statement or an expression, and `RowMarks`, the marks of all rows of a table ([part 9](09-source-maps.md#2-marks)) |
 | tree.ts | `Tree`: the rows of every type |
 
 **Expressions**

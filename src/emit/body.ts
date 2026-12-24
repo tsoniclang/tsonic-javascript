@@ -128,12 +128,17 @@ class Writer {
     block(this: mut<Writer>, block: Block): void { this.range(block, 0, block.count); }
 
     private range(this: mut<Writer>, block: Block, first: uint32, end: uint32): void {
+        const mark = this.frame.link.tree.current;
         for (let position = first; position < end; position += 1) {
-            if (position !== 0 && this.ends(block, position - 1) && !this.frame.gave) return this.drop();
+            if (position !== 0 && this.ends(block, position - 1) && !this.frame.gave) {
+                this.drop();
+                break;
+            }
             const id = this.source.code.body.rows.operation(block, position);
             this.declarations.before(this.frame, this.source, id);
             this.operation(id);
         }
+        this.frame.link.tree.from(mark);
     }
 
     // Whether nothing after this operation of the block is reached. A side of a branch that is not reached can be without a value.
@@ -169,6 +174,7 @@ class Writer {
 
     private operation(this: mut<Writer>, id: OperationId): void {
         if (this.source.spared(id)) return;
+        this.frame.link.from(this.source.program, this.source.code.body.rows.operations.at(id).origin);
         if (!this.structured(id)) {
             this.scopes.before(this.frame, id);
             this.simple(id);

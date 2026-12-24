@@ -7,7 +7,7 @@ How an error and a debugger show the lines of the `.ts` files. The output has a 
 | File | Owns | Excludes |
 | --- | --- | --- |
 | tree/mark | `Mark { line, column }`: a place in the source file of the module | which operation it belongs to |
-| emit/body, emit/source | the mark of the operation that is being translated | where a mark is printed |
+| emit/link, emit/body | the mark of the function, the constant or the operation that is being translated | where a mark is printed |
 | printer/mapping | the field `mappings`: segments from the text of the output to marks, in the form of the standard | positions in the output: `printer/writer` |
 | project/files | `JavaScriptFile { path, text, source, mappings }`. `source` is the module of the program, or null for `start.mjs`. | |
 | project/start | the text of `start.mjs`, which switches the maps on | |
@@ -15,7 +15,7 @@ How an error and a debugger show the lines of the `.ts` files. The output has a 
 
 ## 2. Marks
 
-One output module comes from one source module, so a mark needs no file. A `Tree` has a current mark. `emit/body` sets it at each operation from `program.site(operation.origin)`, and at each body and constant. `Tree` keeps with each statement and each expression the number of the mark that was current when the row was added. Nobody who adds a row has to know of marks.
+One output module comes from one source module, so a mark needs no file. A `Tree` has a current mark. `emit/body` sets it at each operation from `program.site(operation.origin)`, and at each body and constant. `Tree` keeps for each statement and each expression the number of the mark that was current when the row was added. Nobody who adds a row has to know of marks. After the operations of a block the mark of the operation around it counts again. If the place of an operation is in another module, the mark before it stays.
 
 The printer writes a segment in three places, because an engine reports no others:
 
@@ -25,7 +25,11 @@ The printer writes a segment in three places, because an engine reports no other
 | the name of what an `Invoke` calls | a call in the stack |
 | `new` of a `Create` | a call in the stack |
 
-A segment that has the mark of the one before it is left out. A `Tail` has no mark: several exits share it, and the release belongs to none of them. The functions of `emit/helper`, such as those that copy or release a type, have none either. A segment without a source ends the range of the one before it.
+If what is called has no name, as in `values[0](x)`, the segment is at the parenthesis, because an engine reports that place.
+
+A `Tail` has no mark: several exits share it, and the release belongs to none of them. The functions of `emit/helper`, such as those that copy or release a type, have none either. A segment without a source ends the range of the one before it. Node does not see such a segment if it is the last thing of a map, so the mappings then end with a `;`.
+
+A segment that has the mark of the one before it is left out only within one line of the output. The standard gives a place without a segment before it in its line no source, and Node adds the distance of the lines. So each line that has something to report begins with a segment of its own.
 
 - **Columns** count units of UTF-16 on both sides, as the standard says.
 - **Shared text.** The printer keeps the text of a `Tail` that it prints often. Such a text has no segments, so it can be repeated.
@@ -73,7 +77,7 @@ Measured with Node 22.18.0, 24.24.0 and 26.13.1:
 
 `test/source-maps.test.mjs`:
 
-1. The segments of each printed tree are read again by an independent reader of the format. Each call and each `throw` of the shared cases has the line of its operation.
+1. The segments of random trees are read again by an independent reader of the format and by the one of Node. Each call and each `throw` has the mark that it was given, also in a statement over several lines, and what has no mark has no source, also as the last thing of a module.
 2. An error of a check, one of a native file, and one that passes three functions and a closure show the lines of the source, on each Node of `engines`.
-3. A text with characters outside of the first plane before the place, and a program with `code`.
+3. A text with characters outside of the first plane before the place, a program with `code`, and a release that several exits share.
 4. A program that uses an installed library, and a library that a program in JavaScript calls with `--enable-source-maps`.

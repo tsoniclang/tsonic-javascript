@@ -55,5 +55,5 @@ export function writeView(link: mut<Link>, program: Program, layout: Layout, id:
     const prototype = member(link.tree, callee, "prototype");
     const functions = table(link, program, layout, id);
     const assign: ExpressionId = link.tree.expressions.add(new Assign(prototype, functions));
-    link.item(new StartItem(assign, false));
+    link.item(new StartItem(assign));
 }

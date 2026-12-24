@@ -17,8 +17,8 @@ import { checkOwners } from "../selection/owners.js";
 import { type JavaScriptOptions, type Profile, profileWorker } from "../selection/options.js";
 import { Reach } from "@program/reach";
 import { JavaScriptFile } from "./files.js";
-import { addLauncher, launcherPath } from "./launcher.js";
 import { bindingRows, exportRows, type JavaScriptBinding, type JavaScriptExport } from "./manifest.js";
+import { startFile, startPath } from "./start.js";
 
 // The thread that the output is for, and the file that starts an application.
 export class Startup implements ImplicitlyCopyable {
@@ -79,7 +79,9 @@ function translate(program: Program, layout: Layout, links: Links, runtime: mut<
         const tree = emitModule(program, layout, links, file, runtime);
         if (is<JavaScriptDiagnostic>(tree)) return tree;
         if (is<InternalError>(tree)) return move(tree);
-        appendRow(files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
+        const printed = printModule(tree);
+        const module = program.rows.modules.at(links.modules.at(file).module);
+        appendRow(files, new JavaScriptFile(links.modules.at(file).path, printed.text, module.language() ? null : module.path, printed.mappings));
     }
     return move(files);
 }
@@ -111,9 +113,9 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
         // The body of an `async` function has no result itself, so the signature says it.
         const result = program.types.at(program.rows.instances.at(main.instance).signature.result).shape;
         const waits = is<LibraryType>(result) && result.family.same(libraryTask);
-        addLauncher(files, runtime, rowAt(exports, 0), waits);
+        appendRow(files, startFile(runtime, rowAt(exports, 0), waits));
     }
-    const startup = new Startup(options.profile, application ? launcherPath : null);
+    const startup = new Startup(options.profile, application ? startPath : null);
     const bindings = bindingRows(program, reach.externals, links.functions.rows);
     return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null, null);
 }

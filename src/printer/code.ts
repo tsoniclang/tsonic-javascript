@@ -46,6 +46,24 @@ export class Code {
     declare(this: mut<Code>, binding: Id<Binding>): void { this.names.give(binding, this.tree.bindings); }
     name(this: mut<Code>, binding: Id<Binding>): void { this.out.text(this.names.of(binding)); }
 
+    // The text that follows comes from this row.
+    private fromExpression(this: mut<Code>, id: Id<Expression>): void {
+        const number = this.tree.ofExpression(id);
+        this.out.mark(number, this.tree.markAt(number));
+    }
+    private fromStatement(this: mut<Code>, id: Id<Statement>): void {
+        const number = this.tree.ofStatement(id);
+        this.out.mark(number, this.tree.markAt(number));
+    }
+
+    // An error names the place of the last name before the inputs of a call, or that of the parenthesis if there is none.
+    private called(this: mut<Code>, mark: uint32): void {
+        const count = this.spine.count();
+        if (count === mark) return;
+        const id = this.spine.at(count - 1);
+        if (is<Invoke>(this.tree.expressions.at(id))) this.fromExpression(id);
+    }
+
     // The operand that begins the text of an expression.
     private first(row: Expression): Id<Expression> | null {
         if (is<Binary>(row)) return row.left;
@@ -75,7 +93,8 @@ export class Code {
             if (wrap) this.out.text("(");
             const next = this.first(row);
             if (next === null) {
-                this.leaf(row);
+                this.called(mark);
+                this.leaf(current);
                 if (wrap) this.out.text(")");
                 break;
             }
@@ -85,26 +104,28 @@ export class Code {
             current = next;
         }
         while (this.spine.count() !== mark) {
-            const row = this.tree.expressions.at(this.spine.pop());
-            this.rest(row);
+            const id = this.spine.pop();
+            this.rest(id, mark);
             if (this.wrapped.pop() !== 0) this.out.text(")");
         }
     }
 
-    private rest(this: mut<Code>, row: Expression): void {
+    private rest(this: mut<Code>, id: Id<Expression>, mark: uint32): void {
+        const row = this.tree.expressions.at(id);
         if (is<Binary>(row)) {
             this.out.text(" ");
             this.out.text(row.operator.text);
             this.out.text(" ");
             return this.expression(row.right, rightStrength(row));
         }
-        if (is<Member>(row)) return this.member(row.name);
+        if (is<Member>(row)) return this.member(row.name, mark);
         if (is<Element>(row)) {
             this.out.text("[");
             this.expression(row.index, sequenceStrength);
             return this.out.text("]");
         }
         if (is<Invoke>(row)) {
+            this.fromExpression(id);
             this.out.text("(");
             this.list(row.inputs);
             return this.out.text(")");
@@ -121,9 +142,10 @@ export class Code {
         }
     }
 
-    private member(this: mut<Code>, name: string): void {
+    private member(this: mut<Code>, name: string, mark: uint32): void {
         if (memberName(name)) {
             this.out.text(".");
+            this.called(mark);
             return this.out.text(name);
         }
         this.out.text("[");
@@ -139,7 +161,8 @@ export class Code {
         }
     }
 
-    private leaf(this: mut<Code>, row: Expression): void {
+    private leaf(this: mut<Code>, id: Id<Expression>): void {
+        const row = this.tree.expressions.at(id);
         if (is<Reference>(row)) return this.name(row.binding);
         if (is<Intrinsic>(row)) return this.intrinsic(row);
         if (is<IntegerLiteral>(row)) {
@@ -162,6 +185,7 @@ export class Code {
         }
         if (is<Unary>(row)) return this.unary(row);
         if (is<Create>(row)) {
+            this.fromExpression(id);
             this.out.text("new ");
             this.expression(row.callee, accessStrength);
             this.out.text("(");
@@ -255,7 +279,11 @@ export class Code {
         this.out.text(" => ");
         const value = this.result(routine.body);
         if (value === null) this.block(routine.body);
-        else this.guarded(value, assignmentStrength);
+        else {
+            const only = this.tree.identity(routine.body, 0);
+            this.fromStatement(only);
+            this.guarded(value, assignmentStrength);
+        }
         this.names.leave(mark);
     }
 
@@ -298,6 +326,7 @@ export class Code {
     }
 
     private statement(this: mut<Code>, id: Id<Statement>): void {
+        this.fromStatement(id);
         const row = this.tree.statementAt(id);
         if (is<Evaluate>(row)) return this.evaluate(row.value);
         if (is<Constant>(row)) return this.constant(row.binding, row.value);
@@ -320,7 +349,7 @@ export class Code {
         while (true) {
             const known = this.repeats.text(id, this.out.depth);
             if (known !== null) {
-                this.out.text(known.text);
+                this.out.repeat(known.text, known.rows);
                 id = known.rest;
                 continue;
             }
@@ -334,12 +363,13 @@ export class Code {
     // The statement of a `Tail`, and the line break after it.
     private shared(this: mut<Code>, id: Id<Statement>, row: Tail): void {
         const again = this.repeats.again(id, this.out.depth) && !this.out.copies;
+        const before = this.out.row;
         if (again) this.out.record();
         this.statement(row.statement);
         this.out.line();
         if (!again) return;
         const text = this.out.recorded();
-        this.repeats.keep(id, new Kept(text, 1, row.rest));
+        this.repeats.keep(id, new Kept(text, this.out.row - before, 1, row.rest));
     }
 
     constant(this: mut<Code>, binding: Id<Binding>, value: Id<Expression>): void {
@@ -468,12 +498,6 @@ export class Code {
     private group(this: mut<Code>, row: Group): void {
         this.marked(row.label);
         this.block(row.body);
-    }
-
-    wait(this: mut<Code>, value: Id<Expression>): void {
-        this.out.text("await ");
-        this.guarded(value, unaryStrength);
-        this.out.text(";");
     }
 
     evaluate(this: mut<Code>, value: Id<Expression>): void {

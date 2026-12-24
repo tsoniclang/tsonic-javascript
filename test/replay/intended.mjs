@@ -25,6 +25,11 @@ export const intended = [
         name: "worker-locks/a-contending-worker-reaches-the-wait-wakes", reason: target(9),
         expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "", error: "AssertionError [ERR_ASSERTION]: Missing expected exception." }] }),
     },
+    // Their native file refuses the main thread.
+    ...[["f03/f03-worker-cleans-up-before-propagating-the", 1], ["f03/f03-worker-loads-silently-and-runs-once", 2]].map(([name, last]) => ({
+        name, reason: target(9),
+        expected: recorded => ({ ...recorded, runs: recorded.runs.with(last, { status: 1, output: "", error: "Error: worker only" }) }),
+    })),
     {
         name: "closing/a-finalizer-of-a-sequence-fails-inside-a-handler", reason: target(1),
         expected: recorded => ({ ...recorded, ...output(

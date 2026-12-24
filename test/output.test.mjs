@@ -140,17 +140,18 @@ test("a chain of 100,000 operators needs no deep stack", () => {
     let id = api.integer(builder, false, 0);
     for (let index = 1; index <= 100000; index += 1) id = api.binary(builder, "+", id, api.integer(builder, false, 1));
     api.startItem(builder, id);
-    assert.equal(api.print(builder).split(" + ").length, 100001);
+    assert.equal(api.print(builder).text.split(" + ").length, 100001);
 });
 
 test("a program starts with main, and one that gives a task ends with it", () => {
-    const first = "#!/usr/bin/env node\n";
-    const plain = api.launch("module0.mjs", "main", false);
+    const first = '#!/usr/bin/env node\nimport { setSourceMapsSupport } from "node:module";\n', maps = "setSourceMapsSupport(true, { nodeModules: true });\n";
+    const load = 'const { main } = await import("./module0.mjs");\n';
+    const plain = api.start("module0.mjs", "main", false);
     assert.deepEqual([api.filePath(plain, 0), api.fileText(plain, 0), api.runtimeCount(plain)],
-        ["start.mjs", first + 'import { main as run } from "./module0.mjs";\nrun();\n', 0]);
-    const waiting = api.launch("module0.mjs", "main", true);
+        ["start.mjs", first + maps + load + "main();\n", 0]);
+    const waiting = api.start("module0.mjs", "main", true);
     assert.equal(api.fileText(waiting, 0),
-        first + 'import { main as run } from "./module0.mjs";\nimport { promiseOf } from "./runtime/promise.mjs";\nawait promiseOf(run, null);\n');
+        first + 'import { promiseOf } from "./runtime/promise.mjs";\n' + maps + load + "await promiseOf(main, null);\n");
     api.useRuntime(waiting);
     const names = Array.from({ length: api.runtimeCount(waiting) }, (_, position) => api.runtimeName(waiting, position));
     assert.deepEqual(names, ["promise.mjs", "library.mjs", "mutex.mjs", "fault.mjs", "shared.mjs"]);
