@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 
 // A generated file of the output. The runtime files are copied by the caller.
 export class JavaScriptFile implements ImplicitlyCopyable {

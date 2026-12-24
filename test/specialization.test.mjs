@@ -30,19 +30,18 @@ test("C01 nested constructors and a unary alias produce ordinary concrete fields
 
 test("C04 empty storage, bounded indices and checked dynamic accesses have distinct behavior", () => {
     const source = `
-        import { FixedArray, Fin } from "tsonic/collections";
         export function none(n: uint32): boolean {
-            const empty = new FixedArray<Fin<0>, 0>();
-            return Fin.from<0>(n) === null;
+            const empty = new Index<0>[0]();
+            return Index.from<0>(n) === null;
         }
         export function read(n: uint32): int32 | null {
-            const data = new FixedArray<int32, 4>(1, 2, 3, 4);
-            const slot = Fin.from<4>(n);
+            const data: int32[4] = [1, 2, 3, 4];
+            const slot = Index.from<4>(n);
             if (slot === null) return null;
             return data[slot];
         }
         export function ordinary(n: uint32): int32 {
-            const data = new FixedArray<int32, 4>(1, 2, 3, 4);
+            const data: int32[4] = [1, 2, 3, 4];
             return data[n];
         }
     `;
@@ -106,7 +105,6 @@ test("C05 each sample demand shares code by width and reads again every time", (
 test("C06–08 required loops and recursion agree with live code at two downstream widths", () => {
     const files = {
         "library.ts": `
-            import { FixedArray } from "tsonic/collections";
             export function recurse(n: int32): int32 {
                 if (n === 0) return 0;
                 return checked(n + recurse(n - 1));
@@ -117,7 +115,7 @@ test("C06–08 required loops and recursion agree with live code at two downstre
                 return value;
             }
             export function width<N extends comptime<uint32>>(): uint32 {
-                let values = new FixedArray<uint32, N>();
+                let values = new uint32[N]();
                 values[3] = N;
                 return values[3];
             }
@@ -144,7 +142,6 @@ test("C06–08 required loops and recursion agree with live code at two downstre
 
 test("ordinary calls and user operators only fault when reached, even when they return constants", () => {
     const source = `
-        import { FixedArray } from "tsonic/collections";
         class Count {
             static [operators.add](x: Count, n: uint32): uint32 { return n; }
         }
@@ -156,7 +153,7 @@ test("ordinary calls and user operators only fault when reached, even when they 
             return 1 << count;
         }
         export function index(user: boolean): int32 {
-            const a = new FixedArray<int32, 4>();
+            const a = new int32[4]();
             if (user) return a[new Count() + uint32(4)];
             return a[four()];
         }

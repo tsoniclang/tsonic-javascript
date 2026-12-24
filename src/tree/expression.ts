@@ -1,8 +1,8 @@
 import type { Id } from "@base/id";
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding } from "./binding.js";
 import type { Intrinsic } from "./intrinsic.js";
-import type { FloatLiteral, IntegerLiteral, Keyword, TextLiteral, TruthLiteral, WideLiteral } from "./literal.js";
+import type { FloatLiteral, IntegerLiteral, Keyword, PatternLiteral, TextLiteral, TruthLiteral, WideLiteral } from "./literal.js";
 import type { BinaryOperator, UnaryOperator } from "./operator.js";
 import type { Routine, RoutineForm } from "./routine.js";
 import type { Run } from "./run.js";
@@ -43,12 +43,12 @@ export class Invoke implements ImplicitlyCopyable {
     }
 }
 
-// A binding is that of a constructor in this module.
+// The callee is an intrinsic, a binding or a member of one.
 export class Create implements ImplicitlyCopyable {
-    readonly callee: Intrinsic | Id<Binding>;
+    readonly callee: Id<Expression>;
     readonly inputs: Run<Expression>;
 
-    constructor(callee: Intrinsic | Id<Binding>, inputs: Run<Expression>) {
+    constructor(callee: Id<Expression>, inputs: Run<Expression>) {
         this.callee = callee;
         this.inputs = inputs;
     }
@@ -128,8 +128,13 @@ export class ObjectBuild implements ImplicitlyCopyable {
 
 export class Arrow implements ImplicitlyCopyable {
     readonly routine: Routine;
+    // The last parameter takes the rest of the inputs.
+    readonly rest: boolean;
 
-    constructor(routine: Routine) { this.routine = routine; }
+    constructor(routine: Routine, rest: boolean) {
+        this.routine = routine;
+        this.rest = rest;
+    }
 }
 
 // An unnamed function expression, used to start a generator in place.
@@ -150,5 +155,5 @@ export class YieldValue implements ImplicitlyCopyable {
 }
 
 export type Expression = Reference | Intrinsic | Keyword | TextLiteral | TruthLiteral | IntegerLiteral | WideLiteral
-    | FloatLiteral | Member | Element | Invoke | Create | Unary | Binary | Choice | Assign | Sequence | ArrayBuild
+    | FloatLiteral | PatternLiteral | Member | Element | Invoke | Create | Unary | Binary | Choice | Assign | Sequence | ArrayBuild
     | ObjectBuild | Arrow | Anonymous | YieldValue;

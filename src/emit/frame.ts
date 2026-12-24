@@ -1,15 +1,14 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import { is, type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import type { RuntimeFunction } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Element, type Expression, Reference } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { Constant, Evaluate, If, type Statement } from "../tree/statement.js";
-import { type ExpressionId, integer, invoke, list, reference, text } from "./expression.js";
+import { type ExpressionId, integer, list, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
 import { Storage } from "./storage.js";
 
@@ -158,9 +157,6 @@ export class Frame {
     // The open expressions of this block.
     pending(): uint32 { return this.open.count() - this.base(); }
 
-    // Whether this block has no statement yet.
-    bare(): boolean { return this.statements.count() === this.starts.at(this.starts.count() - 1); }
-
     pop(this: mut<Frame>): ExpressionId {
         const height = this.heights.pop();
         if (height > this.height) this.height = height;
@@ -183,6 +179,12 @@ export class Frame {
         this.gave = false;
         this.flush();
         this.append(statement);
+    }
+
+    // Computes a value that nothing uses. Reading a name does nothing.
+    effect(this: mut<Frame>, value: ExpressionId): void {
+        if (this.stable(value) || is<Reference>(this.link.tree.expressions.at(value))) return;
+        this.statement(new Evaluate(value));
     }
 
     // A statement that is in the tree already.
@@ -256,14 +258,17 @@ export class Frame {
     }
 
     private failure(this: mut<Frame>, failure: RuntimeFunction, site: FaultSite): ExpressionId {
-        const callee = this.link.runtime(failure);
-        const module = this.link.site();
         let inputs = new IdList<Expression>();
+        this.locate(inputs, site);
+        return this.link.invoke(failure, inputs);
+    }
+
+    // Adds what a runtime function needs to report a failure: operation, site, start, end.
+    locate(this: mut<Frame>, inputs: mut<IdList<Expression>>, site: FaultSite): void {
+        const module = this.link.site();
         inputs.append(text(this.link.tree, site.operation));
         inputs.append(reference(this.link.tree, module));
         inputs.append(integer(this.link.tree, site.start));
         inputs.append(integer(this.link.tree, site.end));
-        const target = reference(this.link.tree, callee);
-        return invoke(this.link.tree, target, inputs);
     }
 }

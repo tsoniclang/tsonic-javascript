@@ -1,8 +1,7 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { SlotId } from "@core/slot";
-import type { mut, uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type mut, type uint32 } from "@platform/core";
 import type { Expression } from "../tree/expression.js";
 import type { ExpressionId } from "./expression.js";
 

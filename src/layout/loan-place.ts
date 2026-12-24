@@ -7,7 +7,7 @@ import type { OperationRow } from "@core/operation";
 import type { Place, PlaceId } from "@core/place";
 import { type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
 import { Borrow, Write } from "@core/transfer";
-import { is, type mut, type uint32 } from "tsonic/core";
+import { is, type mut, type uint32 } from "@platform/core";
 
 export function temporary(rows: BodyRows, id: SlotId): boolean {
     const role = rows.slots.at(id).role;

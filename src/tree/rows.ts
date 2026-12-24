@@ -2,7 +2,7 @@ import { Arena } from "@base/arena";
 import { Id } from "@base/id";
 import type { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import type { ImplicitlyCopyable, mut, origins, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, mut, origins, uint32 } from "@platform/core";
 import { Run } from "./run.js";
 
 // All rows of one type in a tree, and the pool for lists of them. Rows are small values, so reading one copies it.

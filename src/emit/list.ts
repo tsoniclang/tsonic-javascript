@@ -1,0 +1,102 @@
+import { IdList } from "@base/id-list";
+import type { BuiltInTarget } from "@core/call";
+import type { OperationId } from "@core/operation";
+import { type BuiltIn, builtAdd, builtClear, builtCount, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
+import type { TypeId } from "@types/type-rows";
+import { Error, is, move, type mut } from "@platform/core";
+import { ListShape } from "../layout/shape.js";
+import { runtimeAddByte, runtimeBounds, runtimeClearBytes, runtimePopByte, runtimeRemoveByte, runtimeReserveBytes, runtimeResizeBytes,
+    runtimeResizeList } from "../runtime/catalog.js";
+import { Assign, Element, type Expression } from "../tree/expression.js";
+import { operatorGreaterEqual } from "../tree/operator.js";
+import { binary, type ExpressionId, integer, member, invokeMember } from "./expression.js";
+import type { Frame } from "./frame.js";
+import { copierOf } from "./helper.js";
+import { released, releaser } from "./release.js";
+import { countOf, sliceOf } from "./slice.js";
+import { faultSite, type Source } from "./source.js";
+import { orNothing } from "./unknown.js";
+
+// Whether the operation uses the list or another input more than once.
+export function reusesList(operation: BuiltIn): boolean { return operation.same(builtRemove) || lends(operation); }
+
+function lends(operation: BuiltIn): boolean { return operation.same(builtPart) || operation.same(builtPartToChange); }
+
+// The inputs without the list.
+function others(inputs: IdList<Expression>): IdList<Expression> {
+    let result = new IdList<Expression>();
+    result.append(inputs.at(1));
+    return move(result);
+}
+
+// Fails outside of the list. Then: list.splice(index, 1)[0]
+function remove(frame: mut<Frame>, source: Source, id: OperationId, packed: boolean, inputs: IdList<Expression>): ExpressionId {
+    const list = inputs.at(0);
+    const index = inputs.at(1);
+    const count = member(frame.link.tree, list, packed ? "count" : "length");
+    const outside = binary(frame.link.tree, operatorGreaterEqual, index, count);
+    frame.fault(outside, runtimeBounds, faultSite(source, id, "Remove"));
+    if (packed) return frame.link.invoke(runtimeRemoveByte, inputs);
+    let part = others(inputs);
+    part.append(integer(frame.link.tree, 1));
+    const removed = invokeMember(frame.link.tree, list, "splice", part);
+    const zero = integer(frame.link.tree, 0);
+    return frame.link.tree.expressions.add(new Element(removed, zero));
+}
+
+function clear(frame: mut<Frame>, source: Source, type: TypeId, list: ExpressionId): ExpressionId {
+    if (source.layout.releasing.has(type)) return released(frame.link, source.program, source.layout, type, list);
+    const count = member(frame.link.tree, list, "length");
+    const zero = integer(frame.link.tree, 0);
+    return frame.link.tree.expressions.add(new Assign(count, zero));
+}
+
+// resizeList(list, count, value, copy, release)
+function resize(frame: mut<Frame>, source: Source, element: TypeId, inputs: IdList<Expression>): ExpressionId {
+    const copy = copierOf(frame.link, source.layout, element);
+    const release = releaser(frame.link, source.program, source.layout, element);
+    let all = new IdList<Expression>();
+    all.append(inputs.at(0));
+    all.append(inputs.at(1));
+    all.append(inputs.at(2));
+    all.append(copy);
+    all.append(release);
+    return frame.link.invoke(runtimeResizeList, all);
+}
+
+function ofBytes(frame: mut<Frame>, operation: BuiltIn, inputs: IdList<Expression>): ExpressionId {
+    if (operation.same(builtAdd)) return frame.link.invoke(runtimeAddByte, inputs);
+    if (operation.same(builtPop)) return frame.link.invoke(runtimePopByte, inputs);
+    if (operation.same(builtClear)) return frame.link.invoke(runtimeClearBytes, inputs);
+    if (operation.same(builtReserve)) return frame.link.invoke(runtimeReserveBytes, inputs);
+    if (operation.same(builtResize)) return frame.link.invoke(runtimeResizeBytes, inputs);
+    throw new Error("Unknown operation of a list");
+}
+
+// The call of an operation of an array, a list or a slice of this type, or null if nothing is left to do.
+export function listCall(frame: mut<Frame>, source: Source, id: OperationId, target: BuiltInTarget, inputs: IdList<Expression>): ExpressionId | null {
+    const type = target.type;
+    const operation: BuiltIn = target.operation;
+    if (lends(operation)) return sliceOf(frame, source, id, type, inputs);
+    if (operation.same(builtCount)) return countOf(frame, source, type, inputs.at(0));
+    const shape = source.layout.shapes.at(type);
+    if (!is<ListShape>(shape)) throw new Error("Expected a list");
+    if (operation.same(builtRemove)) return remove(frame, source, id, shape.packed, inputs);
+    if (shape.packed) return ofBytes(frame, operation, inputs);
+    const list = inputs.at(0);
+    if (operation.same(builtAdd)) {
+        const added = others(inputs);
+        return invokeMember(frame.link.tree, list, "push", added);
+    }
+    if (operation.same(builtPop)) {
+        const last = invokeMember(frame.link.tree, list, "pop", new IdList<Expression>());
+        return orNothing(frame, source, shape.element, last);
+    }
+    if (operation.same(builtClear)) return clear(frame, source, type, list);
+    if (operation.same(builtResize)) return resize(frame, source, shape.element, inputs);
+    if (!operation.same(builtReserve)) throw new Error("Unknown operation of a list");
+    // JavaScript has no such operation. What computes the inputs still runs.
+    frame.effect(list);
+    frame.effect(inputs.at(1));
+    return null;
+}

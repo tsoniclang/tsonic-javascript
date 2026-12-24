@@ -1,6 +1,6 @@
 # Tsonic for JavaScript
 
-This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to JavaScript modules for Node. It has the command `tsonic-js` and a programming interface. It has no dependencies.
+This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to JavaScript modules for Node. It has the command `tsonic-js` and a programming interface. It depends on `typescript`, which it uses to read the declarations of libraries.
 
 Tsonic is a language with the syntax of TypeScript, fixed-width numbers and ownership. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/README.md) describes it.
 
@@ -12,7 +12,7 @@ Node 22.18, 24.24 or 26.13 is needed, or a later release of one of these version
 npm install --save-dev @tsonic/javascript
 ```
 
-Save this as `tick.ts`:
+Save this as `src/tick.ts`:
 
 ```ts
 export class Pixel {
@@ -30,16 +30,24 @@ export function tick(pixel: mut<Pixel>): int32 {
 }
 ```
 
-```sh
-npx tsonic-js --out out/pixel --library tick.ts --export tick
+`tsonic.json` names the functions that JavaScript calls:
+
+```json
+{ "targets": { "js": { "exports": { "src/tick.ts": ["tick"] } } } }
 ```
 
-The folder `out/pixel` has the module and `manifest.json`, which names the exported functions. Save this as `call.mjs` and run it with `node call.mjs`:
+```sh
+npx tsonic-js build
+```
+
+The compiler reads the files that the named one imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. The libraries [`@tsonic/node-js`](https://github.com/tsoniclang/node-js) and [`@tsonic/globals-js`](https://github.com/tsoniclang/globals-js) have modules of Node and `console`, `Math` and `Date`. For any other module of Node or package of npm the compiler reads the types: `import { readFileSync } from "node:fs"` needs the package `@types/node`. What such a library has and Tsonic cannot use, for example a class with type parameters, is refused at the call with the reason.
+
+The folder `out/js` has the module and `manifest.json`, which names the exported functions. Save this as `call.mjs` and run it with `node call.mjs`:
 
 ```js
 import { readFileSync } from "node:fs";
 
-const url = new URL("./out/pixel/manifest.json", import.meta.url);
+const url = new URL("./out/js/manifest.json", import.meta.url);
 const { entries } = JSON.parse(readFileSync(url, "utf8"));
 const { module, name } = entries.find(entry => entry.name === "tick");
 const library = await import(new URL(module, url));
@@ -49,19 +57,38 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 
 | Chapter | Contents |
 | --- | --- |
-| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) | the options of the command, programs, several files |
+| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) | the command, programs, functions for JavaScript |
 | [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md) | how values are passed, tasks, sequences, errors, workers |
 | [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/external.md) | using functions of the platform in Tsonic |
 | [Compiler errors](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/errors.md) | all codes |
 
 [`examples/`](examples/) has 19 small programs.
 
+## Build a program
+
+```sh
+npx tsonic-js new
+npx tsonic-js build
+node out/js/start.mjs
+```
+
+`new` writes `src/main.ts` with the function `main`, and this `tsonic.json`:
+
+```json
+{
+    "main": "src/main.ts",
+    "targets": ["js"]
+}
+```
+
+`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) has more about each of them, and [the design of the command](docs/design/command.md) the fields for JavaScript.
+
 ## Use it from a program
 
 ```js
 import * as js from "@tsonic/javascript";
 
-const project = js.createProject(false, true);
+const project = js.createProject(false);
 js.limitSource(project, 8, 65536, 10000, 20);
 js.limitAnalysis(project, 256, 1000000, 256);
 js.limitEvaluation(project, 10000, 64, 1000000);
@@ -78,11 +105,11 @@ if (output.diagnostic !== null) throw new Error(output.diagnostic.message);
 for (const { path, text } of output.project.files) console.log(path, text.length);
 ```
 
-Nothing is read from disk or written to it. The types say what each function takes. The first half describes a project from top to bottom: `addModule`, `addContract` and `addOperation` add a row, and the functions after them complete the last row. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
+Nothing is read from disk or written to it. If a module imports another one, `wantedModules(project)` says which modules are missing. Add them, or say with `answerMissing` and `answerUnknown` that there are none, and ask again until its `state` is not `open`. [The design of the command](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#6-collecting) shows the steps. The types say what each function takes. The first half describes a project from top to bottom, and [its guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/frontend.md) shows every function with an example. A check has a `program`, an `issue` of the input, a list of `diagnostics`, or a `limit` that was reached. For the second half:
 
 - `createOptions(worker)` begins the choice of what to emit. For a library, `selectName(options, root, name)` selects an exported function of a module. The root is the position of the module in `programModules(program)`. For an application nothing is selected.
 - If several functions have the same exported name, `selectEntry(options, entry)` selects one by its position in `programEntries(program)`.
-- `externals(program)` lists the external functions, and `bindExternal` gives one of them a function of a module. The compiler never runs it.
+- `externals(program)` lists the functions without a body, and `linkFunction` says which export of which module one of them is, by its id. The compiler never runs it. [Its design](docs/design/output.md#5-selection-and-project) has the forms of a link.
 - `output.project` has the `files`, the `exports` with the way each parameter is passed, the `bindings`, the `launcher` of an application, and in `runtime` the names of the files that must be copied from `dist/runtime` of the package into the folder `runtime` beside the output.
 - `output.diagnostic` is set if the target cannot emit the program. It has a `code`, a `message` and, if known, the place.
 
@@ -90,16 +117,20 @@ A checked program belongs to the compiler that made it. Use one copy of this pac
 
 ## Build and test
 
-Put the repository [`tsonic`](https://github.com/tsoniclang/tsonic) beside this one and build it first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
+Put the repositories [`tsonic`](https://github.com/tsoniclang/tsonic) and [`node-js`](https://github.com/tsoniclang/node-js) beside this one and build `tsonic` first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
 
 ```sh
-npm ci
+(cd ../node-js && npm ci --ignore-scripts)
+npm ci --ignore-scripts
 npm test
 ```
+
+`node-js` is a link here, so npm does not install its dependency `@types/node` for it. The first line does.
 
 | Document | Contents |
 | --- | --- |
 | [Rebuilding](docs/rebuild.md) | building the compiler with its own output and comparing the results |
+| [Publishing](docs/release.md) | the packages, their archives and the order |
 | [Cost](test/cost/README.md) | the time and memory of the output, compared with handwritten JavaScript |
 | [Comparison](test/replay/README.md) | what the released compiler does with whole programs, and how to compare a compiler with it |
 

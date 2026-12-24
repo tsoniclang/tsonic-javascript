@@ -1,14 +1,14 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
 import { Uint32Vector } from "@base/uint32-vector";
-import { is, type borrow, type mut, type uint32 } from "tsonic/core";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import { decimal } from "../platform/format.js";
 import type { Binding, Label } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
 import { Anonymous, ArrayBuild, Arrow, Assign, Binary, Choice, Create, Element, Invoke, Member, ObjectBuild, Reference,
     Sequence, Unary, type Expression, type YieldValue } from "../tree/expression.js";
 import { type Intrinsic } from "../tree/intrinsic.js";
-import { FloatLiteral, IntegerLiteral, type Keyword, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
+import { FloatLiteral, IntegerLiteral, type Keyword, PatternLiteral, TextLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { operatorNegate } from "../tree/operator.js";
 import { accessStrength, assignmentStrength, coalesceStrength, sequenceStrength, unaryStrength,
     primaryStrength } from "../tree/precedence.js";
@@ -154,12 +154,16 @@ export class Code {
             this.out.text(wideText(row));
             return this.out.text("n");
         }
+        if (is<PatternLiteral>(row)) {
+            this.out.text("/");
+            this.out.text(row.text);
+            this.out.text("/");
+            return this.out.text(row.flags);
+        }
         if (is<Unary>(row)) return this.unary(row);
         if (is<Create>(row)) {
             this.out.text("new ");
-            const callee = row.callee;
-            if (is<Intrinsic>(callee)) this.intrinsic(callee);
-            else this.name(callee);
+            this.expression(row.callee, accessStrength);
             this.out.text("(");
             this.list(row.inputs);
             return this.out.text(")");
@@ -171,7 +175,7 @@ export class Code {
             return this.out.text("]");
         }
         if (is<ObjectBuild>(row)) return this.object(row);
-        if (is<Arrow>(row)) return this.arrow(row.routine);
+        if (is<Arrow>(row)) return this.arrow(row);
         if (is<Anonymous>(row)) {
             this.out.text(row.form.star ? "function* " : "function ");
             return this.routine(row.routine);
@@ -224,11 +228,12 @@ export class Code {
         quote(this.out, name);
     }
 
-    private parameters(this: mut<Code>, routine: Routine): void {
+    private parameters(this: mut<Code>, routine: Routine, rest: boolean): void {
         this.out.text("(");
         for (let position: uint32 = 0; position < routine.parameters.count; position += 1) {
             if (position !== 0) this.out.text(", ");
             const binding = this.tree.bindings.item(routine.parameters, position);
+            if (rest && position + 1 === routine.parameters.count) this.out.text("...");
             this.declare(binding);
             this.name(binding);
         }
@@ -237,15 +242,16 @@ export class Code {
 
     routine(this: mut<Code>, routine: Routine): void {
         const mark = this.names.enter();
-        this.parameters(routine);
+        this.parameters(routine, false);
         this.out.text(" ");
         this.block(routine.body);
         this.names.leave(mark);
     }
 
-    private arrow(this: mut<Code>, routine: Routine): void {
+    private arrow(this: mut<Code>, row: Arrow): void {
+        const routine = row.routine;
         const mark = this.names.enter();
-        this.parameters(routine);
+        this.parameters(routine, row.rest);
         this.out.text(" => ");
         const value = this.result(routine.body);
         if (value === null) this.block(routine.body);

@@ -1,12 +1,12 @@
 import { compileClient } from "@tsonic/host/build";
-import { formats } from "../../scripts/target-sources.mjs";
+import { target as backend } from "../../scripts/target.mjs";
 
 let client, loading;
 
 // Compiles the client once for a test process, with the one that evaluates its programs.
 // A call that comes while this runs waits for it.
 export async function load() {
-    loading ??= compileClient("test/program/client.ts", { roots: ["test/evaluate/session.ts"], contracts: [formats()] });
+    loading ??= compileClient("test/program/client.ts", { roots: ["test/program/build.ts", "test/program/body.ts", "test/evaluate/session.ts"], contracts: backend.contracts });
     return client = await loading;
 }
 
@@ -32,15 +32,27 @@ class Code {
     constantPlace(constant, type, ...steps) { return [{ constant, type }, ...steps]; }
     place([root, ...steps]) {
         let type = root.type ?? this.types[root];
-        for (const [kind, first, next] of steps) {
+        for (const [kind, first, next, step] of steps) {
             type = next ?? first;
             if (kind === "field") client.fieldStep(this.draft, first, next);
             else if (kind === "element") client.elementStep(this.draft, first, next);
             else if (kind === "constant") client.constantStep(this.draft, first, next);
             else if (kind === "arm") client.armStep(this.draft, first);
+            else if (kind === "shared") {
+                for (const [member, position] of next) client.memberField(this.draft, member, position);
+                client.sharedStep(this.draft, first, type = step);
+            }
             else client.targetStep(this.draft, first);
         }
         return root.type === undefined ? client.place(this.draft, root, type) : client.constantPlace(this.draft, root.constant, type);
+    }
+
+    unpack(value, parts) { for (const slot of parts) client.part(this.draft, slot); client.unpacks(this.draft, value); return parts; }
+    // `named` has pairs of a position and a slot.
+    unpackList(value, { width, named, count = -1, skipped = -1, tail = -1 }) {
+        for (const [position, slot] of named) client.namedPart(this.draft, position, slot);
+        client.width(this.draft, width);
+        client.unpacksList(this.draft, value, count + 1, skipped + 1, tail + 1);
     }
 
     move(result, place) { client.moves(this.draft, result, this.place(place)); return result; }
@@ -166,7 +178,7 @@ class Code {
     }
     // `root` is a list of [operation, way, steps] for the root scope, `exits` has such a list for each other scope.
     // A flag is { scope, start, set, clear } with lists of [operation, way, unless]. Without a scope it belongs to the root.
-    facts({ root = [], exits = [], flags = [], previous = new Map(), open = new Set() }) {
+    facts({ root = [], exits = [], flags = [], previous = new Map() }) {
         const lists = new Map([root, ...exits].map((list, position) => [this.marks[position], list]));
         for (let mark = 0; mark <= Math.max(...lists.keys()); mark += 1) {
             for (const [operation, way, steps] of lists.get(mark) ?? []) client.exit(this.draft, mark, operation, way, this.list(steps));
@@ -181,7 +193,7 @@ class Code {
         }
         const last = this.last();
         for (let position = 0; position <= last; position += 1) {
-            client.operationFacts(this.draft, this.list(previous.get(position) ?? []), !open.has(position));
+            client.operationFacts(this.draft, this.list(previous.get(position) ?? []));
         }
     }
 
@@ -241,6 +253,7 @@ export class Program {
     }
     union(...arms) { for (const arm of [...arms].sort((a, b) => a - b)) client.typeItem(this.builder, arm); return client.union(this.builder); }
     array(element, length) { return client.array(this.builder, element, length); }
+    list(element) { return client.growing(this.builder, element); }
     shared(payload) { return client.shared(this.builder, payload); }
     sequence(payload) { return client.sequence(this.builder, payload); }
     task(payload) { return client.task(this.builder, payload); }
@@ -263,6 +276,13 @@ export class Program {
         }
         return client.record(this.builder, name);
     }
+    // A record type. Its fields stand in the order of their names.
+    shape(fields) {
+        for (const name of Object.keys(fields).sort()) client.field(this.builder, name, fields[name], mode.value, false);
+        return client.shape(this.builder);
+    }
+    // Says that a class or a record has no copy.
+    uncopied(type) { client.uncopied(this.builder, type); return type; }
     // A class with `@reference`.
     reference(name, fields) {
         client.byReference(this.builder, true);
@@ -281,7 +301,7 @@ export class Program {
     // The output modules as a list of { path, text }.
     files() {
         const files = client.print(this.builder), refused = client.refused(files);
-        if (refused !== null) throw new Error(refused);
+        if (refused !== null) throw new Error(refused + (files.internal ? ": " + files.internal.cause.message : ""));
         this.runtime = Array.from({ length: client.runtimeCount(files) }, (_, at) => client.runtimeName(files, at));
         return Array.from({ length: client.fileCount(files) }, (_, at) => ({ path: client.filePath(files, at), text: client.fileText(files, at) }));
     }
@@ -321,4 +341,6 @@ export const element = (index, type) => ["element", index, type];
 // An element whose index is a constant.
 export const fixed = (constant, type) => ["constant", constant, type];
 export const arm = type => ["arm", type];
+// The field with this name in the member that is active. `members` has pairs of a type and a position.
+export const shared = (name, type, members) => ["shared", name, members, type];
 export const target = type => ["target", type];

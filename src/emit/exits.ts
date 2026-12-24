@@ -1,13 +1,15 @@
 import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import { Call, elementUse } from "@core/call";
 import { Leave, ReturnExit, ThrowExit } from "@core/control";
 import { type Edge, wayCompleted, wayFailed, wayLeft, wayReleased } from "@core/edge";
 import type { ScopeId } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
 import type { ReleaseListId, ScopeExit } from "@core/release";
 import type { Facts, Verified } from "@core/verified";
-import { type borrow, is, type mut, type uint32 } from "tsonic/core";
-import type { Outline } from "./outline.js";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
+import type { Outline } from "@program/outline";
+import { ListShape, MapShape } from "../layout/shape.js";
 import type { Releases } from "./releases.js";
 import type { Source } from "./source.js";
 
@@ -20,6 +22,15 @@ export function failure(code: Verified, edge: Edge): boolean {
     return edge.way.same(wayLeft) && is<Leave>(operation) && is<ThrowExit>(operation.exit);
 }
 
+// Whether the call releases elements of a list, or values of a map, with a release that can fail.
+function shortens(source: Source, call: Call): boolean {
+    const target = elementUse(call.target);
+    if (target === null || !target.operation.effect.elements.releases) return false;
+    const shape = source.layout.shapes.at(target.type);
+    const inside = is<ListShape>(shape) ? shape.element : is<MapShape>(shape) ? shape.value : null;
+    return inside !== null && source.layout.releasing.throws(inside);
+}
+
 // The exits of each operation, from the inner scope to the outer ones.
 export class Exits {
     // One more than the first exit of an operation, or zero, and the same for the exit after another one.
@@ -28,6 +39,8 @@ export class Exits {
     private needs: Uint32Vector;
     // The previous value of a `Write` can fail to close.
     private previous: Uint32Vector;
+    // The operation releases elements of a list, and that can fail.
+    private shortening: Uint32Vector;
     // The operation ends scopes, and a release of them can fail.
     private ending: Uint32Vector;
     private returns: Uint32Vector;
@@ -42,6 +55,7 @@ export class Exits {
         this.rest = zeros(exits);
         this.needs = zeros(exits);
         this.previous = zeros(operations);
+        this.shortening = zeros(operations);
         this.ending = zeros(operations);
         this.returns = zeros(operations);
         this.real = zeros(exits);
@@ -50,6 +64,7 @@ export class Exits {
             if (source.releases.throws(source.releases.of(facts.previous))) this.previous.replace(position, 1);
             const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
             if (is<Leave>(operation) && is<ReturnExit>(operation.exit)) this.returns.replace(position, 1);
+            if (is<Call>(operation) && shortens(source, operation)) this.shortening.replace(position, 1);
         }
         // A block has a larger number than the one around it, so the inner scopes come to the front of each list.
         for (let block: uint32 = 0; block < outline.count(); block += 1) {
@@ -81,7 +96,7 @@ export class Exits {
     private exists(outline: Outline, exit: ScopeExit): boolean {
         if (!exit.edge.way.same(wayReleased)) return true;
         const operation = exit.edge.operation;
-        if (this.previous.at(operation.position) !== 0) return true;
+        if (this.previous.at(operation.position) !== 0 || this.shortening.at(operation.position) !== 0) return true;
         // For the scope of the operation itself the edge belongs to the previous value, or to the result of a return.
         const inner = outline.spot(operation).block !== outline.scope(exit.scope);
         return this.ending.at(operation.position) !== 0 && (inner || this.returns.at(operation.position) !== 0);
@@ -116,5 +131,6 @@ export class Exits {
     }
 
     replacedThrows(operation: OperationId): boolean { return this.previous.at(operation.position) !== 0; }
+    shortensThrows(operation: OperationId): boolean { return this.shortening.at(operation.position) !== 0; }
     endThrows(operation: OperationId): boolean { return this.ending.at(operation.position) !== 0; }
 }

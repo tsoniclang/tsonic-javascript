@@ -3,3 +3,43 @@ export function change(array, positions, values) {
     for (let index = 0; index < positions.length; index += 1) array[positions[index]] = values[index];
     return array;
 }
+
+// Releases the elements from `count` on, the last one first. Each one is taken out first. After an error the others are
+// released too, and the last error is thrown.
+export function cutList(list, count, release) {
+    let failed = false, last;
+    while (list.length > count) {
+        try {
+            release(list.pop());
+        } catch (error) {
+            failed = true;
+            last = error;
+        }
+    }
+    if (failed) throw last;
+}
+
+// The elements at these positions, as far as the list has them.
+export function gaps(list, positions) {
+    const result = [];
+    for (const position of positions) if (position < list.length) result.push(list[position]);
+    return result;
+}
+
+// Takes the elements at these positions out of the list. The positions rise.
+export function leaveOut(list, positions) {
+    let next = 0, count = 0;
+    for (let index = 0; index < list.length; index += 1) {
+        if (index === positions[next]) next += 1;
+        else list[count++] = list[index];
+    }
+    list.length = count;
+    return list;
+}
+
+// `copy` gives one more value of its own for each new element. `copy` and `release` are null if there is nothing to do.
+export function resizeList(list, count, value, copy, release) {
+    while (list.length < count) list.push(copy === null ? value : copy(value));
+    if (release !== null) cutList(list, count, release);
+    else if (list.length > count) list.length = count;
+}

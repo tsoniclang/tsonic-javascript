@@ -1,4 +1,4 @@
-import { is, type mut, type uint32 } from "tsonic/core";
+import { is, type mut, type uint32 } from "@platform/core";
 import { ConstantItem, Export, FunctionItem, Import, Reexport, type ModuleItem, type StartItem } from "../tree/module.js";
 import type { Tree } from "../tree/tree.js";
 import { Code } from "./code.js";

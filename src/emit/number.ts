@@ -5,8 +5,7 @@ import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement,
 import { floating } from "@types/domains";
 import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual,
     relationLess, relationLessEqual } from "@types/operators";
-import { is, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import { wide, width } from "../layout/shape.js";
 import { runtimeConversion, runtimeDivisor, runtimeOverflow, runtimeRound32, runtimeShift } from "../runtime/catalog.js";
 import { intrinsicAsIntN, intrinsicAsUintN, intrinsicBigInt, intrinsicFround, intrinsicImul, intrinsicNumber,

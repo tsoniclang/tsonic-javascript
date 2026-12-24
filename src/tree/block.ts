@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 
 // The statements of a block, stored by the tree. A function body belongs to
 // an expression, so a block does not name the type of its statements.

@@ -2,13 +2,13 @@ import { copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compileClient } from "@tsonic/host/build";
-import { formats } from "../../scripts/target-sources.mjs";
+import { target as backend } from "../../scripts/target.mjs";
 
 let client, loading;
 
 // Compiles the client once for a test process. A call that comes while this runs waits for it.
 export async function load() {
-    loading ??= compileClient("test/project/client.ts", { contracts: [formats()], roots: ["src/index.ts"] });
+    loading ??= compileClient("test/project/client.ts", { contracts: backend.contracts, roots: ["src/index.ts"] });
     return client = await loading;
 }
 
@@ -64,9 +64,9 @@ export class Project {
         write(code);
         return client.closure(this.rows, code.draft, client.site(this.rows, module, code.start));
     }
-    external(module, name, { revision = "1", start = 0, change = false } = {}) {
+    external(module, name, { id = name, start = 0, change = false } = {}) {
         const node = client.site(this.rows, module, start);
-        return client.external(this.rows, client.define(module, name, node), revision, start, change);
+        return client.external(this.rows, client.define(module, name, node), id, change);
     }
     constant(module, name, type, value) {
         return client.moduleConstant(this.rows, module, name, type, value, client.site(this.rows, module, 0));
@@ -103,11 +103,12 @@ export class Project {
     chooseEntry(entry) { this.choices.push(options => client.selectEntry(options, entry)); }
     // An entry of the root, and the choice of its name.
     publish(root, name, instance) { this.entry(root, name, instance); this.choose(root, name); }
-    bind(external, options = {}) {
-        const { revision = "1", specifier = "../provider.mjs", symbol = "run", locations = false, artifact = "a", closure = "c",
-            run = "r", inert = true, worker = false } = options;
-        this.choices.push(options => client.bindExternal(options, external, revision, client.providerFunction(specifier, symbol, locations),
-            client.loadingEvidence(artifact, closure, run, inert, worker)));
+    // Each value is [conversion, number of parts].
+    link(id, { form = "native", specifier = "../provider.mjs", access = "named", name = "run", values = [] } = {}) {
+        this.choices.push(options => {
+            client.linkFunction(options, id, form, specifier, access, name);
+            for (const [conversion, parts] of values) client.linkValue(options, conversion, parts);
+        });
     }
     emit(worker = false) {
         const options = client.createOptions(worker);
@@ -133,7 +134,7 @@ export class Project {
 
 export const texts = project => Object.fromEntries(project.files.map(({ path, text }) => [path, text]));
 
-// Writes the output as `cli/publish.js` does, beside the providers, and returns the URL of a file of the output.
+// Writes the output as the command does, beside the providers, and returns the URL of a file of the output.
 export async function store(project, providers = {}) {
     await mkdir(resolve(".temp"), { recursive: true });
     const parent = await mkdtemp(resolve(".temp/project-")), out = join(parent, "out");

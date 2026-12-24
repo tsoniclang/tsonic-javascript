@@ -1,4 +1,3 @@
-import { Shared, Atomic } from "tsonic/resources";
 
 function latest(source: Shared<Atomic<int32>>): int32 { return source.value.load(); }
 

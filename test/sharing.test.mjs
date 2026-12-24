@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { foreign, input } from "./support/foreign.mjs";
+import { foreign, lent } from "./support/foreign.mjs";
 import { compile, exercise, text } from "./support/project.mjs";
 
 const point = readonly => `
-    import { type int32, type ImplicitlyCopyable, type mut } from "tsonic/core";
-    import { FixedArray } from "tsonic/collections";
     export class Point implements ImplicitlyCopyable { readonly x: int32; ${readonly ? "readonly " : ""}y: int32; constructor(x: int32, y: int32) { this.x = x; this.y = y; } }
 `;
 const all = output => output.modules.map(file => text(output, file)).join("\n");
@@ -71,8 +69,8 @@ test("a readonly field does not make the changeable value in it fixed", () => {
     const source = point(false) + `
         export class Line implements ImplicitlyCopyable { readonly from: Point; constructor(from: Point) { this.from = from; } }
         export class Maybe implements ImplicitlyCopyable { readonly from: Point | null; constructor(from: Point | null) { this.from = from; } }
-        export function lines(l: Line): FixedArray<Line, 2> { return new FixedArray<Line, 2>(l, l); }
-        export function maybes(m: Maybe): FixedArray<Maybe, 2> { return new FixedArray<Maybe, 2>(m, m); }
+        export function lines(l: Line): Line[2] { return [l, l]; }
+        export function maybes(m: Maybe): Maybe[2] { return [m, m]; }
     `;
     exercise(program(source, ["lines", "maybes"]), `
         const line = { from: { x: 1, y: 2 } }, lines = api.lines(line);
@@ -87,16 +85,14 @@ test("a readonly field does not make the changeable value in it fixed", () => {
 
 test("a generic class is shared or copied by its closed type", () => {
     const source = `
-        import { type int32, type ImplicitlyCopyable } from "tsonic/core";
-        import { FixedArray } from "tsonic/collections";
         class Fixed implements ImplicitlyCopyable { readonly n: int32; constructor(n: int32) { this.n = n; } }
         class Open implements ImplicitlyCopyable { n: int32; constructor(n: int32) { this.n = n; } }
         export class Box<T extends ImplicitlyCopyable> implements ImplicitlyCopyable { readonly v: T; constructor(v: T) { this.v = v; } }
         export class Cell<T extends ImplicitlyCopyable> implements ImplicitlyCopyable { v: T; constructor(v: T) { this.v = v; } }
-        function two<T extends ImplicitlyCopyable>(v: T): FixedArray<T, 2> { return new FixedArray<T, 2>(v, v); }
-        export function fixed(v: Box<Fixed>): FixedArray<Box<Fixed>, 2> { return two(v); }
-        export function open(v: Box<Open>): FixedArray<Box<Open>, 2> { return two(v); }
-        export function cell(v: Cell<Fixed>): FixedArray<Cell<Fixed>, 2> { return two(v); }
+        function two<T extends ImplicitlyCopyable>(v: T): T[2] { return [v, v]; }
+        export function fixed(v: Box<Fixed>): Box<Fixed>[2] { return two(v); }
+        export function open(v: Box<Open>): Box<Open>[2] { return two(v); }
+        export function cell(v: Cell<Fixed>): Cell<Fixed>[2] { return two(v); }
     `;
     exercise(program(source, ["fixed", "open", "cell"]), `
         const shared = { v: { n: 1 } }, both = api.fixed(shared);
@@ -117,19 +113,19 @@ test("a value that the program changes itself is copied although outside code se
     `, ["raised"]), `const p = { x: 1, y: 2 }; assert.equal(api.raised(p), 23); assert.equal(p.y, 2);`);
 });
 
-// The provider keeps what it has returned.
-const provider = "export const kept = [];\nexport function make(n) { const p = { x: n, y: n }; kept.push(p); return p; }";
+// The native file keeps what it has returned.
+const native = "export const kept = [];\nexport function make(n) { const p = { x: n, y: n }; kept.push(p); return p; }";
 const made = `
     import { make } from "./foreign.js";
-    export function both(n: int32): FixedArray<Point, 2> { const p = make(n); return new FixedArray<Point, 2>(p, p); }
+    export function both(n: int32): Point[2] { const p = make(n); return [p, p]; }
     export function next(n: int32): int32 { const p = make(n); const q = p; const after = make(n + 1); return q.y * 10 + after.y; }
 `;
-const returned = readonly => foreign(point(readonly) + made, ["both", "next"], [{ name: "make", declaration: "make(n: int32): Point", arity: 1, parameters: [input] }],
-    { provider, header: 'import type { int32 } from "tsonic/core";\nimport type { Point } from "./main.js";\n' });
+const returned = readonly => foreign(point(readonly) + made, ["both", "next"], [{ declaration: "make(n: int32): Point", rules: { inputs: [lent] } }],
+    { native, header: 'import type { Point } from "./main.js";\n' });
 
 test("an object that an external function returns is shared if nobody may change it", () => {
     exercise(returned(true), `
-        import { kept } from "./provider.mjs";
+        import { kept } from "./foreign.mjs";
         const both = api.both(3);
         assert.equal(both[0], kept[0]); assert.equal(both[1], kept[0]);
         assert.equal(api.next(4), 45);
@@ -138,7 +134,7 @@ test("an object that an external function returns is shared if nobody may change
 
 test("an object that an external function returns is copied for each owner if it can change", () => {
     exercise(returned(false), `
-        import { kept } from "./provider.mjs";
+        import { kept } from "./foreign.mjs";
         const both = api.both(3);
         both[0].y = 5; kept[0].y = 7;
         assert.deepEqual([both[0].y, both[1].y], [5, 3]);

@@ -91,13 +91,12 @@ export function genericPrograms(library) {
 
     test("each static length checks the dynamic index of its own array", async () => {
         const { run } = await library(`
-            import { FixedArray } from "tsonic/collections";
-            function item<N extends comptime<uint32>>(a: FixedArray<int32, N>, i: uint32): int32 {
+            function item<N extends comptime<uint32>>(a: int32[N], i: uint32): int32 {
                 return a[0] + a[i];
             }
             export function run(small: boolean, i: uint32): int32 {
-                if (small) return item<1>(new FixedArray<int32, 1>(10), i);
-                return item<2>(new FixedArray<int32, 2>(12, 30), i);
+                if (small) return item<1>([10], i);
+                return item<2>([12, 30], i);
             }
         `);
         assert.equal(run(true, 0), 20);
@@ -108,15 +107,14 @@ export function genericPrograms(library) {
 
     test("a local extent fixes a calculated index and a shift while a runtime divisor can still fail", async () => {
         const { run } = await library(`
-            import { FixedArray } from "tsonic/collections";
-            function scale<N extends comptime<uint32>>(a: FixedArray<int32, N>, by: int32): int32 {
+            function scale<N extends comptime<uint32>>(a: int32[N], by: int32): int32 {
                 let value = a[N - 1];
                 value <<= N - 1;
                 return value / by;
             }
             export function run(by: int32): int32 {
                 const n = uint32(2);
-                const a: FixedArray<int32, n> = new FixedArray<int32, n>(5, 21);
+                const a: int32[n] = [5, 21];
                 return scale<n>(a, by);
             }
         `);
@@ -127,16 +125,15 @@ export function genericPrograms(library) {
 
     test("typed siblings guide literals and a fixed array supplies its element and extent", async () => {
         const { run } = await library(`
-            import { FixedArray } from "tsonic/collections";
             function narrow<T extends ImplicitlyCopyable>(a: T, b: T): boolean {
                 return is<uint8>(a) && is<uint8>(b);
             }
-            function last<T extends ImplicitlyCopyable, N extends comptime<uint32>>(a: FixedArray<T, N>): T {
+            function last<T extends ImplicitlyCopyable, N extends comptime<uint32>>(a: T[N]): T {
                 return a[N - 1];
             }
             export function run(value: uint8): int32 {
                 if (!narrow(255, value) || !narrow(value, 255)) return -1;
-                return last(new FixedArray<int32, 2>(9, 42));
+                return last([9, 42]);
             }
         `);
         assert.equal(run(0), 42);
@@ -169,12 +166,11 @@ export function genericPrograms(library) {
 
     test("a checked initializer supplies an array extent and the same runtime value", async () => {
         const { run } = await library(`
-            import { FixedArray } from "tsonic/collections";
-            type Row = FixedArray<int32, size>;
+            type Row = int32[size];
             const size: uint32 = width(1);
             function width(n: uint32): uint32 { return n * 2; }
             export function run(): int32 {
-                const row: Row = new FixedArray<int32, size>(7, 42);
+                const row: Row = [7, 42];
                 return row[size - 1];
             }
         `);

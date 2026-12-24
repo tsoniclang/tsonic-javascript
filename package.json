@@ -1,21 +1,23 @@
 {
   "name": "@tsonic/javascript",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.3.0",
+  "description": "The compiler of Tsonic for JavaScript: the command tsonic-js and a programming interface.",
+  "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tsoniclang/tsonic-js.git"
+  },
   "engines": {
-    "node": ">=22.18"
+    "node": "^22.18.0 || ^24.24.0 || >=26.13.1"
   },
   "files": [
-    "cli",
+    "command/*.mjs",
     "dist",
-    "examples",
-    "runtime",
-    "scripts",
-    "src"
+    "libraries"
   ],
   "bin": {
-    "tsonic-js": "dist/driver.js"
+    "tsonic-js": "dist/command/start.mjs"
   },
   "exports": {
     ".": {
@@ -28,8 +30,15 @@
     "prepack": "node scripts/check-dist.mjs",
     "test": "npm run build && node --test --test-concurrency=2 \"test/*.test.mjs\""
   },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@tsonic/node-js": "0.1.0",
+    "typescript": "6.0.3"
+  },
   "devDependencies": {
     "@tsonic/host": "file:../tsonic",
-    "typescript": "6.0.3"
+    "@types/node": "25.9.1"
   }
 }

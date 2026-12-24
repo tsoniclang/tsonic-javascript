@@ -3,7 +3,6 @@ import { IdList } from "@base/id-list";
 import { Convert } from "@core/compute";
 import type { Place } from "@core/place";
 import type { Slot } from "@core/slot";
-import { createList } from "@platform/list";
 import type { Program } from "@program/program";
 import { modeChecked, modeWrapping, NumericConversion, NumericOperation } from "@types/operators";
 import { move, type mut } from "tsonic/core";
@@ -11,14 +10,16 @@ import { reference } from "../../src/emit/expression.js";
 import { FaultSite, Frame } from "../../src/emit/frame.js";
 import { Link } from "../../src/emit/link.js";
 import { arithmetic, convert, single } from "../../src/emit/number.js";
-import type { ExternalBinding } from "../../src/selection/bindings.js";
+import { SuppliedLinks } from "../../src/selection/library.js";
 import type { Links } from "../../src/selection/links.js";
 import { printModule } from "../../src/printer/module.js";
 import { Binding } from "../../src/tree/binding.js";
 import { Export, FunctionItem } from "../../src/tree/module.js";
 import { plainRoutine, Routine } from "../../src/tree/routine.js";
 import { Return } from "../../src/tree/statement.js";
-import { createBuilder, createDraft, domain, instance, nothing, operator, program } from "./client.js";
+import { createBuilder, domain, instance, nothing } from "./build.js";
+import { createDraft, operator } from "./body.js";
+import { program } from "./client.js";
 import { connect } from "./links.js";
 
 // A program without content. The functions of the test are added to its module.
@@ -31,7 +32,7 @@ class App {
         const type = nothing(builder);
         instance(builder, createDraft(), "main", 0, type, 2);
         this.program = program(move(builder));
-        this.links = connect(this.program, createList<ExternalBinding>());
+        this.links = connect(this.program, new SuppliedLinks());
     }
 }
 

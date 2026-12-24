@@ -173,3 +173,48 @@ export function workerUpgrade(n) {
         return sum;
     } finally { Atomics.sub(h.owners, 0, 1n); }
 }
+
+// A map whose values have no place of their own, as one writes it in JavaScript.
+export function counted(n) {
+    const counts = new Map();
+    for (let i = 0; i < n; i++) {
+        const key = i & 63, found = counts.get(key);
+        if (found === undefined) counts.set(key, 1);
+        else counts.set(key, (found + 1) | 0);
+    }
+    let sum = 0;
+    for (const value of counts.values()) sum = (sum + value) | 0;
+    return sum;
+}
+
+export function walked(n) {
+    const rows = new Map();
+    for (let i = 0; i < 64; i++) rows.set(i, i);
+    let sum = 0;
+    for (let done = 0; done < n; done += 64) {
+        for (const [key, value] of rows) sum = (sum + (key ^ value ^ done)) | 0;
+    }
+    return sum;
+}
+
+export function thinned(n) {
+    const rows = new Map();
+    for (let i = 0; i < 4096; i++) rows.set(i, i);
+    for (let i = 0; i < 4096; i++) if ((i & 63) !== 0) rows.delete(i);
+    let sum = 0;
+    for (let done = 0; done < n; done += 64) {
+        for (const [key, value] of rows) sum = (sum + (key ^ value ^ done)) | 0;
+    }
+    return sum;
+}
+
+export function collected(n) {
+    const seen = new Set();
+    let twice = 0;
+    for (let i = 0; i < n; i++) {
+        const key = i & 1023;
+        if (seen.has(key)) twice++;
+        else seen.add(key);
+    }
+    return twice;
+}

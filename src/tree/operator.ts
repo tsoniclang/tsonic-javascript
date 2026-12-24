@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import { andStrength, bitAndStrength, bitOrStrength, bitXorStrength, coalesceStrength, equalityStrength, orStrength,
     powerStrength, productStrength, relationStrength, shiftStrength, sumStrength } from "./precedence.js";
 
@@ -41,6 +41,7 @@ export const operatorLess = new BinaryOperator("<", relationStrength);
 export const operatorLessEqual = new BinaryOperator("<=", relationStrength);
 export const operatorGreater = new BinaryOperator(">", relationStrength);
 export const operatorGreaterEqual = new BinaryOperator(">=", relationStrength);
+export const operatorInstance = new BinaryOperator("instanceof", relationStrength);
 export const operatorAnd = new BinaryOperator("&&", andStrength);
 export const operatorOr = new BinaryOperator("||", orStrength);
 export const operatorCoalesce = new BinaryOperator("??", coalesceStrength);

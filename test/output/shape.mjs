@@ -157,6 +157,7 @@ export function parsed(text) {
             case S.FalseKeyword: return [false];
             case S.VoidExpression: return ["void"];
             case S.StringLiteral: return ["text", node.text];
+            case S.RegularExpressionLiteral: return ["pattern", node.text];
             case S.NumericLiteral: return ["number", String(Number(node.text))];
             case S.BigIntLiteral: return ["bigint", node.text.slice(0, -1)];
             case S.PropertyAccessExpression: return ["member", sub(node.expression), node.name.text];

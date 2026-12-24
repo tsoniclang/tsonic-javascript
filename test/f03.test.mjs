@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { counted } from "./support/calls.mjs";
-import { compile, execute, exercise, inert, run } from "./support/project.mjs";
+import { compile, execute, exercise, inert, run, write } from "./support/project.mjs";
 import { application, fixture, sources } from "./support/recorder.mjs";
 
 const observed = ["observe", 42, 1, 5, 8];
@@ -14,13 +14,25 @@ function events(output) {
 
 // `readSamples` has two calls with the same width, so it is one function that runs twice. The counts do not depend on
 // what the recorder prints.
-function launch({ cwd }, fail) {
-    const count = counted(cwd, counting => {
+function launch({ cwd, worker }, fail) {
+    const start = (program, counting) => {
         const env = { ...counting, ...(fail ? failure : {}) };
-        const result = run(cwd, ["out/start.mjs"], { status: fail ? 1 : 0, env });
+        const result = run(cwd, [program], { status: fail ? 1 : 0, env });
         assert.deepEqual(events(result.stdout), trace);
         if (fail) assert.match(result.stderr, /Error: observation failed/);
-    });
+    };
+    // An error of the worker ends the process, sometimes before the worker has written its counts. So another start, which
+    // waits for the end of the worker, takes them.
+    const waits = fail && worker;
+    if (waits) {
+        start("out/start.mjs", {});
+        write(cwd, "waits.mjs", `
+            import { Worker } from "node:worker_threads";
+            const worker = new Worker(new URL("./out/worker.mjs", import.meta.url));
+            worker.once("error", error => console.error(error)).once("exit", code => { process.exitCode = code; });
+        `);
+    }
+    const count = counted(cwd, counting => start(waits ? "waits.mjs" : "out/start.mjs", counting));
     assert.deepEqual([count("main"), count("readSamples"), count("read")], [[1], [2], [8]]);
 }
 
@@ -28,7 +40,7 @@ for (const worker of [false, true]) {
     const profile = worker ? "worker" : "main";
     test("F03 " + profile + " loads silently and runs once", () => {
         const output = application(sources(), { worker });
-        assert.deepEqual(output.manifest.bindings.map(row => row.symbol).sort(), ["closed", "observe"]);
+        assert.deepEqual(output.manifest.bindings.map(row => row.name).sort(), ["closed", "observe"]);
         inert(output);
         launch(output, false);
     });
@@ -45,7 +57,7 @@ for (const worker of [false, true]) {
         launch(output, true);
     });
 
-    test("a " + profile + " library stays inert and only loads its provider on the qualified thread", () => {
+    test("a " + profile + " library does nothing until its function is called", () => {
         const output = application(sources(), { worker, names: ["main"] });
         inert(output);
         const path = "./out/" + output.manifest.entries[0].module;
@@ -54,12 +66,9 @@ for (const worker of [false, true]) {
     });
 }
 
-// Only the emission reports JS_PROVIDER, so the frontend has accepted the source.
-test("source admission succeeds independently of provider availability, revision and profile", () => {
-    const files = sources();
-    for (const options of [{ missing: true }, { stale: true }, { profileWorker: true }, { worker: true, profileWorker: false }]) {
-        application(files, { ...options, reject: /JS_PROVIDER/ });
-    }
+// Only a program that the frontend has accepted is linked.
+test("the source is accepted without the native file", () => {
+    for (const worker of [false, true]) application(sources(), { worker, missing: true, reject: /^events\.ts:1:1 JS_PROVIDER There is no native file events\.mjs for observe\.\n/ });
 });
 
 test("a local conversion shadows the intrinsic", () => {
@@ -110,7 +119,7 @@ test("C03 executes the operator through the two-module cycle and leaves both ope
     };
     const output = compile(files, { names: ["multiply"] });
     exercise(output, `
-        const matrix = rows => ({cells: rows.map(row => Float32Array.from(row))});
+        const matrix = rows => ({cells: rows.map(row => [...row])});
         const rows = m => m.cells.map(row => Array.from(row));
         const a = [[1, 2, 3], [4, 5, 6]];
         const b = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]];
@@ -121,7 +130,7 @@ test("C03 executes the operator through the two-module cycle and leaves both ope
     `);
 });
 
-test("reached provider effects cannot be evaluated or replaced with runtime fallback", () => {
+test("reached effects of a native file cannot be evaluated or replaced with runtime fallback", () => {
     for (const direct of [true, false]) {
         const files = {
             "events.ts": sources()["events.ts"],

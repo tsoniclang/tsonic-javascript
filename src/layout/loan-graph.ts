@@ -1,6 +1,6 @@
 import { Graph } from "@base/graph";
 import { Uint32Vector, zeros } from "@base/uint32-vector";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import { joinKeys, keyUnknown } from "./key.js";
 
 // Where loans for change go, and what each node needs because of it.

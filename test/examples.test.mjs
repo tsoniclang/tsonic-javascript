@@ -128,12 +128,12 @@ test("example application launches from its own directory", () => {
     assert.equal(run(cwd, ["out/start.mjs"]).stdout, "");
 });
 
-test("driver explains primary and related source locations and invalid bytes", () => {
+test("the command explains primary and related source locations and invalid bytes", () => {
     const bad = "export function main():void{}\nfunction answer(width:uint32):boolean{return width;}";
-    const { stderr } = compile({"main.ts":bad}, {reject:/BODY02.*declared result/});
+    const { stderr } = compile({"main.ts":bad}, {reject:/BODY02 expected boolean found uint32/});
     assert.match(stderr, /main\.ts:2:\d+ BODY02/);
     assert.match(stderr, /related main\.ts:2:\d+/);
-    compile({"main.ts":Uint8Array.of(255)}, {reject:/IN05 utf8 main\.ts .*UTF-8/});
+    compile({"main.ts":Uint8Array.of(255)}, {reject:/main\.ts IN05 utf8 .*UTF-8/});
 });
 
 test("the drop diagnostic also explains failure leaving cleanup", () => {
@@ -147,7 +147,7 @@ test("the drop diagnostic also explains failure leaving cleanup", () => {
     `}, {reject:/DROP03.*prevent errors from escaping/});
 });
 
-test("driver points to unknown escapes and the first token of a split return", () => {
+test("the command points to unknown escapes and the first token of a split return", () => {
     compile({"main.ts":'export function main():void {\n  "a\\q";\n}'},
         {reject:/main\.ts:2:5 SYN11.*Unknown string escape.*double the backslash/});
     compile({"main.ts":"export function main():void {\n  return\n  1;\n}"},

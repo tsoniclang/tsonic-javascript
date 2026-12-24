@@ -1,6 +1,5 @@
 import type { TypeId } from "@types/type-rows";
-import { is, type mut } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, is, type mut } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { ResourceShape } from "../layout/shape.js";
 import { type Counting, countingAcross, countingLocal } from "../layout/thread.js";

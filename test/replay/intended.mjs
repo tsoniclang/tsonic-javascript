@@ -4,7 +4,16 @@
 const target = entry => ({ document: "docs/design/output.md", entry });
 const frontend = entry => ({ document: "tsonic/spec/current/HLD.md", entry });
 const output = (...lines) => ({ runs: [{ status: 0, output: lines.join("\n") + "\n", error: null }] });
-const refused = (code, place) => () => ({ result: "refused", diagnostics: [{ code, place }] });
+const refused = (code, ...places) => () => ({ result: "refused", diagnostics: places.map(place => ({ code, place })) });
+
+// 0.2.0 refused these programs only because of what a file said about a provider.
+const accepted = (profile, launcher, entries, source, names) => () => ({ result: "accepted", runs: [], manifest: {
+    profile, launcher, entries: entries.map(([name, ...parameters]) => ({ module: "module0.mjs", name, parameters, result: "Direct" })),
+    bindings: names.map(name => ({ id: "project/" + source + ".ts#" + name, name, specifier: "../" + source + ".mjs" })),
+} });
+const events = profile => accepted(profile, "start.mjs", [["main"]], "events", ["observe", "closed"]);
+const foreign = accepted("Node", null, [["amend", "Direct", "Direct"], ["locate", "Direct"], ["now", "Direct"], ["later", "Direct"]],
+    "foreign", ["write", "address", "call", "register"]);
 
 export const intended = [
     {
@@ -26,6 +35,16 @@ export const intended = [
         name: "cost/private-constants-stay-inside-field-comparisons", reason: target(4),
         expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "",
             error: 'AssertionError [ERR_ASSERTION]: Expected "actual" not to be reference-equal to "expected":' }] }),
+    },
+    { name: "f03/source-admission-succeeds-independently-of", reason: target(5), expected: refused("JS_PROVIDER", "events.ts:1:1", "events.ts:2:1") },
+    { name: "f03/source-admission-succeeds-independently-of-2", reason: target(5), expected: events("Node") },
+    { name: "f03/source-admission-succeeds-independently-of-3", reason: target(5), expected: events("Node") },
+    { name: "f03/source-admission-succeeds-independently-of-4", reason: target(5), expected: events("NodeWorker") },
+    ...["abi", "artifact", "dependency", "import", "inert", "profile", "revision"].map(what =>
+        ({ name: "foreign/refuse-publication-for-provider-" + what, reason: target(5), expected: foreign })),
+    {
+        name: "foreign/refuse-publication-for-provider-unavailable", reason: target(5),
+        expected: refused("JS_PROVIDER", "foreign.ts:1:1", "foreign.ts:2:1", "foreign.ts:3:1", "foreign.ts:4:1"),
     },
     { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: frontend("`return` with its value on the next line"), expected: refused("SYN11", "main.ts:2:5") },
     { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: frontend("`return` with its value on the next line"), expected: refused("SYN12", "main.ts:3:3") },

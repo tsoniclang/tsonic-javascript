@@ -1,24 +1,23 @@
 import type { Id } from "@base/id";
 import { IdList } from "@base/id-list";
-import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, ScalarConstant,
-    StaticConstant, TextConstant } from "@core/constant";
+import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant,
+    ScalarConstant, StaticConstant, TextConstant } from "@core/constant";
 import type { InstanceKey } from "@core/key";
 import type { Program } from "@program/program";
 import { domainFloat32, NumericDomain } from "@names/standard";
 import { floating, kindBoolean } from "@types/domains";
 import type { TypeId } from "@types/type-rows";
 import type { Scalar } from "@types/value";
-import { is, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, ClassShape, formString, UnionShape, wide, width } from "../layout/shape.js";
+import { ArrayShape, ObjectShape, formString, ListShape, UnionShape, wide, width } from "../layout/shape.js";
 import { runtimeChange } from "../runtime/catalog.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TruthLiteral, WideLiteral } from "../tree/literal.js";
 import { ConstantItem } from "../tree/module.js";
 import type { Tree } from "../tree/tree.js";
 import { arrayOf, zeroArray } from "./array.js";
-import { type ExpressionId, integer, invoke, list, nothing, object, reference, text } from "./expression.js";
+import { type ExpressionId, integer, list, nothing, object, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
 import { signed } from "./number.js";
 import { inUnion } from "./union.js";
@@ -81,6 +80,10 @@ function part(link: mut<Link>, program: Program, layout: Layout, id: ConstantId,
     if (is<ScalarConstant>(constant)) return scalar(link.tree, constant.value);
     if (is<TextConstant>(constant)) return text(link.tree, constant.value);
     if (is<AbsentConstant>(constant)) return nothing(link.tree);
+    if (is<PatternConstant>(constant)) {
+        const pattern = link.pattern(constant.value);
+        return reference(link.tree, pattern);
+    }
     if (is<CallableConstant>(constant)) {
         const target = constant.target;
         const callee = is<Id<InstanceKey>>(target) ? link.instance(program, target) : link.external(program, target);
@@ -105,15 +108,13 @@ function filled(link: mut<Link>, program: Program, layout: Layout, constant: Fil
         positions.append(integer(link.tree, change.position));
         values.append(part(link, program, layout, change.value, depth));
     }
-    const zeros = zeroArray(link.tree, shape, layout.shapes.at(shape.element));
+    const zeros = zeroArray(link.tree, layout.shapes, shape);
     if (positions.count() === 0) return zeros;
-    const binding = link.runtime(runtimeChange);
-    const change = reference(link.tree, binding);
     let inputs = new IdList<Expression>();
     inputs.append(zeros);
     inputs.append(list(link.tree, positions));
     inputs.append(list(link.tree, values));
-    return invoke(link.tree, change, inputs);
+    return link.invoke(runtimeChange, inputs);
 }
 
 function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: AggregateConstant, depth: uint32): ExpressionId {
@@ -122,15 +123,15 @@ function aggregate(link: mut<Link>, program: Program, layout: Layout, constant: 
     for (let position: uint32 = 0; position < constant.components.count; position += 1) {
         parts.append(part(link, program, layout, program.rows.pool.at(constant.components, position), depth));
     }
-    if (is<ArrayShape>(shape)) return arrayOf(link.tree, shape, parts);
+    if (is<ArrayShape | ListShape>(shape)) return arrayOf(link, shape, parts);
     if (is<UnionShape>(shape)) {
         const arm = armOf(program, layout, constant);
         return inUnion(link.tree, layout, constant.type, arm, parts.at(0));
     }
-    if (!is<ClassShape>(shape)) throw new Error("Expected a constant with parts");
+    if (!is<ObjectShape>(shape)) throw new Error("Expected a constant with parts");
     let fields = new IdList<FieldValue>();
     for (let position: uint32 = 0; position < parts.count(); position += 1) {
-        const name = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position)).name;
+        const name = program.rows.fields.at(program.rows.pool.at(shape.fields, position)).name;
         fields.append(link.tree.fields.add(new FieldValue(name, parts.at(position))));
     }
     return object(link.tree, fields);
@@ -141,6 +142,7 @@ function armOf(program: Program, layout: Layout, union: AggregateConstant): Type
     const value = program.rows.constants.at(program.rows.pool.at(union.components, 0));
     if (is<ScalarConstant>(value)) return value.type;
     if (is<AbsentConstant>(value)) return value.type;
+    if (is<PatternConstant>(value)) return value.type;
     if (is<AggregateConstant>(value)) return value.type;
     if (is<FilledConstant>(value)) return value.type;
     if (is<CallableConstant>(value)) return value.type;

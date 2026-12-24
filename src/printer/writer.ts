@@ -1,5 +1,5 @@
 import { appendText, createText, finishText, type TextPieces } from "@platform/unicode";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 
 // Text only grows. Nothing is read back or indented a second time.
 export class Writer {

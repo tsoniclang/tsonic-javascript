@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { publish } from "../../cli/publish.js";
 import { loadCompiler } from "../../scripts/load-compiler.mjs";
+import { write } from "../../scripts/project.mjs";
 
 const backend = fileURLToPath(new URL("../..", import.meta.url));
 // The frontend keeps the project and the adapters for both compilers.
@@ -14,14 +14,14 @@ const kinds = ["released", "rebuilt"];
 
 async function compiler(kind, folder) {
     if (kind === "released") return (await load("released.mjs")).released(folder);
-    const { adapted } = await load("current.mjs"), source = join(backend, "src/runtime");
-    return adapted(await loadCompiler(folder), (path, project) => publish(path, project, { source }));
+    const { adapted } = await load("current.mjs");
+    return adapted(await loadCompiler(folder), write);
 }
 
 // The sample of one process. Its time begins when the process begins.
 async function sample(kind, folder, destination) {
     const { check, prepare, accepted, emit } = await compiler(kind, folder), { catalog, read } = await load("catalog.mjs");
-    const project = await read(await catalog({ backend, tsumo: null }), "compilers/backend"), input = prepare(project);
+    const project = await read(await catalog({ backend }), "compilers/backend"), input = prepare(project);
     const begin = performance.now(), checked = check(input), middle = performance.now();
     if (!accepted(checked)) throw new Error("The source is not accepted");
     const output = emit(checked, project), end = performance.now();

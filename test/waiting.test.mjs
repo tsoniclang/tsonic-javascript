@@ -4,7 +4,6 @@ import { traced } from "./support/trace.mjs";
 // What a body does at each point where it waits, and in which order its owners end. The rules are in part 9 of the
 // low-level design of the compiler.
 const common = `
-    import { Error, Sequence, Shared, Task, Weak } from "tsonic/resources";
     class Token {
         id: int32;
         constructor(n: int32) { this.id = n; }

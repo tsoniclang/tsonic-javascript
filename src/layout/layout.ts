@@ -1,6 +1,6 @@
 import type { Program } from "@program/program";
-import { move } from "tsonic/core";
-import { Bodies } from "./bodies.js";
+import { move } from "@platform/core";
+import { BodyList } from "@program/body-list";
 import { FixedTypes } from "./fixed.js";
 import { Loans } from "./loan.js";
 import { SharedMemory } from "./memory.js";
@@ -12,7 +12,7 @@ import { Views } from "./view.js";
 
 // How a program is represented in JavaScript. It is computed once, before any body is emitted.
 export class Layout {
-    readonly bodies: Bodies;
+    readonly bodies: BodyList;
     readonly shapes: Shapes;
     readonly tags: Tags;
     readonly fixed: FixedTypes;
@@ -24,7 +24,7 @@ export class Layout {
 
     // `worker`: the output runs in a worker, so other threads can exist.
     constructor(program: Program, worker: boolean) {
-        const bodies = new Bodies(program);
+        const bodies = new BodyList(program);
         const shapes = new Shapes(program);
         this.tags = new Tags(program, shapes);
         this.fixed = new FixedTypes(program, shapes, bodies);

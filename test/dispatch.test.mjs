@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { qualify } from "./support/recorder.mjs";
-import { compile, exercise, run, sandbox } from "./support/project.mjs";
+import { moduleOf } from "./support/foreign.mjs";
+import { compile, exercise, run, sandbox, write } from "./support/project.mjs";
 
 const shapes = `
     interface Shape { area(): int32; }
@@ -106,7 +106,7 @@ test("two bounds select both methods on the concrete receiver", () => {
 
 test("an owned interface value invokes the actual supplier's drop exactly once", () => {
     const files = {
-        "events.ts": "export declare function tile(): void;\nexport declare function unit(): void;\n",
+        ...moduleOf("events", [{ declaration: "tile(): void" }, { declaration: "unit(): void" }]),
         "main.ts": `
             import { tile, unit } from "./events.js";
             interface Shape { area(): int32; }
@@ -123,20 +123,10 @@ test("an owned interface value invokes the actual supplier's drop exactly once",
         `,
     };
     const cwd = sandbox(files);
-    const evidence = qualify(cwd, `
+    write(cwd, "events.mjs", `
         export function tile() { console.log("tile"); }
         export function unit() { console.log("unit"); }
-    `, false);
-    const source = "events.ts";
-    const text = files[source];
-    const revision = "drops-1";
-    const bindings = ["tile", "unit"].map(symbol => ({
-        source, start: text.indexOf("export declare function " + symbol), revision,
-        specifier: "../events.mjs", symbol, convention: "Values", evidence,
-    }));
-    const operations = bindings.map(({ start }) => ({
-        start, parameters: [], failure: "Never", affinity: "Independent", reentrant: false, obligation: null,
-    }));
-    compile(files, { cwd, bindings, contracts: [{ source, text, revision, operations }] });
+    `);
+    compile(files, { cwd });
     assert.equal(run(cwd, ["out/start.mjs"]).stdout, "tile\nunit\n");
 });

@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const driver = fileURLToPath(new URL("driver.js", import.meta.resolve("@tsonic/javascript")));
+// The command of the package, as it was built.
+export const command = fileURLToPath(new URL("command/start.mjs", import.meta.resolve("@tsonic/javascript")));
 
 export function sandbox(files = {}) {
     const parent = resolve(process.env.TMPDIR || ".temp");
@@ -55,23 +56,22 @@ export function execute(cwd, source, worker = false, options) {
     return run(cwd, [launch], options);
 }
 
+// The settings of a project with its sources in the folder itself: an application whose `main` is in `root`, or functions
+// `names` of `root` for callers in JavaScript. The output is the folder `output`. `settings` has further fields.
+export function settingsOf({ root = "main.ts", names, worker = false, output = "out", settings = {} } = {}) {
+    const target = { ...worker ? { worker } : {}, ...names ? { exports: { [root]: names } } : {} };
+    return { ...names ? {} : { main: root }, targets: { js: target }, source: ".", output, ...settings };
+}
+
+// Writes these settings and starts the command. `status` is the expected exit code.
+export function build(cwd, options = {}, status = 0) {
+    writeFileSync(join(cwd, "tsonic.json"), JSON.stringify(settingsOf(options)) + "\n");
+    return run(cwd, [command, "build"], { status });
+}
+
 export function compile(files, options = {}) {
-    const { cwd = sandbox(files), root = "main.ts", names, worker, contracts, bindings, reject } = options;
-    const args = [driver];
-    if (worker) args.push("--worker");
-    if (contracts) {
-        write(cwd, "contracts.json", JSON.stringify({ modules: contracts }));
-        args.push("--contracts", "contracts.json");
-    }
-    if (bindings) {
-        write(cwd, "providers.json", JSON.stringify({ bindings }));
-        args.push("--providers", "providers.json");
-    }
-    args.push("--out", "out", names ? "--library" : "--app", root);
-    for (const name of names ?? []) args.push("--export", name);
-    args.push(...Object.keys(files).filter(file => file !== root));
-    const { stdout, stderr } = run(cwd, args, { status: reject ? 1 : 0 });
-    const out = join(cwd, "out");
+    const { cwd = sandbox(files), root, names, worker, settings, reject } = options;
+    const { stdout, stderr } = build(cwd, { root, names, worker, settings }, reject ? 1 : 0), out = join(cwd, "out");
     if (reject) {
         assert.equal(stdout, "");
         assert.equal(existsSync(out), false);
@@ -85,11 +85,11 @@ export function compile(files, options = {}) {
     assert.ok(modules.length > 0);
     const launchers = names ? [] : worker ? ["start.mjs", "worker.mjs"] : ["start.mjs"];
     const runtime = existsSync(join(out, "runtime")) ? readdirSync(join(out, "runtime")).sort() : [];
-    const top = [...modules, ...launchers, "manifest.json", ...(runtime.length > 0 ? ["runtime"] : [])];
+    const top = [".tsonic", ...modules, ...launchers, "manifest.json", ...(runtime.length > 0 ? ["runtime"] : [])];
     assert.deepEqual(readdirSync(out).sort(), top.sort());
     const used = [...imported(out, [...modules, ...launchers])].filter(file => file.startsWith("runtime"));
     assert.deepEqual(used.map(file => basename(file)).sort(), runtime);
-    assert.deepEqual(stdout.trim().split("\n").sort(), [...modules, ...launchers].map(file => join(out, file)).sort());
+    assert.equal(stdout, "Wrote out\n" + (names ? "" : "Start it with: node out/start.mjs\n"));
     return { cwd, modules, manifest, worker, runtime };
 }
 

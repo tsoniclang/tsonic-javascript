@@ -1,0 +1,345 @@
+import type { IdList } from "@base/id-list";
+import { TextIndex } from "@base/text-index";
+import { Uint32Vector, zeros } from "@base/uint32-vector";
+import type { ExternalId, ExternalKey } from "@core/key";
+import type { Origin } from "@core/origin";
+import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
+import type { External } from "@program/boundary";
+import type { Program } from "@program/program";
+import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
+import { concat } from "../platform/format.js";
+import type { FloatLiteral, Keyword, TextLiteral, TruthLiteral } from "../tree/literal.js";
+import { type Conversion, Conversions, unknown } from "./conversion.js";
+import { codeProvider, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
+
+// How a function without a body is called.
+class LinkForm implements ImplicitlyCopyable {
+    readonly label: string;
+    // A native file gets the values of the program as they are.
+    readonly native: boolean;
+
+    constructor(label: string, native: boolean) {
+        this.label = label;
+        this.native = native;
+    }
+
+    same(other: LinkForm): boolean { return this.label === other.label; }
+}
+
+// How a function is reached.
+class LinkAccess implements ImplicitlyCopyable {
+    readonly label: string;
+
+    constructor(label: string) { this.label = label; }
+    same(other: LinkAccess): boolean { return this.label === other.label; }
+}
+
+export type { LinkAccess, LinkForm };
+
+export const formNative = new LinkForm("native", true);
+export const formNativeNew = new LinkForm("native new", true);
+const formFunction = new LinkForm("function", false);
+export const formNew = new LinkForm("new", false);
+export const formRead = new LinkForm("read", false);
+export const formWrite = new LinkForm("write", false);
+// The object itself, as one of its base class.
+export const formBase = new LinkForm("base", false);
+// The constructor of a class of plain data. The output makes the object.
+export const formMake = new LinkForm("make", false);
+
+export const accessNamed = new LinkAccess("named");
+export const accessMember = new LinkAccess("member");
+// A member of the first input.
+export const accessObject = new LinkAccess("object");
+
+export function formOf(text: string): LinkForm {
+    if (text === formNative.label) return formNative;
+    if (text === formNativeNew.label) return formNativeNew;
+    if (text === formFunction.label) return formFunction;
+    if (text === formNew.label) return formNew;
+    if (text === formRead.label) return formRead;
+    if (text === formWrite.label) return formWrite;
+    if (text === formBase.label) return formBase;
+    if (text === formMake.label) return formMake;
+    throw unknown("form of a link", text);
+}
+
+export function accessOf(text: string): LinkAccess {
+    if (text === accessNamed.label) return accessNamed;
+    if (text === accessMember.label) return accessMember;
+    if (text === accessObject.label) return accessObject;
+    throw unknown("access of a link", text);
+}
+
+// The export of a module, or a member of the first input. The specifier is the one that an output module uses.
+export class LibraryExport implements ImplicitlyCopyable {
+    readonly specifier: string;
+    readonly access: LinkAccess;
+    readonly name: string;
+
+    constructor(specifier: string, access: LinkAccess, name: string) {
+        this.specifier = specifier;
+        this.access = access;
+        this.name = name;
+    }
+}
+
+export class FunctionLink implements ImplicitlyCopyable {
+    // The id of the declaration.
+    readonly id: string;
+    readonly form: LinkForm;
+    readonly target: LibraryExport;
+    // The name of a static function, if the target is its class.
+    readonly member: string | null;
+    // The number of its conversions among those of all functions and fields.
+    readonly owner: uint32;
+
+    constructor(id: string, form: LinkForm, target: LibraryExport, member: string | null, owner: uint32) {
+        this.id = id;
+        this.form = form;
+        this.target = target;
+        this.member = member;
+        this.owner = owner;
+    }
+
+    // Whether the output uses the export itself, without a function of its own.
+    direct(): boolean { return this.form.same(formNative) && this.target.access.same(accessNamed) && this.member === null; }
+
+    // Whether it makes an object. The target is the class then.
+    constructs(): boolean { return this.form.same(formNew) || this.form.same(formNativeNew) || this.form.same(formMake); }
+}
+
+export type Fixed = TextLiteral | FloatLiteral | TruthLiteral | Keyword;
+
+// A field of plain data. A fixed one always has the same value for the library, and the program does not see it.
+export class FieldLink implements ImplicitlyCopyable {
+    readonly name: string;
+    // It is not passed if it is `null`.
+    readonly optional: boolean;
+    readonly fixed: Fixed | null;
+    // The number of its conversion, like that of a function.
+    readonly owner: uint32;
+
+    constructor(name: string, optional: boolean, fixed: Fixed | null, owner: uint32) {
+        this.name = name;
+        this.optional = optional;
+        this.fixed = fixed;
+        this.owner = owner;
+    }
+}
+
+// The fields of a class of plain data, as positions from `first` up to `last`.
+export class ObjectLink implements ImplicitlyCopyable {
+    readonly first: uint32;
+    readonly last: uint32;
+
+    constructor(first: uint32, last: uint32) {
+        this.first = first;
+        this.last = last;
+    }
+}
+
+// The links of the caller, in the order in which they were added.
+export class SuppliedLinks {
+    functions: List<FunctionLink>;
+    fields: List<FieldLink>;
+    // The id of each class of plain data, and the position of its first field.
+    objects: List<string>;
+    starts: Uint32Vector;
+    conversions: List<Conversion>;
+    // Where the conversions of a function or a field begin.
+    owners: Uint32Vector;
+
+    constructor() {
+        this.functions = createList<FunctionLink>();
+        this.fields = createList<FieldLink>();
+        this.objects = createList<string>();
+        this.starts = new Uint32Vector(0xffff_ffff);
+        this.conversions = createList<Conversion>();
+        this.owners = new Uint32Vector(0xffff_ffff);
+    }
+
+    // The next conversions belong to something new.
+    private begin(this: mut<SuppliedLinks>): uint32 {
+        this.owners.append(rowCount(this.conversions));
+        return this.owners.count() - 1;
+    }
+
+    // The end of the conversions of a function or a field.
+    end(owner: uint32): uint32 {
+        const next = owner + 1;
+        return next < this.owners.count() ? this.owners.at(next) : rowCount(this.conversions);
+    }
+
+    add(this: mut<SuppliedLinks>, id: string, form: LinkForm, target: LibraryExport): void {
+        const owner = this.begin();
+        appendRow(this.functions, new FunctionLink(id, form, target, null, owner));
+    }
+
+    // The last function is a static one of the class that it names.
+    inside(this: mut<SuppliedLinks>, name: string): void {
+        const count = rowCount(this.functions);
+        if (count === 0) throw new Error("A static function without a link");
+        const last: FunctionLink = rowAt(this.functions, count - 1);
+        replaceRow(this.functions, count - 1, new FunctionLink(last.id, last.form, last.target, name, last.owner));
+    }
+
+    convert(this: mut<SuppliedLinks>, conversion: Conversion): void { appendRow(this.conversions, conversion); }
+
+    object(this: mut<SuppliedLinks>, id: string): void {
+        appendRow(this.objects, id);
+        this.starts.append(rowCount(this.fields));
+    }
+
+    field(this: mut<SuppliedLinks>, name: string, optional: boolean, fixed: Fixed | null): void {
+        if (rowCount(this.objects) === 0) throw new Error("A field without a class");
+        const owner = this.begin();
+        appendRow(this.fields, new FieldLink(name, optional, fixed, owner));
+    }
+}
+
+// How many of the inputs and the result are loans for change.
+export function places(program: Program, external: External): uint32 {
+    const signature = external.signature;
+    let result: uint32 = signature.content.mutable() ? 1 : 0;
+    for (let position: uint32 = 0; position < signature.inputs.count; position += 1) {
+        if (program.rows.inputs.at(program.rows.pool.at(signature.inputs, position)).content.mutable()) result += 1;
+    }
+    return result;
+}
+
+// The links of the functions that the output uses, in the order of their first use, and all classes of plain data.
+export class FunctionLinks {
+    rows: List<FunctionLink>;
+    private fields: List<FieldLink>;
+    conversions: Conversions;
+    // By function or field: the position of its first conversion.
+    private owners: Uint32Vector;
+    private objects: TextIndex;
+    private starts: Uint32Vector;
+    // By external function: the position of its row plus one.
+    private positions: Uint32Vector;
+
+    constructor(externals: uint32, supplied: SuppliedLinks) {
+        this.rows = createList<FunctionLink>();
+        this.conversions = new Conversions();
+        this.owners = new Uint32Vector(0xffff_ffff);
+        for (let position: uint32 = 0; position < supplied.owners.count(); position += 1) this.owners.append(supplied.owners.at(position));
+        for (let position: uint32 = 0; position < rowCount(supplied.conversions); position += 1) {
+            this.conversions.add(rowAt(supplied.conversions, position));
+        }
+        this.fields = createList<FieldLink>();
+        for (let position: uint32 = 0; position < rowCount(supplied.fields); position += 1) {
+            const field = rowAt(supplied.fields, position);
+            appendRow(this.fields, field);
+            if (!this.conversions.measure(supplied.owners.at(field.owner), supplied.end(field.owner), field.fixed === null ? 1 : 0)) {
+                throw new Error(concat("The conversion of the field ", field.name));
+            }
+        }
+        this.objects = new TextIndex(0xffff_fff0);
+        this.starts = new Uint32Vector(0xffff_ffff);
+        for (let position: uint32 = 0; position < rowCount(supplied.objects); position += 1) {
+            const known = this.objects.intern(rowAt(supplied.objects, position));
+            if (known === null || known !== position) throw new Error("A class of plain data that is linked twice");
+            this.starts.append(supplied.starts.at(position));
+        }
+        this.starts.append(rowCount(supplied.fields));
+        this.positions = zeros(externals);
+    }
+
+    at(external: ExternalId): FunctionLink {
+        const position = this.positions.at(external.position);
+        if (position === 0) throw new Error("A function without a body that was not found before");
+        return rowAt(this.rows, position - 1);
+    }
+
+    field(position: uint32): FieldLink { return rowAt(this.fields, position); }
+
+    // The class of plain data with this id.
+    object(id: string | null): ObjectLink {
+        const position = id === null ? null : this.objects.lookup(id);
+        if (position === null) throw new Error("A class of plain data without a link");
+        return new ObjectLink(this.starts.at(position), this.starts.at(position + 1));
+    }
+
+    // Adds a link. The result is false if its conversions are not exactly those of so many values.
+    add(this: mut<FunctionLinks>, external: ExternalId, supplied: SuppliedLinks, position: uint32, values: uint32): boolean {
+        const link = rowAt(supplied.functions, position);
+        appendRow(this.rows, link);
+        this.positions.replace(external.position, rowCount(this.rows));
+        return this.conversions.measure(supplied.owners.at(link.owner), supplied.end(link.owner), values);
+    }
+
+    // The first conversion of a function or a field.
+    first(owner: uint32): uint32 { return this.owners.at(owner); }
+}
+
+// How many conversions a link needs, or null if its form does not fit the function.
+function wanted(program: Program, external: External, link: FunctionLink): uint32 | null {
+    const count = external.signature.inputs.count;
+    const access = link.target.access;
+    const object = access.same(accessObject);
+    // The output makes plain data itself, so its constructor has no first input.
+    if (link.form.same(formMake)) return object && link.member === null && places(program, external) === 0 ? 0 : null;
+    if (object && (count === 0 || link.member !== null)) return null;
+    if (link.form.native) return 0;
+    if (places(program, external) !== 0) return null;
+    const inputs = object ? count - 1 : count;
+    if (link.form.same(formRead)) return inputs === 0 ? 1 : null;
+    if (link.form.same(formBase)) return object && inputs === 0 ? 1 : null;
+    if (link.form.same(formWrite)) return inputs === 1 && (object || access.same(accessMember)) ? 2 : null;
+    return inputs + 1;
+}
+
+// The links by the ids of the functions that are used. A function with type parameters has a row for each application, and all
+// of them have one id.
+class Supply {
+    // By row that is used: the number of its id.
+    numbers: Uint32Vector;
+    // By number: the position of the link plus one, and whether there is another one.
+    first: Uint32Vector;
+    repeated: Uint32Vector;
+
+    constructor(program: Program, used: IdList<ExternalKey>, supplied: SuppliedLinks) {
+        const count = used.count();
+        let ids = new TextIndex(0xffff_fff0);
+        this.numbers = zeros(count);
+        for (let position: uint32 = 0; position < count; position += 1) {
+            const number = ids.intern(program.rows.externals.at(used.at(position)).rules.id);
+            if (number === null) throw new Error("Too many functions without a body");
+            this.numbers.replace(position, number);
+        }
+        this.first = zeros(count);
+        this.repeated = zeros(count);
+        for (let position: uint32 = 0; position < rowCount(supplied.functions); position += 1) {
+            const found = ids.lookup(rowAt(supplied.functions, position).id);
+            // A function that the output does not use needs no link.
+            if (found === null) continue;
+            if (this.first.at(found) === 0) this.first.replace(found, position + 1);
+            else this.repeated.replace(found, 1);
+        }
+    }
+}
+
+// The link of every function without a body that is used. `origins` has the first use of each.
+export function selectLinks(program: Program, used: IdList<ExternalKey>, origins: List<Origin>,
+    supplied: SuppliedLinks): FunctionLinks | JavaScriptDiagnostic {
+    const supply = new Supply(program, used, supplied);
+    let links = new FunctionLinks(program.rows.externals.count(), supplied);
+    for (let position: uint32 = 0; position < used.count(); position += 1) {
+        const id = used.at(position);
+        const external = program.rows.externals.at(id);
+        const number = supply.numbers.at(position);
+        const found = supply.first.at(number);
+        let problem: string | null = null;
+        if (found === 0) problem = " has no link";
+        else if (supply.repeated.at(number) !== 0) problem = " has two links";
+        else {
+            const count = wanted(program, external, rowAt(supplied.functions, found - 1));
+            if (count === null || !links.add(id, supplied, found - 1, count)) problem = " has a link that does not fit its inputs";
+        }
+        if (problem === null) continue;
+        return new JavaScriptDiagnostic(codeProvider, concat(external.name, problem), siteOf(program, rowAt(origins, position)));
+    }
+    return move(links);
+}

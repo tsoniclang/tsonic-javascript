@@ -1,4 +1,3 @@
-import { Atomic, Shared } from "tsonic/resources";
 
 function reserve(current: owned<Shared<Atomic<int32>>>, reset: boolean): Shared<Atomic<int32>> {
     try {

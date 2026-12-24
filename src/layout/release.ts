@@ -7,11 +7,11 @@ import { ClosureBuild } from "@core/build";
 import type { DeliveryKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
 import type { Slot } from "@core/slot";
-import { type Library, libraryAtomic, libraryError, libraryMutex, librarySequence, libraryTask, libraryWeak } from "@names/standard";
-import { ArmPart, type Cleanup, type CleanupPart, ElementsPart, FieldPart } from "@core/layout";
+import { type Library, libraryAsyncSequence, libraryAtomic, libraryError, libraryMutex, librarySequence, libraryTask, libraryWeak } from "@names/standard";
+import { type Cleanup, partType } from "@core/layout";
 import type { Program } from "@program/program";
-import { type borrow, is, type mut, type uint32 } from "tsonic/core";
-import type { Bodies } from "./bodies.js";
+import { type borrow, is, type mut, type uint32 } from "@platform/core";
+import type { BodyList } from "@program/body-list";
 import { ResourceShape, type Shapes } from "./shape.js";
 
 // Finds the types that have something to release. The order of the parts is in the cleanup of the program.
@@ -20,14 +20,22 @@ export class Releasing {
     private owners: Graph;
     private active: Uint32Vector;
     private throwing: Uint32Vector;
+    // One for a type whose own hook can end with an error.
+    private hooks: Uint32Vector;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies) {
+    constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
         this.owners = new Graph(count);
         this.active = zeros(count);
         this.throwing = zeros(count);
+        this.hooks = zeros(count);
         for (let position: uint32 = 0; position < program.rows.cleanups.count(); position += 1) {
-            this.cleanup(program, shapes, program.rows.cleanups.at(new Id<Cleanup>(position)));
+            const cleanup: Cleanup = program.rows.cleanups.at(new Id<Cleanup>(position));
+            this.cleanup(program, shapes, cleanup);
+            const hook = cleanup.hook;
+            if (hook === null || !bodies.code(program, hook.position).facts.fails) continue;
+            this.hooks.replace(cleanup.type.position, 1);
+            this.throwing.replace(cleanup.type.position, 1);
         }
         for (let position: uint32 = 0; position < program.rows.deliveries.count(); position += 1) {
             const delivery = program.rows.deliveries.at(new Id<DeliveryKey>(position));
@@ -44,13 +52,16 @@ export class Releasing {
     // Whether it can end with an error. Then what follows it has to be protected.
     throws(type: TypeId): boolean { return this.throwing.at(type.position) !== 0; }
 
+    // Whether the hook of the type can, without what the parts do.
+    hookThrows(type: TypeId): boolean { return this.hooks.at(type.position) !== 0; }
+
     private cleanup(this: mut<Releasing>, program: Program, shapes: Shapes, cleanup: Cleanup): void {
         const type = cleanup.type.position;
         if (cleanup.hook !== null) this.active.replace(type, 1);
         const shape = shapes.at(cleanup.type);
         if (is<ResourceShape>(shape)) {
             if (counted(shape.library)) this.active.replace(type, 1);
-            if (shape.library.same(libraryTask) || shape.library.same(librarySequence)) this.throwing.replace(type, 1);
+            if (closes(shape.library)) this.throwing.replace(type, 1);
         }
         for (let position: uint32 = 0; position < cleanup.parts.count; position += 1) {
             const part = program.rows.parts.at(program.rows.pool.at(cleanup.parts, position));
@@ -59,7 +70,7 @@ export class Releasing {
     }
 
     // A function type releases what any closure of this type owns.
-    private closures(this: mut<Releasing>, program: Program, bodies: Bodies, body: uint32): void {
+    private closures(this: mut<Releasing>, program: Program, bodies: BodyList, body: uint32): void {
         const rows: borrow<BodyRows> = bodies.code(program, body).body.rows;
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
             const build = rows.operations.at(new Id<OperationRow>(position)).operation;
@@ -74,13 +85,12 @@ export class Releasing {
     }
 }
 
+// Whether the release runs cleanup of a body, which can fail.
+function closes(library: Library): boolean {
+    return library.same(libraryTask) || library.same(librarySequence) || library.same(libraryAsyncSequence);
+}
+
 // The garbage collector does the rest for the others.
 function counted(library: Library): boolean {
     return !library.same(libraryWeak) && !library.same(libraryAtomic) && !library.same(libraryError) && !library.same(libraryMutex);
-}
-
-export function partType(part: CleanupPart): TypeId {
-    if (is<FieldPart>(part)) return part.type;
-    if (is<ArmPart>(part)) return part.type;
-    return is<ElementsPart>(part) ? part.type : part.type;
 }

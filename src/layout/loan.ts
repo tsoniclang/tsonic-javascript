@@ -7,8 +7,8 @@ import type { Field } from "@core/layout";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/program";
 import type { TypeId } from "@types/type-rows";
-import { move, type uint32 } from "tsonic/core";
-import type { Bodies } from "./bodies.js";
+import { move, type uint32 } from "@platform/core";
+import type { BodyList } from "@program/body-list";
 import { PlaceLoans } from "./loan-place.js";
 import { LoanScan } from "./loan-scan.js";
 import type { Shapes } from "./shape.js";
@@ -20,7 +20,7 @@ export class Loans {
     // By body.
     private readonly names: List<PlaceLoans>;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies) {
+    constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         let names = createList<PlaceLoans>();
         for (let body: uint32 = 0; body < bodies.count; body += 1) {
             appendRow(names, new PlaceLoans(bodies.code(program, body).body.rows));
@@ -42,15 +42,15 @@ export class Loans {
 
     slot(body: uint32, slot: SlotId): uint32 { return this.scan.nodes.slots.at(body, slot); }
 
-    result(program: Program, bodies: Bodies, body: uint32): uint32 { return this.scan.nodes.slots.result(program, bodies, body); }
+    result(program: Program, bodies: BodyList, body: uint32): uint32 { return this.scan.nodes.slots.result(program, bodies, body); }
 
     field(field: Id<Field>): uint32 { return this.scan.nodes.field(field); }
 
     // The inputs of a function, of a function type and of a function in an interface. What code outside the program defines is one node.
-    input(program: Program, bodies: Bodies, id: InstanceId, position: uint32): uint32 {
+    input(program: Program, bodies: BodyList, id: InstanceId, position: uint32): uint32 {
         return this.scan.nodes.slots.listed(program, bodies, bodies.instance(id), false, position);
     }
-    capture(program: Program, bodies: Bodies, id: ClosureId, position: uint32): uint32 {
+    capture(program: Program, bodies: BodyList, id: ClosureId, position: uint32): uint32 {
         return this.scan.nodes.slots.listed(program, bodies, bodies.closure(id), true, position);
     }
     functionInput(type: TypeId, position: uint32): uint32 { return this.scan.nodes.functionInput(type, position); }

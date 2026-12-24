@@ -14,7 +14,7 @@ import { leave, retain, share, upgrade } from "../src/runtime/shared.mjs";
 import { startTask } from "../src/runtime/task.mjs";
 import { random } from "./output/generate.mjs";
 
-const folder = new URL("../src/runtime/", import.meta.url);
+const folder = new URL("../dist/runtime/", import.meta.url);
 const store = (view, offset, value) => view.setFloat64(offset, value, true);
 const take = task => new Promise(receive => task.take(receive));
 const turn = () => new Promise(setImmediate);
@@ -29,32 +29,39 @@ async function threads(...jobs) {
 }
 
 test("the catalog lists every function and every import of the files", async () => {
-    const catalog = await readFile(new URL("catalog.ts", folder), "utf8");
-    const files = new Map(Array.from(catalog.matchAll(/const (\w+) = new RuntimeFile\("([^"]+)", (?:"([^"]+)"|null)\)/g),
+    const catalog = await readFile(new URL("../src/runtime/catalog.ts", import.meta.url), "utf8");
+    const files = new Map(Array.from(catalog.matchAll(/const (\w+) = new RuntimeFile\("([^"]+)", (?:(\w+)\.name|null)\)/g),
         ([, constant, name, needs]) => [constant, { name, needs, functions: [] }]));
     for (const [, constant, name] of catalog.matchAll(/new RuntimeFunction\((\w+), "(\w+)"\)/g)) files.get(constant).functions.push(name);
     assert.deepEqual([...files.values()].map(file => file.name).sort(), (await readdir(folder)).filter(name => name.endsWith(".mjs")).sort());
     for (const { name, needs, functions } of files.values()) {
         const text = await readFile(new URL(name, folder), "utf8");
         const imports = Array.from(text.matchAll(/from "\.\/([^"]+)"/g), match => match[1]);
-        assert.deepEqual(imports, needs === undefined ? [] : [needs], name);
-        const internal = name === "fault.mjs" ? ["reentry"] : [];
+        // A file can also import what the one that it needs imports itself.
+        const near = needs === undefined ? [] : [files.get(needs)], known = near.concat(near.flatMap(file => file.needs === undefined ? [] : [files.get(file.needs)]));
+        assert.ok(near.every(file => imports.includes(file.name)) && imports.every(row => known.some(file => file.name === row)), name);
+        const internal = { "fault.mjs": ["group", "missing", "order", "reentry", "separator"], "reader.mjs": ["readMistake", "readPattern"] }[name] ?? [];
         assert.deepEqual([...functions, ...internal].sort(), Object.keys(await import(new URL(name, folder))).sort(), name);
     }
 });
 
 test("a fault carries its category, operation and place", () => {
     const site = { packageInstance: "project", source: "main.ts" };
-    const categories = { divisor: "ZeroDivisor", overflow: "Overflow", shift: "ShiftRange", conversion: "ConversionRange", bounds: "Bounds" };
-    for (const [name, category] of Object.entries(categories)) {
+    const failures = {
+        divisor: ["ZeroDivisor", "Division by zero"], overflow: ["Overflow", "The result does not fit the type"],
+        shift: ["ShiftRange", "The shift count is out of range"], conversion: ["ConversionRange", "The value does not fit the type"],
+        bounds: ["Bounds", "The index is out of range"], foreign: ["Foreign", "The position belongs to another text"],
+        order: ["Order", "The end is before the start"], separator: ["Separator", "The separator is empty"], missing: ["Key", "The key is not in the map"],
+    };
+    for (const [name, [category, message]] of Object.entries(failures)) {
         assert.throws(() => fault[name]("Operation", site, 4, 9), error => {
             assert.ok(error instanceof RangeError);
             assert.deepEqual({ ...error, message: error.message },
-                { message: category, category, operation: "Operation", packageInstance: "project", source: "main.ts", start: 4, end: 9 });
+                { message, category, operation: "Operation", packageInstance: "project", source: "main.ts", start: 4, end: 9 });
             return true;
         });
     }
-    assert.throws(() => fault.reentry("Lock", site, 1, 2), error => !(error instanceof RangeError) && error.category === "LockReentry");
+    assert.throws(() => fault.reentry("Lock", site, 1, 2), error => !(error instanceof RangeError) && error.category === "LockReentry" && error.message === "The lock is already held");
 });
 
 test("a 64-bit integer is rounded once to float32, ties to even", () => {
@@ -194,7 +201,7 @@ test("a lock excludes the other threads", async () => {
 
 test("a second lock in one thread fails, and a failed load frees the lock", async () => {
     const [{ twice, broken, owner }] = await threads({ job: "reenter", mutex: createMutex(8, store, 1) });
-    assert.deepEqual(twice, { message: "LockReentry", category: "LockReentry", operation: "Lock", packageInstance: "project",
+    assert.deepEqual(twice, { message: "The lock is already held", category: "LockReentry", operation: "Lock", packageInstance: "project",
         source: "main.ts", start: 3, end: 9 });
     assert.equal(broken.message, "Broken load");
     assert.equal(owner, 0);

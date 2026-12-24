@@ -7,7 +7,6 @@ import { counted } from "./support/calls.mjs";
 
 test("short circuit, coalescing and assignment execute only the reached operands in order", () => {
     traced(`
-        import { FixedArray } from "tsonic/collections";
         function event(): boolean { note(1); return true; }
         function fallback(): int32 { note(2); return 2; }
         export function branch(flag: boolean, item: int32 | null): int32 {
@@ -16,8 +15,8 @@ test("short circuit, coalescing and assignment execute only the reached operands
             return item ?? fallback();
         }
         class Buffer {
-            data: FixedArray<int32, 2>;
-            constructor() { this.data = new FixedArray<int32, 2>(10, 20); }
+            data: int32[2];
+            constructor() { this.data = [10, 20]; }
         }
         function base(b: mut<Buffer>, d: int32): mut<Buffer, b> {
             note(1); const result = 1 / d; return b;
@@ -32,7 +31,7 @@ test("short circuit, coalescing and assignment execute only the reached operands
         assert.equal(api.branch(false, null), 2); events(1, 4, 2);
         assert.equal(api.branch(true, 0), 0); events(1, 3, 4);
         for (const add of [false, true]) {
-            const b = {data:new Int32Array([10, 20])};
+            const b = {data:[10, 20]};
             const division = {category:"ZeroDivisor"};
             assert.throws(() => api.set(b, 1, 0, 0, add), division); events(1);
             assert.throws(() => api.set(b, 2, 1, 0, add), {category:"Bounds"}); events(1, 2);
@@ -121,12 +120,11 @@ test("a handler sees the written payload before the exact whole-slot clear", () 
 
 test("two distant constant indices are separate grants even in a large fixed array", () => {
     const source = `
-        import { FixedArray } from "tsonic/collections";
         function edit(a: mut<int32>, b: mut<int32>): void { a += 1; b += 2; }
-        export function change(a: mut<FixedArray<int32, 65536>>): void { edit(a[2], a[65000]); }
+        export function change(a: mut<int32[65536]>): void { edit(a[2], a[65000]); }
     `;
     exercise(compile({ "main.ts": source }, { names: ["change"] }), `
-        const values = new Int32Array(65536);
+        const values = new Array(65536).fill(0);
         api.change(values);
         assert.equal(values[2], 1);
         assert.equal(values[65000], 2);
@@ -252,7 +250,6 @@ test("replacement through a returned location is visible on the throwing edge", 
 
 test("receiver and array payloads retain the update through failure and permit a later clear", () => {
     const source = `
-        import { FixedArray } from "tsonic/collections";
         function edit(n:mut<int32>):mut<int32> { return n; }
         function inc(n:mut<int32>,d:int32):void { n+=1; const x = 1/d; }
         function clear(n:mut<int32|null>):void { n = null; }
@@ -268,7 +265,7 @@ test("receiver and array payloads retain the update through failure and permit a
             }
         }
         export function receiver(b:mut<Box>, d:int32):int32 { return b.apply(d); }
-        export function array(a:mut<FixedArray<int32|null,2>>,d:int32):int32 {
+        export function array(a:mut<(int32|null)[2]>,d:int32):int32 {
             if (a[0] === null) return -1;
             let grant:mut<int32> = edit(a[0]);
             try { inc(grant,d); } catch (error) { return a[0] ?? -2; }

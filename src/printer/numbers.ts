@@ -1,4 +1,4 @@
-import type { uint32 } from "tsonic/core";
+import type { uint32 } from "@platform/core";
 import { binaryDigits, integerDigits } from "../platform/format.js";
 import type { FloatLiteral, IntegerLiteral, WideLiteral } from "../tree/literal.js";
 import { primaryStrength, productStrength, unaryStrength } from "../tree/precedence.js";

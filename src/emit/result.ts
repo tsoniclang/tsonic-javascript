@@ -1,6 +1,6 @@
 import type { SlotId } from "@core/slot";
 import { IdList } from "@base/id-list";
-import type { mut } from "tsonic/core";
+import type { mut } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { Binding } from "../tree/binding.js";
 import { ArrayBuild, Assign, Element, type Expression } from "../tree/expression.js";
@@ -48,7 +48,7 @@ function constant(frame: mut<Frame>, name: string | null, value: ExpressionId): 
     return reference(frame.link.tree, binding);
 }
 
-function variable(frame: mut<Frame>, name: string | null, value: ExpressionId | null): ExpressionId {
+export function variable(frame: mut<Frame>, name: string | null, value: ExpressionId | null): ExpressionId {
     const binding = frame.link.tree.bindings.add(new Binding(name));
     frame.statement(new Variable(binding, value));
     return reference(frame.link.tree, binding);
@@ -90,7 +90,8 @@ export function assign(frame: mut<Frame>, target: ExpressionId, value: Expressio
 }
 
 // Gives the value of an operation to the slot of its result.
-export function give(frame: mut<Frame>, source: Source, homes: Homes, slot: SlotId, value: Stored): void {
+export function give(frame: mut<Frame>, source: Source, homes: Homes, part: SlotId, value: Stored): void {
+    const slot = homes.receiver(part);
     const key = value.key;
     if (source.nested(slot) || homes.returned(slot)) {
         frame.push(value.value);

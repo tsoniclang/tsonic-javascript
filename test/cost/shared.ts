@@ -1,4 +1,3 @@
-import { Atomic, Shared } from "tsonic/resources";
 
 function closeCopy(s: owned<Shared<Atomic<int32>>>): int32 { return s.value.load(); }
 

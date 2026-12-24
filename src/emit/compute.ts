@@ -1,4 +1,4 @@
-import { Arithmetic, Bound, Compare, type Compute, Convert, Not, Test, Unary } from "@core/compute";
+import { Arithmetic, Bound, Compare, type Compute, Convert, Find, Not, Test, Unary } from "@core/compute";
 import { Id } from "@base/id";
 import type { OperationId } from "@core/operation";
 import type { Operand, Place } from "@core/place";
@@ -7,26 +7,22 @@ import type { TypeId } from "@types/type-rows";
 import { resultOf } from "@core/inputs";
 import { typeAfter } from "../layout/place.js";
 import { UnionShape, ViewShape } from "../layout/shape.js";
-import { compareIdentity, NumericOperation, PlainSubject } from "@types/operators";
-import { is, type mut, type uint32 } from "tsonic/core";
-import { runtimeBounds } from "../runtime/catalog.js";
+import { compareIdentity, NumericOperation, PlainSubject, positions } from "@types/operators";
+import { is, type mut, type uint32 } from "@platform/core";
+import { runtimeBounds, runtimeForeign } from "../runtime/catalog.js";
 import { Reference } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
-import { operatorGreaterEqual, operatorNot, operatorOr } from "../tree/operator.js";
+import { operatorGreaterEqual, operatorNot, operatorNotEqual, operatorOr } from "../tree/operator.js";
 import { Evaluate } from "../tree/statement.js";
 import { binary, type ExpressionId, member, unary } from "./expression.js";
-import { FaultSite, type Frame } from "./frame.js";
+import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
+import { findEntry } from "./map.js";
 import { arithmetic, convert, relation, single } from "./number.js";
 import { operand, placeValue, Stored } from "./place.js";
 import { give } from "./result.js";
-import type { Source } from "./source.js";
+import { faultSite, type Source } from "./source.js";
 import { active, testsTwice } from "./union.js";
-
-export function faultSite(source: Source, id: OperationId, operation: string): FaultSite {
-    const site = source.program.site(source.code.body.rows.operations.at(id).origin);
-    return new FaultSite(operation, site.start, site.end);
-}
 
 // Two interface values are the same if the objects behind them are.
 function compared(frame: mut<Frame>, source: Source, compare: Compare, value: Operand): ExpressionId {
@@ -53,7 +49,7 @@ function test(frame: mut<Frame>, source: Source, operation: Test): ExpressionId 
     const arms = operation.arms;
     if (arms.count === 0 || !is<UnionShape>(source.layout.shapes.at(union))) {
         const root = place.root;
-        // A place that is only read has no effect. A nested value is computed here.
+        // The answer is known. A nested value is computed here.
         if (is<Id<Slot>>(root) && source.nested(root) && !frame.stable(value)) frame.statement(new Evaluate(value));
         return frame.link.tree.expressions.add(new TruthLiteral(names(source, operation, union)));
     }
@@ -85,8 +81,24 @@ export function compute(frame: mut<Frame>, source: Source, homes: Homes, id: Ope
     if (result !== null) give(frame, source, homes, result, new Stored(value, null));
 }
 
+// Two positions by their numbers, if their texts are equal.
+function positionOrder(frame: mut<Frame>, source: Source, id: OperationId, operation: Compare): ExpressionId {
+    const first = operand(frame, source, operation.left);
+    const second = operand(frame, source, operation.right);
+    const left = frame.keep(first, null);
+    const right = frame.keep(second, null);
+    const one = member(frame.link.tree, left, "text");
+    const other = member(frame.link.tree, right, "text");
+    const differs = binary(frame.link.tree, operatorNotEqual, one, other);
+    frame.fault(differs, runtimeForeign, faultSite(source, id, "Compare"));
+    const start = member(frame.link.tree, left, "at");
+    const end = member(frame.link.tree, right, "at");
+    return binary(frame.link.tree, relation(operation.relation), start, end);
+}
+
 function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
-    operation: Arithmetic | Unary | Compare | Not | Convert | Test): ExpressionId {
+    operation: Arithmetic | Unary | Compare | Not | Convert | Test | Find): ExpressionId {
+    if (is<Find>(operation)) return findEntry(frame, source, id, operation);
     if (is<Arithmetic>(operation)) {
         const left = operand(frame, source, operation.left);
         const right = operand(frame, source, operation.right);
@@ -99,6 +111,7 @@ function valueOf(frame: mut<Frame>, source: Source, id: OperationId,
         return single(frame, row, value, operation.fails ? faultSite(source, id, operation.operator.label) : null);
     }
     if (is<Compare>(operation)) {
+        if (positions(operation.subject)) return positionOrder(frame, source, id, operation);
         const left = compared(frame, source, operation, operation.left);
         const right = compared(frame, source, operation, operation.right);
         return binary(frame.link.tree, relation(operation.relation), left, right);

@@ -4,21 +4,25 @@ import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Body } from "@core/body";
 import { Begin, ClosureBuild, Complete } from "@core/build";
+import { BuiltInTarget, Call } from "@core/call";
 import { Compare } from "@core/compute";
 import type { DeliveryKey, ExternalKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
-import { type Operand, type Place, type PlaceId, TargetStep } from "@core/place";
+import { type Operand, type Place, type PlaceId, SharedStep, TargetStep } from "@core/place";
 import { isResult, type Slot, type SlotId } from "@core/slot";
+import { Split } from "@core/split";
 import { Borrow, Copy, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { CallSignature } from "@core/signature";
+import { familyList, familyMap } from "@types/operations";
 import { compareIdentity, PlainSubject } from "@types/operators";
-import { is, type mut, type uint32 } from "tsonic/core";
-import type { Bodies } from "./bodies.js";
-import { written } from "./order.js";
+import { mutablePassing } from "@types/type-rows";
+import { is, type mut, type uint32 } from "@platform/core";
+import type { BodyList } from "@program/body-list";
+import { written } from "@program/order";
 import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
 // outside the program, which may change only what the declared types let it change.
@@ -30,7 +34,7 @@ export class FixedTypes {
     private outside: Uint32Vector;
     private changed: Uint32Vector;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies) {
+    constructor(program: Program, shapes: Shapes, bodies: BodyList) {
         const count = program.types.count();
         this.inside = new Graph(count);
         this.around = new Graph(count);
@@ -58,7 +62,7 @@ export class FixedTypes {
         this.around.spread(this.changed);
     }
 
-    // The object of the outer type contains one of the inner type.
+    // The object of the outer type leads to one of the inner type.
     private contain(this: mut<FixedTypes>, outer: TypeId, inner: TypeId): void {
         this.inside.connect(outer.position, inner.position);
         this.around.connect(inner.position, outer.position);
@@ -66,12 +70,18 @@ export class FixedTypes {
 
     private parts(this: mut<FixedTypes>, program: Program, shapes: Shapes, type: TypeId): void {
         const shape = shapes.at(type);
-        if (is<ClassShape>(shape)) {
-            const fields = shape.layout.fields;
+        if (is<ObjectShape>(shape)) {
+            const fields = shape.fields;
             for (let position: uint32 = 0; position < fields.count; position += 1) {
                 this.contain(type, program.rows.fields.at(program.rows.pool.at(fields, position)).type);
             }
         } else if (is<ArrayShape>(shape)) this.contain(type, shape.element);
+        else if (is<ListShape>(shape)) this.contain(type, shape.element);
+        else if (is<SliceShape>(shape)) this.contain(type, shape.element);
+        else if (is<MapShape>(shape)) {
+            const value = shape.value;
+            if (value !== null) this.contain(type, value);
+        }
         else if (is<UnionShape>(shape)) {
             for (let position: uint32 = 0; position < shape.count; position += 1) {
                 this.contain(type, program.types.alternative(type, position));
@@ -108,8 +118,25 @@ export class FixedTypes {
                 if (!construction(body, building, operation.place)) this.change(program, shapes, body, operation.place);
             } else if (is<Borrow>(operation)) {
                 if (operation.access.mutable()) this.change(program, shapes, body, operation.place);
-            } else if (is<Compare>(operation)) this.compare(program, body, operation);
+            } else if (is<Compare>(operation)) this.compare(program, shapes, body, operation);
+            else if (is<Call>(operation)) this.call(operation);
+            else if (is<Split>(operation)) this.split(body, operation);
         }
+    }
+
+    // A list and a map are changed by their operations, and an array by a part for change.
+    private call(this: mut<FixedTypes>, call: Call): void {
+        const target = call.target;
+        if (!is<BuiltInTarget>(target) || !(target.operation.family.same(familyList) || target.operation.family.same(familyMap))) return;
+        if (target.operation.inputs.at(0).same(mutablePassing)) this.changed.replace(target.type.position, 1);
+    }
+
+    // The halves are loans of the elements.
+    private split(this: mut<FixedTypes>, body: Body, split: Split): void {
+        const source = split.source;
+        if (!is<Id<Slot>>(source)) return;
+        const row = body.rows.slots.at(source);
+        if (row.content.mutable()) this.changed.replace(row.type.position, 1);
     }
 
     // The object that directly contains the storage of the place.
@@ -117,21 +144,29 @@ export class FixedTypes {
         const place = body.rows.places.at(id);
         const root = rootType(program, body, place);
         const depth = storageDepth(body.rows, shapes, place, root);
-        if (depth === 0 || is<TargetStep>(stepAt(body.rows, place, depth - 1))) return;
+        if (depth === 0) return;
+        const last = stepAt(body.rows, place, depth - 1);
+        if (is<TargetStep>(last)) return;
+        // Each member can be the object.
+        for (let position: uint32 = 0; is<SharedStep>(last) && position < last.fields.count; position += 1) {
+            this.changed.replace(body.rows.members.at(body.rows.pool.at(last.fields, position)).member.position, 1);
+        }
         this.changed.replace(typeAfter(body.rows, place, depth - 1, root).position, 1);
     }
 
-    private compare(this: mut<FixedTypes>, program: Program, body: Body, compare: Compare): void {
+    private compare(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body, compare: Compare): void {
         const subject = compare.subject;
         if (!is<PlainSubject>(subject) || !subject.same(compareIdentity)) return;
-        this.identity(program, body, compare.left);
-        this.identity(program, body, compare.right);
+        this.identity(program, shapes, body, compare.left);
+        this.identity(program, shapes, body, compare.right);
     }
 
-    private identity(this: mut<FixedTypes>, program: Program, body: Body, operand: Operand): void {
+    // A copy of a handle is the same object, so its copies stay equal.
+    private identity(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body, operand: Operand): void {
         if (!is<Id<Place>>(operand)) return;
         const place = body.rows.places.at(operand);
-        this.changed.replace(typeAfter(body.rows, place, place.steps.count, rootType(program, body, place)).position, 1);
+        const type = typeAfter(body.rows, place, place.steps.count, rootType(program, body, place));
+        if (!is<HandleShape>(shapes.at(type))) this.changed.replace(type.position, 1);
     }
 
     // Code that sees an interface can reach every class behind it, and what its functions take and return.
@@ -173,9 +208,9 @@ export class FixedTypes {
 
 // Whether outside code may change an object of this type itself. Resources and views count as changed everywhere.
 function open(program: Program, shape: Shape): boolean {
-    if (is<ArrayShape>(shape)) return true;
-    if (!is<ClassShape>(shape)) return false;
-    const fields = shape.layout.fields;
+    if (is<ArrayShape | ListShape | MapShape | SliceShape>(shape)) return true;
+    if (!is<ObjectShape>(shape)) return false;
+    const fields = shape.fields;
     for (let position: uint32 = 0; position < fields.count; position += 1) {
         if (!program.rows.fields.at(program.rows.pool.at(fields, position)).frozen) return true;
     }

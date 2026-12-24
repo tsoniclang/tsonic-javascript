@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { compile, execute, exercise, write } from "./support/project.mjs";
 
 const locks = `
-    import { Atomic, Mutex } from "tsonic/resources";
     export function create(n: int32): Mutex<int32> { return new Mutex<int32>(n); }
     export function flag(): Atomic<int32> { return new Atomic<int32>(0); }
     export function mark(a: Atomic<int32>, n: int32): void { a.store(n); }
@@ -106,7 +105,6 @@ test("the worker path packs records and every active arm, including absence", ()
 
 test("nonworker locking and unsupported worker storage stop before publication", () => {
     compile({ "main.ts": locks }, { names, reject: /JS_PROVIDER.*worker profile/ });
-    const text = 'import { Mutex } from "tsonic/resources";' +
-        'export function build():Mutex<string> { return new Mutex<string>("name"); }';
+    const text = 'export function build():Mutex<string> { return new Mutex<string>("name"); }';
     compile({ "main.ts": text }, { names:["build"], worker:true, reject:/JS_PROVIDER.*layout.*String/ });
 });

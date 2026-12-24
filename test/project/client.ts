@@ -3,7 +3,8 @@ import { IdList } from "@base/id-list";
 import { Table } from "@base/table";
 import { Body, BodyRows, Result } from "@core/body";
 import { Capture, ClosureBuild, InterfaceBuild } from "@core/build";
-import { builtLock, builtMutex, BuiltInTarget, Call, type Target } from "@core/call";
+import { BuiltInTarget, Call, type Target } from "@core/call";
+import { builtLock, builtMutex } from "@types/operations";
 import { Arithmetic } from "@core/compute";
 import { domainInt32 } from "@names/standard";
 import { AggregateConstant, CallableConstant, type Constant, TextConstant } from "@core/constant";
@@ -18,15 +19,15 @@ import { Copy, Write } from "@core/transfer";
 import { Facts, Verified } from "@core/verified";
 import { createList, type List } from "@platform/list";
 import { Entry, External, Module, ModuleConstant, Site } from "@program/boundary";
-import { Closure, Instance, ordinaryForm, taskForm } from "@core/function";
+import { Application, Closure, Instance, ordinaryForm, taskForm } from "@core/function";
 import { Program, ProgramRows } from "@program/program";
+import type { Lines } from "@source/position";
+import { Run } from "@core/run";
 import { CallSignature, Definition, Input } from "@core/signature";
 import { type EntryRow, entryRows, type ModuleRow, moduleRows } from "@public/program";
-import { ExternalRules } from "@source/external";
-import type { ParameterRule } from "@source/parameter";
+import { ExternalRules, InputRules, OperationRule, type ParameterRule, type PlaceRule } from "@source/external";
 import type { Declaration } from "@names/declaration";
 import type { ModuleKey } from "@source/project";
-import { OperationEffects } from "@source/provider-effects";
 import type { Node } from "@syntax/node";
 import { opAdd } from "@syntax/operators";
 import { kindNominal } from "@types/domains";
@@ -38,7 +39,8 @@ import { emitJavaScript, type ExternalSite, externals } from "../../src/index.js
 import type { JavaScriptEmission } from "../../src/project/emission.js";
 import type { JavaScriptOptions } from "../../src/selection/options.js";
 import { absence, array, Builder, callable, changed, cleanup, declared, delivery, field, fieldPart, filled, layoutOf, member, mutex, nothing, numeric,
-    plainFacts, record, shared, text, typeItem, union, view, wholeNumber } from "../program/client.js";
+    record, shared, text, typeItem, union, view, wholeNumber } from "../program/build.js";
+import { plainFacts } from "../program/body.js";
 
 // A program with several modules, written from plain numbers. Every operation and declaration has a node of its own.
 class Project {
@@ -295,16 +297,16 @@ function signature(project: mut<Project>, draft: Draft, result: uint32): CallSig
     const run = project.builder.rows.pool.run(inputs);
     const empty = typeAt(nothing(project.builder));
     const binding = project.builder.types.ownedBinding();
-    if (result === 0) return new CallSignature(run, empty, ownedPassing, binding);
+    if (result === 0) return new CallSignature(run, false, empty, ownedPassing, binding);
     const slot = draft.code.slots.at(slotAt(result - 1));
-    return new CallSignature(run, slot.type, slot.content, binding);
+    return new CallSignature(run, false, slot.type, slot.content, binding);
 }
 
 export function instance(project: mut<Project>, draft: owned<Draft>, definition: Definition, result: uint32, task: boolean): uint32 {
     const header = signature(project, draft, result);
     const position = project.builder.rows.instances.count();
     const slot = result === 0 ? null : slotAt(result - 1);
-    project.builder.rows.instances.append(new Instance(definition, task ? taskForm : ordinaryForm, header, finish(move(draft), slot)));
+    project.builder.rows.instances.append(new Instance(definition, new Application(null, new Run<TypeRow>(0, 0)), task ? taskForm : ordinaryForm, header, finish(move(draft), slot)));
     return position;
 }
 export function define(module: uint32, name: string, node: uint32): Definition {
@@ -318,14 +320,14 @@ export function closure(project: mut<Project>, draft: owned<Draft>, node: uint32
 }
 
 // An external function without a result, with one input that is a loan for change if `change` is true.
-export function external(project: mut<Project>, definition: Definition, revision: string, start: uint32, change: boolean): uint32 {
+export function external(project: mut<Project>, definition: Definition, id: string, change: boolean): uint32 {
     let draft = new Draft();
     const type = numeric(project.builder, "int32");
     if (change) input(draft, type, true);
     const header = signature(project, draft, 0);
-    const rules = new ExternalRules(revision, start, createList<ParameterRule>(), new OperationEffects(false, true, false, null, false));
+    const rules = new ExternalRules(id, false, new OperationRule(false, true, true, null, null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
     const position = project.builder.rows.externals.count();
-    project.builder.rows.externals.append(new External(definition, header, move(rules)));
+    project.builder.rows.externals.append(new External(definition, new Application(null, new Run<TypeRow>(0, 0)), header, move(rules)));
     return position;
 }
 
@@ -351,5 +353,5 @@ function finished(project: owned<Project>): Program {
     const noSites = new Table<Node, Site>();
     const sites = move(project.sites);
     project.sites = move(noSites);
-    return new Program(move(types), move(rows), move(sites), project.main);
+    return new Program(move(types), move(rows), move(sites), createList<Lines>(), project.main);
 }

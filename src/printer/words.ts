@@ -1,7 +1,6 @@
 import { scalarAt, sliceUnits, unitLength } from "@platform/strings";
 import { unicodeContinue, unicodeStart } from "@platform/unicode";
-import type { mut, uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type mut, type uint32 } from "@platform/core";
 import type { Writer } from "./writer.js";
 
 // Strict module code reserves these as names of bindings. All of them can name a member.

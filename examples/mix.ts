@@ -1,4 +1,3 @@
-import { Shared } from "tsonic/resources";
 
 export class Stereo {
     left: float32;

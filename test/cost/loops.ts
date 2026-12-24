@@ -1,4 +1,3 @@
-import { FixedArray } from "tsonic/collections";
 
 export function scalar(n: uint32): int32 {
     let sum: int32 = 0;
@@ -12,7 +11,7 @@ export function guarded(n: uint32): int32 {
     return sum;
 }
 
-export function indexed(n: uint32, row: FixedArray<int32, 8>): int32 {
+export function indexed(n: uint32, row: int32[8]): int32 {
     let sum: int32 = 0;
     for (let i: uint32 = 0; i < n; i += 1) sum += row[i & 7];
     return sum;

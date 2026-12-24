@@ -1,15 +1,15 @@
 import { Id } from "@base/id";
-import type { ExternalId, InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
 import { appendRow, createList, editRow, type List, replaceRow, rowAt, rowCount } from "@platform/list";
+import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
+import type { Reach } from "@program/reach";
 import type { ModuleId } from "@source/project";
-import { type borrow, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
-import type { Bindings } from "./bindings.js";
-import { callable, ExportedNames, type Publication } from "./exports.js";
+import { callable, ExportedNames } from "./exports.js";
+import type { FunctionLinks } from "./library.js";
 import type { OutputModules } from "./modules.js";
-import type { Reach } from "./reach.js";
 
 // What an import statement needs.
 export class ImportLink implements ImplicitlyCopyable {
@@ -50,17 +50,17 @@ function constantAt(position: uint32): ModuleConstantId { return new Id<ModuleCo
 // How the output modules refer to each other. All names are fixed before the first module is written.
 export class Links {
     readonly modules: OutputModules;
-    readonly bindings: Bindings;
+    readonly functions: FunctionLinks;
     private instances: List<Home>;
     private constants: List<Home>;
     // By output module.
     private exported: List<List<ExportLink>>;
     private names: ExportedNames;
 
-    constructor(program: Program, publications: List<Publication>, reach: Reach, modules: owned<OutputModules>,
-        bindings: owned<Bindings>) {
+    constructor(program: Program, publications: List<Entry>, reach: Reach, modules: owned<OutputModules>,
+        functions: owned<FunctionLinks>) {
         this.modules = move(modules);
-        this.bindings = move(bindings);
+        this.functions = move(functions);
         this.instances = createList<Home>();
         this.constants = createList<Home>();
         this.exported = createList<List<ExportLink>>();
@@ -79,11 +79,11 @@ export class Links {
     }
 
     // The names for the caller come first. Other modules use them too.
-    private publish(this: mut<Links>, row: Publication): void {
-        this.names.take(row.module, row.name);
-        this.add(row.module, new ExportLink(row.instance, row.name));
+    private publish(this: mut<Links>, row: Entry): void {
+        this.names.take(row.root, row.name);
+        this.add(row.root, new ExportLink(row.instance, row.name));
         const home = rowAt(this.instances, row.instance.position);
-        if (home.name !== null || !home.module.same(row.module)) return;
+        if (home.name !== null || !home.module.same(row.root)) return;
         const module = home.module;
         replaceRow(this.instances, row.instance.position, new Home(module, row.name));
     }
@@ -134,11 +134,6 @@ export class Links {
 
     // Null if the constant is defined in the module itself.
     constant(from: ModuleId, id: ModuleConstantId): ImportLink | null { return this.find(from, rowAt(this.constants, id.position)); }
-
-    external(id: ExternalId): ImportLink {
-        const target = this.bindings.at(id);
-        return new ImportLink(target.specifier, target.symbol);
-    }
 
     private find(from: ModuleId, home: Home): ImportLink | null {
         if (home.module.same(from)) return null;

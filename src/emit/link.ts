@@ -3,24 +3,27 @@ import { IdList } from "@base/id-list";
 import { TextIndex } from "@base/text-index";
 import { Uint32Vector } from "@base/uint32-vector";
 import type { Constant, ConstantId } from "@core/constant";
-import type { DeliveryId, DeliveryKey, ExternalId, InstanceId, ModuleConstantId } from "@core/key";
+import type { DeliveryId, DeliveryKey, ExternalId, ExternalKey, InstanceId, ModuleConstantId } from "@core/key";
 import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
+import type { PatternText } from "@patterns/pattern";
 import type { Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId, TypeRow } from "@types/type-rows";
-import type { borrow, ImplicitlyCopyable, mut, uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { type borrow, Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
+import { concat } from "../platform/format.js";
 import type { RuntimeFile, RuntimeFunction } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
 import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
-import type { ImportLink, Links } from "../selection/links.js";
+import { accessNamed, type LibraryExport } from "../selection/library.js";
+import { ImportLink, type Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
-import { TextLiteral } from "../tree/literal.js";
+import { PatternLiteral, TextLiteral } from "../tree/literal.js";
 import { ConstantItem, Import, type ModuleItem } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
+import { invoke, reference } from "./expression.js";
 
 const deepest: uint32 = 256;
 
@@ -87,10 +90,18 @@ export class Link {
     private items: List<ModuleItem>;
     private runtimeNames: TextIndex;
     private runtimeBindings: IdList<Binding>;
+    // The exports of libraries and native files, each imported once.
+    private libraryNames: TextIndex;
+    private libraryBindings: IdList<Binding>;
     private siteBinding: Id<Binding> | null;
+    // The patterns by their flags and text, each written once.
+    private patternNames: TextIndex;
+    private patternBindings: IdList<Binding>;
     private instances: Known;
     private constants: Known;
     private externals: Known;
+    // By class of plain data.
+    private objects: Known;
     // What only this module uses: functions for a type, constructors of interface values, constants with parts.
     private copies: Known;
     private releases: Known;
@@ -102,6 +113,8 @@ export class Link {
     private unassigned: Uint32Vector;
     private runtimeFiles: List<RuntimeFile>;
     private work: Work;
+    // The type whose function is written now, or null.
+    subject: TypeId | null;
     // The first limit that is exceeded.
     private problem: string | null;
     private problemAt: Origin | null;
@@ -115,10 +128,15 @@ export class Link {
         this.items = createList<ModuleItem>();
         this.runtimeNames = new TextIndex(0xffff_fff0);
         this.runtimeBindings = new IdList<Binding>();
+        this.libraryNames = new TextIndex(0xffff_fff0);
+        this.libraryBindings = new IdList<Binding>();
         this.siteBinding = null;
+        this.patternNames = new TextIndex(0xffff_fff0);
+        this.patternBindings = new IdList<Binding>();
         this.instances = new Known();
         this.constants = new Known();
         this.externals = new Known();
+        this.objects = new Known();
         this.copies = new Known();
         this.releases = new Known();
         this.loads = new Known();
@@ -128,6 +146,7 @@ export class Link {
         this.unassigned = new Uint32Vector(0xffff_ffff);
         this.runtimeFiles = createList<RuntimeFile>();
         this.work = new Work(null, 0);
+        this.subject = null;
         this.problem = null;
         this.problemAt = null;
     }
@@ -152,6 +171,9 @@ export class Link {
 
     // A function or a constant of the program is written next.
     begin(this: mut<Link>, origin: Origin): void { this.work = new Work(origin, 0); }
+
+    // The function or the constant that is written now, or that asked for what is written now.
+    cause(): Origin | null { return this.work.origin; }
 
     // Remembers that the module cannot be written.
     refuse(this: mut<Link>, message: string): void {
@@ -184,6 +206,19 @@ export class Link {
         return binding;
     }
 
+    // The call of a runtime function.
+    invoke(this: mut<Link>, needed: RuntimeFunction, inputs: IdList<Expression>): Id<Expression> {
+        const binding = this.runtime(needed);
+        const callee = reference(this.tree, binding);
+        return invoke(this.tree, callee, inputs);
+    }
+
+    invoke1(this: mut<Link>, needed: RuntimeFunction, input: Id<Expression>): Id<Expression> {
+        let inputs = new IdList<Expression>();
+        inputs.append(input);
+        return this.invoke(needed, inputs);
+    }
+
     // The package and the source path, for the failures of the language.
     site(this: mut<Link>): Id<Binding> {
         const known = this.siteBinding;
@@ -201,6 +236,20 @@ export class Link {
         return binding;
     }
 
+    // The constant of the module with this pattern.
+    pattern(this: mut<Link>, value: PatternText): Id<Binding> {
+        const flags = concat(concat("dg", value.flags.ignoresCase ? "i" : ""),
+            concat(value.flags.everyLine ? "m" : "", value.flags.dotAll ? "su" : "u"));
+        const position = this.patternNames.intern(concat(concat(flags, "/"), value.text));
+        if (position === null) throw new Error("Too many patterns");
+        if (position < this.patternBindings.count()) return this.patternBindings.at(position);
+        const binding = this.declare("pattern");
+        this.patternBindings.append(binding);
+        const literal = this.tree.expressions.add(new PatternLiteral(value.text, flags));
+        this.item(new ConstantItem(binding, literal));
+        return binding;
+    }
+
     // The binding of a function of the program.
     instance(this: mut<Link>, program: Program, id: InstanceId): Id<Binding> {
         const known = this.instances.at(id.position);
@@ -211,13 +260,30 @@ export class Link {
         return binding;
     }
 
-    // The binding of a function that a provider implements.
+    // What a module of a library exports, or its default export if the function is a member of it.
+    library(this: mut<Link>, target: LibraryExport, wanted: string): Id<Binding> {
+        const name = target.access.same(accessNamed) ? target.name : "default";
+        const position = this.libraryNames.intern(concat(concat(name, "\n"), target.specifier));
+        if (position === null) throw new Error("Too many imports");
+        if (position < this.libraryBindings.count()) return this.libraryBindings.at(position);
+        const binding = this.use(wanted, new ImportLink(target.specifier, name));
+        this.libraryBindings.append(binding);
+        return binding;
+    }
+
+    // The binding of a function without a body: the export of a native file, or the function that `emit/library` writes.
     external(this: mut<Link>, program: Program, id: ExternalId): Id<Binding> {
         const known = this.externals.at(id.position);
         if (known !== null) return known;
-        const link = this.links.external(id);
-        const binding = this.use(program.rows.externals.at(id).name, link);
-        this.externals.add(id.position, binding);
+        const link = this.links.functions.at(id);
+        const name = link.constructs() ? link.target.name : program.rows.externals.at(id).name;
+        if (link.direct()) {
+            const imported = this.library(link.target, name);
+            this.externals.add(id.position, imported);
+            return imported;
+        }
+        const binding = this.declare(name);
+        this.externals.request(id.position, binding, this.work);
         return binding;
     }
 
@@ -280,6 +346,15 @@ export class Link {
         return binding;
     }
 
+    // The function that makes an object for a library from plain data.
+    object(this: mut<Link>, type: TypeId): Id<Binding> {
+        const known = this.objects.at(type.position);
+        if (known !== null) return known;
+        const binding = this.declare("give");
+        this.objects.request(type.position, binding, this.work);
+        return binding;
+    }
+
     // An object that all uses of a constant share.
     value(this: mut<Link>, id: ConstantId): Id<Binding> {
         const known = this.values.at(id.position);
@@ -293,26 +368,41 @@ export class Link {
     private start<Row>(this: mut<Link>, request: Request | null): Id<Row> | null {
         if (request === null) return null;
         this.work = request.work;
+        this.subject = null;
         if (request.work.depth > deepest) this.refuse("Types are nested too deep");
         return new Id<Row>(request.row);
+    }
+
+    private startType(this: mut<Link>, request: Request | null): TypeId | null {
+        const type = this.start<TypeRow>(request);
+        this.subject = type;
+        return type;
     }
 
     // What has to be written next, or null.
     nextRelease(this: mut<Link>): TypeId | null {
         const next = this.releases.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextCopy(this: mut<Link>): TypeId | null {
         const next = this.copies.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextLoad(this: mut<Link>): TypeId | null {
         const next = this.loads.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
     }
     nextStore(this: mut<Link>): TypeId | null {
         const next = this.stores.next();
-        return this.start<TypeRow>(next);
+        return this.startType(next);
+    }
+    nextExternal(this: mut<Link>): ExternalId | null {
+        const next = this.externals.next();
+        return this.start<ExternalKey>(next);
+    }
+    nextObject(this: mut<Link>): TypeId | null {
+        const next = this.objects.next();
+        return this.startType(next);
     }
     nextView(this: mut<Link>): DeliveryId | null {
         const next = this.views.next();

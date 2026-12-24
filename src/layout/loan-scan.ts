@@ -8,19 +8,18 @@ import { Call, SlotTarget, type Target, ValueTarget } from "@core/call";
 import { CallableConstant, type Constant } from "@core/constant";
 import type { DeliveryKey, ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { OperationRow } from "@core/operation";
-import { ElementStep, FieldStep, type Place, type PlaceId, type Taken, TargetStep } from "@core/place";
+import { ElementStep, FieldStep, type Place, type PlaceId, SharedStep, type Taken, TargetStep } from "@core/place";
 import { type Slot, SlotUse, CaptureSlot, temporarySlot } from "@core/slot";
 import { Borrow, Move, Write } from "@core/transfer";
 import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
-import { type borrow, is, move, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
-import type { Bodies } from "./bodies.js";
+import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
+import type { BodyList } from "@program/body-list";
 import { Keys, keyVaries } from "./key.js";
 import { LoanGraph } from "./loan-graph.js";
 import { LoanNodes } from "./loan-nodes.js";
 import type { PlaceLoans } from "./loan-place.js";
-import { fieldAt, stepAt, storageDepth, typeAfter } from "./place.js";
+import { fieldAt, stepAt, storageDepth, takenType, typeAfter } from "./place.js";
 import type { Shapes } from "./shape.js";
 
 const nowhere: uint32 = 0xffff_ffff;
@@ -29,12 +28,12 @@ const nowhere: uint32 = 0xffff_ffff;
 class LoanBody {
     readonly program: borrow<Program, program>;
     readonly shapes: borrow<Shapes, shapes>;
-    readonly bodies: borrow<Bodies, bodies>;
+    readonly bodies: borrow<BodyList, bodies>;
     readonly rows: borrow<BodyRows, program>;
     readonly body: uint32;
     readonly names: borrow<PlaceLoans, names>;
 
-    constructor(program: Program, shapes: Shapes, bodies: Bodies, names: PlaceLoans, body: uint32) {
+    constructor(program: Program, shapes: Shapes, bodies: BodyList, names: PlaceLoans, body: uint32) {
         this.program = program;
         this.shapes = shapes;
         this.bodies = bodies;
@@ -73,7 +72,7 @@ export class LoanScan {
     lentSlots: Uint32Vector;
     lentTo: Uint32Vector;
 
-    constructor(program: Program, bodies: Bodies) {
+    constructor(program: Program, bodies: BodyList) {
         let nodes = new LoanNodes(program, bodies);
         nodes.addFunctions(program);
         nodes.addViews(program);
@@ -153,7 +152,7 @@ export class LoanScan {
             const key = this.keys.constant(at.program.rows.fields.at(field).name);
             this.graph.key(node, key);
         } else {
-            const key = is<ElementStep>(last) ? keyVaries : this.keys.constant("value");
+            const key = is<ElementStep>(last) ? keyVaries : this.keys.constant(is<SharedStep>(last) ? last.name : "value");
             this.graph.key(node, key);
         }
     }
@@ -177,27 +176,20 @@ export class LoanScan {
         const target = call.target;
         if (is<Id<InstanceKey>>(target)) return this.nodes.slots.listed(at.program, at.bodies, target.position, false, position);
         if (is<Id<ExternalKey>>(target)) return this.nodes.outside;
-        if (is<ValueTarget>(target)) return this.nodes.functionInput(this.takenType(at, target.callee), position);
+        if (is<ValueTarget>(target)) return this.nodes.functionInput(takenType(at.program, at.rows, target.callee), position);
         return is<SlotTarget>(target) ? this.member(at, call, target, position) : nowhere;
     }
 
     private member(at: LoanBody, call: Call, target: SlotTarget, position: uint32): uint32 {
         const receiver = at.rows.taken.at(at.rows.pool.at(call.inputs, 0));
-        const first = this.nodes.member(this.takenType(at, receiver), target.position);
+        const first = this.nodes.member(takenType(at.program, at.rows, receiver), target.position);
         return first === null ? nowhere : first + position;
-    }
-
-    takenType(at: LoanBody, value: Taken): TypeId {
-        if (is<Id<Slot>>(value)) return at.slot(value).type;
-        const constant = at.program.rows.constants.at(value);
-        if (!is<CallableConstant>(constant)) throw new Error("Expected a function");
-        return constant.type;
     }
 
     private output(at: LoanBody, target: Target): uint32 {
         if (is<Id<InstanceKey>>(target)) return this.result(at, at.bodies.instance(target));
         if (is<Id<ExternalKey>>(target)) return this.nodes.outside;
-        return is<ValueTarget>(target) ? this.nodes.functionResult(at.program, this.takenType(at, target.callee)) : nowhere;
+        return is<ValueTarget>(target) ? this.nodes.functionResult(at.program, takenType(at.program, at.rows, target.callee)) : nowhere;
     }
 
     // The node of the result of a body.
@@ -289,7 +281,7 @@ export class LoanScan {
         this.graph.key(view, key);
     }
 
-    read(this: mut<LoanScan>, program: Program, shapes: Shapes, bodies: Bodies, names: List<PlaceLoans>): void {
+    read(this: mut<LoanScan>, program: Program, shapes: Shapes, bodies: BodyList, names: List<PlaceLoans>): void {
         for (let body: uint32 = 0; body < bodies.count; body += 1) {
             const at = new LoanBody(program, shapes, bodies, rowAt(names, body), body);
             this.roles(at);

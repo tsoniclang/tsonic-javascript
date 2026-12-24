@@ -171,7 +171,7 @@ test("nothing is written for a held place", async () => {
     finish(code, "change", copy(code, [list, element(index, int32)]));
     const { api, text } = await run(program), one = { red: 1, blue: 2 };
     let count = 0;
-    assert.equal(api.change(one, Int32Array.of(4, 5, 6), () => count += 1), 6);
+    assert.equal(api.change(one, [4, 5, 6], () => count += 1), 6);
     assert.deepEqual(one, { red: 1, blue: 1 });
     assert.ok((text.match(/^ +(const|let) /gm) ?? []).length <= 2, text);
 });

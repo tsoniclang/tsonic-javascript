@@ -22,7 +22,7 @@ test("R458: an application starts at its main and exports nothing else", () => {
 test("R459: an exported name selects one function, once", () => {
     const sizes = "export function size(value: int32): int32 { return value; } export function size(value: boolean): int32 { return 2; }";
     compile({ "main.ts": sizes }, { names: ["size"], reject: /JS_NAME Several concrete entries for export size/ });
-    compile({ "main.ts": run }, { names: ["run", "run"], reject: /main\.ts@\d+ JS_NAME Several selected entries export run/ });
+    compile({ "main.ts": run }, { names: ["run", "run"], reject: /main\.ts:1:1 JS_NAME Several selected entries export run/ });
 });
 
 test("R459: a function can have several exported names", () => {
@@ -32,12 +32,19 @@ test("R459: a function can have several exported names", () => {
 
 test("a position that is not an unsigned number of 32 bits is refused in the call that gets it", () => {
     const options = api.createOptions(false);
-    const target = api.providerFunction("./provider.mjs", "run", false), evidence = api.loadingEvidence("a", "b", "c", true, false);
+    api.linkFunction(options, "id", "function", "library", "named", "run");
     for (const wrong of [-1, 1.5, NaN, 2 ** 32, "0", null, undefined]) {
         assert.throws(() => api.selectName(options, wrong, "run"), RangeError);
         assert.throws(() => api.selectEntry(options, wrong), RangeError);
-        assert.throws(() => api.bindExternal(options, wrong, "r", target, evidence), RangeError);
+        assert.throws(() => api.linkValue(options, "union", wrong), RangeError);
     }
+});
+
+test("a link with an unknown word is refused in the call that gets it", () => {
+    const options = api.createOptions(false);
+    assert.throws(() => api.linkFunction(options, "id", "method", "library", "named", "run"), /Unknown form of a link: method/);
+    assert.throws(() => api.linkFunction(options, "id", "function", "library", "star", "run"), /Unknown access of a link: star/);
+    assert.throws(() => api.linkValue(options, "map", 1), /Unknown conversion: map/);
 });
 
 // Both dependencies define a Cell and a read. The binding, the initializer and the

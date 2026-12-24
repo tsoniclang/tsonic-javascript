@@ -1,11 +1,10 @@
 import { IdList } from "@base/id-list";
-import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Widen } from "@core/build";
+import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/build";
 import type { OperationId } from "@core/operation";
 import type { SlotId } from "@core/slot";
 import type { TypeId } from "@types/type-rows";
-import { is, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
-import { ArrayShape, ClassShape } from "../layout/shape.js";
+import { Error, is, type mut, type uint32 } from "@platform/core";
+import { ArrayShape, ObjectShape, ListShape } from "../layout/shape.js";
 import { type Expression, FieldValue } from "../tree/expression.js";
 import { keywordEmpty } from "../tree/literal.js";
 import { arrayOf, zeroArray } from "./array.js";
@@ -15,6 +14,7 @@ import type { Homes } from "./homes.js";
 import { fieldKeyed, fieldRow, incoming, keyField, Stored } from "./place.js";
 import { give } from "./result.js";
 import type { Source } from "./source.js";
+import { joined } from "./text.js";
 import { widen, widensByArm } from "./union.js";
 import { buildView } from "./view.js";
 
@@ -23,15 +23,9 @@ export function reusesValue(source: Source, operation: Build): boolean {
     return is<Widen>(operation) && widensByArm(source.layout, operation);
 }
 
-function classShape(source: Source, type: TypeId): ClassShape {
+function objectShape(source: Source, type: TypeId): ObjectShape {
     const shape = source.layout.shapes.at(type);
-    if (!is<ClassShape>(shape)) throw new Error("Expected a class");
-    return shape;
-}
-
-function arrayShape(source: Source, type: TypeId): ArrayShape {
-    const shape = source.layout.shapes.at(type);
-    if (!is<ArrayShape>(shape)) throw new Error("Expected a fixed array");
+    if (!is<ObjectShape>(shape)) throw new Error("Expected a class");
     return shape;
 }
 
@@ -41,7 +35,7 @@ function add(frame: mut<Frame>, fields: mut<IdList<FieldValue>>, name: string, v
 
 // An object with all its fields. `filled` tells whether the current operation took their values, or they are still empty.
 function fieldsOf(frame: mut<Frame>, source: Source, type: TypeId, filled: boolean): ExpressionId {
-    const count = classShape(source, type).layout.fields.count;
+    const count = objectShape(source, type).fields.count;
     let fields = new IdList<FieldValue>();
     for (let position: uint32 = 0; position < count; position += 1) {
         const value = filled ? frame.next() : frame.link.tree.expressions.add(keywordEmpty);
@@ -62,8 +56,8 @@ function begin(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId,
 // The end of a literal. The writes left the values of its fields among the open expressions.
 export function finish(frame: mut<Frame>, source: Source, homes: Homes, object: SlotId): void {
     const type = source.slot(object).type;
-    let count = classShape(source, type).layout.fields.count;
-    for (let position: uint32 = 0; position < classShape(source, type).layout.fields.count; position += 1) {
+    let count = objectShape(source, type).fields.count;
+    for (let position: uint32 = 0; position < objectShape(source, type).fields.count; position += 1) {
         if (fieldKeyed(source, type, position)) count += 1;
     }
     frame.take(count);
@@ -72,13 +66,14 @@ export function finish(frame: mut<Frame>, source: Source, homes: Homes, object: 
 }
 
 function elements(frame: mut<Frame>, source: Source, operation: ArrayBuild): ExpressionId {
-    const shape = arrayShape(source, operation.type);
+    const shape = source.layout.shapes.at(operation.type);
+    if (!is<ArrayShape | ListShape>(shape)) throw new Error("Expected an array or a list");
     let items = new IdList<Expression>();
     for (let position: uint32 = 0; position < operation.elements.count; position += 1) {
         const value = source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.elements, position));
         items.append(incoming(frame, source, value, null).value);
     }
-    return arrayOf(frame.link.tree, shape, items);
+    return arrayOf(frame.link, shape, items);
 }
 
 export function build(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Build): void {
@@ -90,8 +85,9 @@ export function build(frame: mut<Frame>, source: Source, homes: Homes, id: Opera
         const value = elements(frame, source, operation);
         give(frame, source, homes, operation.result, new Stored(value, null));
     } else if (is<ArrayFill>(operation)) {
-        const shape = arrayShape(source, operation.type);
-        const value = zeroArray(frame.link.tree, shape, source.layout.shapes.at(shape.element));
+        const shape = source.layout.shapes.at(operation.type);
+        if (!is<ArrayShape>(shape)) throw new Error("Expected an array");
+        const value = zeroArray(frame.link.tree, source.layout.shapes, shape);
         give(frame, source, homes, operation.result, new Stored(value, null));
     } else if (is<InterfaceBuild>(operation)) {
         const value = buildView(frame, source, operation);
@@ -99,6 +95,9 @@ export function build(frame: mut<Frame>, source: Source, homes: Homes, id: Opera
     } else if (is<Widen>(operation)) {
         const from = incoming(frame, source, operation.value, null).value;
         const value = widen(frame.link.tree, source.program, source.layout, operation, from);
+        give(frame, source, homes, operation.result, new Stored(value, null));
+    } else if (is<Join>(operation)) {
+        const value = joined(frame, source, operation);
         give(frame, source, homes, operation.result, new Stored(value, null));
     } else throw new Error("A closure has a body of its own");
 }

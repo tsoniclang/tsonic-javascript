@@ -1,10 +1,9 @@
-import { FixedArray } from "tsonic/collections";
 import { product } from "./product.js";
 
 export class Matrix<R extends comptime<uint32>, C extends comptime<uint32>> {
-    cells: FixedArray<FixedArray<float32, C>, R>;
+    cells: float32[R][C];
 
-    constructor(cells: owned<FixedArray<FixedArray<float32, C>, R>>) {
+    constructor(cells: owned<float32[R][C]>) {
         this.cells = move(cells);
     }
 

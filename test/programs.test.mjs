@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileClient } from "@tsonic/host/build";
-import { formats } from "../scripts/target-sources.mjs";
+import { target } from "../scripts/target.mjs";
 import { store } from "./project/build.mjs";
 import { apply, choosePlace, conditional, counter, fibonacci, finish, inspect, loop, main, math, nested, projected, release,
     returned, sum } from "./programs/sources.mjs";
@@ -14,7 +14,7 @@ import { apply, choosePlace, conditional, counter, fibonacci, finish, inspect, l
 let api;
 
 before(async () => {
-    api = await compileClient("test/programs/source.ts", { contracts: [formats()], roots: ["src/index.ts"] });
+    api = await compileClient("test/programs/source.ts", { contracts: target.contracts, roots: ["src/index.ts"] });
 });
 
 async function emit(text, { application = false, dependency = null } = {}) {
@@ -41,7 +41,6 @@ async function library(text, dependency = null) {
 
 test("an expression ends at a call that never returns, and the values before it are computed", async () => {
     const { run } = await library(`
-        import { Error } from "tsonic/resources";
         function stop(): never { throw new Error("stop"); }
         function next(count: mut<int32>): int32 { count += 1; return count; }
         function two(a: int32, b: int32): int32 { return a * 10 + b; }

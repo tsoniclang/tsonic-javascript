@@ -1,4 +1,3 @@
-import { FixedArray } from "tsonic/collections";
 
 class Column {
     value: mut<int32>;
@@ -10,7 +9,7 @@ class Column {
     }
 }
 
-export function adjust(row: mut<FixedArray<int32, 8>>, index: uint32, amount: int32): void {
+export function adjust(row: mut<int32[8]>, index: uint32, amount: int32): void {
     let column = new Column(row[index]);
     column.add(amount);
 }

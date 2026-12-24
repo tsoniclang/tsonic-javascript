@@ -4,9 +4,9 @@ import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { Body } from "@core/body";
 import type { ScopeId, ScopeMark } from "@core/marks";
 import type { OperationId, OperationRow } from "@core/operation";
-import type { mut, uint32 } from "tsonic/core";
-import { written } from "../layout/order.js";
-import { type Outline, Spot } from "./outline.js";
+import type { mut, uint32 } from "@platform/core";
+import { written } from "@program/order";
+import { type Outline, Spot } from "@program/outline";
 import type { Regions } from "./regions.js";
 
 // The blocks of the output while a body is written: the blocks of the core without the bodies of scopes, which add no

@@ -4,18 +4,18 @@ import type { ClosureBuild } from "@core/build";
 import { type PlaceId, TargetStep } from "@core/place";
 import { CaptureSlot, type Slot, type SlotId } from "@core/slot";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { stepAt, storageDepth } from "../layout/place.js";
 import { Binding } from "../tree/binding.js";
 import { Arrow, Element, type Expression, Member } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
-import { Evaluate, Variable } from "../tree/statement.js";
-import { type ExpressionId, integer, member, reference } from "./expression.js";
+import { Evaluate } from "../tree/statement.js";
+import { type ExpressionId, integer, member } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import { incoming, Stored } from "./place.js";
 import { Chain, released } from "./release.js";
-import { assign, boxed, keyName } from "./result.js";
+import { assign, boxed, keyName, variable } from "./result.js";
 import type { Source } from "./source.js";
 
 // The place with constants for its base and its indexes, so that it means the same later.
@@ -87,12 +87,6 @@ class Captured implements ImplicitlyCopyable {
 
 export type { Captured };
 
-function variable(frame: mut<Frame>, name: string | null, value: ExpressionId): ExpressionId {
-    const binding = frame.link.tree.bindings.add(new Binding(name));
-    frame.statement(new Variable(binding, value));
-    return reference(frame.link.tree, binding);
-}
-
 // A variable beside the closure, or the one that the value is in already.
 function own(frame: mut<Frame>, inside: Source, homes: Homes, slot: SlotId, given: Stored): Stored {
     const name = inside.name(slot);
@@ -156,12 +150,12 @@ function releaseArrow(frame: mut<Frame>, inside: Source, captures: List<Captured
     const statements = chain.finish(frame.link.tree);
     const body = frame.link.tree.block(statements);
     const parameters = frame.link.tree.bindings.run(new IdList<Binding>());
-    return frame.link.tree.expressions.add(new Arrow(new Routine(parameters, body)));
+    return frame.link.tree.expressions.add(new Arrow(new Routine(parameters, body), false));
 }
 
 // The closure as a value: the arrow, and its release if it has one.
 export function closureValue(frame: mut<Frame>, inside: Source, captures: List<Captured>, routine: Routine, name: string | null): ExpressionId {
-    const arrow = frame.link.tree.expressions.add(new Arrow(routine));
+    const arrow = frame.link.tree.expressions.add(new Arrow(routine, false));
     const release = releaseArrow(frame, inside, captures);
     if (release === null) return arrow;
     const value = frame.keep(arrow, name);

@@ -8,7 +8,7 @@ import type { OperationId } from "@core/operation";
 import { ByFlag, Either, type Flag, type FlagChange, type FlagId, type ReleaseStep, type ScopeExit } from "@core/release";
 import type { Run } from "@core/run";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../tree/binding.js";
 import { Assign, Choice, type Expression } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
@@ -208,7 +208,8 @@ export class Flags {
         this.on(frame, operation, wayClosed);
     }
 
-    completed(this: mut<Flags>, frame: mut<Frame>, operation: OperationId): void {
+    // Takes back what `before` has set, because the operation has neither failed nor been closed.
+    restore(this: mut<Flags>, frame: mut<Frame>): void {
         for (let position = this.flags.count(); position > 0; position -= 1) {
             const target = this.value(frame.link.tree, this.flags.at(position - 1));
             const row = frame.link.tree.expressions.add(new Assign(target, this.values.at(position - 1)));
@@ -216,6 +217,10 @@ export class Flags {
         }
         this.flags.clear();
         this.values.clear();
+    }
+
+    completed(this: mut<Flags>, frame: mut<Frame>, operation: OperationId): void {
+        this.restore(frame);
         this.on(frame, operation, wayCompleted);
     }
 }

@@ -1,15 +1,19 @@
 export type JavaScriptOptions = Handle<"JavaScriptOptions">;
-export type ProviderFunction = Handle<"ProviderFunction">;
-export type LoadingEvidence = Handle<"LoadingEvidence">;
 
 export type TargetProfile = "Node" | "NodeWorker";
 export type TargetPassing = "Direct" | "Location";
-export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_PROVIDER" | "JS_LIMIT";
+export type TargetCode = "JS_ROOT" | "JS_NAME" | "JS_ENTRY" | "JS_PROVIDER" | "JS_LIMIT" | "JS_INTERNAL";
+export type LinkForm = "native" | "native new" | "function" | "new" | "read" | "write" | "base" | "make";
+export type LinkAccess = "named" | "member" | "default" | "object";
+export type LinkConversion = "same" | "text" | "error" | "bytes" | "data" | "null" | "undefined" | "list" | "task" | "promise" | "function" | "rest" | "union";
 
 export interface ExternalSite {
+    readonly id: string;
+    readonly instance: string;
     readonly source: string;
     readonly start: number;
     readonly name: string;
+    readonly method: boolean;
     readonly locations: boolean;
     readonly arity: number;
 }
@@ -20,21 +24,10 @@ export interface JavaScriptExport {
     readonly parameters: readonly TargetPassing[];
     readonly result: TargetPassing;
 }
-export interface BindingEvidence {
-    readonly artifact: string;
-    readonly dependencyClosure: string;
-    readonly importOnlyRun: string;
-    readonly inert: boolean;
-    readonly profile: TargetProfile;
-}
 export interface JavaScriptBinding {
-    readonly source: string;
-    readonly start: number;
-    readonly revision: string;
+    readonly id: string;
+    readonly name: string;
     readonly specifier: string;
-    readonly symbol: string;
-    readonly convention: "Values" | "Locations";
-    readonly evidence: BindingEvidence;
 }
 export interface JavaScriptProject {
     readonly files: readonly JavaScriptFile[];
@@ -49,17 +42,23 @@ export interface JavaScriptDiagnostic {
     readonly message: string;
     readonly site: { readonly source: string; readonly start: number } | null;
 }
+// A mistake in this repository. The diagnostic says what was written.
+export interface InternalError { readonly diagnostic: JavaScriptDiagnostic; readonly cause: Error }
 export type JavaScriptEmission =
-    | { readonly project: JavaScriptProject; readonly diagnostic: null }
-    | { readonly project: null; readonly diagnostic: JavaScriptDiagnostic };
+    | { readonly project: JavaScriptProject; readonly diagnostic: null; readonly internal: null }
+    | { readonly project: null; readonly diagnostic: JavaScriptDiagnostic; readonly internal: InternalError | null };
 
 export function createOptions(worker: boolean): JavaScriptOptions;
 export function selectName(options: JavaScriptOptions, root: number, name: string): void;
 export function selectEntry(options: JavaScriptOptions, entry: number): void;
 export function externals(program: Program): readonly ExternalSite[];
-export function providerFunction(specifier: string, symbol: string, locations: boolean): ProviderFunction;
-export function loadingEvidence(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean,
-    worker: boolean): LoadingEvidence;
-export function bindExternal(options: JavaScriptOptions, external: number, revision: string, target: ProviderFunction,
-    evidence: LoadingEvidence): void;
+export function linkFunction(options: JavaScriptOptions, id: string, form: LinkForm, specifier: string, access: LinkAccess, name: string): void;
+export function linkStatic(options: JavaScriptOptions, name: string): void;
+export function linkValue(options: JavaScriptOptions, name: LinkConversion, parts: number): void;
+export function linkObject(options: JavaScriptOptions, id: string): void;
+export function linkField(options: JavaScriptOptions, name: string, optional: boolean): void;
+export function linkText(options: JavaScriptOptions, name: string, value: string): void;
+export function linkTruth(options: JavaScriptOptions, name: string, value: boolean): void;
+export function linkNothing(options: JavaScriptOptions, name: string): void;
+export function linkNumber(options: JavaScriptOptions, name: string, value: number): void;
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission;

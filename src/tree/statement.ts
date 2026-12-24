@@ -1,5 +1,5 @@
 import type { Id } from "@base/id";
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 import type { Binding, Label } from "./binding.js";
 import type { Block } from "./block.js";
 import type { Expression } from "./expression.js";

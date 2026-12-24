@@ -1,15 +1,17 @@
 import { Id } from "@base/id";
 import type { ExternalKey } from "@core/key";
-import { invalidRange, isUint32 } from "@platform/core";
-import { appendRow, createList, type List } from "@platform/list";
-import type { Entry, External } from "@program/boundary";
+import { type float64, type ImplicitlyCopyable, invalidRange, isUint32, move, type mut, type uint32 } from "@platform/core";
+import { createFloatCodec, packFloat } from "@platform/ieee";
+import { TextIndex } from "@base/text-index";
+import { appendRow, createList, type List, rowCount } from "@platform/list";
+import type { Entry, External, Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
-import { type ImplicitlyCopyable, move, type mut, type uint32 } from "tsonic/core";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
-import { conventionLocations, conventionValues, ExternalBinding, LoadingEvidence, places, profileMain, profileWorker,
-    ProviderFunction } from "./selection/bindings.js";
-import { ExportName, JavaScriptOptions } from "./selection/options.js";
+import { conversionOf } from "./selection/conversion.js";
+import { accessOf, formOf, LibraryExport, places } from "./selection/library.js";
+import { ExportName, JavaScriptOptions, profileMain, profileWorker } from "./selection/options.js";
+import { FloatLiteral, keywordNull, TextLiteral, TruthLiteral } from "./tree/literal.js";
 
 // For a caller in JavaScript: positions and texts, and objects that another function of this file returned.
 
@@ -27,45 +29,72 @@ export function selectName(options: mut<JavaScriptOptions>, root: uint32, name: 
 
 export function selectEntry(options: mut<JavaScriptOptions>, entry: uint32): void { options.select(new Id<Entry>(position(entry))); }
 
-// The declaration of an external function: its module, the offset there, its name, and how a module function gets its inputs.
+// A function without a body: its id, its package, its module, the offset there, its name, whether its first input is its
+// object, and how a native file gets its inputs.
 export class ExternalSite implements ImplicitlyCopyable {
+    readonly id: string;
+    readonly instance: string;
     readonly source: string;
     readonly start: uint32;
     readonly name: string;
+    readonly method: boolean;
     readonly locations: boolean;
     readonly arity: uint32;
 
-    constructor(source: string, external: External, loans: uint32) {
-        this.source = source;
-        this.start = external.rules.start;
+    constructor(program: Program, external: External) {
+        const module: Module = program.rows.modules.at(external.module);
+        const loans = places(program, external);
+        this.id = external.rules.id;
+        this.instance = module.packageInstance;
+        this.source = module.name;
+        this.start = program.site(external.origin).start;
         this.name = external.name;
+        this.method = external.signature.receiver;
         this.locations = loans !== 0;
         this.arity = external.signature.inputs.count + loans;
     }
 }
 
+// Each function once, although one with type parameters has a row for every application.
 export function externals(program: Program): List<ExternalSite> {
     let result = createList<ExternalSite>();
+    let known = new TextIndex(0xffff_fff0);
     for (let position: uint32 = 0; position < program.rows.externals.count(); position += 1) {
         const row = program.rows.externals.at(new Id<ExternalKey>(position));
-        appendRow(result, new ExternalSite(program.rows.modules.at(row.module).name, row, places(program, row)));
+        const number = known.intern(row.rules.id);
+        if (number !== null && number === rowCount(result)) appendRow(result, new ExternalSite(program, row));
     }
     return move(result);
 }
 
-export function providerFunction(specifier: string, symbol: string, locations: boolean): ProviderFunction {
-    return new ProviderFunction(specifier, symbol, locations ? conventionLocations : conventionValues);
+// How the output reaches the function with this id. Its conversions follow with `linkValue`.
+export function linkFunction(options: mut<JavaScriptOptions>, id: string, form: string, specifier: string, access: string, name: string): void {
+    const found = accessOf(access);
+    options.links.add(id, formOf(form), new LibraryExport(specifier, found, name));
 }
 
-// Covers the implementation and everything that is loaded with it.
-export function loadingEvidence(artifact: string, dependencyClosure: string, importOnlyRun: string, inert: boolean,
-    worker: boolean): LoadingEvidence {
-    return new LoadingEvidence(artifact, dependencyClosure, importOnlyRun, inert, worker ? profileWorker : profileMain);
+// The function of the last link is a static one of the class that the link names.
+export function linkStatic(options: mut<JavaScriptOptions>, name: string): void { options.links.inside(name); }
+
+// The next conversion of the last function or field: one for each input, then one for the result, each followed by its parts.
+export function linkValue(options: mut<JavaScriptOptions>, name: string, parts: uint32): void {
+    options.links.convert(conversionOf(name, position(parts)));
 }
 
-export function bindExternal(options: mut<JavaScriptOptions>, external: uint32, revision: string, target: ProviderFunction,
-    evidence: LoadingEvidence): void {
-    options.bind(new ExternalBinding(new Id<ExternalKey>(position(external)), revision, target, evidence));
+// A class of plain data. Its fields follow.
+export function linkObject(options: mut<JavaScriptOptions>, id: string): void { options.links.object(id); }
+
+// The next field, whose conversion follows. An optional one is passed only if it is not `null`.
+export function linkField(options: mut<JavaScriptOptions>, name: string, optional: boolean): void { options.links.field(name, optional, null); }
+
+// Fields that the program does not see and that always have one value.
+export function linkText(options: mut<JavaScriptOptions>, name: string, value: string): void { options.links.field(name, false, new TextLiteral(value)); }
+export function linkTruth(options: mut<JavaScriptOptions>, name: string, value: boolean): void { options.links.field(name, false, new TruthLiteral(value)); }
+export function linkNothing(options: mut<JavaScriptOptions>, name: string): void { options.links.field(name, false, keywordNull); }
+export function linkNumber(options: mut<JavaScriptOptions>, name: string, value: float64): void {
+    let codec = createFloatCodec();
+    const bits = packFloat(codec, value, false);
+    options.links.field(name, false, new FloatLiteral(bits.high, bits.low, false));
 }
 
 export function emitJavaScript(program: Program, options: JavaScriptOptions): JavaScriptEmission {

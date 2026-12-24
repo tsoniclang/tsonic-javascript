@@ -1,6 +1,6 @@
-import type { ImplicitlyCopyable } from "tsonic/core";
+import type { ImplicitlyCopyable } from "@platform/core";
 
-// A file of the runtime, and the one that it imports.
+// A file of the runtime, and the one that it imports. That one can need another one, which the file can import too.
 class RuntimeFile implements ImplicitlyCopyable {
     readonly name: string;
     readonly needs: string | null;
@@ -9,8 +9,6 @@ class RuntimeFile implements ImplicitlyCopyable {
         this.name = name;
         this.needs = needs;
     }
-
-    same(other: RuntimeFile): boolean { return this.name === other.name; }
 }
 
 class RuntimeFunction implements ImplicitlyCopyable {
@@ -30,18 +28,39 @@ const roundFile = new RuntimeFile("round.mjs", null);
 const arrayFile = new RuntimeFile("array.mjs", null);
 const taskFile = new RuntimeFile("task.mjs", null);
 const atomicFile = new RuntimeFile("atomic.mjs", null);
-const mutexFile = new RuntimeFile("mutex.mjs", "fault.mjs");
+const mutexFile = new RuntimeFile("mutex.mjs", faultFile.name);
 const sharedFile = new RuntimeFile("shared.mjs", null);
 const sharedWorkerFile = new RuntimeFile("shared-worker.mjs", null);
 const workerFile = new RuntimeFile("worker.mjs", null);
+const bytesFile = new RuntimeFile("bytes.mjs", null);
+const sliceFile = new RuntimeFile("slice.mjs", faultFile.name);
+const mapFile = new RuntimeFile("map.mjs", faultFile.name);
+const textFile = new RuntimeFile("text.mjs", faultFile.name);
+const positionFile = new RuntimeFile("position.mjs", faultFile.name);
+const libraryFile = new RuntimeFile("library.mjs", null);
+const promiseFile = new RuntimeFile("promise.mjs", libraryFile.name);
+const sequenceFile = new RuntimeFile("sequence.mjs", null);
+const patternFile = new RuntimeFile("pattern.mjs", positionFile.name);
+// `scripts/pattern-reader.mjs` makes it from the frontend.
+const readerFile = new RuntimeFile("reader.mjs", null);
+const patternTextFile = new RuntimeFile("pattern-text.mjs", readerFile.name);
+
+// What a file needs that another one needs.
+export function needsOf(name: string): string | null { return name === positionFile.name ? positionFile.needs : null; }
 
 export const runtimeDivisor = new RuntimeFunction(faultFile, "divisor");
 export const runtimeOverflow = new RuntimeFunction(faultFile, "overflow");
 export const runtimeShift = new RuntimeFunction(faultFile, "shift");
 export const runtimeConversion = new RuntimeFunction(faultFile, "conversion");
 export const runtimeBounds = new RuntimeFunction(faultFile, "bounds");
+export const runtimeUncopied = new RuntimeFunction(faultFile, "uncopied");
+export const runtimeForeign = new RuntimeFunction(faultFile, "foreign");
 export const runtimeRound32 = new RuntimeFunction(roundFile, "round32");
 export const runtimeChange = new RuntimeFunction(arrayFile, "change");
+export const runtimeCutList = new RuntimeFunction(arrayFile, "cutList");
+export const runtimeResizeList = new RuntimeFunction(arrayFile, "resizeList");
+export const runtimeGaps = new RuntimeFunction(arrayFile, "gaps");
+export const runtimeLeaveOut = new RuntimeFunction(arrayFile, "leaveOut");
 export const runtimeStartTask = new RuntimeFunction(taskFile, "startTask");
 export const runtimeCreateAtomic = new RuntimeFunction(atomicFile, "createAtomic");
 export const runtimeCreateMutex = new RuntimeFunction(mutexFile, "createMutex");
@@ -57,3 +76,80 @@ export const runtimeRetainAcross = new RuntimeFunction(sharedWorkerFile, "retain
 export const runtimeUpgradeAcross = new RuntimeFunction(sharedWorkerFile, "upgradeAcross");
 export const runtimeLeaveAcross = new RuntimeFunction(sharedWorkerFile, "leaveAcross");
 export const runtimeLaunch = new RuntimeFunction(workerFile, "launch");
+export const runtimeMakeBytes = new RuntimeFunction(bytesFile, "makeBytes");
+export const runtimeAddByte = new RuntimeFunction(bytesFile, "addByte");
+export const runtimePopByte = new RuntimeFunction(bytesFile, "popByte");
+export const runtimeRemoveByte = new RuntimeFunction(bytesFile, "removeByte");
+export const runtimeClearBytes = new RuntimeFunction(bytesFile, "clearBytes");
+export const runtimeDropBytes = new RuntimeFunction(bytesFile, "dropBytes");
+export const runtimeReserveBytes = new RuntimeFunction(bytesFile, "reserveBytes");
+export const runtimeResizeBytes = new RuntimeFunction(bytesFile, "resizeBytes");
+export const runtimeCopyPart = new RuntimeFunction(bytesFile, "copyPart");
+export const runtimeBytesFrom = new RuntimeFunction(bytesFile, "bytesFrom");
+export const runtimeCopyNumbers = new RuntimeFunction(bytesFile, "copyNumbers");
+export const runtimeBytesOfNumbers = new RuntimeFunction(bytesFile, "bytesOfNumbers");
+export const runtimeCheckPart = new RuntimeFunction(sliceFile, "checkPart");
+export const runtimeJoinPart = new RuntimeFunction(sliceFile, "joinPart");
+export const runtimeEntry = new RuntimeFunction(mapFile, "entry");
+export const runtimeGet = new RuntimeFunction(mapFile, "get");
+export const runtimePut = new RuntimeFunction(mapFile, "put");
+export const runtimeReplace = new RuntimeFunction(mapFile, "replace");
+export const runtimeTake = new RuntimeFunction(mapFile, "take");
+export const runtimeInclude = new RuntimeFunction(mapFile, "include");
+export const runtimeClearMap = new RuntimeFunction(mapFile, "clearMap");
+export const runtimeFirst = new RuntimeFunction(mapFile, "first");
+export const runtimeFollowing = new RuntimeFunction(mapFile, "following");
+export const runtimeCompareText = new RuntimeFunction(textFile, "compareText");
+export const runtimeCountCharacters = new RuntimeFunction(textFile, "countCharacters");
+export const runtimeCountBytes = new RuntimeFunction(textFile, "countBytes");
+export const runtimeTrimText = new RuntimeFunction(textFile, "trimText");
+export const runtimeSplitText = new RuntimeFunction(textFile, "splitText");
+export const runtimeEncodeText = new RuntimeFunction(textFile, "encodeText");
+export const runtimeDecodeText = new RuntimeFunction(textFile, "decodeText");
+export const runtimeTextOfCode = new RuntimeFunction(textFile, "textOfCode");
+export const runtimeShowDouble = new RuntimeFunction(textFile, "showDouble");
+export const runtimeShowSingle = new RuntimeFunction(textFile, "showSingle");
+export const runtimeReadInteger = new RuntimeFunction(textFile, "readInteger");
+export const runtimeReadWide = new RuntimeFunction(textFile, "readWide");
+export const runtimeReadDouble = new RuntimeFunction(textFile, "readDouble");
+export const runtimeReadSingle = new RuntimeFunction(textFile, "readSingle");
+export const runtimeStartOf = new RuntimeFunction(positionFile, "startOf");
+export const runtimeEndOf = new RuntimeFunction(positionFile, "endOf");
+export const runtimePlaceIn = new RuntimeFunction(positionFile, "placeIn");
+export const runtimeFindText = new RuntimeFunction(positionFile, "findText");
+export const runtimeFindLast = new RuntimeFunction(positionFile, "findLast");
+export const runtimeAfterText = new RuntimeFunction(positionFile, "afterText");
+export const runtimeCodeAt = new RuntimeFunction(positionFile, "codeAt");
+export const runtimeNextPlace = new RuntimeFunction(positionFile, "nextPlace");
+export const runtimePreviousPlace = new RuntimeFunction(positionFile, "previousPlace");
+export const runtimeSliceText = new RuntimeFunction(positionFile, "sliceText");
+export const runtimePlaceAt = new RuntimeFunction(positionFile, "placeAt");
+export const runtimeTextFrom = new RuntimeFunction(libraryFile, "textFrom");
+export const runtimeErrorFrom = new RuntimeFunction(libraryFile, "errorFrom");
+export const runtimeFoundUnknown = new RuntimeFunction(libraryFile, "foundUnknown");
+export const runtimeReadText = new RuntimeFunction(libraryFile, "readText");
+export const runtimeReadTruth = new RuntimeFunction(libraryFile, "readTruth");
+export const runtimeReadWhole = new RuntimeFunction(libraryFile, "readWhole");
+export const runtimeReadWideWhole = new RuntimeFunction(libraryFile, "readWideWhole");
+export const runtimeReadFloat = new RuntimeFunction(libraryFile, "readFloat");
+export const runtimeAwaitPromise = new RuntimeFunction(promiseFile, "awaitPromise");
+export const runtimePromiseOf = new RuntimeFunction(promiseFile, "promiseOf");
+export const runtimeItem = new RuntimeFunction(sequenceFile, "Item");
+export const runtimeStartSequence = new RuntimeFunction(sequenceFile, "startSequence");
+export const runtimeTest = new RuntimeFunction(patternFile, "test");
+export const runtimeSearch = new RuntimeFunction(patternFile, "search");
+export const runtimeMatches = new RuntimeFunction(patternFile, "matches");
+export const runtimeSwap = new RuntimeFunction(patternFile, "swap");
+export const runtimeSwapAll = new RuntimeFunction(patternFile, "swapAll");
+export const runtimeRewrite = new RuntimeFunction(patternFile, "rewrite");
+export const runtimeRewriteAll = new RuntimeFunction(patternFile, "rewriteAll");
+export const runtimeDivide = new RuntimeFunction(patternFile, "divide");
+export const runtimeMatchStart = new RuntimeFunction(patternFile, "matchStart");
+export const runtimeMatchEnd = new RuntimeFunction(patternFile, "matchEnd");
+export const runtimeGroupText = new RuntimeFunction(patternFile, "groupText");
+export const runtimeGroupStart = new RuntimeFunction(patternFile, "groupStart");
+export const runtimeGroupEnd = new RuntimeFunction(patternFile, "groupEnd");
+export const runtimeNamedText = new RuntimeFunction(patternFile, "namedText");
+export const runtimeNamedStart = new RuntimeFunction(patternFile, "namedStart");
+export const runtimeNamedEnd = new RuntimeFunction(patternFile, "namedEnd");
+export const runtimeCreatePattern = new RuntimeFunction(patternTextFile, "createPattern");

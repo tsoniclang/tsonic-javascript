@@ -4,8 +4,8 @@ import { type Library, libraryMutex } from "@names/standard";
 import type { Program } from "@program/program";
 import { appendRow, createList, type List, replaceRow, rowAt } from "@platform/list";
 import type { TypeId, TypeRow } from "@types/type-rows";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
-import { ArrayShape, ClassShape, formNull, formNumber, formString, FunctionShape, NumberShape, PlainShape, ResourceShape,
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import { ArrayShape, ObjectShape, formNull, formNumber, formObject, formString, FunctionShape, HandleShape, ListShape, MapShape, NumberShape, PlainShape, ResourceShape,
     type Shape, type Shapes, UnionShape, width } from "./shape.js";
 
 // The largest value beside the word of the lock.
@@ -34,7 +34,10 @@ export function armBytes(arms: uint32): uint32 {
 function nameOf(shape: Shape): string {
     if (is<FunctionShape>(shape)) return "Callable";
     if (is<ResourceShape>(shape)) return shape.library.name;
-    return is<PlainShape>(shape) && shape.form.same(formString) ? "String" : "Interface";
+    if (is<ListShape>(shape)) return "List";
+    if (is<HandleShape>(shape)) return "Object";
+    if (is<MapShape>(shape)) return shape.value === null ? "Set" : "Map";
+    return is<PlainShape>(shape) ? shape.name : "Interface";
 }
 
 function joined(left: uint32, right: uint32): uint32 | MemoryProblem {
@@ -76,7 +79,7 @@ export class SharedMemory {
         const shape = shapes.at(type);
         let size: uint32 | MemoryProblem = 0;
         if (is<NumberShape>(shape)) size = width(shape.domain) / 8;
-        else if (is<ClassShape>(shape)) size = this.fields(program, shapes, shape, depth);
+        else if (is<ObjectShape>(shape)) size = this.fields(program, shapes, shape, depth);
         else if (is<ArrayShape>(shape)) size = this.elements(program, shapes, shape, depth);
         else if (is<UnionShape>(shape)) size = this.arms(program, shapes, type, depth);
         else size = plain(shape);
@@ -84,10 +87,10 @@ export class SharedMemory {
         return size;
     }
 
-    private fields(this: mut<SharedMemory>, program: Program, shapes: Shapes, shape: ClassShape, depth: uint32): uint32 | MemoryProblem {
+    private fields(this: mut<SharedMemory>, program: Program, shapes: Shapes, shape: ObjectShape, depth: uint32): uint32 | MemoryProblem {
         let total: uint32 = 0;
-        for (let position: uint32 = 0; position < shape.layout.fields.count; position += 1) {
-            const field = program.rows.fields.at(program.rows.pool.at(shape.layout.fields, position));
+        for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
+            const field = program.rows.fields.at(program.rows.pool.at(shape.fields, position));
             if (!field.content.owned()) return new HoldsLoan();
             const size = this.measure(program, shapes, field.type, depth + 1);
             if (!is<uint32>(size)) return size;
@@ -123,7 +126,7 @@ function locked(shape: Shape, library: Library): TypeId | null {
 }
 
 function plain(shape: Shape): uint32 | MemoryProblem {
-    if (!is<PlainShape>(shape) || shape.form.same(formString)) return new Unstored(nameOf(shape));
+    if (!is<PlainShape>(shape) || shape.form.same(formString) || shape.form.same(formObject)) return new Unstored(nameOf(shape));
     if (shape.form.same(formNull)) return 0;
     return shape.form.same(formNumber) ? 4 : 1;
 }

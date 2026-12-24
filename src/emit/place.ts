@@ -1,18 +1,19 @@
 import { Id } from "@base/id";
 import type { TypeId } from "@types/type-rows";
 import type { Constant } from "@core/constant";
-import { ArmStep, ElementStep, FieldStep, type Operand, type Place, type PlaceId, type Step, type Taken, TargetStep } from "@core/place";
+import { ArmStep, ElementStep, EntryStep, FieldStep, type Operand, type Place, type PlaceId, SharedStep, type Step, type Taken, TargetStep } from "@core/place";
 import type { Slot, SlotId } from "@core/slot";
 import type { Field } from "@core/layout";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
+import { ListShape, MapShape, ObjectShape, SliceShape } from "../layout/shape.js";
 import { concat, decimal } from "../platform/format.js";
 import { Element, Reference } from "../tree/expression.js";
+import { operatorAdd } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
 import { constantValue } from "./constant.js";
-import { type ExpressionId, integer, member, text } from "./expression.js";
+import { binary, type ExpressionId, integer, member, text } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Source } from "./source.js";
 import { untagged } from "./union.js";
@@ -84,9 +85,9 @@ export function keyField(source: Source, type: TypeId, position: uint32): string
 }
 
 function written(source: Source, type: TypeId, name: string): boolean {
-    const layout = source.program.rows.classLayout(type);
-    if (layout === null) throw new Error("Expected a class");
-    for (let position: uint32 = 0; position < layout.fields.count; position += 1) {
+    const shape = source.layout.shapes.at(type);
+    if (!is<ObjectShape>(shape)) throw new Error("Expected an object with fields");
+    for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
         if (fieldRow(source, type, position).name === name) return true;
     }
     return false;
@@ -107,6 +108,14 @@ export function slotAddress(frame: mut<Frame>, source: Source, slot: SlotId): Ad
 
 export function taken(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
     return is<Id<Slot>>(value) ? slotValue(frame, source, value) : constantValue(frame.link, source.program, source.layout, value);
+}
+
+// What an operation works on: a function, an interface value, or the receiver of an operation. It can be behind a loan with an
+// address.
+export function behind(frame: mut<Frame>, source: Source, value: Taken): ExpressionId {
+    if (!is<Id<Slot>>(value) || !source.addressed(value)) return taken(frame, source, value);
+    const address = slotAddress(frame, source, value);
+    return content(frame.link.tree, address);
 }
 
 export function operand(frame: mut<Frame>, source: Source, value: Operand): ExpressionId {
@@ -138,12 +147,51 @@ function walk(frame: mut<Frame>, source: Source, place: Place, count: uint32): R
     return reached;
 }
 
+// The array with the elements. A slice and a list of bytes have it in a field.
+function elements(frame: mut<Frame>, source: Source, type: TypeId, object: ExpressionId): ExpressionId {
+    const shape = source.layout.shapes.at(type);
+    return is<SliceShape>(shape) || (is<ListShape>(shape) && shape.packed) ? member(frame.link.tree, object, "data") : object;
+}
+
+// The object that holds the value of an entry. A loop has it in its cursor.
+function entryOf(frame: mut<Frame>, source: Source, step: EntryStep): ExpressionId {
+    const entry = slotValue(frame, source, step.entry);
+    return source.cursor(step.entry) ? member(frame.link.tree, entry, "value") : entry;
+}
+
+// The key or the value of an entry. A set has only keys, and they are its entries.
+function partOf(frame: mut<Frame>, source: Source, step: EntryStep, type: TypeId): ExpressionId {
+    const entry = entryOf(frame, source, step);
+    const shape = source.layout.shapes.at(type);
+    if (!is<MapShape>(shape)) throw new Error("Expected a map or a set");
+    return shape.value === null ? entry : member(frame.link.tree, entry, step.key ? "key" : "value");
+}
+
+// The index in that array.
+function indexOf(frame: mut<Frame>, source: Source, step: ElementStep, type: TypeId, object: ExpressionId): ExpressionId {
+    const index = taken(frame, source, step.index);
+    if (!is<SliceShape>(source.layout.shapes.at(type))) return index;
+    const start = member(frame.link.tree, object, "start");
+    return binary(frame.link.tree, operatorAdd, start, index);
+}
+
+// The object of the active member. With tags it is in a field, because a member with a field is never absence.
+function memberObject(frame: mut<Frame>, source: Source, union: TypeId, object: ExpressionId): ExpressionId {
+    return source.layout.shapes.tagged(union) ? member(frame.link.tree, object, "value") : object;
+}
+
 function follow(frame: mut<Frame>, source: Source, step: Step, type: TypeId, object: ExpressionId): ExpressionId {
     if (is<FieldStep>(step)) return member(frame.link.tree, object, fieldRow(source, type, step.position).name);
     if (is<ElementStep>(step)) {
-        const index = taken(frame, source, step.index);
-        return frame.link.tree.expressions.add(new Element(object, index));
+        const base = elements(frame, source, type, object);
+        const index = indexOf(frame, source, step, type, object);
+        return frame.link.tree.expressions.add(new Element(base, index));
     }
+    if (is<SharedStep>(step)) {
+        const active = memberObject(frame, source, type, object);
+        return member(frame.link.tree, active, step.name);
+    }
+    if (is<EntryStep>(step)) return partOf(frame, source, step, type);
     if (is<ArmStep>(step)) return armValue(frame, source, type, step.type, object);
     return member(frame.link.tree, object, "value");
 }
@@ -271,7 +319,16 @@ export function placeAddress(frame: mut<Frame>, source: Source, id: PlaceId): Ad
         if (address === null) throw new Error("The loan has no address");
         return address;
     }
-    if (is<ElementStep>(step)) return new Address(reached.value, taken(frame, source, step.index), null);
+    if (is<ElementStep>(step)) {
+        const type = typeBefore(source, place, depth - 1);
+        const base = elements(frame, source, type, reached.value);
+        return new Address(base, indexOf(frame, source, step, type, reached.value), null);
+    }
+    if (is<SharedStep>(step)) {
+        const active = memberObject(frame, source, typeBefore(source, place, depth - 1), reached.value);
+        return new Address(active, null, step.name);
+    }
+    if (is<EntryStep>(step)) return new Address(entryOf(frame, source, step), null, "value");
     if (!is<FieldStep>(step)) return new Address(reached.value, null, "value");
     return new Address(reached.value, null, fieldRow(source, typeBefore(source, place, depth - 1), step.position).name);
 }

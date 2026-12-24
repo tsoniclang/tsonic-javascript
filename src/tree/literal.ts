@@ -1,4 +1,4 @@
-import type { ImplicitlyCopyable, uint32 } from "tsonic/core";
+import type { ImplicitlyCopyable, uint32 } from "@platform/core";
 import { primaryStrength, unaryStrength } from "./precedence.js";
 
 export class TextLiteral implements ImplicitlyCopyable {
@@ -47,6 +47,17 @@ export class FloatLiteral implements ImplicitlyCopyable {
         this.high = high;
         this.low = low;
         this.single = single;
+    }
+}
+
+// A pattern between slashes, and its flags in the order of the alphabet.
+export class PatternLiteral implements ImplicitlyCopyable {
+    readonly text: string;
+    readonly flags: string;
+
+    constructor(text: string, flags: string) {
+        this.text = text;
+        this.flags = flags;
     }
 }
 

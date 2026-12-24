@@ -3,8 +3,6 @@ import { compile, exercise } from "./support/project.mjs";
 
 test("each fault retains its category, operation and UTF-16 site, including after unwinding", () => {
     const source = `
-        import { Task } from "tsonic/resources";
-        import { FixedArray } from "tsonic/collections";
         // An astral character before every span 🛰
         export function divide(n: int32): int32 { return 3 / n; }
         export function remainder(n: int32): int32 { return 4 % n; }
@@ -15,7 +13,7 @@ test("each fault retains its category, operation and UTF-16 site, including afte
         export function shift(n: uint32): int32 { return 1 << n; }
         export function narrow(n: float64): int32 { return int32(n); }
         export function at(n: uint32): int32 {
-            const a = new FixedArray<int32, 2>();
+            const a = new int32[2]();
             return a[n];
         }
         export async function later(n: owned<int32>): Task<int32> { return divide(n); }
@@ -26,7 +24,8 @@ test("each fault retains its category, operation and UTF-16 site, including afte
         const source = ${JSON.stringify(source)};
         function fault(e, category, operation, text) {
             assert.ok(e instanceof RangeError);
-            assert.equal(e.message, category);
+            assert.equal(e.message, { ZeroDivisor: "Division by zero", Overflow: "The result does not fit the type", ShiftRange: "The shift count is out of range",
+                ConversionRange: "The value does not fit the type", Bounds: "The index is out of range" }[category]);
             assert.equal(e.category, category);
             assert.equal(e.operation, operation);
             assert.equal(e.packageInstance, "project");

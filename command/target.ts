@@ -1,0 +1,98 @@
+// The target `js`.
+import type { InputBytes } from "@platform/input";
+import { rowAt, rowCount } from "@platform/list";
+import type { Program } from "@program/program";
+import { programModules } from "@index";
+import type { ModuleRow } from "@public/program";
+import { Output } from "@command/output/output";
+import { shown } from "@command/package/sources";
+import { Answer } from "@command/project/answer";
+import { Plan } from "@command/project/plan";
+import { Question } from "@command/project/question";
+import { Fields } from "@command/settings/fields";
+import { cleaned } from "@command/settings/paths";
+import { Installed, NewFile, Target } from "@command/target";
+import { join } from "node:path";
+import { cwd } from "node:process";
+import { createOptions, emitJavaScript, selectName } from "../src/index";
+import { JavaScriptProject } from "../src/project/emission";
+import type { InternalError } from "../src/selection/diagnostic";
+import { created } from "./create";
+import { describe } from "./describe";
+import { link } from "./links";
+import { manifestText } from "./manifest";
+import { Reader, input, installed, program, runtime } from "./reader";
+import { configure } from "./settings";
+
+export class JavaScript implements Target {
+    private reader: Reader;
+    private worker: boolean;
+
+    constructor() {
+        this.reader = new Reader();
+        this.worker = false;
+    }
+
+    name(): string { return "js"; }
+    program(): string { return program(); }
+    ending(): string { return ".mjs"; }
+    input(content: owned<uint8[]>): InputBytes { return input(move(content)); }
+    configure(this: mut<JavaScript>, own: mut<Fields>, plan: mut<Plan>): void { this.worker = configure(own, plan); }
+
+    installed(folder: string, application: boolean): Installed[] {
+        const rows = installed(folder, cwd(), application);
+        let result: Installed[] = [];
+        for (let position: uint32 = 0; position < rows.count; position += 2) result.add(new Installed(rows[position], rows[position + 1]));
+        return move(result);
+    }
+
+    describe(this: mut<JavaScript>, question: Question, answer: mut<Answer>): void { describe(this.reader, question, answer); }
+
+    emit(this: mut<JavaScript>, program: Program, plan: Plan, output: mut<Output>): void {
+        let options = createOptions(this.worker);
+        for (const entry of plan.entries) {
+            const root = rootOf(program, plan, entry.module);
+            selectName(options, root, entry.name);
+        }
+        link(program, plan, options, this.reader, output);
+        if (output.refusals.count > 0) return;
+        const emission = emitJavaScript(program, options);
+        const refused = emission.diagnostic;
+        if (refused !== null) {
+            const site = refused.site;
+            const internal: borrow<InternalError | null> = emission.internal;
+            const message = internal === null ? refused.message : `${refused.message}: ${internal.cause.message}`;
+            if (site === null) output.refuse(refused.code, message);
+            else output.refuseAt("project", site.source, site.start, refused.code, message);
+        }
+        const project: borrow<JavaScriptProject | null> = emission.project;
+        if (project !== null) write(project, output, shown(plan.output));
+    }
+
+    created(folder: string, library: boolean): NewFile[] { return created(); }
+}
+
+function write(project: JavaScriptProject, output: mut<Output>, folder: string): void {
+    for (let position: uint32 = 0; position < rowCount(project.files); position += 1) {
+        const file = rowAt(project.files, position);
+        output.text(file.path, file.text);
+    }
+    for (let position: uint32 = 0; position < rowCount(project.runtime); position += 1) {
+        const name = rowAt(project.runtime, position);
+        output.copy(`runtime/${name}`, join(runtime(), name));
+    }
+    output.text("manifest.json", manifestText(project));
+    const launcher = project.launcher;
+    if (launcher !== null) output.next(`Start it with: node ${folder}/${launcher}`);
+}
+
+// The position in the program of a file that the settings name.
+function rootOf(program: Program, plan: Plan, path: string): uint32 {
+    const rows = programModules(program);
+    const wanted = shown(join(plan.folder, cleaned(path)));
+    for (let position: uint32 = 0; position < rowCount(rows); position += 1) {
+        const row: borrow<ModuleRow> = rowAt(rows, position);
+        if (row.instance === "project" && row.path === wanted) return position;
+    }
+    throw new Error(`The program has no module ${path}`);
+}

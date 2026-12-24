@@ -357,6 +357,37 @@ test("a value that waits to be returned is released if the finalizer leaves by i
     }
 });
 
+// throw error; with two owners whose releases fail as well: in one scope, in two scopes, as the parts of one object, and
+// while a task is closed.
+for (const way of ["one scope", "two scopes", "one object", "closing"]) test("the last of several errors arrives: " + way, async () => {
+    const { program, int32, task } = start(), code = program.code(), failure = program.failure(), error = code.input(failure);
+    if (way === "closing") code.suspends("task");
+    const both = way === "one object" ? program.record("Both", { first: task, second: task }) : null;
+    if (both !== null) program.cleanup(both, [[1, task], [0, task]]);
+    const owns = (slot, type = task) => ({ place: [slot], type });
+    let last;
+    const raise = () => { last = code.raise(code.move(code.temporary(failure), [error])); };
+    if (way === "one object") {
+        const it = code.input(both);
+        code.scope(raise);
+        code.facts({ exits: [[[last, "left", [owns(it, both)]]]] });
+    } else {
+        const first = code.input(task), second = code.input(task);
+        if (way === "one scope") code.scope(raise);
+        else if (way === "two scopes") code.scope(() => code.scope(raise));
+        else {
+            const gate = code.input(task);
+            code.scope(() => code.protect(() => code.await(code.move(code.temporary(task), [gate])), undefined, raise));
+        }
+        code.facts({ exits: way === "two scopes" ? [[[last, "left", [owns(second)]]], [[last, "left", [owns(first)]]]] : [[[last, "left", [owns(first), owns(second)]]]] });
+    }
+    code.done("run");
+    const { api } = await run(program), { seen, task: make } = host(), body = new Error("body");
+    if (way === "one object") assert.deepEqual(seen(() => api.run(body, { first: make(2, true), second: make(1, true) })), [1, 2, "closing 2"]);
+    else if (way === "closing") assert.deepEqual(seen(() => api.run(body, make(1, true), make(2, true), { ...make(0), take() {} }).close()), [0, 1, 2, "closing 2"]);
+    else assert.deepEqual(seen(() => api.run(body, make(1, true), make(2, true))), [1, 2, "closing 2"]);
+});
+
 // try { for (let round = 0; round < 1; round += 1) { try { using child; await gate; } finally { using other; break; } } fail(); } catch { report(9); }
 for (const way of ["break", "continue"]) test(`a finalizer that leaves with ${way} ends the closing at the loop, and not before`, async () => {
     const { program, int32, log, task } = start(), code = program.code().suspends("task"), text = code.input(log, "change");

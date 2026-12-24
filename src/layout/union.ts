@@ -2,7 +2,7 @@ import { Id } from "@base/id";
 import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import type { TypeRow, TypeId } from "@types/type-rows";
 import type { Program } from "@program/program";
-import type { mut, uint32 } from "tsonic/core";
+import type { mut, uint32 } from "@platform/core";
 import { formNull, type Shapes } from "./shape.js";
 
 // The number that an arm type has in every tagged union of the program. Absence needs none.

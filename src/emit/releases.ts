@@ -5,8 +5,7 @@ import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { Release, type ReleaseList, type ReleaseListId, type ReleaseStep } from "@core/release";
 import type { Verified } from "@core/verified";
 import { appendRow, createList, exchangeRow, type List, rowAt } from "@platform/list";
-import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "tsonic/core";
-import { Error } from "tsonic/resources";
+import { Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import type { Releasing } from "../layout/release.js";
 
 // What a step does in this program.

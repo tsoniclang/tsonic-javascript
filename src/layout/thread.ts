@@ -4,8 +4,8 @@ import { type Uint32Vector, zeros } from "@base/uint32-vector";
 import { libraryAtomic, libraryMutex, libraryShared, libraryWeak } from "@names/standard";
 import type { Program } from "@program/program";
 import type { TypeId, TypeRow } from "@types/type-rows";
-import { type ImplicitlyCopyable, is, type mut, type uint32 } from "tsonic/core";
-import { ArrayShape, ClassShape, FunctionShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
 
 class Counting implements ImplicitlyCopyable {
     readonly label: string;
@@ -51,13 +51,18 @@ export class Threads {
     private type(this: mut<Threads>, program: Program, shapes: Shapes, around: mut<Graph>, type: TypeId): void {
         const shape = shapes.at(type);
         if (is<ArrayShape>(shape)) around.connect(shape.element.position, type.position);
-        else if (is<ClassShape>(shape)) this.fields(program, around, shape, type);
+        else if (is<ListShape>(shape)) around.connect(shape.element.position, type.position);
+        else if (is<MapShape>(shape)) {
+            const value = shape.value;
+            if (value !== null) around.connect(value.position, type.position);
+        }
+        else if (is<ObjectShape>(shape)) this.fields(program, around, shape, type);
         else if (is<UnionShape>(shape)) {
             for (let position: uint32 = 0; position < shape.count; position += 1) {
                 around.connect(program.types.alternative(type, position).position, type.position);
             }
         } else if (is<ResourceShape>(shape)) this.resource(around, shape, type);
-        else if (is<FunctionShape>(shape) || is<ViewShape>(shape)) this.bound.replace(type.position, 1);
+        else if (is<FunctionShape | ViewShape | HandleShape>(shape)) this.bound.replace(type.position, 1);
     }
 
     // The state of an `Atomic` or a `Mutex` is in shared memory already.
@@ -70,9 +75,10 @@ export class Threads {
     }
 
     // The identity of a `@reference` class would be lost, and so would a loan in a field.
-    private fields(this: mut<Threads>, program: Program, around: mut<Graph>, shape: ClassShape, type: TypeId): void {
-        if (shape.layout.reference) this.bound.replace(type.position, 1);
-        const fields = shape.layout.fields;
+    private fields(this: mut<Threads>, program: Program, around: mut<Graph>, shape: ObjectShape, type: TypeId): void {
+        const form = shape.form;
+        if (form !== null && form.reference) this.bound.replace(type.position, 1);
+        const fields = shape.fields;
         for (let position: uint32 = 0; position < fields.count; position += 1) {
             const field = program.rows.fields.at(program.rows.pool.at(fields, position));
             if (field.content.owned()) around.connect(field.type.position, type.position);

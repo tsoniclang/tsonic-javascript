@@ -1,4 +1,3 @@
-import { Atomic, Mutex } from "tsonic/resources";
 
 export function atomic(n: uint32): int32 {
     const cell = new Atomic<int32>(0);
