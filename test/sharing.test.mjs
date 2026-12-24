@@ -65,6 +65,33 @@ test("the object of a module constant leaves the program itself only if nobody m
     `);
 });
 
+test("a returned value used as a receiver still sees the original module constant", () => {
+    const source = `
+        class Tag implements ImplicitlyCopyable {
+            code: uint32;
+            constructor(code: uint32) { this.code = code; }
+            matches(other: Tag): boolean { return this.code === other.code; }
+            forward(other: Tag): Tag { return other; }
+        }
+        const tag = new Tag(42);
+        export function direct(): Tag { return tag; }
+        export function via(receiver: Tag): Tag { return receiver.forward(tag); }
+        export function matches(receiver: Tag): boolean { return receiver.matches(tag); }
+    `;
+    exercise(program(source, ["direct", "via", "matches"]), `
+        const first = api.direct();
+        first.code = 7;
+        assert.equal(api.matches(first), false);
+        const next = api.via(first);
+        assert.equal(next.code, 42);
+        assert.equal(api.matches(next), true);
+        next.code = 8;
+        assert.equal(first.code, 7);
+        assert.equal(api.matches(next), false);
+        assert.equal(api.via(next).code, 42);
+    `);
+});
+
 test("a readonly field does not make the changeable value in it fixed", () => {
     const source = point(false) + `
         export class Line implements ImplicitlyCopyable { readonly from: Point; constructor(from: Point) { this.from = from; } }
