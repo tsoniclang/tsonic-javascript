@@ -6,7 +6,7 @@ Tsonic is a language with the syntax of TypeScript, fixed-width numbers and owne
 
 ## Compile a function
 
-Node 22.18, 24.24 or 26.13 is needed, or a later release of one of these versions.
+It needs Node 22 from 22.18 on, Node 24 from 24.24 on, or Node 26.13.1 or later.
 
 ```sh
 npm install --save-dev @tsonic/javascript

@@ -57,7 +57,7 @@ This writes the five archives into the new folder `../archives` and checks them.
 - `@tsonic/host` and `@tsonic/node-js` in `node_modules` are not the folders `tsonic` and `node-js` whose commits the script prints;
 - an archive has no licence or no README, or a file that is not needed to use the package;
 - the `package.json` in an archive is private, names a package in `dependencies` without an exact version, or has `optionalDependencies` or `peerDependencies`. What only the development needs is not part of this: `@tsonic/host` is `file:../tsonic` in the `devDependencies`, which npm does not install for a user;
-- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, `tsonic js` starts the same command, the program runs, the programming interface is loaded, and `tsumo` makes a small site.
+- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, `tsonic js` starts the same command, the program runs, the programming interface is loaded, a second program uses a library that is made there, and `tsumo` makes a small site.
 
 Packages of others, such as `typescript`, come from the registry that npm is set to. At the end the script prints the sizes and the commands for the next step.
 
