@@ -533,6 +533,7 @@ Every file is named here or in the design of [the command](command.md), [the rea
 | module.test.mjs, exports.test.mjs, loading.test.mjs | the modules of the output, what they export, loading them |
 | cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output |
 | given-away.test.mjs | programs of the frontend in which a value is given away and its place filled again: each object is released exactly once |
+| known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions |
 | examples.test.mjs, f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program |
 | cost.test.mjs, with `cost/` | size and speed |
 | declarations.test.mjs, dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources |
