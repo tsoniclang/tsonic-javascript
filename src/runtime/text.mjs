@@ -97,9 +97,21 @@ export function showSingle(value) {
     return showExactly(value, uneven);
 }
 
+// The nearest text with these digits behind the point, and in the middle between two the one whose last digit is even.
+function nearest(value, digits) {
+    const near = value.toExponential(digits);
+    // In the middle between two texts with up to nine digits, a float32 that both of them mean has a fraction of at most 14 binary digits.
+    // So 60 digits show all of it.
+    if (Number.isInteger(value) || !Number.isInteger(value * 16384)) return near;
+    // `toExponential` takes the larger one of the two.
+    const all = value.toExponential(60), power = all.indexOf("e"), end = all.indexOf(".") + digits + (digits === 0 ? 0 : 1);
+    const rest = all.slice(digits === 0 ? end + 1 : end, power);
+    return /^50*$/.test(rest) && "02468".includes(all[end - 1]) ? all.slice(0, end) + all.slice(power) : near;
+}
+
 function showExactly(value, uneven) {
     for (let digits = 0; ; digits += 1) {
-        const near = value.toExponential(digits);
+        const near = nearest(value, digits);
         if (readSingle(near) === value) return String(Number(near));
         if (!uneven) continue;
         // The nearest digits can be on the narrow side. Then the next ones above can fit.

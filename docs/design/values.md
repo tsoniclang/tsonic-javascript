@@ -121,7 +121,7 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 | in a loop over characters | `x.length`, `x.codePointAt(i)`, `code > 0xffff ? 2 : 1` |
 
 `…` stands for `operation, site, start, end`. The texts of a `slice` are both checked before the order of the positions.
-- Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before `float32`, which needs the shortest digits for its own width, from a runtime file. Constants from the compiler have the same text.
+- Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before `float32`, which needs the shortest digits for its own width, from a runtime file. `toExponential` finds them. In the middle between two texts it takes the larger one, and the rule of the language is the even one, so the runtime decides this case itself. Constants from the compiler have the same text.
 - Measured for the runtime file, 200,000 texts: `String(x)` 100 ns for each, the text of a `float32` 230 ns, reading a `float32` 125 ns and `Number(text)` 45 ns. The order by characters takes 27 ns for a text of 10 characters, and `<` 12 ns.
 
 ## 5. Maps and sets
