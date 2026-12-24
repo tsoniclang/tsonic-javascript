@@ -23,14 +23,11 @@ export class Open implements ImplicitlyCopyable {
     readonly region: Region;
     // The number, or null if all lists are the same.
     readonly state: Id<Binding> | null;
-    // The number of the case that releases nothing.
-    readonly nothing: uint32 | null;
 
-    constructor(scope: ScopeId, region: Region, state: Id<Binding> | null, nothing: uint32 | null) {
+    constructor(scope: ScopeId, region: Region, state: Id<Binding> | null) {
         this.scope = scope;
         this.region = region;
         this.state = state;
-        this.nothing = nothing;
     }
 }
 

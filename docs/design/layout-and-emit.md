@@ -430,7 +430,7 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 - `clear` and `resize` of a list release elements when the rest of the operation is done. If that can throw, the operation has an edge `released` in its own scope, like a `Write` with a previous value. Its numbers are set before the call.
 - The core gives an operation a `released` edge if a release after it can fail. For the scopes around, it is a failure like any other, and their numbers are set before that release. If the closed types have nothing to close there, the edge is left out.
 
-**A return whose releases fail.** Nobody gets the result then, so the root scope has one more exit, `(return, released)`, which releases only the result (LLD 00, section 5 of the compiler). It comes after the list of the `left` edge, also if the release that failed belongs to an inner scope.
+**A return whose releases fail.** Nobody gets the result then, so a scope has one more exit, `(return, released)`, which releases only the result (LLD 00, section 5 of the compiler). If the error leaves the function, this is the root scope, and the exit comes after the list of the `left` edge, also if the release that failed belongs to an inner scope. If the error stops at a written `try`, it is the scope of the body of this `try`, or of its handler, and the result is released before the handler or the finalizer begins. The emitter does the same for both:
 - If the root releases in place, the `left` lists of all scopes are one sequence before the `return`, in which each release runs even if one before it has failed. The `try` of the root contains the `return`, and before the sequence its number is set to the case of the result.
 - If the root has a `finally`, one number stands for both lists of the return. The `finally` releases the first list. A handler around this `try` releases the second one, because an error can only come out of the `finally` after its list:
 
@@ -449,7 +449,12 @@ Measured with two owners, a normal run: `finally` in two levels 6.1 ns, one `cat
 
 **Values across the `try`.** Open expressions get their names before the `try`. A value that is computed inside and used after it gets a `let` before the `try` and an assignment at its end.
 
-**The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone. A loop, and a written `try`, forget the number only if an operation inside has another one.
+**The number.** Each operation in the region needs a case: the list for `finally` and the list for `catch`. Equal cases have one number, the shorter list the smaller one. An operation that cannot leave the scope needs no case, so it leaves the number alone. A loop, and a written `try`, forget the number only if an operation inside gives the variable another one. That is not only an operation with a case of its own. A `return` whose list is written in place sets the number of the empty list before it, because the `try` of the same scope would catch an error of the list. That error can lead to a handler or a finalizer inside of the scope, and there the variable has this number. `Numbers` therefore knows both, and everything that asks whether the variable has changed asks it: the start of a handler, a finalizer or a round, and the number that a finalizer gives back.
+
+    try {                                  // the `try` of the scope around, with `state`
+        try { …; state = 0; t.close(); return first; }
+        catch { …; state = 1; next.close(); return second; }     // `state = 1` is needed: it can be 0 here
+    } catch (error) { if (state > 0) release(second); throw error; }
 
 **The number after a written finalizer.** A return or an error that waits for a finalizer still has its number when the finalizer ends, and the scopes around it release by this number. An operation in the finalizer can set another one:
 

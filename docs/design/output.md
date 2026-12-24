@@ -533,6 +533,7 @@ Every file is named here or in the design of [the command](command.md), [the rea
 | shared.test.mjs, thread.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` |
 | module.test.mjs, exports.test.mjs, loading.test.mjs | the modules of the output, what they export, loading them |
 | cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output |
+| pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin |
 | given-away.test.mjs | programs of the frontend in which a value is given away and its place filled again: each object is released exactly once |
 | examples.test.mjs, f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program |
 | cost.test.mjs, with `cost/` | size and speed |

@@ -89,17 +89,33 @@ export class Numbers {
     private readonly exits: borrow<Exits, exits>;
     // One more than the number, or zero.
     private values: Uint32Vector;
+    // The same for an exit whose list is written in place although the `try` of its scope catches the errors of the list. The
+    // variable has this number while the list runs, and in a handler that such an error leads to.
+    private emptied: Uint32Vector;
 
     constructor(code: Verified, outline: Outline, exits: Exits) {
         this.code = code;
         this.outline = outline;
         this.exits = exits;
         this.values = zeros(code.facts.exits.count());
+        this.emptied = zeros(code.facts.exits.count());
     }
 
     at(exit: ExitId): uint32 | null {
         const value = this.values.at(exit.position);
         return value === 0 ? null : value - 1;
+    }
+
+    // The number of the empty list if the exit needs it, else null.
+    empty(exit: ExitId): uint32 | null {
+        const value = this.emptied.at(exit.position);
+        return value === 0 ? null : value - 1;
+    }
+
+    // Whether the exit gives the variable of its scope another number than this one.
+    changes(exit: ExitId, known: uint32): boolean {
+        const number = this.at(exit) ?? this.empty(exit);
+        return number !== null && number !== known;
     }
 
     // The number with which an edge leaves the scope, or null.
@@ -134,8 +150,7 @@ export class Numbers {
         const run = this.code.facts.scopes.at(scope);
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const exit = this.code.facts.pool.at<ScopeExit>(run, position);
-            const number = this.at(exit);
-            if (number === null || (equal && number === common)) continue;
+            if (equal ? !this.changes(exit, common) : this.at(exit) === null && this.empty(exit) === null) continue;
             if (this.outline.within(finalizer, this.code.facts.exits.at(exit).edge.operation)) return result;
         }
         return null;
@@ -180,7 +195,11 @@ export class Numbers {
         result.sort(releases);
         for (let position: uint32 = 0; position < run.count; position += 1) {
             const exit = this.code.facts.pool.at<ScopeExit>(run, position);
-            if (!this.inside(region, exit)) continue;
+            if (!this.inside(region, exit)) {
+                const nothing = this.escapes(region, exit) ? result.number(0, 0) : null;
+                if (nothing !== null) this.emptied.replace(exit.position, nothing + 1);
+                continue;
+            }
             const late = this.late(releases, region, exit);
             const number = result.number(releases.of(this.code.facts.exits.at(exit).releases), late);
             if (number !== null) this.values.replace(exit.position, number + 1);
