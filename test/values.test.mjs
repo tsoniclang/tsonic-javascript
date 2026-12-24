@@ -13,6 +13,9 @@ import { startTask } from "../src/runtime/task.mjs";
 import * as text from "../src/runtime/text.mjs";
 import { random } from "./output/generate.mjs";
 
+// The tests of the frontend have the text of a number, worked out with whole numbers.
+const { halves, shortestText } = await import(new URL("../test/cases/shortest.mjs", import.meta.resolve("@tsonic/host/build")));
+
 const site = { packageInstance: "project", source: "main.ts" }, at = ["Operation", site, 1, 2];
 const numbers = seed => { const source = random(seed); return count => source.below(count); };
 const fails = (category, call) => assert.throws(call, error => error instanceof RangeError && error.category === category && error.operation === "Operation" && error.end === 2);
@@ -193,9 +196,7 @@ test("a float32 is read with one rounding, and written with the fewest digits", 
         const shown = text.showSingle(value), found = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(shown), all = found[1] + (found[2] ?? "");
         assert.equal(text.readSingle(shown), value, shown);
         const plain = all.replace(/^0+/, "").replace(/0+$/, ""), count = plain.length;
-        // Among the texts with as many digits it is the nearest one. A power of two can need the next one.
-        view.setFloat32(0, value);
-        if (view.getUint32(0) << 9 !== 0) assert.equal(shown, String(Number(value.toExponential(count - 1))));
+        assert.equal(shown, shortestText("single", value));
         if (count === 1) return;
         // No text with one digit less gives this number.
         const [, head, tail = "", power] = /^(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(value.toExponential(20)), cut = BigInt((head + tail).slice(0, count - 1)), scale = Number(power) - (count - 2);
@@ -204,6 +205,15 @@ test("a float32 is read with one rounding, and written with the fewest digits", 
     for (let step = 0; step < 1_500; step += 1) { check(single(1 + next(0x7f7fffff))); check(single(0x3a000000 + next(0x10000000))); check(Math.fround(next(100_000) / 1000)); }
     for (let power = 0; power < 255; power += 1) check(single(Math.max(1, power << 23)));
     for (let power = 0; power < 23; power += 1) check(single(1 << power));
+    // In the middle between two texts with equally many digits.
+    const middle = [...halves("single", 40)];
+    assert.ok(middle.length > 1_000);
+    for (const value of middle) for (const signed of [value, -value]) assert.equal(text.showSingle(signed), shortestText("single", signed));
+    for (let step = 0; step < 100_000; step += 1) {
+        const value = single(next(0x7f800000));
+        if (value !== 0) assert.equal(text.showSingle(value), shortestText("single", value));
+    }
+    for (const value of halves("double", 40)) assert.equal(text.showDouble(value), shortestText("double", value));
     assert.deepEqual([0, -0, 0.1, NaN, -Infinity].map(value => text.showSingle(Math.fround(value))), ["0", "-0", "0.1", "NaN", "-Infinity"]);
     assert.deepEqual([-0, 1e21, 0.1].map(text.showDouble), ["-0", "1e+21", "0.1"]);
 });
