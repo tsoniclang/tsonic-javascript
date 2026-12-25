@@ -109,7 +109,7 @@ The tests of whole programs use the same sources for observations of the emitted
 | `test/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
 | `test/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
 
-The application tests call `test/programs/run.mjs` of the frontend. The files in `test/programs/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/program-exits`, `arrays/paths-in-programs`, `constants/program-initializers` and `generics/program-bodies`.
+The application tests call `test/programs/run.mjs` of the frontend. The files in `test/programs/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/control/program-exits`, `arrays/paths-in-programs`, `constants/requests/program-initializers` and `generics/instances/program-bodies`.
 
 The corpus and generated tests of [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands) own the programs, the inputs and the expected results. Run the sets for bodies, conditions, values given away, known arms, pairs, numeric bounds and unions through the same adapter as the corpus. The files in the target select the sample and report counts. In a program with a native boundary, `record` appends to a list private to the emitted module. Both `drain` and `notes` leave a fresh empty list, returning the sum or the previous list. A check of the JavaScript shape, the task or sequence protocol, use of a worker or the emitted source can share a program with a language test.
 
@@ -282,97 +282,97 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Entry | Reason | Shown by |
 | --- | --- | --- |
 | Record types and object literals, `has`, `switch` over a union | They are new forms of the language. | the case groups `records` and `unions/switch`; the rule for the forms in `test/cases/comparison/forms.mjs` of the frontend |
-| An import that no module of the program and no library answers is LINK07 | A library is found by its name and not by a file, so the finding says why the name has no answer. | the case group `modules/modules` |
-| `...` is one token | The reader takes the longest token, as for every other sign. | the case group `functions/parameters` |
-| After an error in the head of a declaration | A finding that only follows from a broken name does not help. | the case group `modules/names` |
+| An import that no module of the program and no library answers is LINK07 | A library is found by its name and not by a file, so the finding says why the name has no answer. | the case group `modules/projects/modules` |
+| `...` is one token | The reader takes the longest token, as for every other sign. | the case group `functions/arguments/parameters` |
+| After an error in the head of a declaration | A finding that only follows from a broken name does not help. | the case group `modules/names/binding` |
 | Generated JavaScript text changes | The output is made from the closed program and not from checked syntax. Checks that cannot fail are left out, and an address is passed only where a value can be replaced. | no comparison reads the text; the cost tests measure size and speed |
 | A function with a type error | A body with a type error has no complete operations. An ownership error in it can be a consequence of the first error. | `language/a-type-error-together-with-an-ownership-error` |
 | Work limits count language events | The number of internal rows changes with every change of the compiler. The events belong to the program. | the group `limits`: the dimension is compared, the numbers are not |
 | References from another program | The functions take texts and numbers, and a result is plain rows. A caller has no reference that could belong to another program. | not visible with the command |
-| An input of a call can read what the call changes | The call changes the place after all its inputs were read. | the groups `loans/read-before-change`, `loans/compound` and `loans/waiting-loans` of the frontend |
-| `replace(place, value)` is new | It is a new operation of the language. | the groups `ownership/replace` and `ownership/replaced-values` of the frontend |
-| Of several inputs that a result can come from, a number, a truth value or a text that is only read does not count | Nobody means the index of a function that gives an element. | the group `loans/chosen-inputs` of the frontend |
-| A written `null` can be lent for reading | It has no parts and no owner, so nothing can change or end it. | the group `loans/null-loans` of the frontend |
+| An input of a call can read what the call changes | The call changes the place after all its inputs were read. | the groups `loans/access/read-before-change`, `loans/access/compound` and `loans/origins/waiting-loans` of the frontend |
+| `replace(place, value)` is new | It is a new operation of the language. | the groups `ownership/places/replace` and `ownership/places/replaced-values` of the frontend |
+| Of several inputs that a result can come from, a number, a truth value or a text that is only read does not count | Nobody means the index of a function that gives an element. | the group `loans/choices/chosen-inputs` of the frontend |
+| A written `null` can be lent for reading | It has no parts and no owner, so nothing can change or end it. | the group `loans/choices/null-loans` of the frontend |
 | A class can implement a generic requirement | The requirement is compared after the substitution. `T | null` is then the ordinary type `int32 | null`. | `language/a-generic-requirement-that-becomes-nullable` |
 | Moving a releasable arm out of a union | The new owner gets the value. 0.2.0 lost it on the way. | `language/a-releasable-arm-moved-out-of-a-union` |
 | A copy of a project object | A project is an ordinary object with readonly fields. A check that an object is genuine costs an accessor for each field and cannot be written for another target. | not visible with the command; `test/project/input` of the frontend |
 | An input row or a key | The functions take texts, so there is no such object. | not visible with the command |
 | At the normal end of a block | The error happens where the scope ends. The range of the whole block does not say that. | case `classes/fields:constructor-completion-read-authority-visibility-2` |
-| A hole on a failure edge | Each error needs its own repair, so one does not hide another. | cases `ownership/scope-ends:two-owners-on-one-edge` and `a-hole-and-an-owner-on-one-edge` |
-| Cleanup is a use of each loan | The hook runs after the value behind its loan was released, and reads it. | case `ownership/scope-ends:hook-reads-an-owner-that-ends-first` |
-| A temporary whose hook can read a loan | The hook runs at the end of the expression, after the last operand was read. It can change what that operand has read. | case `ownership/scope-ends:later-operand-meets-the-loan-of-a-temporary` |
-| An owner declared in the header of a `for` | The scope of the header ends after the loop on every path, also after a `break`. | case `ownership/field-loops:outer-for-initializer-field-owners-5` |
-| If the value of an assignment moves the owner | The destination no longer exists when the value is written. The access error alone does not say that. | case `ownership/scope-ends:value-moves-the-owner-of-the-destination` |
+| A hole on a failure edge | Each error needs its own repair, so one does not hide another. | cases `ownership/finish/scope-ends:two-owners-on-one-edge` and `a-hole-and-an-owner-on-one-edge` |
+| Cleanup is a use of each loan | The hook runs after the value behind its loan was released, and reads it. | case `ownership/finish/scope-ends:hook-reads-an-owner-that-ends-first` |
+| A temporary whose hook can read a loan | The hook runs at the end of the expression, after the last operand was read. It can change what that operand has read. | case `ownership/finish/scope-ends:later-operand-meets-the-loan-of-a-temporary` |
+| An owner declared in the header of a `for` | The scope of the header ends after the loop on every path, also after a `break`. | case `ownership/fields/loops:outer-for-initializer-field-owners-5` |
+| If the value of an assignment moves the owner | The destination no longer exists when the value is written. The access error alone does not say that. | case `ownership/finish/scope-ends:value-moves-the-owner-of-the-destination` |
 | If one call has two independent access conflicts | Each conflict needs its own repair. | case `arrays/build:choice-indexing-protects-possible-bases-4` |
-| When a loan escapes through a store | Both arms of a choice can lend the same storage. The place of one loan would hide the other path. | case `ownership/scope-ends:either-arm-of-a-choice-escapes` |
+| When a loan escapes through a store | Both arms of a choice can lend the same storage. The place of one loan would hide the other path. | case `ownership/finish/scope-ends:either-arm-of-a-choice-escapes` |
 | Source nesting is at most 128 levels | The compiler calls itself for nested source. A fixed number gives the same result on every host and target, and the stack of a host does not. | cases `limits/budgets:blocks-129` and `parentheses-of-a-value-129` |
-| An arithmetic operation, conversion or shift that cannot fail | A path that does not exist needs no owner to be finished on it. The target leaves out the check for the same reason. | cases `failure/cleanup:hook-handles-every-error-body-4` and `failure/paths:handler-counts-for-end-function-4` |
-| Checks that depend on the paths to a place | Code that no path reaches never runs, so a second store or a wrong path in it changes nothing. | cases `failure/facts:code-no-path-reaches-says-1` and `failure/constructors:readonly-field-stored-once-on-7` |
-| A type error behind an operand that never returns | The end of the function is not reached, so no result is missing there. | case `failure/paths:nothing-follows-operand-never-returns-9` |
-| What a finalizer changes holds after the `try` | The finalizer runs last. The fact from before it can be wrong. | cases `failure/facts:finalizer-changes-holds-afterwards-5` and `-7` |
+| An arithmetic operation, conversion or shift that cannot fail | A path that does not exist needs no owner to be finished on it. The target leaves out the check for the same reason. | cases `failure/releases/cleanup:hook-handles-every-error-body-4` and `failure/handlers/paths:handler-counts-for-end-function-4` |
+| Checks that depend on the paths to a place | Code that no path reaches never runs, so a second store or a wrong path in it changes nothing. | cases `failure/handlers/facts:code-no-path-reaches-says-1` and `failure/handlers/constructors:readonly-field-stored-once-on-7` |
+| A type error behind an operand that never returns | The end of the function is not reached, so no result is missing there. | case `failure/handlers/paths:nothing-follows-operand-never-returns-9` |
+| What a finalizer changes holds after the `try` | The finalizer runs last. The fact from before it can be wrong. | cases `failure/handlers/facts:finalizer-changes-holds-afterwards-5` and `-7` |
 | `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver-points-to-unknown-escapes-and-the-first` and `-2` |
-| A method such as `on(this: mut<Events>, f: owned<() => void>): void { this.all.add(move(f)); }` | The caller knows which loans a function holds, so the check is there. | the group `loans/kept-inputs` of the frontend |
-| A method that keeps an input cannot supply | A caller of the interface sees only what the interface says. | the group `loans/kept-inputs` of the frontend |
-| A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/retention:function-can-keep-view-only-1` |
-| While a sequence or a task is being closed | Nobody asks the body for a value or gives it one while it is closed. | case `concurrency/waiting-loans:no-suspension-while-sequence-closed-2` |
-| A value that a generator yields | The consumer can keep the value longer than the generator exists. | case `concurrency/waiting:task-sequence-as-value-6` |
-| Closing a task or a sequence can fail | Closing runs finalizers and hooks of the body. | case `concurrency/waiting-sequences:closing-task-sequence-can-fail-1` |
-| If a release fails after a `return` has its result | The result belongs to nobody then, and a value with a `@drop` method has to be released exactly once. | cases `failure/released-handlers`, `failure/release-after-a-finalizer` and `failure/several-lost-results` |
-| What a definition does only for some types is decided in the instance | The definition is right for the types for which nothing fails. The instance has the types and says which one is wrong. | cases `generics/cleanup-methods`, `ownership/known-arms:an-open-arm-that-an-instance-lets-fail` |
-| An assignment knows what the tests before it say about the old value | A place that was tested as `null` holds nothing that could be lost. | cases `ownership/conditions:a-field-that-was-null`, `ownership/conditions:an-arm-that-is-released-once`, `generics/instances:after-an-early-return` and those behind it |
-| A part of a condition that never returns is a way out of its own | Each way on which the owner is lost has its place. | case `ownership/conditions:with-an-owner-that-is-lost` |
-| A local of a function type that only gets one arrow | What the arrow does is known, so nothing has to be assumed about its thread. | case `concurrency/thread-bounds:variable-that-gets-one-function` |
+| A method such as `on(this: mut<Events>, f: owned<() => void>): void { this.all.add(move(f)); }` | The caller knows which loans a function holds, so the check is there. | the group `loans/origins/kept-inputs` of the frontend |
+| A method that keeps an input cannot supply | A caller of the interface sees only what the interface says. | the group `loans/origins/kept-inputs` of the frontend |
+| A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/callbacks/retention:function-can-keep-view-only-1` |
+| While a sequence or a task is being closed | Nobody asks the body for a value or gives it one while it is closed. | case `concurrency/waiting/loans:no-suspension-while-sequence-closed-2` |
+| A value that a generator yields | The consumer can keep the value longer than the generator exists. | case `concurrency/waiting/suspend:task-sequence-as-value-6` |
+| Closing a task or a sequence can fail | Closing runs finalizers and hooks of the body. | case `concurrency/waiting/sequences:closing-task-sequence-can-fail-1` |
+| If a release fails after a `return` has its result | The result belongs to nobody then, and a value with a `@drop` method has to be released exactly once. | cases `failure/handlers/released-handlers`, `failure/releases/after-a-finalizer` and `failure/results/several-lost-results` |
+| What a definition does only for some types is decided in the instance | The definition is right for the types for which nothing fails. The instance has the types and says which one is wrong. | cases `generics/instances/cleanup-methods`, `ownership/control/known-arms:an-open-arm-that-an-instance-lets-fail` |
+| An assignment knows what the tests before it say about the old value | A place that was tested as `null` holds nothing that could be lost. | cases `ownership/control/conditions:a-field-that-was-null`, `ownership/control/conditions:an-arm-that-is-released-once`, `generics/instances/identity:after-an-early-return` and those behind it |
+| A part of a condition that never returns is a way out of its own | Each way on which the owner is lost has its place. | case `ownership/control/conditions:with-an-owner-that-is-lost` |
+| A local of a function type that only gets one arrow | What the arrow does is known, so nothing has to be assumed about its thread. | case `concurrency/threads/bounds:variable-that-gets-one-function` |
 | `ast<T>()`, `ast(r)`, an input of the type `ast<F>` | They are new forms of the language. | the case groups `ast` and `code` of the frontend |
-| A bound can be a union of numeric types | A function for several numeric types is written once, and each instance has the operations of its type. | cases `generics/numeric-bounds`, `generics/numeric-members`, `generics/numeric-operators`, `generics/numeric-values`, `generics/numeric-tests`, `generics/numeric-failures` |
+| A bound can be a union of numeric types | A function for several numeric types is written once, and each instance has the operations of its type. | cases `generics/numbers/bounds`, `generics/numbers/members`, `generics/numbers/operators`, `generics/numbers/values`, `generics/numbers/tests`, `generics/numbers/failures` |
 | A generic method can have a result such as `F<B>` | The result is compared after the type constructor of the interface has its value. | cases `interfaces/interfaces:a-class` to `interfaces/interfaces:from-an-owned-value` |
 | A function cannot return a closure whose release uses a loan | The type of a function does not say what its release reads, so a caller could change that value too early. | `test/verify` of the compiler; no older test returns such a closure |
-| A captured value that is missing at the end of an arrow | The end of the body is the point where the captures have to be whole again. | cases `closures/capture-lifetimes:capture-whole-after-each-call-4` and `closure-without-move-cannot-take-2` |
-| If the value of a local was refused | The second finding only follows from the first. | cases `closures/arrow-control:loop-rechecks-delayed-constant-demand-2` and `concurrency/suspension:task-frame-cannot-retain-borrowed` |
-| FIELD04 names the member and the type of the value | A person sees what the value has instead of the name, and two types with the same short word can be told apart. | cases `classes/fields` and `functions/written-types` of the frontend |
-| Returning an arrow that changes a local | Types are checked before ownership, and a function with a finding there is not checked for ownership. | cases `closures/captures:move-takes-every-used-variable-8` and `ownership/terminal-ownership:mandatory-owner-cannot-be-captured` |
-| A generic function can put a value of an unknown type | Whether nobody could finish the value depends on the type argument. The same function is correct for a number. | cases `closures/capture-lifetimes:finish-in-closure-9` and `interfaces/interface-duties:interface-of-generic-class-1` of the frontend |
-| FINISH02 for a value in shared storage | The class with the `@finish` method says what is missing. | cases `ownership/open-ownership:finish-in-shared-storage-1` to `-4` of the frontend |
-| FINISH02 for a value that is overwritten | The declaration says what is lost. The write is already the place of the finding. | cases `ownership/terminal-ownership:mandatory-owner-cannot-be-overwritten` and `classes/hook-declarations:finish-method-cannot-replace-receiver-2` |
-| DROP03 for a hook that hands its receiver on | The place shows the value that has to change. | cases `ownership/terminal-ownership:active-drop-receiver-cannot-be-more-more` and `-more-more-more` |
+| A captured value that is missing at the end of an arrow | The end of the body is the point where the captures have to be whole again. | cases `closures/captures/lifetimes:capture-whole-after-each-call-4` and `closure-without-move-cannot-take-2` |
+| If the value of a local was refused | The second finding only follows from the first. | cases `closures/arrows/control:loop-rechecks-delayed-constant-demand-2` and `concurrency/waiting/suspension:task-frame-cannot-retain-borrowed` |
+| FIELD04 names the member and the type of the value | A person sees what the value has instead of the name, and two types with the same short word can be told apart. | cases `classes/fields` and `functions/arguments/written-types` of the frontend |
+| Returning an arrow that changes a local | Types are checked before ownership, and a function with a finding there is not checked for ownership. | cases `closures/captures/variables:move-takes-every-used-variable-8` and `ownership/finish/terminal-ownership:mandatory-owner-cannot-be-captured` |
+| A generic function can put a value of an unknown type | Whether nobody could finish the value depends on the type argument. The same function is correct for a number. | cases `closures/captures/lifetimes:finish-in-closure-9` and `interfaces/interface-duties:interface-of-generic-class-1` of the frontend |
+| FINISH02 for a value in shared storage | The class with the `@finish` method says what is missing. | cases `ownership/transfers/open-ownership:finish-in-shared-storage-1` to `-4` of the frontend |
+| FINISH02 for a value that is overwritten | The declaration says what is lost. The write is already the place of the finding. | cases `ownership/finish/terminal-ownership:mandatory-owner-cannot-be-overwritten` and `classes/hook-declarations:finish-method-cannot-replace-receiver-2` |
+| DROP03 for a hook that hands its receiver on | The place shows the value that has to change. | cases `ownership/finish/terminal-ownership:active-drop-receiver-cannot-be-more-more` and `-more-more-more` |
 | If a place may not be written | The place and the value are two mistakes. A trial of an arrow needs the type of the value. | the group `syntax/recovery` of the frontend |
-| A generic body is refused for an origin only | The body is correct for each `U` without a loan. Only an application knows more. | the group `closures/contextual-calls` of the frontend |
-| An arrow with more parameters | The arrow has to change, and not the choice of the function. | the group `closures/contextual-calls` of the frontend |
-| A hole in the receiver of a method call | The place is the expression with the hole and nothing else. | cases `ownership/nested-fields:nested-field-holes-reject-ancestor-3` and `loans/argument-order:lifetime-runs-through-all-arguments-4` |
-| An access in a branch that never returns | No path has both the access and the call. | cases `ownership/owned-choices:prior-exclusive-grant-blocks-only-8` and `inactive-call-still-checks-own-2` |
+| A generic body is refused for an origin only | The body is correct for each `U` without a loan. Only an application knows more. | the group `closures/calls/contextual-calls` of the frontend |
+| An arrow with more parameters | The arrow has to change, and not the choice of the function. | the group `closures/calls/contextual-calls` of the frontend |
+| A hole in the receiver of a method call | The place is the expression with the hole and nothing else. | cases `ownership/fields/nested-fields:nested-field-holes-reject-ancestor-3` and `loans/access/argument-order:lifetime-runs-through-all-arguments-4` |
+| An access in a branch that never returns | No path has both the access and the call. | cases `ownership/transfers/choices:prior-exclusive-grant-blocks-only-8` and `inactive-call-still-checks-own-2` |
 | The thread rule decides a closed type | Whether a value may change its thread depends on the methods that really run. | `test/program` of the compiler |
-| Each type argument that relies on a method | Each type argument needs its own repair. | the files `concurrency/thread-bounds` and `concurrency/threads` of the frontend |
-| SEND01 is related to the first reason in the source | A release is a reason like an operation. | the group `concurrency/thread-bounds` of the frontend |
-| A value that has to be finished and lives across | The body can be closed at each of these points. | case `concurrency/waiting-loans:what-caller-lends-task-sequence-2` |
-| A task whose result has to be finished | The task still makes the value, and nobody is left who finishes it. | case `concurrency/waiting:operand-await-values-task-22` |
-| A moving arrow that uses the payload | The payload stays in the shared storage. The arrow needs an owner of the storage. | the file `concurrency/storage-operands` of the frontend |
+| Each type argument that relies on a method | Each type argument needs its own repair. | the files `concurrency/threads/bounds` and `concurrency/threads/transfer` of the frontend |
+| SEND01 is related to the first reason in the source | A release is a reason like an operation. | the group `concurrency/threads/bounds` of the frontend |
+| A value that has to be finished and lives across | The body can be closed at each of these points. | case `concurrency/waiting/loans:what-caller-lends-task-sequence-2` |
+| A task whose result has to be finished | The task still makes the value, and nobody is left who finishes it. | case `concurrency/waiting/suspend:operand-await-values-task-22` |
+| A moving arrow that uses the payload | The payload stays in the shared storage. The arrow needs an owner of the storage. | the file `concurrency/guards/storage-operands` of the frontend |
 | A changeable loan of only a part of a union | A write through the loan would change the value and not the tag. | case `unions/union:part-of-union-lent-for-change-2` |
-| A yielded value gets the element type | A yielded value goes to the consumer as a returned value goes to the caller. | case `concurrency/waiting-sequences:open-types-yielded-values-3` |
-| If the result of an async function depends | The function itself is correct. Only a caller knows how long the loan lasts. | the group `concurrency/suspension` of the frontend |
-| An object with loans that is made from a temporary | An object whose loan is not used later reads nothing that is gone. | case `concurrency/waiting-sequences:stores-around-suspension-2` |
-| A loan that a suspension has ended | The use is the place that has to change. | case `concurrency/suspension:view-remains-borrowed-through-owned` |
-| An input that waits for the next one | The loan stays only if it surely refers to one temporary of the frame. | case `concurrency/suspension:temporary-waits-2` |
-| An owner of an open type that lives across | The value may not live there at all, so its thread is a second question. | case `concurrency/waiting:owners-live-across-suspension-7` |
-| A task and a sequence stay on the thread that started them | No other thread can go on with a body that waits, so nothing in it changes its thread. | the group `concurrency/one-thread` of the frontend |
-| `await` of something that is not a task | The type of the operand is checked before ownership. | case `concurrency/storage-operands:operands-members-library-types-3` |
+| A yielded value gets the element type | A yielded value goes to the consumer as a returned value goes to the caller. | case `concurrency/waiting/sequences:open-types-yielded-values-3` |
+| If the result of an async function depends | The function itself is correct. Only a caller knows how long the loan lasts. | the group `concurrency/waiting/suspension` of the frontend |
+| An object with loans that is made from a temporary | An object whose loan is not used later reads nothing that is gone. | case `concurrency/waiting/sequences:stores-around-suspension-2` |
+| A loan that a suspension has ended | The use is the place that has to change. | case `concurrency/waiting/suspension:view-remains-borrowed-through-owned` |
+| An input that waits for the next one | The loan stays only if it surely refers to one temporary of the frame. | case `concurrency/waiting/suspension:temporary-waits-2` |
+| An owner of an open type that lives across | The value may not live there at all, so its thread is a second question. | case `concurrency/waiting/suspend:owners-live-across-suspension-7` |
+| A task and a sequence stay on the thread that started them | No other thread can go on with a body that waits, so nothing in it changes its thread. | the group `concurrency/threads/one-thread` of the frontend |
+| `await` of something that is not a task | The type of the operand is checked before ownership. | case `concurrency/guards/storage-operands:operands-members-library-types-3` |
 | A constructor that calls a method before | The method can read each field. | `test/verify` of the compiler |
-| For `const x = true || input` | The input is what makes the value unknown. | the group `constants/comptime` of the frontend |
+| For `const x = true || input` | The input is what makes the value unknown. | the group `constants/requests/comptime` of the frontend |
 | If neither operand fits a declared operator | Both operands are wrong, and each can be corrected. | the group `classes/declared-operators` of the frontend |
 | After a refused declaration | What follows from a refused declaration is not a second mistake. | the group `syntax/recovery` of the frontend |
-| A refused expression gives one finding | The second finding only follows from the first. | the group `generics/wildcards` of the frontend |
+| A refused expression gives one finding | The second finding only follows from the first. | the group `generics/arguments/wildcards` of the frontend |
 | After `x += f(x)` | The type of a compound assignment is known without its value. | the group `numbers` of the frontend |
-| In the choice between candidates | The answer that is missing can decide whether the body returns. | the group `closures/contextual-calls` of the frontend |
+| In the choice between candidates | The answer that is missing can decide whether the body returns. | the group `closures/calls/contextual-calls` of the frontend |
 | Copying a number in an evaluation charges no bytes | The limit for bytes counts what is allocated. | `limits/evaluation-bytes` |
 | Calling a name that is no function | The name has to change. The type arguments follow from it. | case `syntax/names:call-of-name-3` of the frontend |
 | The message of an error | A text says what is wrong. The name of the fault is in the field `category` of the output. | the group `faults`; the translation of a case knows both |
 | A value of an open type that can be copied | It has no release, so nothing has to be finished. | not in the corpus |
-| A value that has to be finished and is overwritten with `null` | A value is lost once. A second finding at the end of the block names a place where nothing is left. | case `ownership/known-arms:local-that-has-a-value-on-one-path` of the frontend |
-| Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish-edges:generic-first-1` of the frontend |
-| A shift width or an index that only the evaluation gives | What is wrong in a function does not depend on what the compiler ran before it checked the function. | the groups `constants/later-values`, `constants/later-places`, `constants/later-failures` and `constants/captured-values` of the frontend |
-| If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/order:width-from-constant-2` of the frontend |
-| If an evaluation fails with an error that a cleanup method lets out | A cleanup method has one answer, whether a constant runs it or not. | the groups `constants/cleanup-in-constants` and `constants/later-failures` of the frontend |
-| A finding that depends on the type arguments is related to the application that names them | The application gives the values that the finding depends on. | the case `constants/later-instances:a-shift-one-call-further` of the frontend |
-| The operands of `&` | The expected type reaches every operand of the other arithmetic operators too. | the group `numbers/bit-operands` of the frontend |
-| A loan that is made from the payload | What is not there cannot be lent, so nothing can change under the loan. | the group `loans/absent-arms` of the frontend |
+| A value that has to be finished and is overwritten with `null` | A value is lost once. A second finding at the end of the block names a place where nothing is left. | case `ownership/control/known-arms:local-that-has-a-value-on-one-path` of the frontend |
+| Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish/edges:generic-first-1` of the frontend |
+| A shift width or an index that only the evaluation gives | What is wrong in a function does not depend on what the compiler ran before it checked the function. | the groups `constants/applications/results`, `constants/applications/places`, `constants/failure/later-failures` and `constants/values/captured-values` of the frontend |
+| If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/requests/order:width-from-constant-2` of the frontend |
+| If an evaluation fails with an error that a cleanup method lets out | A cleanup method has one answer, whether a constant runs it or not. | the groups `constants/failure/cleanup-in-constants` and `constants/failure/later-failures` of the frontend |
+| A finding that depends on the type arguments is related to the application that names them | The application gives the values that the finding depends on. | the case `constants/applications/deferred:a-shift-one-call-further` of the frontend |
+| The operands of `&` | The expected type reaches every operand of the other arithmetic operators too. | the group `numbers/integers/bit-operands` of the frontend |
+| A loan that is made from the payload | What is not there cannot be lent, so nothing can change under the loan. | the group `loans/choices/absent-arms` of the frontend |
 
 The last entry of the list says that any other difference is a defect.
 
