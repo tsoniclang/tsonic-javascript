@@ -18,6 +18,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/applications/console.test.mjs | supply the printing operation, build with the installed command and return the two streams and exit to the common program runner | |
 | test/applications/entry.test.mjs, test/runtime/numbers/numeric.test.mjs, test/runtime/faults.test.mjs, test/layout/loans/places.test.mjs, test/emit/slots/replace.test.mjs, test/layout/loans/borrows.test.mjs, test/runtime/sharing/sharing.test.mjs, with `applications/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
 | test/emit/releases/chains.test.mjs | releases of long chains, and of random values whose types can own each other | |
+| test/emit/values/construction.test.mjs | constructors, nested arrays, conversion of a record with a loan-holding class, unreachable operands and ignored sequence values | |
 | test/emit/values/constants.test.mjs | all shared choices of constants and their results after a call or a wait | |
 | test/printer/source-maps.test.mjs | the mappings, and the lines in the stack of an error | |
 | test/emit/control/cleanup.test.mjs, test/emit/operations/closure.test.mjs, test/emit/operations/closure-release.test.mjs, test/layout/loans/loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
@@ -72,7 +73,7 @@ Each test lives with its subject. The observations below describe the test entri
 | `test/emit/operations` | `test/emit/operations/callee.test.mjs`, `test/emit/operations/closure-release.test.mjs`, `test/emit/operations/closure.test.mjs`, `test/emit/operations/specialization.test.mjs` |
 | `test/emit/releases` | `test/emit/releases/chains.test.mjs`, `test/emit/releases/given-away.test.mjs`, `test/emit/releases/known-arms.test.mjs`, `test/emit/releases/nested-releases.test.mjs`, `test/emit/releases/order.test.mjs`, `test/emit/releases/release.test.mjs` |
 | `test/emit/slots` | `test/emit/slots/objects.test.mjs`, `test/emit/slots/replace.test.mjs`, `test/emit/slots/update.test.mjs` |
-| `test/emit/values` | `test/emit/values/constants.test.mjs`, `test/emit/values/number-bounds.test.mjs`, `test/emit/values/parts.test.mjs`, `test/emit/values/records-in-programs.test.mjs` |
+| `test/emit/values` | `test/emit/values/constants.test.mjs`, `test/emit/values/construction.test.mjs`, `test/emit/values/number-bounds.test.mjs`, `test/emit/values/parts.test.mjs`, `test/emit/values/records-in-programs.test.mjs` |
 | `test/evaluate` | `test/evaluate/bodies.mjs`, `test/evaluate/evaluate.test.mjs`, `test/evaluate/evaluation.mjs`, `test/evaluate/session.ts` |
 | `test/examples` | `test/examples/examples.test.mjs`, `test/examples/recorder.test.mjs` |
 | `test/examples/recorder` | `test/examples/recorder/events.mjs`, `test/examples/recorder/events.ts`, `test/examples/recorder/fixtures.ts`, `test/examples/recorder/main.ts`, `test/examples/recorder/matrix.ts`, `test/examples/recorder/product.ts`, `test/examples/recorder/samples.ts` |
