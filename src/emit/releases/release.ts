@@ -32,8 +32,7 @@ export class Chain {
     }
 
     add(this: mut<Chain>, tree: mut<Tree>, statement: Statement, throws: boolean): void {
-        this.statements.append(tree.addStatement(statement));
-        this.throwing.append(throws ? 1 : 0);
+        this.include(tree.addStatement(statement), throws);
     }
 
     include(this: mut<Chain>, statement: Id<Statement>, throws: boolean): void {

@@ -4,7 +4,7 @@ import type { OperationId } from "@core/operations/operation";
 import type { SlotId } from "@core/storage/slot";
 import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, ObjectShape, ListShape } from "../../layout/model/shape.js";
+import { ArrayShape, ListShape } from "../../layout/model/shape.js";
 import { type Expression, FieldValue } from "../../tree/expression.js";
 import { keywordEmpty } from "../../tree/literal.js";
 import { arrayOf, zeroArray } from "../values/array.js";
@@ -23,19 +23,13 @@ export function reusesValue(source: Source, operation: Build): boolean {
     return is<Widen>(operation) && widensByArm(source.layout, operation);
 }
 
-function objectShape(source: Source, type: TypeId): ObjectShape {
-    const shape = source.layout.shapes.at(type);
-    if (!is<ObjectShape>(shape)) throw new Error("Expected a class");
-    return shape;
-}
-
 function add(frame: mut<Frame>, fields: mut<IdList<FieldValue>>, name: string, value: ExpressionId): void {
     fields.append(frame.link.tree.fields.add(new FieldValue(name, value)));
 }
 
 // An object with all its fields. `filled` tells whether the current operation took their values, or they are still empty.
 function fieldsOf(frame: mut<Frame>, source: Source, type: TypeId, filled: boolean): ExpressionId {
-    const count = objectShape(source, type).fields.count;
+    const count = source.layout.shapes.object(type).fields.count;
     let fields = new IdList<FieldValue>();
     for (let position: uint32 = 0; position < count; position += 1) {
         const value = filled ? frame.next() : frame.link.tree.expressions.add(keywordEmpty);
@@ -56,8 +50,9 @@ function begin(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId,
 // The end of a literal. The writes left the values of its fields among the open expressions.
 export function finish(frame: mut<Frame>, source: Source, homes: Homes, object: SlotId): void {
     const type = source.slot(object).type;
-    let count = objectShape(source, type).fields.count;
-    for (let position: uint32 = 0; position < objectShape(source, type).fields.count; position += 1) {
+    const fields = source.layout.shapes.object(type).fields.count;
+    let count = fields;
+    for (let position: uint32 = 0; position < fields; position += 1) {
         if (fieldKeyed(source, type, position)) count += 1;
     }
     frame.take(count);

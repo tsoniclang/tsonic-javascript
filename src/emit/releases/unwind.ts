@@ -140,12 +140,11 @@ function hooked(link: mut<Link>, types: Closed, chain: mut<Chain>, type: TypeId,
 }
 
 // The hook, then the fields in the order of the cleanup.
-function releaseClass(link: mut<Link>, types: Closed, type: TypeId, value: ExpressionId, work: ExpressionId | null): IdList<Statement> {
+function releaseClass(link: mut<Link>, types: Closed, whole: Part, shape: ObjectShape, work: ExpressionId | null): IdList<Statement> {
+    const type = whole.type;
     const cleanup = cleanupOf(types.program, type);
-    const shape = types.layout.shapes.at(type);
-    if (!is<ObjectShape>(shape)) throw new Error("Expected a class");
     let parts = new Parts(types, type);
-    const object = hooked(link, types, parts.chain, type, value);
+    const object = hooked(link, types, parts.chain, type, whole.value);
     for (let position: uint32 = 0; position < cleanup.parts.count; position += 1) {
         const part = types.program.rows.parts.at(types.program.rows.pool.at(cleanup.parts, position));
         if (!is<FieldPart>(part) || !types.layout.releasing.has(part.type)) continue;
@@ -295,7 +294,7 @@ function releaseHidden(link: mut<Link>, types: Closed, type: TypeId, value: Expr
 // What releases one value. `work` is the list of the pending work in a step, and null in the release of a type without a group.
 function statementsOf(link: mut<Link>, types: Closed, type: TypeId, value: ExpressionId, work: ExpressionId | null): IdList<Statement> {
     const shape = types.layout.shapes.at(type);
-    if (is<ObjectShape>(shape)) return releaseClass(link, types, type, value, work);
+    if (is<ObjectShape>(shape)) return releaseClass(link, types, new Part(type, value), shape, work);
     if (is<UnionShape>(shape)) return releaseUnion(link, types, type, value, work);
     if (is<ArrayShape>(shape)) return releaseSequence(link, types, new Part(type, value), shape.element, work);
     if (is<ListShape>(shape)) return releaseSequence(link, types, new Part(type, value), shape.element, work);

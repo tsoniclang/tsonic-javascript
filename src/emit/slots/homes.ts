@@ -12,9 +12,9 @@ import { isResult, type Slot, type SlotId } from "@core/storage/slot";
 import { Borrow, Copy, Move, Write } from "@core/operations/transfer";
 import type { Verified } from "@core/bodies/verified";
 import { Inputs, partSlots, resultOf } from "@core/bodies/inputs";
-import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { replacedBy } from "../../layout/loans/place.js";
-import { storageDepth } from "../../layout/model/place.js";
+import { slotRoot, storageDepth, wholeSlot } from "../../layout/model/place.js";
 import type { Exits } from "@program/targets/exits";
 import type { Levels } from "./levels.js";
 import { same } from "../adapters/helper.js";
@@ -41,8 +41,7 @@ export class Home implements ImplicitlyCopyable {
 function assigned(source: Source, id: PlaceId): SlotId | null {
     const rows: borrow<BodyRows> = source.code.body.rows;
     const place = source.place(id);
-    const root = place.root;
-    if (!is<Id<Slot>>(root)) return null;
+    const root = slotRoot(place);
     const depth = storageDepth(rows, source.layout.shapes, place, source.slot(root).type);
     if (depth === 0) return root;
     const named = source.named(root);
@@ -74,8 +73,7 @@ function delayed(code: Verified, outline: Outline, literals: Literals): Uint32Ve
         }
         if (!is<Write>(operation)) continue;
         const place = rows.places.at(operation.place);
-        const root = place.root;
-        if (!is<Id<Slot>>(root)) continue;
+        const root = slotRoot(place);
         const next = outline.following(rows, id);
         const given = next === null ? null : finished(rows.operations.at(next).operation);
         if (place.steps.count !== 0 || given === null || !given.same(root)) result.replace(root.position, 1);
@@ -179,10 +177,9 @@ export class Homes {
     private declared(source: Source, id: OperationId): SlotId | null {
         const rows: borrow<BodyRows> = source.code.body.rows;
         const write = rows.operations.at(id).operation;
-        const place = is<Write>(write) ? rows.places.at(write.place) : null;
-        if (place === null || place.steps.count !== 0) return null;
-        const root = place.root;
-        if (!is<Id<Slot>>(root) || isResult(rows.slots.at(root))) return null;
+        if (!is<Write>(write)) throw new Error("Expected the write that takes the value");
+        const root = wholeSlot(rows.places.at(write.place));
+        if (root === null || isResult(rows.slots.at(root))) return null;
         return this.starts.at(root.position) !== 0 && this.writers.at(root.position) === id.position + 1 ? root : null;
     }
 
@@ -312,8 +309,8 @@ export class Homes {
             const id = rows.captures.at(rows.pool.at(build.captures, position)).source;
             this.place(source, levels, id, spot);
             const place = rows.places.at(id);
-            const root = place.root;
-            if (!is<Id<Slot>>(root) || !source.slot(root).content.owned() || source.boxed(root)) continue;
+            const root = slotRoot(place);
+            if (!source.slot(root).content.owned() || source.boxed(root)) continue;
             if (storageDepth(rows, source.layout.shapes, place, source.slot(root).type) !== 0) continue;
             const node = source.layout.loans.capture(source.program, source.layout.bodies, build.body, position);
             if (!source.layout.loans.replaced(node)) continue;
@@ -388,6 +385,5 @@ function leaving(source: Source, exits: Exits, levels: Levels, uses: mut<Uses>):
 // The object that an operation of a literal builds. `Begin` reads nothing.
 function builtObject(body: Body, operation: Operation): SlotId | null {
     if (!is<Write>(operation)) return finished(operation);
-    const root = body.rows.places.at(operation.place).root;
-    return is<Id<Slot>>(root) ? root : null;
+    return slotRoot(body.rows.places.at(operation.place));
 }

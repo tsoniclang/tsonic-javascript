@@ -20,6 +20,5 @@ export class Keys {
 }
 
 export function joinKeys(left: uint32, right: uint32): uint32 {
-    if (left === keyUnknown || left === right) return right;
-    return right === keyUnknown ? left : keyVaries;
+    return left === keyUnknown || left === right ? right : keyVaries;
 }

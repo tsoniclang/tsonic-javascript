@@ -288,6 +288,12 @@ export class Shapes {
         return shape;
     }
 
+    object(type: TypeId): ObjectShape {
+        const shape = this.at(type);
+        if (!is<ObjectShape>(shape)) throw new Error("Expected a class or record");
+        return shape;
+    }
+
     form(type: TypeId): Form { return rowAt(this.forms, type.position); }
 
     // Whether the union carries its payload in a field `value`.

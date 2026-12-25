@@ -6,7 +6,7 @@ import { CaptureSlot, type Slot, type SlotId } from "@core/storage/slot";
 import type { TypeId } from "@types/rows/type-rows";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
-import { stepAt, storageDepth } from "../../layout/model/place.js";
+import { slotRoot, stepAt, storageDepth } from "../../layout/model/place.js";
 import { releaseName, stepName } from "../../layout/model/view.js";
 import { runtimeUnwindClosure } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
@@ -48,15 +48,12 @@ function pinned(frame: mut<Frame>, value: ExpressionId): ExpressionId {
 }
 
 // Whether a closure can use the place as it is: a whole variable, or a place that the closure around it uses already.
-// `borrows` is true for a new loan of the place, and false for a loan that the place holds.
-export function lasting(source: Source, homes: Homes, id: PlaceId, borrows: boolean): boolean {
+export function lasting(source: Source, homes: Homes, id: PlaceId): boolean {
     const place = source.place(id);
-    const root = place.root;
-    if (!is<Id<Slot>>(root)) return false;
-    const depth = storageDepth(source.code.body.rows, source.layout.shapes, place, source.rootType(place));
+    const root = slotRoot(place);
+    const depth = storageDepth(source.code.body.rows, source.layout.shapes, place, source.slot(root).type);
     if (source.slot(root).content.owned()) return depth === 0;
     if (!is<CaptureSlot>(source.slot(root).role) || homes.written(root)) return false;
-    if (!borrows) return depth === 0;
     return depth === 1 && is<TargetStep>(stepAt(source.code.body.rows, place, 0));
 }
 
@@ -93,13 +90,13 @@ export type { Captured };
 // A variable beside the closure, or the one that the value is in already.
 function own(frame: mut<Frame>, inside: Source, homes: Homes, slot: SlotId, given: Stored): Stored {
     const name = inside.name(slot);
-    const key = given.key;
     if (homes.written(slot)) {
+        const key = given.key;
         const value = variable(frame, name, given.value);
         return new Stored(value, key === null ? null : variable(frame, keyName(name), key));
     }
-    const value = inside.slot(slot).content.owned() ? frame.keep(given.value, name) : pinned(frame, given.value);
-    return new Stored(value, key === null ? null : frame.keep(key, keyName(name)));
+    if (!inside.slot(slot).content.owned()) return given;
+    return new Stored(frame.keep(given.value, name), null);
 }
 
 // The captures of a closure in their order. `inside` is its body, and `homes` belongs to that body.
@@ -118,8 +115,7 @@ export function captured(frame: mut<Frame>, source: Source, inside: Source, home
             appendRow(result, new Captured(slot, new Stored(home, null), box, releases));
             continue;
         }
-        const ready = is<Id<Slot>>(from) && source.lent(from) && !homes.written(slot);
-        const stored = ready ? given : own(frame, inside, homes, slot, given);
+        const stored = own(frame, inside, homes, slot, given);
         appendRow(result, new Captured(slot, stored, null, releases));
     }
     return move(result);

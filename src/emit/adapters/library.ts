@@ -1,8 +1,8 @@
 import { IdList } from "@base/identity/list";
 import type { ExternalId } from "@core/storage/key";
 import type { TypeId } from "@types/rows/type-rows";
-import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
-import { ObjectShape, replaceable } from "../../layout/model/shape.js";
+import { Error, move, type mut, type owned, type uint32 } from "@platform/core";
+import { type ObjectShape, replaceable } from "../../layout/model/shape.js";
 import { accessMember, accessObject, type FieldLink, formBase, formMake, formNativeNew, formNew, formRead, formWrite, type FunctionLink } from "../../selection/library.js";
 import { Binding } from "../../tree/binding.js";
 import type { Block } from "../../tree/block.js";
@@ -124,15 +124,9 @@ function called(link: mut<Link>, types: Closed, row: FunctionLink, result: Passa
     return guarded(link, types, result, call);
 }
 
-function dataShape(types: Closed, type: TypeId): ObjectShape {
-    const shape = types.layout.shapes.at(type);
-    if (!is<ObjectShape>(shape)) throw new Error("Expected plain data");
-    return shape;
-}
-
 // The constructor of a class of plain data. An optional field begins empty.
 function made(link: mut<Link>, types: Closed, id: ExternalId): Routine {
-    const shape = dataShape(types, types.program.rows.externals.at(id).signature.result);
+    const shape = types.layout.shapes.object(types.program.rows.externals.at(id).signature.result);
     let parameters = new IdList<Binding>();
     let fields = new IdList<FieldValue>();
     for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
@@ -194,7 +188,7 @@ function whenPresent(link: mut<Link>, field: FieldLink, value: ExpressionId, tar
 
 // The function that makes an object for a library from plain data.
 export function writeObject(link: mut<Link>, types: Closed, type: TypeId): void {
-    const shape = dataShape(types, type);
+    const shape = types.layout.shapes.object(type);
     const row = link.links.functions.object(shape.external());
     const input = link.tree.bindings.add(new Binding("value"));
     const value = reference(link.tree, input);
@@ -225,7 +219,7 @@ export function writeObject(link: mut<Link>, types: Closed, type: TypeId): void 
 
 // function give(value) { return { path: value.path, content: viewOf(value.content.data, 0, value.content.count) }; }
 export function writeRecord(link: mut<Link>, types: Closed, type: TypeId, taking: boolean): void {
-    const shape = dataShape(types, type);
+    const shape = types.layout.shapes.object(type);
     const input = link.tree.bindings.add(new Binding("value"));
     const value = reference(link.tree, input);
     let fields = new IdList<FieldValue>();

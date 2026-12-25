@@ -8,6 +8,7 @@ import type { Operation, OperationRow } from "@core/operations/operation";
 import type { Place, PlaceId } from "@core/storage/place";
 import { type Slot, type SlotId, SlotUse, temporarySlot } from "@core/storage/slot";
 import { Borrow, Write } from "@core/operations/transfer";
+import { wholeSlot } from "../model/place.js";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 
 export function temporary(rows: BodyRows, id: SlotId): boolean {
@@ -82,9 +83,4 @@ function add(writes: mut<Uint32Vector>, slot: SlotId): void {
 function passOn(rows: BodyRows, id: PlaceId, taken: mut<Uint32Vector>): void {
     const root = rows.places.at(id).root;
     if (is<Id<Slot>>(root)) taken.replace(root.position, 1);
-}
-
-function wholeSlot(place: Place): SlotId | null {
-    const root = place.root;
-    return is<Id<Slot>>(root) && place.steps.count === 0 ? root : null;
 }

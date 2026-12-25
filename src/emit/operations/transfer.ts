@@ -1,11 +1,12 @@
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { OperationId } from "@core/operations/operation";
-import type { Slot, SlotId } from "@core/storage/slot";
+import type { Slot } from "@core/storage/slot";
 import { Borrow, Copy, Move, Pin, type Transfer, Unpin, Write } from "@core/operations/transfer";
 import { is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { Element, type Expression, Member, Reference } from "../../tree/expression.js";
 import { Finalized, Protect, type Statement } from "../../tree/statement.js";
+import { wholeSlot } from "../../layout/model/place.js";
 import { keepPlace, lasting } from "./closure.js";
 import type { ExpressionId } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
@@ -69,15 +70,8 @@ export function replace(frame: mut<Frame>, source: Source, homes: Homes, operati
     frame.statement(new Protect(body, new Finalized(end)));
 }
 
-// The slot that the write changes as a whole, or null.
-function wholeSlot(source: Source, operation: Write): SlotId | null {
-    const place = source.place(operation.place);
-    const root = place.root;
-    return is<Id<Slot>>(root) && place.steps.count === 0 ? root : null;
-}
-
 function store(frame: mut<Frame>, source: Source, homes: Homes, operation: Write, value: Stored): void {
-    const slot = wholeSlot(source, operation);
+    const slot = wholeSlot(source.place(operation.place));
     if (slot !== null) {
         give(frame, source, homes, slot, value);
         return;
@@ -97,7 +91,7 @@ function write(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId,
         if (key !== null) frame.push(key);
         return;
     }
-    const slot = wholeSlot(source, operation);
+    const slot = wholeSlot(source.place(operation.place));
     if (slot !== null) {
         const value = incoming(frame, source, operation.value, node);
         const from = operation.value;
@@ -142,18 +136,15 @@ export function transfer(frame: mut<Frame>, source: Source, homes: Homes, id: Op
         }
         const loan = lend(frame, source, operation);
         if (!homes.read(operation.result) && ownRead(frame, loan.value)) return;
-        if (source.lent(operation.result)) keepPlace(frame, operation.result, loan, lasting(source, homes, operation.place, true));
+        if (source.lent(operation.result)) keepPlace(frame, operation.result, loan, lasting(source, homes, operation.place));
         else give(frame, source, homes, operation.result, loan);
     } else if (is<Move>(operation)) {
         const value = held(frame, source, operation.place, operation.result);
-        if (source.lent(operation.result)) keepPlace(frame, operation.result, value, lasting(source, homes, operation.place, false));
+        // The variable can receive another loan after this move.
+        if (source.lent(operation.result)) keepPlace(frame, operation.result, value, false);
         else give(frame, source, homes, operation.result, value);
     } else {
         const old = held(frame, source, operation.place, operation.result);
-        if (source.lent(operation.result)) {
-            keepPlace(frame, operation.result, old, lasting(source, homes, operation.place, false));
-            return;
-        }
         if (!homes.read(operation.result) && ownRead(frame, old.value)) return;
         const slot = source.slot(operation.result);
         const own = slot.content.owned() && !source.code.facts.spare.at(id);

@@ -7,9 +7,21 @@ import type { Field } from "@core/storage/layout";
 import type { Program } from "@program/rows/program";
 import { Id } from "@base/identity/id";
 import { Error, is, type uint32 } from "@platform/core";
-import { ObjectShape, type Shapes, SliceShape } from "./shape.js";
+import { type Shapes, SliceShape } from "./shape.js";
 
 export function stepAt(rows: BodyRows, place: Place, position: uint32): Step { return rows.steps.at(rows.pool.at(place.steps, position)); }
+
+// A module constant is a possible root only for a read or a loan for reading.
+export function slotRoot(place: Place): Id<Slot> {
+    const root = place.root;
+    if (!is<Id<Slot>>(root)) throw new Error("Expected a place rooted at a slot");
+    return root;
+}
+
+// The destination of a write to a whole slot.
+export function wholeSlot(place: Place): Id<Slot> | null {
+    return place.steps.count === 0 ? slotRoot(place) : null;
+}
 
 export function rootType(program: Program, rows: BodyRows, place: Place): TypeId {
     const root = place.root;
@@ -49,7 +61,5 @@ export function takenType(program: Program, rows: BodyRows, value: Taken): TypeI
 }
 
 export function fieldAt(program: Program, shapes: Shapes, type: TypeId, position: uint32): Id<Field> {
-    const shape = shapes.at(type);
-    if (!is<ObjectShape>(shape)) throw new Error("Expected a class");
-    return program.rows.pool.at(shape.fields, position);
+    return program.rows.pool.at(shapes.object(type).fields, position);
 }

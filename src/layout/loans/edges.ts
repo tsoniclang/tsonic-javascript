@@ -13,7 +13,7 @@ import type { LentPlace } from "@program/loans/table";
 import type { Program } from "@program/rows/program";
 import { joinKeys, Keys, keyVaries } from "./key.js";
 import { type PlaceLoans, temporary } from "./place.js";
-import { fieldAt, rootType, stepAt, storageDepth, typeAfter } from "../model/place.js";
+import { fieldAt, slotRoot, stepAt, storageDepth, typeAfter } from "../model/place.js";
 import { replaceable, type Shapes } from "../model/shape.js";
 
 // What a node is in JavaScript.
@@ -74,12 +74,9 @@ class Lent {
 function lentPlace(program: Program, shapes: Shapes, bodies: BodyList, keys: mut<Keys>, lent: LentPlace): Lent {
     const rows: borrow<BodyRows> = bodies.code(program, lent.body).body.rows;
     const place = rows.places.at(lent.place);
-    const root = rootType(program, rows, place);
+    const root = rows.slots.at(slotRoot(place)).type;
     const depth = storageDepth(rows, shapes, place, root);
-    if (depth === 0) {
-        if (!is<Id<Slot>>(place.root)) throw new Error("A constant cannot be changed");
-        return new Lent(false, true, keys.constant("0"));
-    }
+    if (depth === 0) return new Lent(false, true, keys.constant("0"));
     const last = stepAt(rows, place, depth - 1);
     if (is<TargetStep>(last)) return new Lent(true, false, 0);
     if (is<ElementStep>(last)) return new Lent(false, false, keyVaries);

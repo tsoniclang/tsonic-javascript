@@ -11,19 +11,12 @@ import { Write } from "@core/operations/transfer";
 import type { Verified } from "@core/bodies/verified";
 import { Inputs } from "@core/bodies/inputs";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
-import type { Layout } from "../../layout/layout.js";
 import { written } from "@program/rows/order";
-import { ObjectShape } from "../../layout/model/shape.js";
+import { slotRoot } from "../../layout/model/place.js";
 import type { Exits } from "@program/targets/exits";
 import type { Levels } from "./levels.js";
 import type { Outline } from "@program/rows/outline";
 import type { Source } from "../frame/source.js";
-
-// The number of fields of a class.
-function width(layout: Layout, begin: Begin): uint32 {
-    const shape = layout.shapes.at(begin.type);
-    return is<ObjectShape>(shape) ? shape.fields.count : 0;
-}
 
 // The object whose construction ends with the operation, or null. A return ends the one of a constructor. In another
 // function it gives the result, which nothing builds.
@@ -65,7 +58,7 @@ export class Literals {
             const id = order.at(position);
             const operation = code.body.rows.operations.at(id).operation;
             if (is<Begin>(operation)) {
-                this.begin(id, operation, width(source.layout, operation));
+                this.begin(id, operation, source.layout.shapes.object(operation.type).fields.count);
                 continue;
             }
             const kept = this.continued(code, id);
@@ -118,8 +111,8 @@ export class Literals {
     // The object if this is the write of its next field.
     private written(this: mut<Literals>, code: Verified, id: OperationId, operation: Write): SlotId | null {
         const place = code.body.rows.places.at(operation.place);
-        const root = place.root;
-        if (!is<Id<Slot>>(root) || place.steps.count !== 1 || code.facts.operations.at(id).previous !== null) return null;
+        const root = slotRoot(place);
+        if (place.steps.count !== 1 || code.facts.operations.at(id).previous !== null) return null;
         const step = code.body.rows.steps.at(code.body.rows.pool.at(place.steps, 0));
         const next = this.done.at(root.position);
         if (!is<FieldStep>(step) || step.position !== next || this.last.at(root.position) === 0) return null;
@@ -171,8 +164,7 @@ class Needs {
     }
 
     private place(this: mut<Needs>, source: Source, list: uint32, place: PlaceId): void {
-        const root = source.place(place).root;
-        if (!is<Id<Slot>>(root)) return;
+        const root = slotRoot(source.place(place));
         const next = this.heads.at(root.position);
         this.lists.append(list);
         this.rest.append(next);

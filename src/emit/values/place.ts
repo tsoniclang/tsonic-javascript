@@ -6,8 +6,8 @@ import type { Slot, SlotId } from "@core/storage/slot";
 import type { Field } from "@core/storage/layout";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../../layout/loans/addresses.js";
-import { fieldAt, stepAt, storageDepth, typeAfter } from "../../layout/model/place.js";
-import { ListShape, MapShape, ObjectShape, replaceable, SliceShape } from "../../layout/model/shape.js";
+import { fieldAt, slotRoot, stepAt, storageDepth, typeAfter } from "../../layout/model/place.js";
+import { ListShape, MapShape, replaceable, SliceShape } from "../../layout/model/shape.js";
 import { concat, decimal } from "../../platform/format.js";
 import { Element, Reference } from "../../tree/expression.js";
 import { operatorAdd } from "../../tree/operator.js";
@@ -86,8 +86,7 @@ export function keyField(source: Source, type: TypeId, position: uint32): string
 }
 
 function written(source: Source, type: TypeId, name: string): boolean {
-    const shape = source.layout.shapes.at(type);
-    if (!is<ObjectShape>(shape)) throw new Error("Expected an object with fields");
+    const shape = source.layout.shapes.object(type);
     for (let position: uint32 = 0; position < shape.fields.count; position += 1) {
         if (fieldRow(source, type, position).name === name) return true;
     }
@@ -259,9 +258,8 @@ export function incoming(frame: mut<Frame>, source: Source, value: Taken, node: 
 // The node of a storage that can hold a loan for change.
 export function storageNode(source: Source, id: PlaceId): uint32 | null {
     const place = source.place(id);
-    const root = place.root;
     const count = place.steps.count;
-    if (count === 0) return is<Id<Slot>>(root) ? source.node(root) : null;
+    if (count === 0) return source.node(slotRoot(place));
     const step = stepAt(source.code.body.rows, place, count - 1);
     return is<FieldStep>(step) ? fieldNode(source, typeBefore(source, place, count - 1), step.position) : null;
 }
@@ -309,11 +307,7 @@ export function placeValue(frame: mut<Frame>, source: Source, id: PlaceId): Expr
 export function placeAddress(frame: mut<Frame>, source: Source, id: PlaceId): Address {
     const place = source.place(id);
     const depth = storageDepth(source.code.body.rows, source.layout.shapes, place, source.rootType(place));
-    if (depth === 0) {
-        const root = place.root;
-        if (!is<Id<Slot>>(root)) throw new Error("A constant cannot be changed");
-        return new Address(frame.storage.box(root), null, "0");
-    }
+    if (depth === 0) return new Address(frame.storage.box(slotRoot(place)), null, "0");
     const reached = walk(frame, source, place, depth - 1);
     const step = stepAt(source.code.body.rows, place, depth - 1);
     if (is<TargetStep>(step)) {
