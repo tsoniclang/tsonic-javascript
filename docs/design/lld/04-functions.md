@@ -50,7 +50,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Test` | a comparison with `null`, a `typeof`, or a comparison of the tag | union | [2.4](02-values.md#4-absence-and-unions) |
 | `Begin`, `Complete` | one object literal, or an object whose fields are assigned | build, literal | [2.3](02-values.md#3-classes-and-records) |
 | `ArrayBuild`, `ArrayFill` | `[a, b]`, `new Array(n).fill(0)`, `new Uint8Array(n)` | array | [2.5](02-values.md#5-fixed-arrays) |
-| `Unpack`, `UnpackList`, `Split` | the parts into the variables of their slots | parts, slice | 10 |
+| `Unpack`, `UnpackList`, `Split` | read the source slot and put the parts into the variables of their slots | parts, slice | 10 |
 | `ClosureBuild` | an arrow, with a property `release` if it owns something | closure | 6 |
 | `InterfaceBuild` | `new Circle_view(circle)` | view | 7 |
 | `Widen` | nothing if the form is the same, else the value with a tag or without it | union | [2.4](02-values.md#4-absence-and-unions) |
