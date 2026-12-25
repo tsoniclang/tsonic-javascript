@@ -15,8 +15,8 @@ Each test lives with its subject. The observations below describe the test entri
 | test/emit/body.test.mjs, test/runtime/numbers/number.test.mjs, test/layout/layout.test.mjs, test/emit/operations/callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls | |
 | test/emit/control/scope.test.mjs, test/emit/releases/release.test.mjs, test/emit/releases/order.test.mjs | random bodies: what each way out releases, and in which order | |
 | test/emit/slots/update.test.mjs, test/layout/loans/keys.test.mjs, test/layout/copies.test.mjs, test/emit/frame/inputs.test.mjs, test/emit/values/constants.test.mjs, test/emit/slots/objects.test.mjs | assignment in place, keys of addresses, copies, also those that an input gets, constants, literals of objects | |
-| test/programs/applications.test.mjs | supply the printing operation, build with the installed command and return the two streams and exit to the common program runner | |
-| test/programs/programs.test.mjs, test/runtime/numbers/numeric.test.mjs, test/runtime/faults.test.mjs, test/layout/loans/places.test.mjs, test/emit/slots/replace.test.mjs, test/layout/loans/borrows.test.mjs, test/runtime/sharing/sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
+| test/applications/console.test.mjs | supply the printing operation, build with the installed command and return the two streams and exit to the common program runner | |
+| test/applications/entry.test.mjs, test/runtime/numbers/numeric.test.mjs, test/runtime/faults.test.mjs, test/layout/loans/places.test.mjs, test/emit/slots/replace.test.mjs, test/layout/loans/borrows.test.mjs, test/runtime/sharing/sharing.test.mjs, with `applications/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
 | test/emit/releases/chains.test.mjs | releases of long chains, and of random values whose types can own each other | |
 | test/emit/values/constants.test.mjs | all shared choices of constants and their results after a call or a wait | |
 | test/printer/source-maps.test.mjs | the mappings, and the lines in the stack of an error | |
@@ -35,7 +35,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/emit/control/conditions.test.mjs | programs of the frontend that rely on a condition with several parts: with each member of the union, everything that is made ends once. STEP=1 takes all conditions with up to three tests. The same for a write behind a condition, with a change in between | |
 | test/emit/releases/known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions | |
 | test/emit/values/number-bounds.test.mjs | functions with a bound such as `int32 \| float64`: every operation with every pair of numeric types, and generated bodies, against the same body with the type written into it. EVERY=1 takes all pairs, COUNT and FROM choose the generated bodies | |
-| test/examples/examples.test.mjs, test/examples/f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program | |
+| test/examples/examples.test.mjs, test/examples/recorder.test.mjs, with `examples/recorder/` | the programs of `examples`, and one larger program | |
 | test/cost/cost.test.mjs, with `cost/` | size and speed | |
 | test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
 | test/command/command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
@@ -74,8 +74,8 @@ Each test lives with its subject. The observations below describe the test entri
 | `test/emit/slots` | `test/emit/slots/objects.test.mjs`, `test/emit/slots/replace.test.mjs`, `test/emit/slots/update.test.mjs` |
 | `test/emit/values` | `test/emit/values/constants.test.mjs`, `test/emit/values/number-bounds.test.mjs`, `test/emit/values/parts.test.mjs`, `test/emit/values/records-in-programs.test.mjs` |
 | `test/evaluate` | `test/evaluate/bodies.mjs`, `test/evaluate/evaluate.test.mjs`, `test/evaluate/evaluation.mjs`, `test/evaluate/session.ts` |
-| `test/examples` | `test/examples/examples.test.mjs`, `test/examples/f03.test.mjs` |
-| `test/f03` | `test/f03/events.mjs`, `test/f03/events.ts`, `test/f03/fixtures.ts`, `test/f03/main.ts`, `test/f03/matrix.ts`, `test/f03/product.ts`, `test/f03/samples.ts` |
+| `test/examples` | `test/examples/examples.test.mjs`, `test/examples/recorder.test.mjs` |
+| `test/examples/recorder` | `test/examples/recorder/events.mjs`, `test/examples/recorder/events.ts`, `test/examples/recorder/fixtures.ts`, `test/examples/recorder/main.ts`, `test/examples/recorder/matrix.ts`, `test/examples/recorder/product.ts`, `test/examples/recorder/samples.ts` |
 | `test/layout` | `test/layout/copies.test.mjs`, `test/layout/layout.test.mjs` |
 | `test/layout/loans` | `test/layout/loans/borrows.test.mjs`, `test/layout/loans/keys.test.mjs`, `test/layout/loans/loans.test.mjs`, `test/layout/loans/places.test.mjs` |
 | `test/layout/model` | `test/layout/model/records.test.mjs`, `test/layout/model/unions.test.mjs`, `test/layout/model/views.test.mjs` |
@@ -88,7 +88,7 @@ Each test lives with its subject. The observations below describe the test entri
 | `test/output` | `test/output/client.ts`, `test/output/generate.mjs`, `test/output/lower.mjs`, `test/output/shape.mjs`, `test/output/validate.mjs` |
 | `test/printer` | `test/printer/output.test.mjs`, `test/printer/source-maps.test.mjs` |
 | `test/program` | `test/program/body.ts`, `test/program/build.mjs`, `test/program/build.ts`, `test/program/client.ts`, `test/program/closures.mjs`, `test/program/links.ts`, `test/program/modules.mjs`, `test/program/numbers.ts`, `test/program/output.ts`, `test/program/run.mjs`, `test/program/writer.mjs` |
-| `test/programs` | `test/programs/applications.test.mjs`, `test/programs/programs.test.mjs`, `test/programs/source.ts`, `test/programs/sources.mjs` |
+| `test/applications` | `test/applications/console.test.mjs`, `test/applications/entry.test.mjs`, `test/applications/source.ts`, `test/applications/sources.mjs` |
 | `test/project` | `test/project/build.mjs`, `test/project/client.ts`, `test/project/project.test.mjs`, `test/project/start.test.mjs` |
 | `test/replay` | `test/replay/README.md`, `test/replay/cases.mjs`, `test/replay/command.mjs`, `test/replay/difference.mjs`, `test/replay/intended.mjs`, `test/replay/outcome.mjs`, `test/replay/replay.test.mjs`, `test/replay/run.mjs`, `test/replay/spelling.mjs`, `test/replay/translate.mjs` |
 | `test/replay/corpus/borrows` | `test/replay/corpus/borrows/effectful-callback-selection-precedes-arguments.json`, `test/replay/corpus/borrows/example-selector-writes-through-a-callable.json`, `test/replay/corpus/borrows/handler-sees-the-written-payload-before-the.json`, `test/replay/corpus/borrows/mutable-result-selects-actual-caller-storage.json`, `test/replay/corpus/borrows/named-callback-and-a-contextual-arrow-forward.json`, `test/replay/corpus/borrows/readers-borrow-caller-storage-and-moved.json`, `test/replay/corpus/borrows/receiver-and-array-payloads-retain-the-update.json`, `test/replay/corpus/borrows/replacement-through-a-returned-location-is.json`, `test/replay/corpus/borrows/short-circuit-coalescing-and-assignment-execute.json`, `test/replay/corpus/borrows/two-distant-constant-indices-are-separate.json` |
@@ -157,7 +157,7 @@ The tests of whole programs use the same sources for observations of the emitted
 | `test/selection/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
 | `test/emit/control/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
 
-The application tests call `test/programs/run.mjs` of the frontend. The files in `test/programs/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/control/program-exits`, `arrays/paths-in-programs`, `constants/requests/program-initializers` and `generics/instances/program-bodies`.
+The application tests call `test/applications/run.mjs` of the frontend. The files in `test/applications/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/control/program-exits`, `arrays/paths-in-programs`, `constants/requests/program-initializers` and `generics/instances/program-bodies`.
 
 The corpus and generated tests of [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands) own the programs, the inputs and the expected results. Run the sets for bodies, conditions, values given away, known arms, pairs, numeric bounds and unions through the same adapter as the corpus. The files in the target select the sample and report counts. In a program with a native boundary, `record` appends to a list private to the emitted module. Both `drain` and `notes` leave a fresh empty list, returning the sum or the previous list. A check of the JavaScript shape, the task or sequence protocol, use of a worker or the emitted source can share a program with a language test.
 
@@ -288,7 +288,7 @@ Three groups are written for the comparison, because no test had such a program:
 | --- | --- |
 | `--app FILE` or `--library FILE --export NAME`, `--worker`, and every source in the arguments | `tsonic.json` with `main` or `exports`, `worker` and the folder itself as `source`; the arguments are `build` |
 | `main.ts@30`, the place of a finding of the backend | the line and the column |
-| `--contracts FILE`: rows with the offset of each function | `<name>.rules.json` beside the module, with the same facts under the names of the functions. The facts are translated as in the comparison of projects in the frontend (`test/projects/providers.mjs`). |
+| `--contracts FILE`: rows with the offset of each function | `<name>.rules.json` beside the module, with the same facts under the names of the functions. The facts are translated as in the comparison of projects in the frontend (`test/comparisons/providers.mjs`). |
 | `--providers FILE`: rows with a specifier and a symbol | the native file `<name>.mjs` beside the module. If the provider has another name, the native file exports its functions again, because the scripts of the case import the provider. If there are no providers for a module, it has no native file. |
 | rows of `bindings` in the recorded manifest | the row that this command writes for the same function |
 | `import { Shared } from "tsonic/resources"`, and the same for `tsonic/core` and `tsonic/collections` | nothing: the language knows these names. The import is replaced by blanks, so the positions in the messages stay. |
