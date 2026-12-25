@@ -491,6 +491,6 @@ test("a package's listed number and truth inputs are checked before the call", (
     exercise(output, "assert.deepEqual([api.first(), api.second()], [1, 2]);");
     for (const inputs of ["3, true", "1, false", "n, true", "2, flag"]) {
         const source = using + `export function value(n: float64, flag: boolean): float64 { return pick(${inputs}); }`;
-        built({ limited }, source, null, { reject: /EXTERNAL03/ });
+        built({ limited }, source, ["value"], { reject: /EXTERNAL03/ });
     }
 });
