@@ -135,7 +135,7 @@ An arrow is emitted where it is built and uses the variables around it. There is
 
 `emit/body` writes the body of the closure with a frame of its own in the same module. `emit/operations/closure` puts the expression for each capture into the storage of that frame.
 
-**A loan.** Only `Borrow` makes the temporary for a captured loan. A copy or move for a capture gives an owned value without a key. A constant with the value of the place would be wrong, because the closure can assign the place. So this temporary gets no variable. The operation that makes the loan writes only the constants that the place needs, and the storage of the temporary is the place.
+**A loan.** The compiler makes a temporary with `Borrow` for a captured place. A core body can also move a loan from a variable into the temporary. In that case the closure keeps the base and key of the loan at the move, even if the variable later holds another loan. A capture by value owns its copy or moved value and has no key. A constant with the value of the place would be wrong, because the closure can assign the place. So this temporary gets no variable. The operation that makes the loan writes only the constants that the place needs, and the storage of the temporary is the place.
 
     const $1 = position;
     const clear = () => { row[$1] = 0; };
