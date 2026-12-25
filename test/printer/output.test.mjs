@@ -89,6 +89,14 @@ test("names stay as written unless they collide", () => {
         + "    const $2 = value_2;\n    return $2;\n}\n");
 });
 
+test("only typed arrays used by the emitter reserve their names", () => {
+    for (const spelling of ["Float32Array", "Float64Array", "Int32Array", "BigUint64Array"]) {
+        const text = print(api, [{ kind: "constant", binding: name(spelling), value: integer(1) }]);
+        const emitted = spelling.startsWith("Float") ? spelling : spelling + "_1";
+        assert.equal(text, `const ${emitted} = 1;\n`);
+    }
+});
+
 test("a name is free again after its block", () => {
     const block = value => ({ kind: "group", label: null, body: [{ kind: "constant", binding: name("item"), value: integer(value) }] });
     const text = print(api, [{ ...routine("function", [], [block(1), block(2)]), binding: name("run") }]);

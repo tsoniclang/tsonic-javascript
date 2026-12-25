@@ -1,16 +1,17 @@
 import { IdList } from "@base/identity/list";
 import type { OperationId } from "@core/operations/operation";
 import type { TypeId } from "@types/rows/type-rows";
+import { domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8 } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
-import { formBoolean, NumberShape, ResourceShape } from "../../layout/model/shape.js";
+import { formBoolean, NumberShape, PlainShape, ResourceShape, type Shape } from "../../layout/model/shape.js";
 import { wayAcross, wayLocal } from "../../layout/counts.js";
 import { type RuntimeFunction, runtimeCreateAtomic, runtimeCreateMutex, runtimeCreateMutexAcross, runtimeKeepLocal, runtimeLock, runtimeLockAcross,
     runtimeUnlock, runtimeUnlockAcross } from "../../runtime/catalog.js";
 import { Assign, type Expression, FieldValue } from "../../tree/expression.js";
-import { intrinsicAtomicsLoad, intrinsicAtomicsStore, intrinsicUint8Array } from "../../tree/intrinsic.js";
+import { type Intrinsic, intrinsicAtomicsLoad, intrinsicAtomicsStore, intrinsicBigInt64Array, intrinsicBigUint64Array, intrinsicInt16Array,
+    intrinsicInt32Array, intrinsicInt8Array, intrinsicUint16Array, intrinsicUint32Array, intrinsicUint8Array } from "../../tree/intrinsic.js";
 import { operatorNotEqual } from "../../tree/operator.js";
-import { packed } from "./array.js";
 import { binary, type ExpressionId, integer, invoke, member, object, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
@@ -29,6 +30,23 @@ function invoke1(link: mut<Link>, needed: RuntimeFunction, input: ExpressionId):
     return link.invoke(needed, inputs);
 }
 
+// A checked atomic holds an integer or a boolean. Another width could truncate a store.
+function atomicArray(shape: Shape): Intrinsic {
+    if (is<PlainShape>(shape) && shape.form.same(formBoolean)) return intrinsicUint8Array;
+    if (is<NumberShape>(shape)) {
+        const domain = shape.domain;
+        if (domain.same(domainInt8)) return intrinsicInt8Array;
+        if (domain.same(domainInt16)) return intrinsicInt16Array;
+        if (domain.same(domainInt32)) return intrinsicInt32Array;
+        if (domain.same(domainInt64)) return intrinsicBigInt64Array;
+        if (domain.same(domainUInt8)) return intrinsicUint8Array;
+        if (domain.same(domainUInt16)) return intrinsicUint16Array;
+        if (domain.same(domainUInt32)) return intrinsicUint32Array;
+        if (domain.same(domainUInt64)) return intrinsicBigUint64Array;
+    }
+    throw new Error("Expected an integer or boolean atomic payload");
+}
+
 // { value }, or createAtomic(Int32Array, value) with a byte for a boolean.
 export function createAtomic(link: mut<Link>, layout: Layout, type: TypeId, value: ExpressionId): ExpressionId {
     if (!layout.threads.at(type).same(wayAcross)) {
@@ -38,7 +56,7 @@ export function createAtomic(link: mut<Link>, layout: Layout, type: TypeId, valu
     }
     const shape = layout.shapes.at(payloadOf(layout, type));
     let inputs = new IdList<Expression>();
-    inputs.append(link.tree.expressions.add(is<NumberShape>(shape) ? packed(shape.domain) : intrinsicUint8Array));
+    inputs.append(link.tree.expressions.add(atomicArray(shape)));
     inputs.append(value);
     return link.invoke(runtimeCreateAtomic, inputs);
 }

@@ -4,6 +4,32 @@ import { test } from "node:test";
 import { moduleOf } from "../../support/foreign.mjs";
 import { compile, execute, exercise, write } from "../../support/project.mjs";
 
+test("a shared atomic has the specified array and preserves both ends of its domain", () => {
+    const domains = [
+        ["boolean", "Uint8Array", false, true],
+        ["int8", "Int8Array", -128, 127], ["uint8", "Uint8Array", 0, 255],
+        ["int16", "Int16Array", -32768, 32767], ["uint16", "Uint16Array", 0, 65535],
+        ["int32", "Int32Array", -2147483648, 2147483647], ["uint32", "Uint32Array", 0, 4294967295],
+        ["int64", "BigInt64Array", "-9223372036854775808n", "9223372036854775807n"],
+        ["uint64", "BigUint64Array", "0n", "18446744073709551615n"],
+    ];
+    const names = domains.flatMap(([type]) => ["make_" + type, "get_" + type, "set_" + type]);
+    const source = domains.map(([type]) => `
+        export function make_${type}(n: ${type}): Atomic<${type}> { return new Atomic<${type}>(n); }
+        export function get_${type}(a: Atomic<${type}>): ${type} { return a.load(); }
+        export function set_${type}(a: Atomic<${type}>, n: ${type}): void { a.store(n); }
+    `).join("");
+    exercise(compile({ "main.ts": source }, { names, worker: true }), domains.map(([type, array, first, last]) => `{
+        const cell = api.make_${type}(${first});
+        assert.ok(cell instanceof ${array});
+        assert.ok(cell.buffer instanceof SharedArrayBuffer);
+        assert.equal(api.get_${type}(cell), ${first});
+        api.set_${type}(cell, ${last});
+        assert.equal(api.get_${type}(cell), ${last});
+        assert.equal(Atomics.load(cell, 0), ${type === "boolean" ? 1 : last});
+    }`).join(""));
+});
+
 const locks = `
     export function create(n: int32): Mutex<int32> { return new Mutex<int32>(n); }
     export function flag(): Atomic<int32> { return new Atomic<int32>(0); }

@@ -1,32 +1,15 @@
 import { IdList } from "@base/identity/list";
-import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
-    type NumericDomain } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
 import { ArrayShape, formBoolean, formNull, ListShape, NumberShape, PlainShape, type Shape, type Shapes, UnionShape, wide } from "../../layout/model/shape.js";
 import { runtimeMakeBytes } from "../../runtime/catalog.js";
 import type { Binding } from "../../tree/binding.js";
 import { Arrow, type Expression } from "../../tree/expression.js";
-import { type Intrinsic, intrinsicArray, intrinsicBigInt64Array, intrinsicBigUint64Array, intrinsicFloat32Array, intrinsicFloat64Array,
-    intrinsicInt16Array, intrinsicInt32Array, intrinsicInt8Array, intrinsicUint16Array, intrinsicUint32Array,
-    intrinsicUint8Array } from "../../tree/intrinsic.js";
+import { intrinsicArray, intrinsicUint8Array } from "../../tree/intrinsic.js";
 import { TruthLiteral, WideLiteral } from "../../tree/literal.js";
 import { Routine } from "../../tree/routine.js";
 import type { Tree } from "../../tree/tree.js";
 import { create1, type ExpressionId, integer, invoke1, list, member, nothing, returning } from "../frame/expression.js";
 import type { Link } from "../frame/link.js";
-
-// The typed array of a number type, for the shared memory of an `Atomic`.
-export function packed(domain: NumericDomain): Intrinsic {
-    if (domain.same(domainInt8)) return intrinsicInt8Array;
-    if (domain.same(domainInt16)) return intrinsicInt16Array;
-    if (domain.same(domainInt32)) return intrinsicInt32Array;
-    if (domain.same(domainInt64)) return intrinsicBigInt64Array;
-    if (domain.same(domainUInt8)) return intrinsicUint8Array;
-    if (domain.same(domainUInt16)) return intrinsicUint16Array;
-    if (domain.same(domainUInt32)) return intrinsicUint32Array;
-    if (domain.same(domainUInt64)) return intrinsicBigUint64Array;
-    return domain.same(domainFloat32) ? intrinsicFloat32Array : intrinsicFloat64Array;
-}
 
 // An array or a list with these elements.
 export function arrayOf(link: mut<Link>, shape: ArrayShape | ListShape, items: IdList<Expression>): ExpressionId {

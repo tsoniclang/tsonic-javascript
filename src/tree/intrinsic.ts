@@ -28,8 +28,6 @@ export const intrinsicInt16Array = new Intrinsic("Int16Array", null);
 export const intrinsicUint16Array = new Intrinsic("Uint16Array", null);
 export const intrinsicInt32Array = new Intrinsic("Int32Array", null);
 export const intrinsicUint32Array = new Intrinsic("Uint32Array", null);
-export const intrinsicFloat32Array = new Intrinsic("Float32Array", null);
-export const intrinsicFloat64Array = new Intrinsic("Float64Array", null);
 export const intrinsicBigInt64Array = new Intrinsic("BigInt64Array", null);
 export const intrinsicBigUint64Array = new Intrinsic("BigUint64Array", null);
 export const intrinsicAtomicsLoad = new Intrinsic("Atomics", "load");
@@ -42,7 +40,7 @@ export const intrinsicError = new Intrinsic("Error", null);
 export function intrinsicRoot(name: string): boolean {
     return name === "Math" || name === "Number" || name === "BigInt" || name === "Array" || name === "Int8Array"
         || name === "Uint8Array" || name === "Int16Array" || name === "Uint16Array" || name === "Int32Array"
-        || name === "Uint32Array" || name === "Float32Array" || name === "Float64Array" || name === "BigInt64Array"
+        || name === "Uint32Array" || name === "BigInt64Array"
         || name === "BigUint64Array" || name === "Atomics"
         || name === "Error" || name === "Map" || name === "Set";
 }
