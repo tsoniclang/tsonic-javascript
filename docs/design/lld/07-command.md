@@ -46,6 +46,8 @@ For a fixed field of a data class the reader reports the form of the value as `t
 
 `manifest.json` lists what a caller has to know: the exported functions with their modules and the conventions of their inputs, and the functions of libraries and native files that the output uses. `project/manifest` has the data ([part 1](01-output.md#9-files-of-a-build)), and `command/manifest` writes the text.
 
+Every text in the manifest follows JSON string rules. Prefix quotes and backslashes with a backslash. Write each control code from 0 through 31 as `\u00` and two hexadecimal digits. A single table of the sixteen digits serves all escapes. Preserve all other characters, including those outside the basic multilingual plane.
+
 ## 6. How the command is built
 
 The program consists of the frontend, `src`, `command` of `tsonic` and `command` of this repository. `commandSources` in `scripts/command-package.mjs` has this list. A name `@folder/name` is a path there. It is one library with these exports: `main` of `command/main.ts`, and the functions of `index.ts` of the frontend and of `src/index.ts`. So the command and the programming interface are the same modules, and the frontend is in the package once.
