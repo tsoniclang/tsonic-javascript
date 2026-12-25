@@ -46,6 +46,7 @@ export function mode(name) {
 }
 export function stop() { throw new Error("stop"); }
 export function same(value) { return value; }
+export function first(value, other) { return value; }
 
 export function invoke(call) {
     try { return call(); }
