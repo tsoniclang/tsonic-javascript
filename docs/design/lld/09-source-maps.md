@@ -75,7 +75,7 @@ These ranges combine historical measurements across several Node releases, inclu
 
 ## 6. Tests
 
-`test/source-maps.test.mjs`:
+`test/printer/source-maps.test.mjs`:
 
 1. The segments of random trees are read again by an independent reader of the format and by the one of Node. Each call and each `throw` has the mark that it was given, also in a statement over several lines, and what has no mark has no source, also as the last thing of a module.
 2. An error of a check, one of a native file, and one that passes three functions and a closure show the lines of the source, on every supported Node line.

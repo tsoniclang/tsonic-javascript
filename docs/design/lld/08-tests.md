@@ -4,80 +4,128 @@ Which tests exist, what each proves, and how the output is compared with that of
 
 ## 1. Files
 
-The complete list of the files in `test` and `test/support`. `test/structure.test.mjs` compares the names with the disk. The other folders belong to the test with their name.
+Each test lives with its subject. The observations below describe the test entries. The inventory includes every file, including inputs for the command, replay records, private client files and package fixtures. A replay name is the path under `test/replay/corpus` without its JSON suffix. The reader traverses every subject below it.
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| structure.test.mjs | folders, imports, sizes, and the files of the designs | |
-| output.test.mjs, with `output/` | the printer: generated trees, names, parentheses, numbers, texts | |
-| runtime.test.mjs, with `runtime/thread.mjs` | each file of the runtime, the catalog, and the texts of the failures against the frontend, which `support/failure-texts.mjs` reads | |
-| project.test.mjs, with `project/` | selection, links, manifest and messages, for programs built by hand | |
-| body.test.mjs, number.test.mjs, layout.test.mjs, callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls | |
-| scope.test.mjs, release.test.mjs, order.test.mjs | random bodies: what each way out releases, and in which order | |
-| update.test.mjs, keys.test.mjs, copies.test.mjs, inputs.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, also those that an input gets, constants, literals of objects | |
-| applications.test.mjs | supply the printing operation, build with the installed command and return the two streams and exit to the common program runner | |
-| programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, replace.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
-| chains.test.mjs | releases of long chains, and of random values whose types can own each other | |
-| constants.test.mjs | all shared choices of constants and their results after a call or a wait | |
-| source-maps.test.mjs | the mappings, and the lines in the stack of an error | |
-| cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
-| views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records | |
-| elements.test.mjs, values.test.mjs, slices.test.mjs, letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
-| dispatch.test.mjs, specialization.test.mjs | interface values, one body for each closed type | |
-| suspension.test.mjs, waiting.test.mjs, async.test.mjs, start.test.mjs | tasks and sequences, and the start of a program | |
-| shared.test.mjs, thread.test.mjs, mutex.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` in one thread and in several | |
-| module.test.mjs, exports.test.mjs, loading.test.mjs | the modules of the output, what they export, loading them | |
-| cases.test.mjs, written.test.mjs, evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output | |
-| combinations.test.mjs | the complete product of holders and control paths of part 12. A worker receives paths and inputs, loads the emitted synchronous entries of the thread column, and returns the calls in order | rules of ownership and calculation of the expected traces |
-| pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin | |
-| given-away.test.mjs | programs of the frontend in which a value is given away and its place filled again: each object is released exactly once | |
-| bodies.test.mjs | random bodies of the frontend with values that have to be finished: each one that is accepted gives what the judge of the frontend says, for every input. COUNT and SEED choose others | |
-| conditions.test.mjs | programs of the frontend that rely on a condition with several parts: with each member of the union, everything that is made ends once. STEP=1 takes all conditions with up to three tests. The same for a write behind a condition, with a change in between | |
-| known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions | |
-| number-bounds.test.mjs | functions with a bound such as `int32 \| float64`: every operation with every pair of numeric types, and generated bodies, against the same body with the type written into it. EVERY=1 takes all pairs, COUNT and FROM choose the generated bodies | |
-| examples.test.mjs, f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program | |
-| cost.test.mjs, with `cost/` | size and speed | |
-| declarations.test.mjs, dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
-| command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
-| command-js.test.mjs, with `command/` | the actual command, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
-| install.test.mjs | packages from `npm pack`, installed without network outside of the repository, and started there | |
-| describe.test.mjs | the steps for an answer and for the links, with a stand-in for the command | |
-| node-types.test.mjs | the description of every export and member of Node at once, checked by the frontend | |
-| npm.test.mjs | programs that use functions of Node and of packages, compiled and run | |
-| shapes.test.mjs | the ways in which packages write their exports, each one called by a program | |
-| choices.test.mjs | classes with type parameters, described for the types that a package names | |
-| typings.test.mjs | ways to write a type that well-known packages use, each one called by a program | |
-| callbacks.test.mjs | the same for functions that a package gets and gives | |
-| foreign.test.mjs, native-values.test.mjs | native files and their rules, and the form of each value there | |
-| libraries.test.mjs | the forms, the choice of signatures, the names, Node's modules and the packages in `libraries/packages` | |
-| library-rest.test.mjs | programs that call functions with any number of values: single ones, none, a list and a part of one | |
-| library-links.test.mjs | the links of the packages and of Node's modules, carried out on Node | |
-| replay.test.mjs, with `replay/` | the comparison with 0.2.0 ([appendix](#appendix-comparison-with-020)) | what the new compiler does |
+| test/architecture/structure.test.mjs | folders, imports, sizes, and the files of the designs | |
+| test/printer/output.test.mjs, with `output/` | the printer: generated trees, names, parentheses, numbers, texts | |
+| test/runtime/runtime.test.mjs, with `runtime/thread.mjs` | each file of the runtime, the catalog, and the texts of the failures against the frontend, which `support/failure-texts.mjs` reads | |
+| test/project/project.test.mjs, with `project/` | selection, links, manifest and messages, for programs built by hand | |
+| test/emit/body.test.mjs, test/runtime/numbers/number.test.mjs, test/layout/layout.test.mjs, test/emit/operations/callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls | |
+| test/emit/control/scope.test.mjs, test/emit/releases/release.test.mjs, test/emit/releases/order.test.mjs | random bodies: what each way out releases, and in which order | |
+| test/emit/slots/update.test.mjs, test/layout/loans/keys.test.mjs, test/layout/copies.test.mjs, test/emit/frame/inputs.test.mjs, test/emit/values/constants.test.mjs, test/emit/slots/objects.test.mjs | assignment in place, keys of addresses, copies, also those that an input gets, constants, literals of objects | |
+| test/programs/applications.test.mjs | supply the printing operation, build with the installed command and return the two streams and exit to the common program runner | |
+| test/programs/programs.test.mjs, test/runtime/numbers/numeric.test.mjs, test/runtime/faults.test.mjs, test/layout/loans/places.test.mjs, test/emit/slots/replace.test.mjs, test/layout/loans/borrows.test.mjs, test/runtime/sharing/sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
+| test/emit/releases/chains.test.mjs | releases of long chains, and of random values whose types can own each other | |
+| test/emit/values/constants.test.mjs | all shared choices of constants and their results after a call or a wait | |
+| test/printer/source-maps.test.mjs | the mappings, and the lines in the stack of an error | |
+| test/emit/control/cleanup.test.mjs, test/emit/operations/closure.test.mjs, test/emit/operations/closure-release.test.mjs, test/layout/loans/loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
+| test/layout/model/views.test.mjs, test/selection/selection.test.mjs, test/layout/model/unions.test.mjs, test/emit/values/parts.test.mjs, test/layout/model/records.test.mjs, test/emit/values/records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records | |
+| test/runtime/collections/elements.test.mjs, test/runtime/text/values.test.mjs, test/runtime/collections/slices.test.mjs, test/runtime/text/letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
+| test/emit/adapters/dispatch.test.mjs, test/emit/operations/specialization.test.mjs | interface values, one body for each closed type | |
+| test/emit/control/suspension.test.mjs, test/runtime/async/waiting.test.mjs, test/runtime/async/async.test.mjs, test/project/start.test.mjs | tasks and sequences, and the start of a program | |
+| test/runtime/sharing/shared.test.mjs, test/runtime/sharing/thread.test.mjs, test/runtime/sharing/mutex.test.mjs, test/runtime/sharing/worker-locks.test.mjs | `Shared`, threads, `Mutex` in one thread and in several | |
+| test/emit/module.test.mjs, test/selection/exports.test.mjs, test/selection/loading.test.mjs | the modules of the output, what they export, loading them | |
+| test/cases/cases.test.mjs, test/cases/written.test.mjs, test/evaluate/evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output | |
+| test/emit/control/combinations.test.mjs | the complete product of holders and control paths of part 12. A worker receives paths and inputs, loads the emitted synchronous entries of the thread column, and returns the calls in order | rules of ownership and calculation of the expected traces |
+| test/emit/control/pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin | |
+| test/emit/releases/given-away.test.mjs | programs of the frontend in which a value is given away and its place filled again: each object is released exactly once | |
+| test/emit/frame/bodies.test.mjs | random bodies of the frontend with values that have to be finished: each one that is accepted gives what the judge of the frontend says, for every input. COUNT and SEED choose others | |
+| test/emit/control/conditions.test.mjs | programs of the frontend that rely on a condition with several parts: with each member of the union, everything that is made ends once. STEP=1 takes all conditions with up to three tests. The same for a write behind a condition, with a change in between | |
+| test/emit/releases/known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions | |
+| test/emit/values/number-bounds.test.mjs | functions with a bound such as `int32 \| float64`: every operation with every pair of numeric types, and generated bodies, against the same body with the type written into it. EVERY=1 takes all pairs, COUNT and FROM choose the generated bodies | |
+| test/examples/examples.test.mjs, test/examples/f03.test.mjs, with `f03/` | the programs of `examples`, and one larger program | |
+| test/cost/cost.test.mjs, with `cost/` | size and speed | |
+| test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
+| test/command/command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
+| test/command/command-js.test.mjs, with `command/` | the actual command, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
+| test/architecture/install.test.mjs | packages from `npm pack`, installed without network outside of the repository, and started there | |
+| test/libraries/describe.test.mjs | the steps for an answer and for the links, with a stand-in for the command | |
+| test/libraries/node-types.test.mjs | the description of every export and member of Node at once, checked by the frontend | |
+| test/libraries/npm.test.mjs | programs that use functions of Node and of packages, compiled and run | |
+| test/libraries/shapes.test.mjs | the ways in which packages write their exports, each one called by a program | |
+| test/libraries/choices.test.mjs | classes with type parameters, described for the types that a package names | |
+| test/libraries/typings.test.mjs | ways to write a type that well-known packages use, each one called by a program | |
+| test/libraries/callbacks.test.mjs | the same for functions that a package gets and gives | |
+| test/libraries/foreign.test.mjs, test/emit/adapters/native-values.test.mjs | native files and their rules, and the form of each value there | |
+| test/libraries/libraries.test.mjs | the forms, the choice of signatures, the names, Node's modules and the packages in `libraries/packages` | |
+| test/libraries/library-rest.test.mjs | programs that call functions with any number of values: single ones, none, a list and a part of one | |
+| test/emit/adapters/library-links.test.mjs | the links of the packages and of Node's modules, carried out on Node | |
+| test/replay/replay.test.mjs, with `replay/` | the comparison with 0.2.0 ([appendix](#appendix-comparison-with-020)) | what the new compiler does |
 
-    test/
-      libraries/
-        carry.mjs             carries out the links with the conversions of part 6, on Node itself
-        projects.mjs          makes projects with packages, and what the tests ask of them
-        packages/             packages that the test copies into a node_modules folder
-          texts/              ESM: generics, callbacks, promises, live exports, signatures chosen by a field
-          page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`
-          tree/               a default export, data that contains itself
-      support/
-        uses.mjs              submits each reference library’s client batch to the shared reader of declarations
-        boundary.mjs          the native operations of the shared cases
-        adapter.mjs           selects the exports, links the test operations and receives results for the shared runner
-        project.mjs           a program for a test: write, compile, run
-        calls.mjs             how often a function of the output was called
-        failure-texts.mjs     the texts of the failures in the shared compiler
-        foreign.mjs           a program with native files
-        magnitude.c           a native function for one of those
-        packages.mjs          a project with packages
-        mappings.mjs          a reader of source maps, independent of the printer
-        recorder.mjs          the program of F03 and its native file
-        run-text.mjs          obtains programs from the shared corpus for additional JS observations
-        standin.mjs           takes the steps of the reader in place of the command
-        trace.mjs             a program that notes events
-        generated.mjs         loads a shared set with the installed target and its adapter
+### Test inventory
+
+| Module folder | Files in this folder |
+| --- | --- |
+| `test/architecture` | `test/architecture/declarations.test.mjs`, `test/architecture/dist.test.mjs`, `test/architecture/install.test.mjs`, `test/architecture/structure.test.mjs` |
+| `test/cases` | `test/cases/cases.test.mjs`, `test/cases/generic-forms.test.mjs`, `test/cases/written.test.mjs` |
+| `test/command` | `test/command/command-js.test.mjs`, `test/command/command.test.mjs`, `test/command/main.ts` |
+| `test/command/js` | `test/command/js/new.txt`, `test/command/js/output.txt`, `test/command/js/packages.txt` |
+| `test/cost` | `test/cost/README.md`, `test/cost/cases.mjs`, `test/cost/compiler.mjs`, `test/cost/control.mjs`, `test/cost/cost.test.mjs`, `test/cost/loops.ts`, `test/cost/maps.ts`, `test/cost/measure.mjs`, `test/cost/run.mjs`, `test/cost/shared.ts`, `test/cost/worker.ts` |
+| `test/cost/chain` | `test/cost/chain/call.mjs`, `test/cost/chain/tsonic.json` |
+| `test/cost/chain/src` | `test/cost/chain/src/index.mjs`, `test/cost/chain/src/index.rules.json`, `test/cost/chain/src/index.ts` |
+| `test/emit` | `test/emit/body.test.mjs`, `test/emit/module.test.mjs` |
+| `test/emit/adapters` | `test/emit/adapters/dispatch.test.mjs`, `test/emit/adapters/library-links.test.mjs`, `test/emit/adapters/native-values.test.mjs` |
+| `test/emit/control` | `test/emit/control/cleanup.test.mjs`, `test/emit/control/combinations.test.mjs`, `test/emit/control/conditions.test.mjs`, `test/emit/control/pairs.test.mjs`, `test/emit/control/scope.test.mjs`, `test/emit/control/suspension.test.mjs` |
+| `test/emit/frame` | `test/emit/frame/bodies.test.mjs`, `test/emit/frame/inputs.test.mjs` |
+| `test/emit/operations` | `test/emit/operations/callee.test.mjs`, `test/emit/operations/closure-release.test.mjs`, `test/emit/operations/closure.test.mjs`, `test/emit/operations/specialization.test.mjs` |
+| `test/emit/releases` | `test/emit/releases/chains.test.mjs`, `test/emit/releases/given-away.test.mjs`, `test/emit/releases/known-arms.test.mjs`, `test/emit/releases/nested-releases.test.mjs`, `test/emit/releases/order.test.mjs`, `test/emit/releases/release.test.mjs` |
+| `test/emit/slots` | `test/emit/slots/objects.test.mjs`, `test/emit/slots/replace.test.mjs`, `test/emit/slots/update.test.mjs` |
+| `test/emit/values` | `test/emit/values/constants.test.mjs`, `test/emit/values/number-bounds.test.mjs`, `test/emit/values/parts.test.mjs`, `test/emit/values/records-in-programs.test.mjs` |
+| `test/evaluate` | `test/evaluate/bodies.mjs`, `test/evaluate/evaluate.test.mjs`, `test/evaluate/evaluation.mjs`, `test/evaluate/session.ts` |
+| `test/examples` | `test/examples/examples.test.mjs`, `test/examples/f03.test.mjs` |
+| `test/f03` | `test/f03/events.mjs`, `test/f03/events.ts`, `test/f03/fixtures.ts`, `test/f03/main.ts`, `test/f03/matrix.ts`, `test/f03/product.ts`, `test/f03/samples.ts` |
+| `test/layout` | `test/layout/copies.test.mjs`, `test/layout/layout.test.mjs` |
+| `test/layout/loans` | `test/layout/loans/borrows.test.mjs`, `test/layout/loans/keys.test.mjs`, `test/layout/loans/loans.test.mjs`, `test/layout/loans/places.test.mjs` |
+| `test/layout/model` | `test/layout/model/records.test.mjs`, `test/layout/model/unions.test.mjs`, `test/layout/model/views.test.mjs` |
+| `test/libraries` | `test/libraries/callbacks.test.mjs`, `test/libraries/carry.mjs`, `test/libraries/choices.test.mjs`, `test/libraries/describe.test.mjs`, `test/libraries/foreign.test.mjs`, `test/libraries/libraries.test.mjs`, `test/libraries/library-rest.test.mjs`, `test/libraries/node-types.test.mjs`, `test/libraries/npm.test.mjs`, `test/libraries/projects.mjs`, `test/libraries/shapes.test.mjs`, `test/libraries/typings.test.mjs` |
+| `test/libraries/packages/page` | `test/libraries/packages/page/package.json` |
+| `test/libraries/packages/page/lib` | `test/libraries/packages/page/lib/index.d.ts`, `test/libraries/packages/page/lib/index.js` |
+| `test/libraries/packages/texts` | `test/libraries/packages/texts/index.d.ts`, `test/libraries/packages/texts/index.js`, `test/libraries/packages/texts/package.json` |
+| `test/libraries/packages/tree` | `test/libraries/packages/tree/package.json` |
+| `test/libraries/packages/tree/made` | `test/libraries/packages/tree/made/index.d.ts`, `test/libraries/packages/tree/made/index.js`, `test/libraries/packages/tree/made/types.d.ts` |
+| `test/output` | `test/output/client.ts`, `test/output/generate.mjs`, `test/output/lower.mjs`, `test/output/shape.mjs`, `test/output/validate.mjs` |
+| `test/printer` | `test/printer/output.test.mjs`, `test/printer/source-maps.test.mjs` |
+| `test/program` | `test/program/body.ts`, `test/program/build.mjs`, `test/program/build.ts`, `test/program/client.ts`, `test/program/closures.mjs`, `test/program/links.ts`, `test/program/modules.mjs`, `test/program/numbers.ts`, `test/program/output.ts`, `test/program/run.mjs`, `test/program/writer.mjs` |
+| `test/programs` | `test/programs/applications.test.mjs`, `test/programs/programs.test.mjs`, `test/programs/source.ts`, `test/programs/sources.mjs` |
+| `test/project` | `test/project/build.mjs`, `test/project/client.ts`, `test/project/project.test.mjs`, `test/project/start.test.mjs` |
+| `test/replay` | `test/replay/README.md`, `test/replay/cases.mjs`, `test/replay/command.mjs`, `test/replay/difference.mjs`, `test/replay/intended.mjs`, `test/replay/outcome.mjs`, `test/replay/replay.test.mjs`, `test/replay/run.mjs`, `test/replay/spelling.mjs`, `test/replay/translate.mjs` |
+| `test/replay/corpus/borrows` | `test/replay/corpus/borrows/effectful-callback-selection-precedes-arguments.json`, `test/replay/corpus/borrows/example-selector-writes-through-a-callable.json`, `test/replay/corpus/borrows/handler-sees-the-written-payload-before-the.json`, `test/replay/corpus/borrows/mutable-result-selects-actual-caller-storage.json`, `test/replay/corpus/borrows/named-callback-and-a-contextual-arrow-forward.json`, `test/replay/corpus/borrows/readers-borrow-caller-storage-and-moved.json`, `test/replay/corpus/borrows/receiver-and-array-payloads-retain-the-update.json`, `test/replay/corpus/borrows/replacement-through-a-returned-location-is.json`, `test/replay/corpus/borrows/short-circuit-coalescing-and-assignment-execute.json`, `test/replay/corpus/borrows/two-distant-constant-indices-are-separate.json` |
+| `test/replay/corpus/cleanup` | `test/replay/corpus/cleanup/a-drop-hook-can-update-its-own-field-and.json`, `test/replay/corpus/cleanup/a-partially-moved-field-can-be-restored-without.json`, `test/replay/corpus/cleanup/construction-tracks-installation-order-until.json`, `test/replay/corpus/cleanup/fallthrough-return-and-loop-exits-each-release.json`, `test/replay/corpus/cleanup/finally-can-replace-a-pending-owned-return-or.json`, `test/replay/corpus/cleanup/generic-forwarding-preserves-a-mandatory.json`, `test/replay/corpus/cleanup/operand-failure-before-handoff-and-callee.json`, `test/replay/corpus/cleanup/receiver-ownership-crosses-the-same-boundary-as.json`, `test/replay/corpus/cleanup/unwind-retains-the-original-numeric-fault.json` |
+| `test/replay/corpus/closing` | `test/replay/corpus/closing/a-finalizer-of-a-sequence-fails-inside-a-handler.json`, `test/replay/corpus/closing/a-finalizer-of-a-task-fails-inside-a-handler.json` |
+| `test/replay/corpus/cost` | `test/replay/corpus/cost/literal-names-stay-ordinary-data-including-a.json`, `test/replay/corpus/cost/private-constants-stay-inside-field-comparisons.json` |
+| `test/replay/corpus/cost/controls` | `test/replay/corpus/cost/controls/ordinary-and-guarded.json`, `test/replay/corpus/cost/controls/retain-and-weak-upgrade-2.json`, `test/replay/corpus/cost/controls/retain-and-weak-upgrade.json`, `test/replay/corpus/cost/controls/use-real-atomic-storage-and-the.json` |
+| `test/replay/corpus/dispatch` | `test/replay/corpus/dispatch/a-mutable-interface-slot-retains-a-write-made.json`, `test/replay/corpus/dispatch/an-owned-interface-value-invokes-the-actual.json`, `test/replay/corpus/dispatch/one-interface-call-site-accepts-two-verified.json`, `test/replay/corpus/dispatch/two-bounds-select-both-methods-on-the-concrete.json` |
+| `test/replay/corpus/examples` | `test/replay/corpus/examples/application-launches-from-its-own.json`, `test/replay/corpus/examples/audio.json`, `test/replay/corpus/examples/column.json`, `test/replay/corpus/examples/geometry.json`, `test/replay/corpus/examples/levels.json`, `test/replay/corpus/examples/measurement.json`, `test/replay/corpus/examples/meter.json`, `test/replay/corpus/examples/mix.json`, `test/replay/corpus/examples/points.json`, `test/replay/corpus/examples/ramp.json`, `test/replay/corpus/examples/reader.json`, `test/replay/corpus/examples/reservation.json`, `test/replay/corpus/examples/series.json`, `test/replay/corpus/examples/session.json`, `test/replay/corpus/examples/the-drop-diagnostic-also-explains-failure.json`, `test/replay/corpus/examples/transform.json` |
+| `test/replay/corpus/examples/driver` | `test/replay/corpus/examples/driver/explains-primary-and-related-source-2.json`, `test/replay/corpus/examples/driver/explains-primary-and-related-source.json`, `test/replay/corpus/examples/driver/points-to-unknown-escapes-and-the-first-2.json`, `test/replay/corpus/examples/driver/points-to-unknown-escapes-and-the-first.json` |
+| `test/replay/corpus/exports/aliases` | `test/replay/corpus/exports/aliases/exported-name-selects-one-function-2.json`, `test/replay/corpus/exports/aliases/exported-name-selects-one-function.json`, `test/replay/corpus/exports/aliases/function-can-have-several-exported-names.json` |
+| `test/replay/corpus/exports/roots` | `test/replay/corpus/exports/roots/application.json`, `test/replay/corpus/exports/roots/library-2.json`, `test/replay/corpus/exports/roots/library-3.json`, `test/replay/corpus/exports/roots/library-4.json`, `test/replay/corpus/exports/roots/library-5.json`, `test/replay/corpus/exports/roots/library.json` |
+| `test/replay/corpus/foreign` | `test/replay/corpus/foreign/a-provider-receives-the-actual-location-retains.json`, `test/replay/corpus/foreign/only-explicit-initialization-causes-work.json`, `test/replay/corpus/foreign/signed-minimum-is-guarded-before-c-abs-and-the.json` |
+| `test/replay/corpus/foreign/refusals` | `test/replay/corpus/foreign/refusals/abi.json`, `test/replay/corpus/foreign/refusals/artifact.json`, `test/replay/corpus/foreign/refusals/dependency.json`, `test/replay/corpus/foreign/refusals/import.json`, `test/replay/corpus/foreign/refusals/inert.json`, `test/replay/corpus/foreign/refusals/profile.json`, `test/replay/corpus/foreign/refusals/revision.json`, `test/replay/corpus/foreign/refusals/unavailable.json` |
+| `test/replay/corpus/integration` | `test/replay/corpus/integration/b08-c03-checks-operator-dimensions-in-unused-2.json`, `test/replay/corpus/integration/b08-c03-checks-operator-dimensions-in-unused.json`, `test/replay/corpus/integration/c03-executes-the-operator-through-the-two.json`, `test/replay/corpus/integration/conflicting-generic-actuals-fail-before-emission.json`, `test/replay/corpus/integration/local-conversion-shadows-the-intrinsic.json`, `test/replay/corpus/integration/main-library-stays-inert-and-only-loads-its.json`, `test/replay/corpus/integration/reached-provider-effects-cannot-be-evaluated-or-2.json`, `test/replay/corpus/integration/reached-provider-effects-cannot-be-evaluated-or.json`, `test/replay/corpus/integration/removing-drop-removes-exactly-the-close-event.json`, `test/replay/corpus/integration/worker-library-stays-inert-and-only-loads-its.json` |
+| `test/replay/corpus/integration/source` | `test/replay/corpus/integration/source/contract.json`, `test/replay/corpus/integration/source/native.json`, `test/replay/corpus/integration/source/source.json`, `test/replay/corpus/integration/source/worker.json` |
+| `test/replay/corpus/integration/start` | `test/replay/corpus/integration/start/main-cleans-up-before-propagating-the.json`, `test/replay/corpus/integration/start/main-loads-silently-and-runs-once.json`, `test/replay/corpus/integration/start/worker-cleans-up-before-propagating-the.json`, `test/replay/corpus/integration/start/worker-loads-silently-and-runs-once.json` |
+| `test/replay/corpus/language` | `test/replay/corpus/language/generic-requirement-that-becomes-nullable.json`, `test/replay/corpus/language/releasable-arm-moved-out-of-a-union.json`, `test/replay/corpus/language/runtime-fault-categories.json`, `test/replay/corpus/language/type-error-together-with-an-ownership-error.json` |
+| `test/replay/corpus/limits` | `test/replay/corpus/limits/depth.json`, `test/replay/corpus/limits/diagnostics.json`, `test/replay/corpus/limits/evaluation-bytes.json`, `test/replay/corpus/limits/evaluation-frames.json`, `test/replay/corpus/limits/instances.json` |
+| `test/replay/corpus/loading/main` | `test/replay/corpus/loading/main/accepts-a-local-then-a-method-then-and-an.json`, `test/replay/corpus/loading/main/can-rename-then-or-link-it-privately.json`, `test/replay/corpus/loading/main/public-then-2.json`, `test/replay/corpus/loading/main/public-then-3.json`, `test/replay/corpus/loading/main/public-then.json` |
+| `test/replay/corpus/loading/worker` | `test/replay/corpus/loading/worker/accepts-a-local-then-a-method-then-and.json`, `test/replay/corpus/loading/worker/can-rename-then-or-link-it-privately.json`, `test/replay/corpus/loading/worker/public-then-2.json`, `test/replay/corpus/loading/worker/public-then-3.json`, `test/replay/corpus/loading/worker/public-then.json` |
+| `test/replay/corpus/numeric` | `test/replay/corpus/numeric/binary32-rounds-once-per-operation-including.json`, `test/replay/corpus/numeric/checked-narrowing-and-float-conversion-use-the.json`, `test/replay/corpus/numeric/int16-constants-and-live-operations-agree-with.json`, `test/replay/corpus/numeric/int32-constants-and-live-operations-agree-with.json`, `test/replay/corpus/numeric/int64-constants-and-live-operations-agree-with.json`, `test/replay/corpus/numeric/int8-constants-and-live-operations-agree-with.json`, `test/replay/corpus/numeric/uint16-constants-and-live-operations-agree-with.json`, `test/replay/corpus/numeric/uint32-constants-and-live-operations-agree-with.json`, `test/replay/corpus/numeric/uint64-constants-and-live-operations-agree-with.json`, `test/replay/corpus/numeric/uint8-constants-and-live-operations-agree-with.json` |
+| `test/replay/corpus/places` | `test/replay/corpus/places/a-write-survives-a-later-fault-with-its-sibling.json`, `test/replay/corpus/places/evaluate-a-returned-receiver-once-and-arguments.json`, `test/replay/corpus/places/f02-passes-the-caller-s-field-location-to.json` |
+| `test/replay/corpus/selection` | `test/replay/corpus/selection/a-right-owned-product-evaluates-the-original.json`, `test/replay/corpus/selection/absence-is-one-arm-distinct-from-zero-false-and.json`, `test/replay/corpus/selection/copyable-fields-are-independent-while-transfer.json`, `test/replay/corpus/selection/runtime-union-tags-preserve-equal-js-numbers.json` |
+| `test/replay/corpus/selection/specificity` | `test/replay/corpus/selection/specificity/with-2.json`, `test/replay/corpus/selection/specificity/with-3.json`, `test/replay/corpus/selection/specificity/with-4.json`, `test/replay/corpus/selection/specificity/with.json` |
+| `test/replay/corpus/shared` | `test/replay/corpus/shared/generic-construction-copy-upgrade-and-drop.json`, `test/replay/corpus/shared/posting-nested-handles-moves-the-record-once.json`, `test/replay/corpus/shared/shared-count-serializes-final-release-and.json`, `test/replay/corpus/shared/strong-copies-transfer-live-upgrade-and-final.json` |
+| `test/replay/corpus/specialization` | `test/replay/corpus/specialization/c01-nested-constructors-and-a-unary-alias.json`, `test/replay/corpus/specialization/c04-empty-storage-bounded-indices-and-checked-2.json`, `test/replay/corpus/specialization/c04-empty-storage-bounded-indices-and-checked.json`, `test/replay/corpus/specialization/c05-each-sample-demand-shares-code-by-width-and.json`, `test/replay/corpus/specialization/c06-08-required-loops-and-recursion-agree-with-2.json`, `test/replay/corpus/specialization/c06-08-required-loops-and-recursion-agree-with.json`, `test/replay/corpus/specialization/downstream-specializations-evaluate-a-static.json`, `test/replay/corpus/specialization/ordinary-calls-and-user-operators-only-fault.json` |
+| `test/replay/corpus/suspension` | `test/replay/corpus/suspension/closed-guard-can-precede-a-yield-and-the-next.json`, `test/replay/corpus/suspension/generator-consumes-its-input-before-entry-and.json`, `test/replay/corpus/suspension/moved-closure-carries-transferable-state-in-a.json`, `test/replay/corpus/suspension/suspended-parent-closes-the-child-before-its.json`, `test/replay/corpus/suspension/synchronous-borrowed-prefix-movable-state-and.json` |
+| `test/replay/corpus/worker-locks` | `test/replay/corpus/worker-locks/a-contending-worker-reaches-the-wait-wakes.json`, `test/replay/corpus/worker-locks/nonworker-locking-and-unsupported-worker-2.json`, `test/replay/corpus/worker-locks/nonworker-locking-and-unsupported-worker.json`, `test/replay/corpus/worker-locks/the-worker-path-packs-records-and-every-active-2.json`, `test/replay/corpus/worker-locks/the-worker-path-packs-records-and-every-active.json` |
+| `test/runtime` | `test/runtime/faults.test.mjs`, `test/runtime/runtime.test.mjs`, `test/runtime/thread.mjs` |
+| `test/runtime/async` | `test/runtime/async/async.test.mjs`, `test/runtime/async/waiting.test.mjs` |
+| `test/runtime/collections` | `test/runtime/collections/elements.test.mjs`, `test/runtime/collections/slices.test.mjs` |
+| `test/runtime/numbers` | `test/runtime/numbers/number.test.mjs`, `test/runtime/numbers/numeric.test.mjs` |
+| `test/runtime/sharing` | `test/runtime/sharing/mutex.test.mjs`, `test/runtime/sharing/shared.test.mjs`, `test/runtime/sharing/sharing.test.mjs`, `test/runtime/sharing/thread.test.mjs`, `test/runtime/sharing/worker-locks.test.mjs` |
+| `test/runtime/text` | `test/runtime/text/letters.test.mjs`, `test/runtime/text/values.test.mjs` |
+| `test/selection` | `test/selection/exports.test.mjs`, `test/selection/loading.test.mjs`, `test/selection/selection.test.mjs` |
+| `test/support` | `test/support/adapter.mjs`, `test/support/boundary.mjs`, `test/support/calls.mjs`, `test/support/failure-texts.mjs`, `test/support/foreign.mjs`, `test/support/generated.mjs`, `test/support/magnitude.c`, `test/support/mappings.mjs`, `test/support/packages.mjs`, `test/support/project.mjs`, `test/support/recorder.mjs`, `test/support/run-text.mjs`, `test/support/standin.mjs`, `test/support/trace.mjs`, `test/support/uses.mjs` |
 
 ## 2. Groups
 
@@ -104,10 +152,10 @@ The tests of whole programs use the same sources for observations of the emitted
 
 | Test | What it checks |
 | --- | --- |
-| `test/numeric.test.mjs` | Each ordered pair of signed bytes and each pair of unsigned bytes goes through five live operations. Exact integers give the result or the expected fault. |
-| `test/sharing.test.mjs` | A module constant crossing a method call obeys the same sharing rules as a direct return. |
-| `test/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
-| `test/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
+| `test/runtime/numbers/numeric.test.mjs` | Each ordered pair of signed bytes and each pair of unsigned bytes goes through five live operations. Exact integers give the result or the expected fault. |
+| `test/runtime/sharing/sharing.test.mjs` | A module constant crossing a method call obeys the same sharing rules as a direct return. |
+| `test/selection/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
+| `test/emit/control/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
 
 The application tests call `test/programs/run.mjs` of the frontend. The files in `test/programs/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/control/program-exits`, `arrays/paths-in-programs`, `constants/requests/program-initializers` and `generics/instances/program-bodies`.
 
@@ -115,10 +163,10 @@ The corpus and generated tests of [part 12](https://github.com/tsoniclang/tsonic
 
 ### Random programs
 
-`test/nested-releases.test.mjs` takes the first 80 seeds of the [shared release comparisons](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). `test/chains.test.mjs` runs all 18 long chains in both success and failure and the first 24 seeds of the trees. The output tree tests use the same sequence of random choices as the shared release trees.
+`test/emit/releases/nested-releases.test.mjs` takes the first 80 seeds of the [shared release comparisons](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). `test/emit/releases/chains.test.mjs` runs all 18 long chains in both success and failure and the first 24 seeds of the trees. The output tree tests use the same sequence of random choices as the shared release trees.
 
 
-`test/generic-forms.test.mjs` runs seeds 1 through 37 of the [four forms](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). Each accepted form runs in its own emitted module. This includes 144 calls, with four additional programs checked for the expected refusal.
+`test/cases/generic-forms.test.mjs` runs seeds 1 through 37 of the [four forms](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). Each accepted form runs in its own emitted module. This includes 144 calls, with four additional programs checked for the expected refusal.
 
 ## 3. Shared cases
 
@@ -133,9 +181,9 @@ The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spe
 
 **Reference libraries.** `collectUses(root, clients)` in `test/support/uses.mjs` takes an absolute library root and the texts of its clients. It runs the shared [reader of declarations](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#declarations-used-by-a-library-client) with the compiler of the adjacent frontend checkout (`TSONIC_ROOT` can name another). One process builds the reader once. For each client it checks an application using `collect` and `accepted` of `scripts/project.mjs` with the library’s own sources and rules. Any failure stops the comparison. The result is the set of uses. The reference library owns the inventory, its expected gaps and the comparison.
 
-**Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
+**Cases of the language.** `test/cases/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
 
-`test/written.test.mjs` runs each generic function of the cases with chosen types, and the same function with these types written into its body. Both have to give the same result or the same error. The types are `int32`, the numeric types of a bound that has some, the shapes that the body asks about, a union with each of them, and a type whose release throws, which the template cannot know: `Task<void>`, or a `Shared` of a class with such a field if the bound asks for `Copyable`. The shared module `test/cases/generated/written.mjs` makes the two programs and the inputs. For a bound with fields it takes records with these fields, also with one more and with one whose release throws, for `Indexed` a list, and for an interface each class of the source that names it. A function is left out if its bound depends on another type parameter or names an interface that no class of the source has, or if no simple value exists for an input, and a choice if the frontend refuses the written body, for example because the answer of a test is known there.
+`test/cases/written.test.mjs` runs each generic function of the cases with chosen types, and the same function with these types written into its body. Both have to give the same result or the same error. The types are `int32`, the numeric types of a bound that has some, the shapes that the body asks about, a union with each of them, and a type whose release throws, which the template cannot know: `Task<void>`, or a `Shared` of a class with such a field if the bound asks for `Copyable`. The shared module `test/cases/generated/written.mjs` makes the two programs and the inputs. For a bound with fields it takes records with these fields, also with one more and with one whose release throws, for `Indexed` a list, and for an interface each class of the source that names it. A function is left out if its bound depends on another type parameter or names an interface that no class of the source has, or if no simple value exists for an input, and a choice if the frontend refuses the written body, for example because the answer of a test is known there.
 
 ### Evidence for the backend
 
@@ -160,7 +208,7 @@ Each test belongs in its subject folder, never directly in `test/`. The structur
 
 ## 6. Cost
 
-`test/cost.test.mjs` runs the loops of [test/cost](../../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
+`test/cost/cost.test.mjs` runs the loops of [test/cost](../../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 
 ## 7. Limits of a run
 
@@ -173,7 +221,7 @@ Each test belongs in its subject folder, never directly in `test/`. The structur
 
 The released compiler 0.2.0 is the reference for what the new one does with a whole program. What it did is recorded once in the corpus. Any compiler can then be compared with the record. The comparison knows a compiler only as the path of its command, so nothing depends on the functions of the API.
 
-The tests in `test/*.test.mjs` describe the new compiler. They do not know that another one existed.
+The tests in `test/**/*.test.mjs` describe the new compiler. They do not know that another one existed.
 
 ### Differences
 
@@ -288,15 +336,15 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | `...` is one token | The reader takes the longest token, as for every other sign. | the case group `functions/arguments/parameters` |
 | After an error in the head of a declaration | A finding that only follows from a broken name does not help. | the case group `modules/names/binding` |
 | Generated JavaScript text changes | The output is made from the closed program and not from checked syntax. Checks that cannot fail are left out, and an address is passed only where a value can be replaced. | no comparison reads the text; the cost tests measure size and speed |
-| A function with a type error | A body with a type error has no complete operations. An ownership error in it can be a consequence of the first error. | `language/a-type-error-together-with-an-ownership-error` |
+| A function with a type error | A body with a type error has no complete operations. An ownership error in it can be a consequence of the first error. | `language/type-error-together-with-an-ownership-error` |
 | Work limits count language events | The number of internal rows changes with every change of the compiler. The events belong to the program. | the group `limits`: the dimension is compared, the numbers are not |
 | References from another program | The functions take texts and numbers, and a result is plain rows. A caller has no reference that could belong to another program. | not visible with the command |
 | An input of a call can read what the call changes | The call changes the place after all its inputs were read. | the groups `loans/access/read-before-change`, `loans/access/compound` and `loans/origins/waiting-loans` of the frontend |
 | `replace(place, value)` is new | It is a new operation of the language. | the groups `ownership/places/replace` and `ownership/places/replaced-values` of the frontend |
 | Of several inputs that a result can come from, a number, a truth value or a text that is only read does not count | Nobody means the index of a function that gives an element. | the group `loans/choices/chosen-inputs` of the frontend |
 | A written `null` can be lent for reading | It has no parts and no owner, so nothing can change or end it. | the group `loans/choices/null-loans` of the frontend |
-| A class can implement a generic requirement | The requirement is compared after the substitution. `T | null` is then the ordinary type `int32 | null`. | `language/a-generic-requirement-that-becomes-nullable` |
-| Moving a releasable arm out of a union | The new owner gets the value. 0.2.0 lost it on the way. | `language/a-releasable-arm-moved-out-of-a-union` |
+| A class can implement a generic requirement | The requirement is compared after the substitution. `T | null` is then the ordinary type `int32 | null`. | `language/generic-requirement-that-becomes-nullable` |
+| Moving a releasable arm out of a union | The new owner gets the value. 0.2.0 lost it on the way. | `language/releasable-arm-moved-out-of-a-union` |
 | A copy of a project object | A project is an ordinary object with readonly fields. A check that an object is genuine costs an accessor for each field and cannot be written for another target. | not visible with the command; `test/project/input` of the frontend |
 | An input row or a key | The functions take texts, so there is no such object. | not visible with the command |
 | At the normal end of a block | The error happens where the scope ends. The range of the whole block does not say that. | case `classes/fields:constructor-completion-read-authority-visibility-2` |
@@ -312,7 +360,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Checks that depend on the paths to a place | Code that no path reaches never runs, so a second store or a wrong path in it changes nothing. | cases `failure/handlers/facts:code-no-path-reaches-says-1` and `failure/handlers/constructors:readonly-field-stored-once-on-7` |
 | A type error behind an operand that never returns | The end of the function is not reached, so no result is missing there. | case `failure/handlers/paths:nothing-follows-operand-never-returns-9` |
 | What a finalizer changes holds after the `try` | The finalizer runs last. The fact from before it can be wrong. | cases `failure/handlers/facts:finalizer-changes-holds-afterwards-5` and `-7` |
-| `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver-points-to-unknown-escapes-and-the-first` and `-2` |
+| `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver/points-to-unknown-escapes-and-the-first` and `-2` |
 | A method such as `on(this: mut<Events>, f: owned<() => void>): void { this.all.add(move(f)); }` | The caller knows which loans a function holds, so the check is there. | the group `loans/origins/kept-inputs` of the frontend |
 | A method that keeps an input cannot supply | A caller of the interface sees only what the interface says. | the group `loans/origins/kept-inputs` of the frontend |
 | A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/callbacks/persistent:function-can-keep-view-only-1` |
@@ -391,7 +439,7 @@ Cases are independent, and up to four run at the same time. The folders are crea
 
 ### Tests
 
-`test/replay.test.mjs` uses a small command in place of a compiler. The source says what it does, so each form of an outcome has a test: accepted, refused with each form of a place, limited, a stack trace, and an end by a signal. The other tests change a copy of recorded data in every part (result, code, place, order, manifest, output of a run) and expect exactly this difference, and they check the rules for rows. One test reads the whole corpus: each case is complete, each file of `examples` occurs in one, each row has its case, and each number of `output.md` in a row exists there. Another test compares the table above with the list in `HLD.md`, which it reads beside the installed `@tsonic/host`.
+`test/replay/replay.test.mjs` uses a small command in place of a compiler. The source says what it does, so each form of an outcome has a test: accepted, refused with each form of a place, limited, a stack trace, and an end by a signal. The other tests change a copy of recorded data in every part (result, code, place, order, manifest, output of a run) and expect exactly this difference, and they check the rules for rows. One test reads the whole corpus: each case is complete, each file of `examples` occurs in one, each row has its case, and each number of `output.md` in a row exists there. Another test compares the table above with the list in `HLD.md`, which it reads beside the installed `@tsonic/host`.
 
 The comparison of 0.2.0 with its record takes about 15 seconds with four at a time. It is done when the corpus changes, not with the tests, because the tests do not download a compiler.
 

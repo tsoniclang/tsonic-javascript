@@ -78,15 +78,15 @@ The compiler as a project selects the functions of `index.ts` of the frontend an
 | scripts/build.mjs, target.mjs | building the package with the two builds of [section 6](#6-how-the-command-is-built): `dist` has the compiled files in `dist/compiler`, the runtime files in `dist/runtime` and the files with a fixed form. Only `target.mjs` has the form in which that compiler takes the functions on text. |
 | scripts/command-package.mjs, first-command.mjs | the sources of the command, and its first build ([section 6](#6-how-the-command-is-built)) |
 | scripts/project.mjs | a project of files that a script knows, its check, and writing an output |
-| scripts/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text with their rules, and the files of the frontend that they import as `@folder/name` |
-| scripts/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted. All files are roots. |
-| scripts/generate.mjs | emitting the compiler with its platform |
-| scripts/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../../rebuild.md): the first uses the installed package, the second an emitted compiler |
-| scripts/load-compiler.mjs | the functions of an emitted compiler, by its manifest |
+| scripts/platform/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text with their rules, and the files of the frontend that they import as `@folder/name` |
+| scripts/compiler/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted. All files are roots. |
+| scripts/compiler/generate.mjs | emitting the compiler with its platform |
+| scripts/compiler/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../../rebuild.md): the first uses the installed package, the second an emitted compiler |
+| scripts/compiler/load-compiler.mjs | the functions of an emitted compiler, by its manifest |
 | scripts/pattern-reader.mjs, join.mjs | `runtime/reader.mjs`: the reader of patterns of the frontend, compiled by the compiler that was just built, and several modules joined into one file ([part 4](04-functions.md#13-regular-expressions)) |
-| scripts/platform-files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
+| scripts/platform/files.mjs, verify-platform.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
 | scripts/release.mjs | the archives of a release and their check ([release.md](../../release.md)) |
-| scripts/inputs.mjs | the files that the build reads, also those of the frontend and of `node-js` |
+| scripts/platform/inputs.mjs | the files that the build reads, also those of the frontend and of `node-js` |
 | scripts/check-dist.mjs | that `dist` was built from these files, before packing |
 
 ## 7. Tests

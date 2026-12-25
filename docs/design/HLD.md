@@ -96,7 +96,7 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 | **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/closing` |
 | **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/memory`, `emit/memory` |
 | **A text can contain half of a surrogate pair.** | it is refused where it comes in | `runtime/library` |
-| **The letters depend on the version of Node.** | emit the native case methods and require Unicode 17.0 in the platform tests | `emit/text`, `test/letters.test.mjs` |
+| **The letters depend on the version of Node.** | emit the native case methods and require Unicode 17.0 in the platform tests | `emit/text`, `test/runtime/text/letters.test.mjs` |
 | **`import()` calls a function with the name `then`.** | an export with this name is refused | `selection/exports` |
 | **A `RegExp` keeps a place inside.** | it is set before each search | `runtime/pattern` |
 | **The native stack ends.** The specification promises that a chain of values of any length is released. | the release of a type that can own another value of its type is a loop with a list of pending work | `emit/unwind`, `runtime/release` |
@@ -141,7 +141,7 @@ An expression has no limit, because a part of it gets a name.
 
 ## 6. State
 
-The other parts describe the finished backend. This table says what exists. `test/cases.test.mjs` runs every shared case that has calls, and allows no refusal except those of exports.
+The other parts describe the finished backend. This table says what exists. `test/cases/cases.test.mjs` runs every shared case that has calls, and allows no refusal except those of exports.
 
 | Part of the specification | Built | Not built |
 | --- | --- | --- |
