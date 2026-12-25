@@ -192,12 +192,6 @@ The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spe
 
 Run every shared rule and the common check of the forms reached from calls in [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#evidence-for-a-rule-a-form-and-a-target). After the actual answers agree, give the shared check the names of all cases run as written. The check derives its own set of required forms and follows only the entries in those calls. The adapter does not sample the corpus. The exact pending list must be empty before release.
 
-Collect Node line and branch coverage of the emitter and the JavaScript runtime over the target tests. Include files that no test loaded. Account for generated emitter positions at their authored source and for runtime positions in the modules that are shipped.
-
-The coverage report uses the [shared rule for internal errors](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#evidence-for-a-rule-a-form-and-a-target). It lists and counts the arms whose only statement throws on a broken compiler invariant. Check that the message identifies the invariant. A failure from an input, a native link, the file system, a capacity or an operation of the running program remains an individual case.
-
-Each gap needs an exercising program, removal of the unused code, or a recorded location and invariant showing why only a compiler defect can reach it. A missing reason or a stale entry fails. An aggregate percentage cannot satisfy this check. Verify the check with an unused runtime function.
-
 ## 4. Native runs
 
 Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. The [high-level design](../HLD.md) names the supported Node line. `scripts/release.mjs` takes only the new output folder and tests what a new user does on the release host: install the archives in an empty folder, `new`, `check`, `build`, run, an error of `check` with its place, and an error at run time with the line of the `.ts` file.
