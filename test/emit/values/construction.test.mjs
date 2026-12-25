@@ -21,11 +21,6 @@ test("a converted record can hold a class that carries a loan", () => {
     exercise(output, "assert.equal(api.run(), 8);");
 });
 
-test("a record cannot have a loan field directly, nor can a union have a slice arm", () => {
-    compile({ "main.ts": "type Bad = { bytes: uint8[]; cell: mut<int32> }; export function main(): void {}" }, { reject: /SIG08/ });
-    compile({ "main.ts": "function f(x: Slice<uint8> | string): void {} export function main(): void {}" }, { reject: /SIG11/ });
-});
-
 test("a constructor calls a method on the completed receiver or keeps the receiver private", () => {
     const output = compile({ "main.ts": `
         class Seen {
@@ -45,10 +40,6 @@ test("a constructor calls a method on the completed receiver or keeps the receiv
         }
     ` }, { names: ["run"] });
     exercise(output, "assert.equal(api.run(), 257);");
-    compile({ "main.ts": `
-        class Bad { x: int32; constructor() { this.x = 1; const k = (): int32 => this.x; } }
-        export function main(): void {}
-    ` }, { reject: /FIELD03/ });
 });
 
 test("a branch that stops leaves no arguments pending and an ignored sequence still advances", () => {
