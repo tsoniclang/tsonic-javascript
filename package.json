@@ -12,7 +12,9 @@
     "node": ">=26.13.1"
   },
   "files": [
-    "command/*.mjs",
+    "command/reader.mjs",
+    "command/steps.mjs",
+    "command/support.mjs",
     "dist",
     "libraries"
   ],

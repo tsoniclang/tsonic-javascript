@@ -1,4 +1,4 @@
-// What only Node can do. `reader.mjs` has the code.
+// The reader on Node. The Mojo host uses the same protocol through reader.mojo.ts.
 import type { InputBytes } from "@platform/input";
 
 export declare function input(content: owned<uint8[]>): InputBytes;

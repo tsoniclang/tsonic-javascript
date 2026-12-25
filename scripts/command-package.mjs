@@ -43,7 +43,7 @@ export async function commandSources(further = []) {
     for (const path of (await readdir(shared, { recursive: true })).map(slashed)) {
         if (path.endsWith(".ts")) add("command/" + path, await readFile(join(shared, path)));
     }
-    const own = (await readdir(join(root, "command"))).filter(path => path.endsWith(".ts")).map(path => "command/" + path);
+    const own = (await readdir(join(root, "command"))).filter(path => path.endsWith(".ts") && !path.endsWith(".mojo.ts")).map(path => "command/" + path);
     for (const path of [...own, ...further]) {
         const file = join(root, path), rules = file.replace(/ts$/, "rules.json");
         add("backend/" + path, await readFile(file), existsSync(rules) ? JSON.parse(await readFile(rules, "utf8")) : null, file.replace(/ts$/, "mjs"));

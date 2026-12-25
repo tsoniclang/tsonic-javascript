@@ -62,7 +62,7 @@ This is the complete inventory of source, command, build and example files, incl
 
 | Module folder | Files in this folder |
 | --- | --- |
-| `command` | `command/create.ts`, `command/describe.ts`, `command/links.ts`, `command/main.ts`, `command/manifest.ts`, `command/maps.ts`, `command/reader.mjs`, `command/reader.rules.json`, `command/reader.ts`, `command/settings.ts`, `command/steps.mjs`, `command/support.mjs`, `command/target.ts` |
+| `command` | `command/create.ts`, `command/describe.ts`, `command/links.ts`, `command/main.ts`, `command/manifest.ts`, `command/maps.ts`, `command/reader-process.mjs`, `command/reader.mjs`, `command/reader.mojo`, `command/reader.mojo.rules.json`, `command/reader.mojo.ts`, `command/reader.rules.json`, `command/reader.ts`, `command/settings.ts`, `command/steps.mjs`, `command/support.mjs`, `command/target.ts` |
 | `compiler` | `compiler/target.d.ts` |
 | `examples/application` | `examples/application/main.ts`, `examples/application/tick.ts` |
 | `examples/audio` | `examples/audio/audio.ts`, `examples/audio/levels.ts`, `examples/audio/mix.ts`, `examples/audio/ramp.ts`, `examples/audio/selector.ts` |

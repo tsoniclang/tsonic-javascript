@@ -14,7 +14,9 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | `describe`, `links` | one call for each word of a step | the form of the answer in JavaScript |
 | `maps` | the text of a source map ([part 9](09-source-maps.md#3-files-of-the-output)) | the mappings |
 | `manifest` | the fields of `manifest.json` and texts in it | what is exported |
-| `reader.mjs` | what only Node can do: `package.json`, the compiler of TypeScript, how the output imports a native file | the calls of the frontend and the backend |
+| `reader.mjs` | the reader on Node, including TypeScript and native module resolution | the calls of the frontend and the backend |
+| `reader.mojo.ts`, `reader.mojo` | files and the lifetime of the reader process on a Mojo host | analysis of JavaScript or npm types |
+| `reader-process.mjs` | requests and answers for the existing reader on Node | its decisions |
 | `steps.mjs` | the order of the steps, and the comparison of a library with the one that was described | reading types |
 | `support.mjs` | what is left out with the reason `not supported yet` | the steps |
 | `create` | the files of `new` | |
@@ -70,6 +72,16 @@ The native files are used in place. So `dist/compiler` refers to `../../command/
 `scripts/project.mjs` is what the scripts need to compile sources that they know: a project from files in memory, the rounds of questions, the rules of functions, and writing the output. A finding ends the script. It gets the functions of the compiler as an input, so it works with any generation of it. It imports nothing from npm, because the compiler has to be built where there are no packages ([rebuild.md](../../rebuild.md)).
 
 The archive for npm has `dist`, `libraries` and the three native files of `command`. The sources and `scripts` are not in it.
+
+### The command on a Mojo host
+
+The same frontend, backend and command can be built into `bin/tsonic-js` on Linux. The package builder of tsonic-mojo uses this target’s `commandSources` and substitutes its Mojo platform and `reader.mojo.ts` with the native operations in `reader.mojo`. The command on Node keeps calling `reader.mjs` directly.
+
+The native command finds `share/tsonic-js` beside the directory of its executable in the same way as tsonic-mojo. It contains the version, runtime, reader and its JavaScript dependencies. Both commands built on Mojo use the same input conversion and JSON reader from tsonic-mojo. The native host looks for direct dependencies up the chain of `node_modules` folders, resolves links, reads package metadata and computes relative paths. A command that needs neither JavaScript files nor npm types works without Node.
+
+At the first request for exports of a JavaScript file, a named import, or a description of an npm module, start `node <command>/reader-process.mjs`. Keep one process for the build. It inherits the full environment so that a launcher for Node finds the same toolchain and settings as on the command line. Each request and reply occupies one line of JSON. A description carries the uses, names and members collected so far. Linking supplies the sites to the same reader. The reply contains the steps of `reader.mjs` in order, with the same strings, numbers, booleans and nulls. Export and name queries return the names in order. Loading TypeScript happens in this process. A missing tool or failed start names the requesting file or module in one diagnostic. Closing the command closes the connection, ends and reaps the process. The child also exits on end of input.
+
+Run the command cases of this target with both executables. Check a package without Node on the search path and a native file that needs Node. For the command’s own sources compare generated files, including maps, with the command on Node through two generations.
 
 ### The compiler as a project
 

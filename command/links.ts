@@ -12,7 +12,7 @@ import { Reader, exported, named, pathTo } from "./reader";
 
 const code = "JS_PROVIDER";
 
-export function link(program: Program, plan: Plan, options: mut<JavaScriptOptions>, reader: Reader, output: mut<Output>): void {
+export function link(program: Program, plan: Plan, options: mut<JavaScriptOptions>, reader: mut<Reader>, output: mut<Output>): void {
     const sites = externals(program);
     const folder = realFolder(plan.output);
     linkNative(sites, plan, folder, options, output);

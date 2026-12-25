@@ -4,13 +4,18 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { commandPackage } from "../../scripts/command-package.mjs";
 import { startText } from "../../scripts/first-command.mjs";
+import { unicodeError, unicodeSource } from "../support/mappings.mjs";
 import { command as program } from "../support/project.mjs";
 
 const shared = path => import(new URL("../test/cases/command/" + path, import.meta.resolve("@tsonic/host/build")));
 const { casesOf, exercise, launch } = await shared("cases.mjs");
 const { treeOf } = await shared("tree.mjs");
 const execute = (path, words, cwd) => launch(process.execPath, [path], cwd, words);
-const command = (cwd, words) => words[0] === "node" ? launch(process.execPath, [], cwd, words.slice(1)) : execute(program, words, cwd);
+const native = process.env.TSONIC_JS_NATIVE;
+function command(cwd, words) {
+    if (words[0] === "node") return launch(process.execPath, [], cwd, words.slice(1));
+    return native ? launch(native, [], cwd, words) : execute(program, words, cwd);
+}
 
 // The command `tsonic-js` itself, with packages, native files and Node.
 const contract = "test/command/js";
@@ -39,6 +44,14 @@ test("the command builds itself, and the result builds the same", async () => {
     await commandPackage(whole);
     const written = { code: 0, output: "Wrote out/js\n", errors: "" };
     assert.deepEqual(await execute(program, ["build"], whole), written);
+    if (native) {
+        const reference = await treeOf(made);
+        await rename(made, join(whole, "out/reference"));
+        assert.deepEqual(await command(whole, ["build"]), written);
+        const generated = await treeOf(made);
+        assert.deepEqual(Object.keys(generated), Object.keys(reference));
+        assert.deepEqual(Object.keys(reference).filter(file => reference[file] !== generated[file]), []);
+    }
     // The output has relative paths, so the first result moves to a folder at the same depth.
     await rename(made, join(whole, "out/first"));
     const { entries } = JSON.parse(await readFile(join(whole, "out/first/manifest.json"), "utf8"));
@@ -62,6 +75,46 @@ test("the file that starts the command is the one that a program gets", async ()
     await mkdir(at);
     await writeFile(join(at, "tsonic.json"), '{ "main": "main.ts", "targets": ["js"], "source": "." }');
     await writeFile(join(at, "main.ts"), "export function main(): void {}\n");
-    assert.equal((await execute(program, ["build"], at)).code, 0);
+    assert.equal((await command(at, ["build"])).code, 0);
     assert.equal(startText([{ name: "main", module: "module0.mjs" }], "."), await readFile(join(at, "out/js/start.mjs"), "utf8"));
+});
+
+if (native) test("the native host needs Node only for JavaScript and identifies the requesting file", async () => {
+    const at = join(folder, "without-node"), empty = join(at, "empty");
+    await mkdir(join(at, "src"), { recursive: true });
+    await mkdir(empty);
+    const env = { ...process.env, PATH: empty };
+    const run = word => launch(native, [], at, [word], { env });
+    const source = join(at, "src/main.ts");
+    await writeFile(join(at, "tsonic.json"), '{ "main": "src/main.ts", "targets": ["js"] }');
+    await writeFile(source, unicodeSource);
+    assert.deepEqual(await run("check"), await execute(program, ["check"], at));
+    assert.equal((await run("build")).code, 0);
+    const made = join(at, "out/js");
+    const files = await treeOf(made);
+    assert.equal((await execute(program, ["build"], at)).code, 0);
+    assert.deepEqual(files, await treeOf(made));
+    await writeFile(source, unicodeError);
+    const diagnostic = await execute(program, ["check"], at);
+    assert.match(diagnostic.errors, /BIND04/);
+    assert.deepEqual(await run("check"), diagnostic);
+
+    await writeFile(source, 'import { show } from "./native";\nexport function main(): void { show(1); }');
+    await writeFile(join(at, "src/native.ts"), "export declare function show(value: int32): void;");
+    await writeFile(join(at, "src/native.rules.json"), JSON.stringify({
+        show: { fails: false, thread: "any", requires: "nothing", inputs: [{}] },
+    }));
+    await writeFile(join(at, "src/native.mjs"), "export function show(value) { console.log(value); }");
+    const missing = await run("build");
+    assert.notEqual(missing.code, 0);
+    assert.match(missing.errors, /^[^\n]*native\.mjs[^\n]*node[^\n]*\n$/);
+    const launcher = join(empty, "node");
+    await writeFile(launcher, [
+        "#!/bin/sh",
+        'if [ -z "$HOME" ] || [ "$TEST_TOOLCHAIN" != "active" ]; then echo "missing environment" >&2; exit 19; fi',
+        'exec "$TEST_NODE" "$@"', "",
+    ].join("\n"), { mode: 0o755 });
+    const toolchain = { ...env, HOME: at, TEST_NODE: process.execPath, TEST_TOOLCHAIN: "active" };
+    const installed = await launch(native, [], at, ["build"], { env: toolchain });
+    assert.equal(installed.code, 0, installed.errors);
 });

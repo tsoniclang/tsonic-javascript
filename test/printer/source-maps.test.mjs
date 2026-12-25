@@ -8,7 +8,7 @@ import { target } from "../../scripts/target.mjs";
 import { random } from "../output/generate.mjs";
 import { printed } from "../output/lower.mjs";
 import { moduleOf } from "../support/foreign.mjs";
-import { decoded, placeAt, sourceOf } from "../support/mappings.mjs";
+import { decoded, placeAt, sourceOf, unicodeError, unicodeSource } from "../support/mappings.mjs";
 import { compile, run, sandbox, write } from "../support/project.mjs";
 
 // Trees in which each call has a name with a number, and the mark with this number. `held` is a binding around everything.
@@ -196,11 +196,7 @@ test("UTF-8 and UTF-16 hosts print the same identifiers, escapes, columns and di
     const { projectOf } = await import(new URL("read.mjs", cases));
     const node = await import("@tsonic/javascript");
     const { api: bytes } = await inBytes(import.meta.resolve("@tsonic/javascript"));
-    const source = [
-        "function take(text: string, n: int32): void { if (n < 0) throw new Error(text); }",
-        "function π漢𝒳(): int32 { return 1; }",
-        'export function main(): void { take("é漢😀\\u2028a\\u2029b\\n\\u0001c", π漢𝒳()); }',
-    ].join("\r\n");
+    const source = unicodeSource;
     const check = (api, text) => api.checkSource(build(api, projectOf({ source: text })));
     function files(api) {
         const { program, diagnostics } = check(api, source);
@@ -216,7 +212,7 @@ test("UTF-8 and UTF-16 hosts print the same identifiers, escapes, columns and di
     const at = text.indexOf("π漢𝒳()", text.indexOf("é漢😀"));
     assert.ok(at > text.indexOf("é漢😀"), text);
     assert.deepEqual(sourceOf(decoded(mappings), ...placeAt(text, at)), placeAt(source, source.lastIndexOf("π漢𝒳()")));
-    const bad = source.replace(", π漢𝒳());", ", missing());");
+    const bad = unicodeError;
     const errors = structuredClone(check(node, bad).diagnostics);
     assert.equal(errors[0].site.start, bad.indexOf("missing"));
     assert.deepEqual(structuredClone(check(bytes, bad).diagnostics), errors);

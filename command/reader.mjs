@@ -158,6 +158,8 @@ export class Reader {
         this.#at = -1;
     }
 
+    steps() { return this.#steps; }
+
     next() {
         this.#at += 1;
         return this.#at < this.#steps.length;
