@@ -230,7 +230,6 @@ class Writer {
         const test = member(this.frame.link.tree, next, "done");
         const block = this.frame.link.tree.block(end.statements);
         this.frame.statement(new If(test, block, null));
-        if (!this.homes.read(operation.result)) return;
         const value = member(this.frame.link.tree, next, "value");
         give(this.frame, this.source, this.homes, operation.result, new Stored(value, null));
     }

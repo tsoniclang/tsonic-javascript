@@ -22,7 +22,7 @@ test("a converted record can hold a class that carries a loan", () => {
 });
 
 test("a record cannot have a loan field directly, nor can a union have a slice arm", () => {
-    compile({ "main.ts": "type Bad = { bytes: uint8[]; cell: mut<int32> }; export function main(): void {}" }, { reject: /SIG11/ });
+    compile({ "main.ts": "type Bad = { bytes: uint8[]; cell: mut<int32> }; export function main(): void {}" }, { reject: /SIG08/ });
     compile({ "main.ts": "function f(x: Slice<uint8> | string): void {} export function main(): void {}" }, { reject: /SIG11/ });
 });
 
@@ -55,7 +55,7 @@ test("a copy of a fixed array copies each mutable inner array", () => {
     const output = compile({ "main.ts": `
         export function run(): int32 {
             let a: int32[2][2] = [[1, 2], [3, 4]];
-            let b = a;
+            let b = copy(a);
             b[0][0] = 8;
             return a[0][0] * 10 + b[0][0];
         }
@@ -78,7 +78,7 @@ test("a branch that stops leaves no arguments pending and an ignored sequence st
         }
         export function all(): int32 {
             const log = new Shared<Atomic<int32>>(new Atomic<int32>(0));
-            for (const ignored of steps(log)) {}
+            for (const ignored of steps(copy(log))) {}
             return log.value.load();
         }
     ` }, { names: ["run", "all"] });

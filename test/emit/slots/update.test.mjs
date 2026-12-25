@@ -224,11 +224,10 @@ test("a settled input and a computed value cross the same cleanup", async () => 
         const first = code.last(), saved = copy(code, [number]);
         const value = code.callValue(at, [], code.temporary(int32)), second = code.last();
         const sum = code.compute(code.temporary(int32), "Add", [saved], [value], "int32", "sure");
-        code.write([out], sum);
+        const leave = code.leave(out, sum);
         const steps = [{ place: [own], type: file }];
-        code.facts({ exits: [[[first, "failed", steps], [second, "failed", steps], [code.last(), "completed", steps]]] });
+        code.facts({ exits: [[[first, "failed", steps], [second, "failed", steps], [leave, "left", steps]]] });
     });
-    code.end();
     code.done("sum", out);
     const { api } = await run(program), events = { count: 0 };
     let calls = 0;
