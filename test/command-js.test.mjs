@@ -4,29 +4,40 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { commandPackage } from "../scripts/command-package.mjs";
 import { startText } from "../scripts/first-command.mjs";
-import { casesOf, execute, exercise } from "./command/cases.mjs";
-import { treeOf } from "./command/tree.mjs";
 import { command as program } from "./support/project.mjs";
+
+const shared = path => import(new URL("../test/cases/command/" + path, import.meta.resolve("@tsonic/host/build")));
+const { casesOf, exercise, launch } = await shared("cases.mjs");
+const { treeOf } = await shared("tree.mjs");
+const execute = (path, words, cwd) => launch(process.execPath, [path], cwd, words);
+const command = (cwd, words) => words[0] === "node" ? launch(process.execPath, [], cwd, words.slice(1)) : execute(program, words, cwd);
 
 // The command `tsonic-js` itself, with packages, native files and Node.
 const contract = "test/command/js";
 await mkdir(".temp", { recursive: true });
 const folder = await mkdtemp(resolve(".temp/command-js-"));
-// The word VERSION in a case is the version of this package.
 const { version } = JSON.parse(await readFile("package.json", "utf8"));
 
+const { checkPackages } = await shared("packages.mjs");
+checkPackages(folder, {
+    name: "js", version, command, platform: "package.json", next: "Start it with: node out/js/start.mjs",
+    created: '+ package.json\n{\n    "private": true,\n    "type": "module"\n}\n',
+    files: '-- package.json\n{ "type": "module" }\n',
+    start: cwd => execute("out/js/start.mjs", [], cwd),
+});
+
 for (const file of (await readdir(contract)).sort()) {
-    const cases = casesOf((await readFile(join(contract, file), "utf8")).replaceAll("VERSION", version));
+    const cases = casesOf(await readFile(join(contract, file), "utf8"));
     test("the cases of " + file, { concurrency: 4 }, async context => {
         await Promise.all(cases.map((row, number) => context.test(row.title, () =>
-            exercise(program, row, join(folder, file + "-" + number), (actual, expected, what) => assert.deepEqual(actual, expected, what)))));
+            exercise(command, row, join(folder, file + "-" + number)))));
     });
 }
 
 test("the command builds itself, and the result builds the same", async () => {
     const whole = join(folder, "whole"), made = join(whole, "out/js");
     await commandPackage(whole);
-    const written = { code: 0, out: "Wrote out/js\n", error: "" };
+    const written = { code: 0, output: "Wrote out/js\n", errors: "" };
     assert.deepEqual(await execute(program, ["build"], whole), written);
     // The output has relative paths, so the first result moves to a folder at the same depth.
     await rename(made, join(whole, "out/first"));

@@ -1,8 +1,3 @@
-== the name of the program
-$ --version
-> tsonic-js VERSION
-= 0
-
 == native files stay in their place
 -- package.json
 { "type": "module" }
@@ -190,18 +185,3 @@ $ node use.mjs
 = 0
 $ node out/js/start.mjs
 = 0
-
-== an error that nobody handles ends the program
--- package.json
-{ "type": "module" }
--- tsonic.json
-{ "main": "src/main.ts", "targets": ["js"] }
--- src/main.ts
-export function main(): void { throw new Error("no"); }
-$ build
-> Wrote out/js
-> Start it with: node out/js/start.mjs
-= 0
-$ node out/js/start.mjs
-...
-= 1
