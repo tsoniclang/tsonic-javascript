@@ -207,7 +207,7 @@ Each test belongs in its subject folder, never directly in `test/`. The structur
 - The other files of the tests are named in section 1, and no page names a test that is gone.
 - A folder imports only from earlier ones, no file imports in a circle, and nothing is declared without a use. These rules are those of the shared compiler.
 - No written file has more than 600 lines, also in `test`.
-- The frontend structure rules resolve relative imports, re-exports and literal dynamic imports of the test files. The target contributes its declared platform module from `formats()`. Tests that exercise the installed runtime name the files in the build.
+- The frontend structure rules resolve relative imports, re-exports and literal dynamic imports of the test files. The target contributes its declared platform module from `formats()`. Tests that exercise the installed runtime name the files in the build. The chain measurement reads each generated entry from the output manifest. The compiler assigns module numbers and a measurement must not predict them.
 
 ## 6. Cost
 
