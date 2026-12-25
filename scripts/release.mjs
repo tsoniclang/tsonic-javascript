@@ -1,7 +1,7 @@
 // Makes the archives of a release and checks them as a user gets them. Publishes nothing. docs/release.md is the guide.
 //   node scripts/release.mjs NEW_DIRECTORY [NODE...]
 // A new user is played with this Node, and with each of the others: the paths of their programs `node`.
-// The repositories tsonic, node-js, globals-js and tsumo are beside this one.
+// The repositories tsonic, node-js, globals-js, libs and tsumo are beside this one.
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +18,7 @@ const quiet = ["--ignore-scripts", "--no-audit", "--no-fund"];
 const packages = [
     { name: "@tsonic/node-js", folder: beside("node-js"), files: sources },
     { name: "@tsonic/globals-js", folder: beside("globals-js"), files: sources },
+    { name: "@tsonic/json", folder: beside("libs/json"), files: sources },
     { name: "@tsonic/javascript", folder: root, files: /^(command\/[a-z]+\.mjs|libraries\/[a-z]+\.mjs|dist\/((index|build)\.\w+|index\.d\.ts|start\.mjs|LICENSE-tsonic\.md|runtime\/[a-z0-9-]+\.mjs|compiler\/platform\/([a-z]+\.js|package\.json)|compiler\/(manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs)))$/ },
     { name: "tsumo", folder: beside("tsumo"), files: /^(src\/command\/web\.mjs|layouts\/[\w/.-]+\.(html|xml|txt)|out\/js\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs(\.map)?|runtime\/[a-z0-9-]+\.mjs))$/ },
     // It is not needed to use the others, so it can be published later or not at all.
@@ -115,15 +116,20 @@ async function program(at) {
     if (!/stopped[^]*src\/main\.ts:2:[^]*src\/main\.ts:5:/.test(thrown)) throw new Error("The error has no place in the source:\n" + thrown);
     write(at, { "src/main.ts": `import { readFileSync, writeFileSync } from "node:fs";
 import { Math, console } from "js:globals";
+import { parse, stringify } from "@tsonic/json";
+
+type Item = { id: int64 };
 
 export function main(): void {
     writeFileSync("note.txt", "two lines\\nin a file\\n");
     console.log(readFileSync("note.txt", "utf8"));
+    const item = parse<Item>('{"id":9007199254740993}');
+    console.log(stringify<Item>(item));
     console.log(\`\${Math.sqrt(16.0)}\`);
 }
 ` });
     await run(at, "npx", "tsonic-js", "build");
-    expect(await run(at, "node", "out/js/start.mjs"), "two lines\nin a file\n\n4\n", "The output of the program");
+    expect(await run(at, "node", "out/js/start.mjs"), 'two lines\nin a file\n\n{"id":9007199254740993}\n4\n', "The output of the program");
     write(at, { "load.mjs": 'import * as api from "@tsonic/javascript";\nconsole.log(typeof api.checkSource, typeof api.emitJavaScript);\n' });
     expect(await run(at, "node", "load.mjs"), "function function\n", "The programming interface");
 }
@@ -132,7 +138,8 @@ export function main(): void {
 async function library(at) {
     const words = join(at, "words"), reader = join(at, "reader");
     for (const folder of [words, reader]) {
-        mkdirSync(folder, { recursive: true });
+        // Give npm a project here even when the temporary directory is inside another package.
+        write(folder, { "package.json": "{}\n" });
         await run(folder, "npm", "install", ...quiet, "--save-dev", "@tsonic/javascript");
     }
     await run(words, "npx", "tsonic-js", "new", "--library", "words");
@@ -172,8 +179,8 @@ try {
     // A cache of its own, so that no archive of an earlier run is taken.
     environment.npm_config_registry = `http://127.0.0.1:${server.address().port}/`;
     environment.npm_config_cache = join(work, "cache");
-    const [node, globals, compiler, generator, launcher] = packages;
-    for (const row of [node, globals, compiler]) rows.push(await pack(row, row.folder, output));
+    const [node, globals, json, compiler, generator, launcher] = packages;
+    for (const row of [node, globals, json, compiler]) rows.push(await pack(row, row.folder, output));
     // tsumo is built by the packages of this release, from its commit.
     const tsumo = join(work, "tsumo");
     mkdirSync(tsumo);

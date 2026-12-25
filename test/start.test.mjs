@@ -39,10 +39,19 @@ for (const worker of [false, true]) {
             "export async function main(): Task<void> { note(await later(2)); " + fail + " }",
             "function early(): boolean { return true; }\nasync function rest(): Task<void> { note(9); }\nexport function main(): Task<void> { if (early()) { " + fail + " } return rest(); }"];
         const [first, ...others] = programs.map(program => started(program, 1, worker));
-        const said = text => text.split("\n").filter(line => line.includes("Error: own"));
+        const said = text => text.split("\n").filter(line => line === "Error: own");
         assert.deepEqual([first.stdout, ...others.map(row => row.stdout)], ["1\n", "1\n", "2\n1\n", "1\n"]);
         assert.equal(said(first.stderr).length, 1);
         for (const { stderr } of others) assert.deepEqual(said(stderr), said(first.stderr));
+    });
+
+    test("an uncaught language error has the specified line and exit code" + where, () => {
+        const divide = "function divide(n: int32): int32 { return 1 / n; }\n";
+        for (const main of ["export function main(): void { note(divide(0)); }",
+            "export async function main(): Task<void> { note(divide(await later(0))); }"]) {
+            const { stderr } = started(divide + main, 1, worker);
+            assert.equal(stderr.split("\n").filter(line => line === "Error: Division by zero").length, 1, stderr);
+        }
     });
 
     test("a wait that nothing can end gives code 13" + where, () => {

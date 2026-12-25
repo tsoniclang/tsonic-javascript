@@ -82,7 +82,7 @@ test("a part of a list literal copies its elements or moves them", () => {
         assert.equal(api.copied(), 272);
         assert.equal(api.bytes(), "2345645123");
         assert.equal(api.inserted(1), 3); events(9, 2, 3, 1);
-        assert.throws(() => api.inserted(3), RangeError); events(3, 2, 1);
+        assert.throws(() => api.inserted(3), error => error.constructor === Error && error.category === "Bounds"); events(3, 2, 1);
         assert.equal(api.replaced("banana", "$1"), "b$1n$1n$1" + "b$&n$&n$&" + "b-n-n-");
     `);
 });

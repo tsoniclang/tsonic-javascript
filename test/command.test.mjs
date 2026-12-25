@@ -52,7 +52,11 @@ test("the first build names the files of its library as Node finds them", async 
         const at = join(start, place), library = join(start, installed, node);
         await mkdir(join(at, "node_modules/@tsonic"), { recursive: true });
         if (place === "link") await symlink(resolve(node), library);
-        if (place === "copy") await cp(resolve(node), library, { recursive: true, dereference: true });
+        if (place === "copy") {
+            // A developer checkout can contain test clients that link straight back to it. Install the files of the package.
+            const { files } = JSON.parse(await readFile(join(node, "package.json"), "utf8"));
+            for (const path of ["package.json", ...files]) await cp(join(node, path), join(library, path), { recursive: true });
+        }
         // Above the last place there is the library of this repository.
         if (place === "none") await write(at, { [node + "/package.json"]: '{ "name": "@tsonic/node-js", "version": "0.0.0" }' });
         await firstCommand(api, at + "/out", at + "/out", { ...parts, installed: library });
