@@ -1,4 +1,4 @@
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector } from "@base/identity/uint32-vector";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import { Error, type ImplicitlyCopyable, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";

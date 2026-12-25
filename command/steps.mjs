@@ -1,7 +1,7 @@
 import { kindsOf } from "./support.mjs";
 
 // The facts of the reader are named like the functions of the frontend.
-const facts = { stateFact: "fact", stateWrites: "writes", stateRequires: "requires", stateThread: "thread",
+const facts = { stateFact: "fact", stateRequires: "requires", stateThread: "thread",
     stateCalls: "calls", stateText: "allow", stateNumber: "allow", stateTruth: "allow" };
 
 function* omission({ id, owner, name, inputs, reason }) {

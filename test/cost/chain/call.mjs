@@ -1,6 +1,12 @@
 // node call.mjs 1000 1000000: how long the release of a chain with so many nodes takes, for each node.
-import * as built from "./out/js/module0.mjs";
+import { readFileSync } from "node:fs";
 import * as native from "./src/index.mjs";
+
+const manifest = new URL("./out/js/manifest.json", import.meta.url);
+const built = {};
+for (const { name, module } of JSON.parse(readFileSync(manifest, "utf8")).entries) {
+    built[name] = (await import(new URL(module, manifest)))[name];
+}
 
 // The same by hand. `calls` needs a call inside the other for each node, so it ends for a long chain.
 function calls(node) {

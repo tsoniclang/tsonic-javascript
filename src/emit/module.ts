@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import type { InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
-import type { Verified } from "@core/verified";
-import type { Origin } from "@core/origin";
+import { Id } from "@base/identity/id";
+import type { InstanceId, InstanceKey, ModuleConstantId } from "@core/storage/key";
+import type { Verified } from "@core/bodies/verified";
+import type { Origin } from "@core/storage/origin";
 import { type List, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
-import { Refusal, siteOf } from "@program/refusal";
-import { textOfInstance, textOfType } from "@program/type-text";
+import type { Program } from "@program/rows/program";
+import { Refusal, siteOf } from "@program/targets/refusal";
+import { textOfInstance, textOfType } from "@program/types/type-text";
 import { type borrow, type Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { concat } from "../platform/format.js";
@@ -16,13 +16,13 @@ import type { OutputModule } from "../selection/modules.js";
 import { ConstantItem, Export, FunctionItem, Reexport } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
 import { writeBody } from "./body.js";
-import { newConstant } from "./constant.js";
-import { tooDeep } from "./depth.js";
-import { Frame } from "./frame.js";
-import { writeHelpers } from "./helper.js";
-import { Link } from "./link.js";
-import { Plan } from "./plan.js";
-import { Source } from "./source.js";
+import { newConstant } from "./values/constant.js";
+import { tooDeep } from "./control/depth.js";
+import { Frame } from "./frame/frame.js";
+import { writeHelpers } from "./adapters/helper.js";
+import { Link } from "./frame/link.js";
+import { Plan } from "./slots/plan.js";
+import { Source } from "./frame/source.js";
 
 function limited(program: Program, layout: Layout, module: OutputModule): Refusal | null {
     for (let position: uint32 = 0; position < module.functions.count(); position += 1) {

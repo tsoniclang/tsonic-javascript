@@ -36,8 +36,13 @@ export class Shared {
         this.large = program.array(int32, 40);
         this.choice = program.union(int32, text, absence);
         this.node = program.reference("Node", { value: int32 });
-        this.deliveries = [[this.owner, 0, 3], [this.point, 1, 7]].map(([type, path, factor]) =>
-            program.delivery(type, this.seen, [this.member(type, path, factor)]));
+        this.owned = program.delivery(this.owner, this.seen, [this.member(this.owner, 0, 3)]);
+        this.edit = program.view();
+        this.editors = [[this.owner, 0, 3], [this.point, 1, 7]].map(([type, path, factor]) => {
+            const holder = program.record(type === this.owner ? "OwnerRef" : "PointRef", { at: [type, "change"] });
+            const delivery = program.delivery(holder, this.edit, [this.member(type, path, factor, holder)]);
+            return { type, holder, delivery };
+        });
         this.closure = this.owning();
         this.consume = this.consumer();
         this.reads = this.reader();
@@ -59,10 +64,12 @@ export class Shared {
         code.write([...log, field(count, int32)], code.compute(code.temporary(int32), "Add", [at], 1, "int32", "wrapping"));
     }
     // The function of a class behind the interface. It can fail after it has changed the object.
-    member(type, path, factor) {
-        const { program } = this, { int32 } = program, code = program.code(), self = code.input(type, "change"), by = code.input(int32), out = code.output(int32);
-        const number = [self, target(type), field(path, int32)];
-        if (type === this.owner) this.note(code, [self, target(type), field(1, this.log), target(this.log)], [by]);
+    member(type, path, factor, receiver = type) {
+        const { program } = this, { int32 } = program, code = program.code(), self = code.input(receiver, "change"), by = code.input(int32), out = code.output(int32);
+        const place = [self, target(receiver)];
+        if (receiver !== type) place.push(field(0, type), target(type));
+        const number = [...place, field(path, int32)];
+        if (type === this.owner) this.note(code, [...place, field(1, this.log), target(this.log)], [by]);
         code.write(number, code.compute(code.temporary(int32), "Add", number, [by], "int32", "wrapping"));
         code.leave(out, code.compute(code.temporary(int32), "Multiply", number, factor));
         return code.done("says", out);
@@ -368,7 +375,10 @@ export class Mixed extends Writer {
             this.note([kept, field(1, point), target(point), field(0, int32)]);
             this.note([kept, field(2, int32), target(int32)]);
         } else {
-            const seen = code.show(code.temporary(shared.glance, "read"), shared.sight, lend("point", shape), "read");
+            const loan = code.temporary(point, "read");
+            if (this.pick(2) === 0) code.writeConstant([loan], shape);
+            else code.lend(loan, [this.of("point")], "read");
+            const seen = code.show(code.temporary(shared.glance, "read"), shared.sight, loan, "read");
             this.note([this.keep("int32", code.callMember(0, [seen], this.fresh("int32")))]);
         }
     }
@@ -398,10 +408,11 @@ export class Mixed extends Writer {
     // The owners that are there on every path.
     certain() { return this.scopes.flatMap(scope => scope.owners).filter(owner => owner.flag === undefined); }
     views() {
-        const { code, shared } = this, owners = this.certain().filter(owner => owner.type === shared.owner), [first, second] = shared.deliveries;
-        const owned = owners.length > 0 && this.pick(2) === 0, type = owned ? shared.owner : shared.point;
+        const { code, shared } = this, owners = this.certain().filter(owner => owner.type === shared.owner);
+        const owned = owners.length > 0 && this.pick(2) === 0;
+        const { type, holder, delivery } = shared.editors[owned ? 0 : 1];
         const loan = code.loan([owned ? this.one(owners).slot : this.of("point")], type);
-        const seen = code.show(code.temporary(shared.seen, "change"), owned ? first : second, loan);
+        const seen = code.through(shared.edit, holder, delivery, loan);
         const value = code.callMember(0, [seen, this.number("int32")], this.fresh("int32"));
         this.fails(code.last());
         code.write([this.sink], value);
@@ -434,7 +445,7 @@ export class Mixed extends Writer {
         const { code, shared, program } = this, log = this.place(), make = () => shared.make(code, log, 300 + (this.tick += 1));
         if (name === "owner") return make();
         if (name === "two") return code.items(into, [make(), make()]);
-        if (name === "seen") return code.show(into, shared.deliveries[0], make(), "value");
+        if (name === "seen") return code.show(into, shared.owned, make(), "value");
         if (name === "maybe") return this.pick(3) === 0 ? code.widen(into, program.absence, { constant: program.absent() }) : code.widen(into, shared.owner, make());
         if (name === "pair") {
             code.begin(into);

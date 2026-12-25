@@ -26,7 +26,7 @@ export const intended = [
         expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "", error: "AssertionError [ERR_ASSERTION]: Missing expected exception." }] }),
     },
     // Their native file refuses the main thread.
-    ...[["f03/f03-worker-cleans-up-before-propagating-the", 1], ["f03/f03-worker-loads-silently-and-runs-once", 2]].map(([name, last]) => ({
+    ...[["integration/start/worker-cleans-up-before-propagating-the", 1], ["integration/start/worker-loads-silently-and-runs-once", 2]].map(([name, last]) => ({
         name, reason: target(9),
         expected: recorded => ({ ...recorded, runs: recorded.runs.with(last, { status: 1, output: "", error: "Error: worker only" }) }),
     })),
@@ -50,24 +50,24 @@ export const intended = [
         expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "",
             error: 'AssertionError [ERR_ASSERTION]: Expected "actual" not to be reference-equal to "expected":' }] }),
     },
-    { name: "f03/source-admission-succeeds-independently-of", reason: target(5), expected: refused("JS_PROVIDER", "events.ts:1:1", "events.ts:2:1") },
-    { name: "f03/source-admission-succeeds-independently-of-2", reason: target(5), expected: events("Node") },
-    { name: "f03/source-admission-succeeds-independently-of-3", reason: target(5), expected: events("Node") },
-    { name: "f03/source-admission-succeeds-independently-of-4", reason: target(5), expected: events("NodeWorker") },
+    { name: "integration/source/missing-provider", reason: target(5), expected: refused("JS_PROVIDER", "events.ts:1:1", "events.ts:2:1") },
+    { name: "integration/source/declared", reason: target(5), expected: events("Node") },
+    { name: "integration/source/native", reason: target(5), expected: events("Node") },
+    { name: "integration/source/worker", reason: target(5), expected: events("NodeWorker") },
     ...["abi", "artifact", "dependency", "import", "inert", "profile", "revision"].map(what =>
-        ({ name: "foreign/refuse-publication-for-provider-" + what, reason: target(5), expected: foreign })),
+        ({ name: "foreign/refusals/" + what, reason: target(5), expected: foreign })),
     {
-        name: "foreign/refuse-publication-for-provider-unavailable", reason: target(5),
+        name: "foreign/refusals/unavailable", reason: target(5),
         expected: refused("JS_PROVIDER", "foreign.ts:1:1", "foreign.ts:2:1", "foreign.ts:3:1", "foreign.ts:4:1"),
     },
-    { name: "examples/driver-points-to-unknown-escapes-and-the-first", reason: frontend("`return` with its value on the next line"), expected: refused("SYN11", "main.ts:2:5") },
-    { name: "examples/driver-points-to-unknown-escapes-and-the-first-2", reason: frontend("`return` with its value on the next line"), expected: refused("SYN12", "main.ts:3:3") },
+    { name: "examples/driver/points-to-unknown-escapes-and-the-first", reason: frontend("`return` with its value on the next line"), expected: refused("SYN11", "main.ts:2:5") },
+    { name: "examples/driver/points-to-unknown-escapes-and-the-first-2", reason: frontend("`return` with its value on the next line"), expected: refused("SYN12", "main.ts:3:3") },
     {
-        name: "language/a-type-error-together-with-an-ownership-error",
+        name: "language/type-error-together-with-an-ownership-error",
         reason: frontend("A function with a type error"), expected: refused("BODY02", "main.ts:11:26"),
     },
     {
-        name: "language/a-generic-requirement-that-becomes-nullable", reason: frontend("A class can implement a generic requirement"),
+        name: "language/generic-requirement-that-becomes-nullable", reason: frontend("A class can implement a generic requirement"),
         expected: () => ({ result: "accepted", manifest: {
             profile: "Node", launcher: null, bindings: [],
             entries: [{ module: "module0.mjs", name: "read", parameters: ["Direct"], result: "Direct" }],
@@ -78,7 +78,7 @@ export const intended = [
         expected: () => ({ result: "limited", dimension: "evaluationSteps" }),
     },
     {
-        name: "language/a-releasable-arm-moved-out-of-a-union", reason: frontend("Moving a releasable arm out of a union"),
+        name: "language/releasable-arm-moved-out-of-a-union", reason: frontend("Moving a releasable arm out of a union"),
         expected: recorded => ({ ...recorded, ...output("5 1") }),
     },
 ];

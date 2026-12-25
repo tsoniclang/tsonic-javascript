@@ -1,10 +1,10 @@
 import ts from "typescript";
 import { Choices } from "./choices.mjs";
-import { Generics, mentions } from "./generics.mjs";
+import { Generics } from "./generics.mjs";
 import { mark, marks } from "./homes.mjs";
 import { fewest, isName, placesOf, unfit } from "./inputs.mjs";
 import { given as ofLibrary, returned } from "./origins.mjs";
-import { bounds, isOpen, never, parts } from "./types.mjs";
+import { bounds, isOpen, mentions, never, parts } from "./types.mjs";
 
 const F = ts.TypeFlags, S = ts.SymbolFlags;
 const has = (type, flags) => (type.flags & flags) !== 0;
@@ -370,7 +370,8 @@ export class Forms {
         if (fields === undefined) {
             // A type that contains itself finds this row while its fields are read.
             this.data.set(row, null);
-            fields = this.checker.getPropertiesOfType(type).map(item => this.#field(item, { ...at, home: row.home, name: row.name, depth: at.depth + 1 }));
+            const owner = { ...at, home: row.home, name: row.name, depth: at.depth + 1 };
+            fields = this.checker.getPropertiesOfType(type).map(item => this.#field(item, owner)).filter(field => field !== null);
             this.data.set(row, fields);
         }
         if (fields === null || fields.some(item => item.reason !== null && !item.optional)) found.push(own);
@@ -389,7 +390,11 @@ export class Forms {
     #field(symbol, at) {
         const optional = (symbol.flags & S.Optional) !== 0, type = this.checker.getTypeOfSymbol(symbol), name = symbol.name;
         const row = { name, optional, form: null, values: null, fixed: undefined, reason: null }, given = parts(type).filter(part => !has(part, absent));
-        if (given.length === 0) return optional ? { ...row, reason: "a field that is always empty" } : { ...row, fixed: null };
+        if (given.length === 0) {
+            if (optional) return { ...row, reason: "a field that is always empty" };
+            // A missing key already gives undefined.
+            return has(type, F.Null) ? { ...row, fixed: null } : null;
+        }
         if (!optional && parts(type).length === 1 && literal(type) !== undefined) return { ...row, fixed: literal(type) };
         if (!isName(name)) return { ...row, reason: "a field whose name is no identifier" };
         const made = this.giveSingle(type, inside(at, name), true);

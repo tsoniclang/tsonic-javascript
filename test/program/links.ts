@@ -1,17 +1,17 @@
-import { Id } from "@base/id";
-import type { InstanceKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import type { InstanceKey } from "@core/storage/key";
 import { appendRow, createList } from "@platform/list";
-import { Entry } from "@program/boundary";
-import { Refusal } from "@program/refusal";
-import type { Program } from "@program/program";
+import { Entry } from "@program/rows/boundary";
+import { Refusal } from "@program/targets/refusal";
+import type { Program } from "@program/rows/program";
 import { is, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Shapes } from "../../src/layout/shape.js";
+import { Shapes } from "../../src/layout/model/shape.js";
 import { ExportedNames } from "../../src/selection/exports.js";
 import { selectLinks, type SuppliedLinks } from "../../src/selection/library.js";
 import { Links } from "../../src/selection/links.js";
 import { OutputModules } from "../../src/selection/modules.js";
-import { Reach } from "@program/reach";
+import { Reach } from "@program/targets/reach";
 
 // The output modules of a test program. Each function is exported under its name, the first one of several with one name.
 export function connect(program: Program, supplied: SuppliedLinks): Links {

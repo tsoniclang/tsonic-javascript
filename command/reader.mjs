@@ -177,6 +177,6 @@ export class Reader {
 
     form(position) {
         const value = this.#steps[this.#at][position + 1];
-        return { string: "text", number: "number", boolean: "truth" }[typeof value];
+        return value === null ? "null" : { string: "text", number: "number", boolean: "truth" }[typeof value];
     }
 }

@@ -40,7 +40,6 @@ function count(reader: Reader, position: uint32): uint32 { return uint32(reader.
 function stated(reader: Reader, answer: mut<Answer>, word: string): boolean {
     const id = word === "found" || word === "missing" || word === "call" ? "" : reader.text(0);
     if (word === "fact") answer.fact(id, reader.text(1), count(reader, 2), reader.text(3), reader.text(4));
-    else if (word === "writes") answer.writes(id, reader.text(1), count(reader, 2), reader.text(3), reader.text(4));
     else if (word === "requires") answer.requires(id, reader.text(1), count(reader, 2), reader.text(3), reader.maybe(4));
     else if (word === "thread") answer.thread(id, reader.text(1), count(reader, 2));
     else if (word === "calls") answer.calls(id, reader.text(1), count(reader, 2), reader.text(3));

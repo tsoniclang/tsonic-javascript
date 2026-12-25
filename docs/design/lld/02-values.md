@@ -11,29 +11,28 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | File | Owns | Excludes |
 | --- | --- | --- |
 | layout/layout | `Layout`, which holds the answers of the files above | |
-| layout/shape | the JavaScript form of a closed type, and whether two forms can be told apart by `typeof` | |
-| layout/union | which unions carry a tag, the tag of each arm | tests as code |
+| layout/model/shape | the JavaScript form of a closed type, and whether two forms can be told apart by `typeof` | |
+| layout/model/union | which unions carry a tag, the tag of each arm | tests as code |
 | layout/fixed | types whose objects never change after they are complete | |
-| layout/memory | how many bytes a value takes in shared memory, and which types fit there | code |
+| layout/model/memory | how many bytes a value takes in shared memory, and which types fit there | code |
 | layout/counts | the way of each `Shared`, `Weak`, `Atomic`, `Mutex` and guard: simple, local or across | what may go to another thread, and which types code outside can have, which the frontend decides |
-| emit/closed | the program, and the answers about its closed types | |
-| emit/build | objects, arrays, and which file builds the other values | |
-| emit/literal | which operations build an object as one literal | writing it |
-| emit/array | an array or a list from its elements, an array with the zero value of its type, the typed array of a number type | |
-| emit/list | the operations of a list ([section 6](#6-lists-and-slices)) | how a list is released |
-| emit/slice | a slice of the whole and of a part ([section 6](#6-lists-and-slices)) | the place of an element: `emit/place` |
-| emit/text | the operations of a text and of a position, and `Join` ([section 7](#7-text-and-positions)) | |
-| emit/map | the operations of a map and a set ([section 8](#8-maps-and-sets)) | |
-| emit/union | the test whether an arm is active, and `Widen` | |
-| emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
-| emit/lock | the operations of an `Atomic`, a `Mutex` and a guard | what is in shared memory |
-| emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
-| emit/constant | constants as expressions, and constants of a module | |
+| emit/frame/closed | the program, and the answers about its closed types | |
+| emit/operations/build | objects, arrays, and which file builds the other values | |
+| emit/slots/literal | which operations build an object as one literal | writing it |
+| emit/values/array | an array or a list from its elements, an array with the zero value of its type | |
+| emit/operations/list | the operations of a list ([section 6](#6-lists-and-slices)) | how a list is released |
+| emit/values/slice | a slice of the whole and of a part ([section 6](#6-lists-and-slices)) | the place of an element: `emit/values/place` |
+| emit/values/text | the operations of a text and of a position, and `Join` ([section 7](#7-text-and-positions)) | |
+| emit/operations/map | the operations of a map and a set ([section 8](#8-maps-and-sets)) | |
+| emit/values/union | the test whether an arm is active, and `Widen` | |
+| emit/values/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
+| emit/values/lock | the operations of an `Atomic`, a `Mutex` and a guard, including the typed array of a shared atomic | which values can go to another thread |
+| emit/adapters/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
+| emit/values/constant | constants as expressions, and constants of a module | |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | |
-| runtime/letters.mjs | `upper` and `lower` with the letters of Unicode 17.0 | |
 | runtime/position.mjs | `Position` | |
 | runtime/map.mjs | entries, the cursor of a loop, and the operations of section 8 | |
 | runtime/shared.mjs, shared-worker.mjs, atomic.mjs, mutex.mjs, mutex-worker.mjs | section 9 | |
@@ -47,7 +46,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | boolean, text | the same | the same |
 | absence | `null` | `null` or `undefined` |
 | class | an object literal with the written field names, always all fields and in the same order | a class with a constructor |
-| record type | the same, with the fields in the order of the type. Both are an `ObjectShape` in layout/shape. | an object literal |
+| record type | the same, with the fields in the order of the type. Both are an `ObjectShape` in layout/model/shape. | an object literal |
 | handle of a library | the object of the library itself ([part 6](06-libraries.md#7-links-and-calls)) | the same |
 | array of `uint8` | `Uint8Array` | the same |
 | other array | array | array, or a typed array for many numbers |
@@ -70,7 +69,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 
 ## 3. Classes and records
 
-An object is an object literal with all fields, always in the same order, so the engine gives all objects of a type one shape. A `@reference` class has the same form: JavaScript passes every object by reference.
+An object is an object literal with all fields, always in the same order, so the engine gives all objects of a type one shape. A `@reference` class has the same form: JavaScript passes every object by reference. Every `Begin` builds a class or a record. Layout checks that the type has an object shape and gives the same field list to the literal check and to the writer, including the empty list.
 
 **One literal.** The construction of an object ends with its `Complete`, or for the object of a constructor with a `Leave` that returns. `Begin`, the writes to its fields and the end become one object literal if
 - the object has a field, and every field is written once, in the order of the class;
@@ -78,9 +77,9 @@ An object is an object literal with all fields, always in the same order, so the
 - nothing else mentions the object before the end: no operation reads it, and no release that does something needs one of its fields;
 - the end is not a `Leave` in a `Protect` with a finalizer, which could still write a field.
 
-If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. The end takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, the end is the operation that writes the slot.
+If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/slots/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. The end takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/slots/homes`, the end is the operation that writes the slot.
 
-Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
+Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base. In a constructor that writes a later field first, the empty object already has both the base and the key of a loan that needs them.
 
 ## 4. Absence and unions
 
@@ -175,7 +174,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 ## 7. Text and positions
 
 - `string` is the text of JavaScript. A text from outside that contains half of a surrogate pair is refused where it comes in.
-- `upper` and `lower` have the letters of Unicode 17.0 ([part 18](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md) of the specification, section 1). Node 26.13.1 and 24.24.0 have this version, and the oldest one, 22.18.0, has 16.0. `letters.mjs` asks once when it is loaded whether the platform knows U+16EBB. If it does, the two functions are `toUpperCase` and `toLowerCase`. If not, they correct what is different: 28 letters that get an upper case and 28 that get a lower case, and the characters that decide which `Σ` is at the end of a word. A text without them costs one search with a pattern more, and only there. The file has 2 KB. The result has to stay that of 17.0 on a Node with a later version too. No such Node exists yet, and the file does not correct one: it would know more letters than the language. `test/letters.test.mjs` fails there. Then the file gets the other direction, before that Node is supported.
+- `upper` and `lower` use Unicode 17.0 ([part 18](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md) of the specification, section 1). In `src/emit/values/text.ts`, `sameMethod` selects `toUpperCase` or `toLowerCase` directly. This removes `src/runtime/letters.mjs` and both entries in `src/runtime/catalog.ts`. Node 26.13.1 provides these mappings, including the final sigma. `test/runtime/text/letters.test.mjs` checks the platform version and the emitted operations on all Unicode characters against the same digest as the compiler.
 - `Position` is an object `{ text, at }` with a number in UTF-16. It never changes. A walk through a text with one object for each step took 0.3 ms, with plain numbers 0.2 ms (J5).
 - An operation with a position of another text fails. The check compares the two texts with `!==`, which is quick for the same object. A comparison of two positions checks this too and then compares the numbers. It can be left out where the program says that the position belongs to the text; the frontend does not say it yet.
 - Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.
@@ -246,6 +245,8 @@ The loop over a map or a set is in [part 4](04-functions.md#9-loops-over-values)
 | across | the value can be in another thread | a count in shared memory: `shareAcross(value)` | shared memory: `createAtomic(Int32Array, value)` | shared memory: `createMutexAcross(size, store, value)` |
 | local | code outside has such a value, but it has to stay in its thread | as simple, and the handle cannot be posted: `keepLocal(share(value))` | does not occur | the same: `keepLocal(createMutex(value))` |
 
+For an atomic in shared memory, use the integer typed array with the width and sign of the payload. At 64 bits these are `BigInt64Array` and `BigUint64Array`. A boolean uses `Uint8Array` and reads back as a truth value. The frontend admits no other payload. If a checked atomic violates that invariant, stop before choosing a representation. A fallback could silently change the stored value.
+
 What has to stay in its thread:
 
 - for a `Shared`: functions, interface values, tasks, sequences, guards, errors, objects of a `@reference` class, objects with a loan in a field, a `Mutex` that is local, and everything that contains one of them;
@@ -275,7 +276,7 @@ Three cases, by the closed type:
 
 A copy that a call gets for a reading input is not made if it is spare (`Facts.spare`): nothing changes the place before the call is over, so the call gets the object itself in case 3 as well.
 
-`emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A list has no copy. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
+`emit/adapters/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A list has no copy. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
 
 A union can have an arm without a copy, for example a class with a list, and the program can still copy it where a test has excluded this arm. The core operation has the type of the whole union. So the function for the union has a test for such an arm that calls `uncopied`, which throws: it never gives the object itself back. Whether a type has a copy is `copies` of `Program`, by the rule of the check. `layout/fixed` only says how the copy is made: an object that never changes can stay the same. A loan for reading in a field stays the same loan in the copy. The other functions for types have no such arms: every type can be released, and `memory` has only types that a worker can use.
 
@@ -297,5 +298,5 @@ Named cases: `-0` in both widths, in a template and as a constant; an element us
 2. Loans of elements, parts, halves and entries, in the test of the loans (every loan is an address there).
 3. The programs of part 18 of the specification, section 8.
 4. Each table above again as a cost test, and a program written by hand beside it.
-5. **Unions.** `test/unions.test.mjs`: from every union of two classes, a text, a number and absence into every other one that has an arm of it, as an argument, a local, a field, an element, a capture, the result of a branch and the result of a function, and each of them as the type of a parameter `T` in `T | B`.
-6. **Sharing.** `test/sharing.test.mjs`: values that outside code sees, stored twice: with `readonly` fields only, with another field, with a changeable value in a `readonly` field, of a generic class in both forms, and returned by an external function that keeps them. `test/layout.test.mjs` has the rule for each form of a type.
+5. **Unions.** `test/layout/model/unions.test.mjs`: from every union of two classes, a text, a number and absence into every other one that has an arm of it, as an argument, a local, a field, an element, a capture, the result of a branch and the result of a function, and each of them as the type of a parameter `T` in `T | B`.
+6. **Sharing.** `test/runtime/sharing/sharing.test.mjs`: values that outside code sees, stored twice: with `readonly` fields only, with another field, with a changeable value in a `readonly` field, of a generic class in both forms, and returned by an external function that keeps them. `test/layout/layout.test.mjs` has the rule for each form of a type.

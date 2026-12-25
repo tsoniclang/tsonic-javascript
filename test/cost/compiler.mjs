@@ -4,12 +4,12 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadCompiler } from "../../scripts/load-compiler.mjs";
+import { loadCompiler } from "../../scripts/compiler/load-compiler.mjs";
 import { write } from "../../scripts/project.mjs";
 
 const backend = fileURLToPath(new URL("../..", import.meta.url));
 // The frontend keeps the project and the adapters for both compilers.
-const load = name => import(new URL("../test/projects/" + name, import.meta.resolve("@tsonic/host/build")));
+const load = name => import(new URL("../test/comparisons/" + name, import.meta.resolve("@tsonic/host/build")));
 const kinds = ["released", "rebuilt"];
 
 async function compiler(kind, folder) {
@@ -21,7 +21,7 @@ async function compiler(kind, folder) {
 // The sample of one process. Its time begins when the process begins.
 async function sample(kind, folder, destination) {
     const { check, prepare, accepted, emit } = await compiler(kind, folder), { catalog, read } = await load("catalog.mjs");
-    const project = await read(await catalog({ backend }), "compilers/backend"), input = prepare(project);
+    const project = await read(await catalog({ backend }), "compilers/backend", kind), input = prepare(project);
     const begin = performance.now(), checked = check(input), middle = performance.now();
     if (!accepted(checked)) throw new Error("The source is not accepted");
     const output = emit(checked, project), end = performance.now();

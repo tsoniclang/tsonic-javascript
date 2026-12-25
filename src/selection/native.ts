@@ -1,14 +1,14 @@
-import { Graph } from "@base/graph";
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { Field } from "@core/layout";
-import type { Run } from "@core/run";
-import { type Library, libraryAsyncSequence, librarySequence, libraryTask } from "@names/standard";
-import type { Program } from "@program/program";
-import type { Types } from "@types/formation";
-import type { TypeId, TypeRow } from "@types/type-rows";
+import { Graph } from "@base/order/graph";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { Field } from "@core/storage/layout";
+import type { Run } from "@core/storage/run";
+import { type Library, libraryAsyncSequence, librarySequence, libraryTask } from "@names/declarations/standard";
+import type { Program } from "@program/rows/program";
+import type { Types } from "@types/formation/formation";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, FunctionShape, ListShape, ObjectShape, ResourceShape, replaceable, type Shape, type Shapes, SliceShape, UnionShape } from "../layout/shape.js";
+import { ArrayShape, FunctionShape, ListShape, ObjectShape, ResourceShape, replaceable, type Shape, type Shapes, SliceShape, UnionShape } from "../layout/model/shape.js";
 import { type ConversionForm, convertAsyncSequence, convertFunction, convertList, convertNull, convertRecord, convertSame, convertSequence, convertSlice, convertTask,
     convertUnion, convertView, type Conversions } from "./conversion.js";
 

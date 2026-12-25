@@ -1,16 +1,16 @@
-import type { IdList } from "@base/id-list";
-import { TextIndex } from "@base/text-index";
-import { Uint32Vector, zeros } from "@base/uint32-vector";
-import type { ExternalId, ExternalKey } from "@core/key";
-import type { Origin } from "@core/origin";
+import type { IdList } from "@base/identity/list";
+import { TextIndex } from "@base/text/text-index";
+import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { ExternalId, ExternalKey } from "@core/storage/key";
+import type { Origin } from "@core/storage/origin";
 import { appendRow, createList, type List, replaceRow, rowAt, rowCount } from "@platform/list";
-import type { External } from "@program/boundary";
-import { Refusal, siteOf } from "@program/refusal";
-import type { Program } from "@program/program";
-import { Supply } from "@program/supply";
+import type { External } from "@program/rows/boundary";
+import { Refusal, siteOf } from "@program/targets/refusal";
+import type { Program } from "@program/rows/program";
+import { Supply } from "@program/targets/supply";
 import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
-import { replaceable, type Shapes } from "../layout/shape.js";
+import { replaceable, type Shapes } from "../layout/model/shape.js";
 import type { FloatLiteral, Keyword, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Conversion, Conversions, unknown } from "./conversion.js";
 import { codeProvider } from "./diagnostic.js";
@@ -236,7 +236,7 @@ export class FunctionLinks {
             const field = rowAt(supplied.fields, position);
             appendRow(this.fields, field);
             if (!this.conversions.measure(supplied.owners.at(field.owner), supplied.end(field.owner), field.fixed === null ? 1 : 0)) {
-                throw new Error(concat("The conversion of the field ", field.name));
+                throw new Error(concat("Invalid conversion for field ", field.name));
             }
         }
         this.objects = new TextIndex(0xffff_fff0);

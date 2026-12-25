@@ -1,4 +1,4 @@
-import { TextIndex } from "@base/text-index";
+import { TextIndex } from "@base/text/text-index";
 import type { mut, uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
 import { needsOf, type RuntimeFile } from "./catalog.js";

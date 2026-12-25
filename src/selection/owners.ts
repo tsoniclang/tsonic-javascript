@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
+import { Id } from "@base/identity/id";
 import type { uint32 } from "@platform/core";
-import type { Program } from "@program/program";
-import { Refusal, siteOf } from "@program/refusal";
+import type { Program } from "@program/rows/program";
+import { Refusal, siteOf } from "@program/targets/refusal";
 import { categoryOwner } from "@source/facts";
-import type { TypeRow } from "@types/type-rows";
+import type { TypeRow } from "@types/rows/type-rows";
 import { concat } from "../platform/format.js";
 import type { Layout } from "../layout/layout.js";
 import { codeProvider } from "./diagnostic.js";

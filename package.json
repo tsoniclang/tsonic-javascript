@@ -9,7 +9,7 @@
     "url": "git+https://github.com/tsoniclang/tsonic-js.git"
   },
   "engines": {
-    "node": "^22.18.0 || ^24.24.0 || >=26.13.1"
+    "node": ">=26.13.1"
   },
   "files": [
     "command/*.mjs",
@@ -28,7 +28,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "prepack": "node scripts/check-dist.mjs",
-    "test": "npm run build && node --test --test-concurrency=2 \"test/*.test.mjs\""
+    "test": "npm run build && node --test --test-concurrency=2 \"test/**/*.test.mjs\""
   },
   "publishConfig": {
     "access": "public"

@@ -6,7 +6,7 @@ Tsonic is a language with the syntax of TypeScript, fixed-width numbers and owne
 
 ## Compile a function
 
-It needs Node 22 from 22.18 on, Node 24 from 24.24 on, or Node 26.13.1 or later.
+Version 0.3.0 supports only Node 26, starting with 26.13.1. Node 22 and 24 are no longer supported.
 
 ```sh
 npm install --save-dev @tsonic/javascript
@@ -40,7 +40,7 @@ export function tick(pixel: mut<Pixel>): int32 {
 npx tsonic-js build
 ```
 
-The compiler reads the files that the named one imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. The libraries [`@tsonic/node-js`](https://github.com/tsoniclang/node-js) and [`@tsonic/globals-js`](https://github.com/tsoniclang/globals-js) have the modules of Node and `console`, `Math`, `Date` and more. Every name with `node:`, such as `node:fs`, means `@tsonic/node-js`. A name without it, such as `fs`, means the module of Node itself, and for it and for packages of npm the compiler reads the types: `import { readFileSync } from "fs"` needs the package `@types/node`. What such a library has and Tsonic cannot use, for example a class with type parameters, is refused at the call with the reason.
+The compiler reads the files that the named one imports, such as `./color.ts`, and the installed libraries that are written in Tsonic. The libraries [`@tsonic/node-js`](https://github.com/tsoniclang/node-js) and [`@tsonic/globals-js`](https://github.com/tsoniclang/globals-js) have the modules of Node and `console`, `Math`, `Date` and more. Every name with `node:`, such as `node:fs`, means `@tsonic/node-js`. A name without it, such as `fs`, means the module of Node itself, and for it and for packages of npm the compiler reads the types: `import { readFileSync } from "fs"` needs the package `@types/node`. What such a library has and Tsonic cannot use, for example a class with type parameters, is refused at the use with `LINK10` and the reason. A small native file can wrap an operation with no usable declaration. The compiler makes no promise about any particular package or its behavior when loaded or called.
 
 The folder `out/js` has the module and `manifest.json`, which names the exported functions. Save this as `call.mjs` and run it with `node call.mjs`:
 
@@ -57,10 +57,10 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 
 | Chapter | Contents |
 | --- | --- |
-| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) | the command, programs, functions for JavaScript |
-| [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md) | how values are passed, tasks, sequences, errors, workers |
-| [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/external.md) | using functions of the platform in Tsonic |
-| [Compiler errors](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/errors.md) | all codes |
+| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md) | the command, programs, functions for JavaScript |
+| [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/embedding.md) | how values are passed, tasks, sequences, errors, workers |
+| [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/external.md) | using functions of the platform in Tsonic |
+| [Compiler errors](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/reference/errors.md) | all codes |
 
 [`examples/`](examples/) has 19 small programs.
 
@@ -81,7 +81,7 @@ node out/js/start.mjs
 }
 ```
 
-`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) has more about each of them, and [the design of the command](docs/design/lld/07-command.md) the fields for JavaScript.
+`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md) has more about each of them, and [the design of the command](docs/design/lld/07-command.md) the fields for JavaScript.
 
 ## Use it from a program
 
@@ -138,7 +138,7 @@ npm test
 
 - The output runs in Node. Browsers have not been tested.
 - There are no type declarations for the output.
-- The full tests run on Linux x64. The installed package was tested there with all supported versions of Node.
+- The full tests run on Linux x64. The release host uses Node 26.13.1.
 
 ## License
 

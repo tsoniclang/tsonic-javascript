@@ -1,15 +1,14 @@
 // Makes the archives of a release and checks them as a user gets them. Publishes nothing. docs/release.md is the guide.
-//   node scripts/release.mjs NEW_DIRECTORY [NODE...]
-// A new user is played with this Node, and with each of the others: the paths of their programs `node`.
+//   node scripts/release.mjs NEW_DIRECTORY
 // The repositories tsonic, node-js, globals-js, libs and tsumo are beside this one.
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { frontend, nodeLibrary } from "./inputs.mjs";
+import { frontend, nodeLibrary } from "./platform/inputs.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), beside = name => join(root, "..", name);
 const sources = /^(tsonic\.json|src\/[a-z0-9_/-]+\.(ts|mjs|rules\.json))$/;
@@ -20,7 +19,6 @@ const packages = [
     { name: "@tsonic/globals-js", folder: beside("globals-js"), files: sources },
     { name: "@tsonic/json", folder: beside("libs/json"), files: sources },
     { name: "@tsonic/javascript", folder: root, files: /^(command\/[a-z]+\.mjs|libraries\/[a-z]+\.mjs|dist\/((index|build)\.\w+|index\.d\.ts|start\.mjs|LICENSE-tsonic\.md|runtime\/[a-z0-9-]+\.mjs|compiler\/platform\/([a-z]+\.js|package\.json)|compiler\/(manifest\.json|[a-z]+[0-9]*\.mjs|runtime\/[a-z0-9-]+\.mjs)))$/ },
-    { name: "tsumo", folder: beside("tsumo"), files: /^(src\/command\/web\.mjs|layouts\/[\w/.-]+\.(html|xml|txt)|out\/js\/(\.tsonic|manifest\.json|[a-z]+[0-9]*\.mjs(\.map)?|runtime\/[a-z0-9-]+\.mjs))$/ },
     // It is not needed to use the others, so it can be published later or not at all.
     { name: "tsonic", folder: beside("tsonic/launcher"), files: /^(start|program)\.mjs$/ },
 ];
@@ -157,17 +155,26 @@ export function main(): void { console.log(greet("reader")); }
     expect(await run(reader, "node", "out/js/start.mjs"), "Hello reader\n", "The output of the program with a library");
 }
 
-async function site(at) {
-    await run(at, "npx", "tsumo", "new", "site", "site");
+async function site(work, source, revision) {
+    const at = join(work, "tsumo"), tar = join(work, "tsumo.tar");
+    mkdirSync(at);
+    await run(source, "git", "archive", "--output", tar, revision);
+    await run(at, "tar", "xf", tar);
+    const manifest = JSON.parse(readFileSync(join(at, "package.json"), "utf8"));
+    expect(manifest.private, true, "Tsumo must be private");
+    await run(at, "npm", "install", "--no-package-lock", ...quiet);
+    await run(at, "npm", "run", "build");
+    const entry = join(at, "out/js/start.mjs");
+    await run(at, "node", entry, "new", "site", "site");
     const folder = join(at, "site");
     write(folder, { "content/posts/first.md": '---\ntitle: "The first page"\n---\n\nA *small* site.\n' });
-    await run(folder, "npx", "tsumo", "build");
+    await run(folder, "node", entry, "build");
     const page = readFileSync(join(folder, "public/posts/first/index.html"), "utf8");
     if (!page.includes("The first page") || !page.includes("<em>small</em>")) throw new Error("The page is wrong:\n" + page);
     if (!existsSync(join(folder, "public/index.html"))) throw new Error("The site has no first page");
 }
 
-if (process.argv.length < 3) throw new Error("Usage: node scripts/release.mjs NEW_DIRECTORY [NODE...]");
+if (process.argv.length !== 3) throw new Error("Usage: node scripts/release.mjs NEW_DIRECTORY");
 const output = resolve(process.argv[2]), work = mkdtempSync(join(tmpdir(), "tsonic-release-")), rows = [];
 mkdirSync(output);
 const server = await registry(rows, (await run(work, "npm", "config", "get", "registry")).trim());
@@ -176,36 +183,21 @@ try {
     expect(realpathSync(frontend), realpathSync(beside("tsonic")), "The folder of @tsonic/host");
     expect(nodeLibrary, realpathSync(beside("node-js")), "The folder of @tsonic/node-js");
     for (const folder of [beside("tsonic"), ...packages.map(row => row.folder)]) console.log(await commit(folder), folder.replace(/\/$/, ""));
+    const generator = beside("tsumo"), revision = await commit(generator);
+    console.log(revision, generator);
     // A cache of its own, so that no archive of an earlier run is taken.
     environment.npm_config_registry = `http://127.0.0.1:${server.address().port}/`;
     environment.npm_config_cache = join(work, "cache");
-    const [node, globals, json, compiler, generator, launcher] = packages;
-    for (const row of [node, globals, json, compiler]) rows.push(await pack(row, row.folder, output));
-    // tsumo is built by the packages of this release, from its commit.
-    const tsumo = join(work, "tsumo");
-    mkdirSync(tsumo);
-    await run(generator.folder, "git", "archive", "--output", join(work, "tsumo.tar"), "HEAD");
-    await run(tsumo, "tar", "xf", join(work, "tsumo.tar"));
-    await run(tsumo, "npm", "install", "--no-package-lock", ...quiet);
-    rows.push(await pack(generator, tsumo, output));
-    rows.push(await pack(launcher, launcher.folder, output));
+    for (const row of packages) rows.push(await pack(row, row.folder, output));
     const user = join(work, "user");
     await program(user);
     await library(join(work, "library"));
-    await site(user);
-    const path = environment.PATH;
-    for (const [index, node] of process.argv.slice(3).entries()) {
-        environment.PATH = dirname(resolve(node)) + delimiter + path;
-        const other = join(work, "other" + index);
-        mkdirSync(other);
-        await program(other);
-        console.log("A new user with Node", (await run(other, "node", "--version")).trim());
-    }
+    await site(work, generator, revision);
     expect(readdirSync(output).length, rows.length, "The number of archives");
     console.log("");
     for (const row of rows) console.log(`${row.name} ${row.version}: ${row.entryCount} files, ${Math.round(row.size / 1000)} kB, ${Math.round(row.unpackedSize / 1000)} kB unpacked`);
     console.log("\nPublish in this order:");
-    for (const row of rows) console.log("npm publish " + row.archive + (row.name === launcher.name ? "    # optional" : ""));
+    for (const row of rows) console.log("npm publish " + row.archive + (row.name === "tsonic" ? "    # optional" : ""));
 } finally {
     server.close();
     server.closeAllConnections();

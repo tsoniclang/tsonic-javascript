@@ -1,15 +1,15 @@
-import { Graph } from "@base/graph";
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { libraryAtomic, libraryGuard, libraryMutex, libraryShared, libraryWeak } from "@names/standard";
+import { Graph } from "@base/order/graph";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import { libraryAtomic, libraryGuard, libraryMutex, libraryShared, libraryWeak } from "@names/declarations/standard";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { BodyList } from "@program/body-list";
-import type { Program } from "@program/program";
-import { SharedOwners } from "@program/shared-owners";
-import type { TypeId, TypeRow } from "@types/type-rows";
+import type { BodyList } from "@program/rows/body-list";
+import type { Program } from "@program/rows/program";
+import { SharedOwners } from "@program/targets/shared-owners";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import type { SharedMemory } from "./memory.js";
-import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import type { SharedMemory } from "./model/memory.js";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./model/shape.js";
 
 class Way implements ImplicitlyCopyable {
     readonly label: string;

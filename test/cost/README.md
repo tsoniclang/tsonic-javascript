@@ -18,7 +18,7 @@ This compiles the loops and measures them. To measure the compiler, unpack the p
 node test/cost/compiler.mjs .temp/released .temp/first
 ```
 
-A third argument is the number of rounds; without it there are nine. [cost.test.mjs](../cost.test.mjs) checks the results of the loops, not their times.
+A third argument is the number of rounds; without it there are nine. [cost.test.mjs](cost.test.mjs) checks the results of the loops, not their times.
 
 ## Loops
 
@@ -71,7 +71,7 @@ The bytes contain what the measurement itself allocates. Differences of some tho
 | `collected` | calls `include`, which asks for the key and adds it | the same in place |
 | `locked` | takes the lock, moves the value to the guard, and stores it before the lock is free | changes the value in shared memory while it has the lock |
 
-The locks and shared counts are measured without another thread that wants them. [worker-locks.test.mjs](../worker-locks.test.mjs) and [shared.test.mjs](../shared.test.mjs) test them with several threads, not their time.
+The locks and shared counts are measured without another thread that wants them. [worker-locks.test.mjs](../runtime/sharing/worker-locks.test.mjs) and [shared.test.mjs](../runtime/sharing/shared.test.mjs) test them with several threads, not their time.
 
 ## The compiler on its own source
 
@@ -79,7 +79,7 @@ Both compilers check and emit two projects: the frontend alone, and the frontend
 
 ```sh
 cd ../tsonic
-node test/projects/run.mjs compare RELEASED CURRENT compilers/frontend compilers/backend
+node test/comparisons/run.mjs compare RELEASED CURRENT compilers/frontend compilers/backend
 ```
 
 `RELEASED` is the folder of the package 0.2.0, and `CURRENT` a copy of this repository whose `dist/compiler` holds the rebuilt compiler.

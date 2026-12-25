@@ -1,6 +1,6 @@
-import { copyPart, makeBytes } from "../../src/runtime/bytes.mjs";
-import { errorFrom, textFrom } from "../../src/runtime/library.mjs";
-import { awaitPromise, promiseOf } from "../../src/runtime/promise.mjs";
+import { copyPart, makeBytes } from "../../dist/runtime/bytes.mjs";
+import { errorFrom, textFrom } from "../../dist/runtime/library.mjs";
+import { awaitPromise, promiseOf } from "../../dist/runtime/promise.mjs";
 
 // What the kind of a part of a union is, for a value of the program and for one of the library.
 const kinds = { text: value => typeof value === "string", number: value => typeof value === "number", truth: value => typeof value === "boolean",

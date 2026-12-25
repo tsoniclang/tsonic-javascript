@@ -6,7 +6,7 @@ Compare a compiler, given as the path of its command, with the record:
 
 ```sh
 node test/replay/run.mjs compare dist/start.mjs
-node test/replay/run.mjs compare dist/start.mjs suspension examples/example-mix
+node test/replay/run.mjs compare dist/start.mjs suspension examples/mix
 ```
 
 The command prints each difference and ends with status 1 if there is one that [intended.mjs](intended.mjs) does not list. The programs and their output stay in a folder below `.temp`, which the last line names.

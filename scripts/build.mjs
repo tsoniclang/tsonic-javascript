@@ -1,18 +1,11 @@
-import { copyFile, cp, mkdir, readdir, rename, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build, portable } from "@tsonic/host/build";
 import { firstCommand, startText } from "./first-command.mjs";
 import { patternReader } from "./pattern-reader.mjs";
+import { runtimeFiles } from "./project.mjs";
 import { target } from "./target.mjs";
-
-async function copy(folder, extension, destination) {
-    const source = new URL(folder, import.meta.url);
-    await mkdir(destination, { recursive: true });
-    for (const name of (await readdir(source)).filter(name => name.endsWith(extension)).sort()) {
-        await copyFile(new URL(name, source), join(destination, name));
-    }
-}
 
 // The released compiler has written `compiler`. That one writes the command and the interface as one program in its place, and
 // nothing else of it stays.
@@ -30,7 +23,9 @@ await build({
     ...target,
     types: new URL("../compiler/target.d.ts", import.meta.url),
     async assemble(directory) {
-        await copy("../src/runtime/", ".mjs", join(directory, "runtime"));
+        const runtime = join(directory, "runtime");
+        await mkdir(runtime, { recursive: true });
+        for (const [name, file] of await runtimeFiles()) await copyFile(file, join(runtime, name));
         const api = await import(pathToFileURL(join(directory, "index.js")));
         await patternReader(api, directory, await portable());
         // The output contains the frontend, whose repository has its own notice.

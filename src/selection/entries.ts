@@ -1,15 +1,15 @@
-import { Id } from "@base/id";
-import { Uint32Vector, zeros } from "@base/uint32-vector";
+import { Id } from "@base/identity/id";
+import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import { rowAt, rowCount, type List } from "@platform/list";
 import { is, type mut, type uint32 } from "@platform/core";
-import type { Entry } from "@program/boundary";
-import { Refusal, siteOf } from "@program/refusal";
-import type { Program } from "@program/program";
-import { textOfType } from "@program/type-text";
-import { produces } from "@types/domains";
-import type { TypeId, TypeRow } from "@types/type-rows";
+import type { Entry } from "@program/rows/boundary";
+import { Refusal, siteOf } from "@program/targets/refusal";
+import type { Program } from "@program/rows/program";
+import { textOfType } from "@program/types/type-text";
+import { produces } from "@types/domains/domains";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, FunctionShape, ListShape, MapShape, ObjectShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
+import { ArrayShape, FunctionShape, ListShape, MapShape, ObjectShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/model/shape.js";
 import { concat } from "../platform/format.js";
 import { codeEntry } from "./diagnostic.js";
 

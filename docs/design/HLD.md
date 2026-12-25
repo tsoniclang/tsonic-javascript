@@ -17,11 +17,11 @@ For JavaScript this means:
 | errors | `throw` with an `Error` |
 | calls | functions; an object is passed by reference |
 
-**Second condition: the tools of the platform build.** The backend writes JavaScript: ordinary ES modules with standard source maps. Everything after that, such as a bundler, a framework or an adapter for a package of npm, belongs to the tools of JavaScript and to those who use them. They can take the output like any other modules, and nothing here is built for one of them.
+**Second condition: the tools of the platform build.** The backend writes JavaScript: ordinary ES modules with standard source maps. The tools of JavaScript bundle and publish those modules. The [reader](lld/06-libraries.md) reads installed package types for direct imports. A native wrapper can expose operations whose types have no Tsonic form. The compiler makes no promise about a specific package or what it does when loaded or called.
 
 **Libraries.** `node:` and `js:` name compatibility libraries with a provider for each target. They are separate from the language and compiler. On JavaScript the providers are `@tsonic/node-js` and `@tsonic/globals-js`. For example, `node:fs` names our library and `fs` names the module of Node ([part 6](lld/06-libraries.md#2-finding)).
 
-**Version.** The versions of Node that `engines` in `package.json` names: 22.18.0, 24.24.0 and 26.13.1 are the oldest of each line. The output is the same for all of them.
+**Version.** Node 26 is supported from 26.13.1. Each later LTS line, starting with Node 28, is added after it passes the tests. The package declares the minimum `>=26.13.1` in `engines.node`. A supported runtime must have Unicode 17.0 for text and patterns.
 
 The language is described in the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/README.md) of the shared compiler. "Part 14 of the specification" is its low-level design with this number, and "part 4" alone is a part of this design. The shared compiler is also called the frontend, in the names of files and in some sentences. Ids such as J9 are rows of the [measurements](measurements.md).
 
@@ -53,7 +53,7 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 
 **One compiler checks the ownership.** JavaScript knows no owner, so nothing checks the plan of releases or a loan again. The tests compare the output with interpreters of the language ([part 3](lld/03-loans-and-releases.md#11-tests)).
 
-**The same structure as the other targets.** This backend is the reference for folder names and the [order of imports](lld/01-output.md#2-imports). The order in which `project` runs the steps follows their inputs. Selection starts with the exports and their reach. JavaScript computes layout before linking functions because their conversions depend on the forms of types.
+**The same structure as the other targets.** This backend is the reference for folder names and the [order of imports](lld/01-output.md#2-imports). The [module map](lld/01-output.md#modules) gives the responsibilities and public boundaries within each layer. Each test belongs to the subject it checks. The order in which `project` runs the steps follows their inputs. Selection starts with the exports and their reach. JavaScript computes layout before linking functions because their conversions depend on the forms of types.
 
 ## 3. Native forms
 
@@ -91,15 +91,15 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 
 | Difference | What we do | Owner |
 | --- | --- | --- |
-| **No integers of a fixed width.** `a + b` of two `int32` can leave the range. | the wrapping of the type, or a test if the operation can fail | `emit/number` |
-| **No reference to a variable.** | a variable whose place is lent for a new value is an array with one element | `layout/loan`, `emit/storage` |
-| **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/closing` |
-| **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/memory`, `emit/memory` |
+| **No integers of a fixed width.** `a + b` of two `int32` can leave the range. | the wrapping of the type, or a test if the operation can fail | `emit/values/number` |
+| **No reference to a variable.** | a variable whose place is lent for a new value is an array with one element | `layout/loans/addresses`, `emit/frame/storage` |
+| **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/control/closing` |
+| **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/model/memory`, `emit/adapters/memory` |
 | **A text can contain half of a surrogate pair.** | it is refused where it comes in | `runtime/library` |
-| **The letters depend on the version of Node.** | `upper` and `lower` correct an older version | `runtime/letters` |
+| **The letters depend on the version of Node.** | emit the native case methods and require Unicode 17.0 in the platform tests | `emit/values/text`, `test/runtime/text/letters.test.mjs` |
 | **`import()` calls a function with the name `then`.** | an export with this name is refused | `selection/exports` |
 | **A `RegExp` keeps a place inside.** | it is set before each search | `runtime/pattern` |
-| **The native stack ends.** The specification promises that a chain of values of any length is released. | the release of a type that can own another value of its type is a loop with a list of pending work | `emit/unwind`, `runtime/release` |
+| **The native stack ends.** The specification promises that a chain of values of any length is released. | the release of a type that can own another value of its type is a loop with a list of pending work | `emit/releases/unwind`, `runtime/release` |
 | **An error names places of the output.** | each module has a source map, and the start file switches them on | `printer/mapping`, `project/start` |
 
 ## 5. Limits and refusals
@@ -112,7 +112,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 | JS_NAME | two functions would have one name, or the name is `then` | `selection/exports` |
 | JS_ENTRY | code outside could not tell the members of a union apart | `selection/entries` |
 | JS_PROVIDER | a function without a body has no link, two links, or one that does not fit; its library has changed; a native file does not export it; a class of the category `owner` would hold a value with a release, or is `Copyable` | `selection/library`, `selection/owners`, `command/links` |
-| JS_LIMIT | something is nested too deep | `emit/depth`, `emit/link`, `emit/constant` |
+| JS_LIMIT | something is nested too deep | `emit/control/depth`, `emit/frame/link`, `emit/values/constant` |
 | JS_INTERNAL | a mistake in this repository. The message has the function or the constant that was written, and the type if it was a function for a type. | `emit/module` |
 
 The messages are in [part 1](lld/01-output.md#8-selection). `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
@@ -123,9 +123,9 @@ Three limits are reported as `JS_LIMIT`, with a place in the source. Nothing of 
 
 | Message | Case | Measured |
 | --- | --- | --- |
-| Statements are nested too deep | more than 384 blocks of core inside each other. The body of a closure is inside the block that builds it. | in `emit/depth`, before the function is written, because `emit/body` and the printer both recurse over blocks. It goes over the operations with a list, so the depth does not matter there. The place is the operation that contains the first block that is too deep. |
-| Types are nested too deep | more than 256 functions for types that call each other | in `emit/link`. A function that a body asks for has the depth 1, and one that another type function asks for first has one more than that. A type that was asked for before keeps its depth, so a recursive type is not affected. The place is the function whose body asked first. |
-| Constant is nested too deep | more than 256 values with parts inside each other in one constant | in `emit/constant` while it is built. The place is the function or the constant that uses it. |
+| Statements are nested too deep | more than 384 blocks of core inside each other. The body of a closure is inside the block that builds it. | in `emit/control/depth`, before the function is written, because `emit/body` and the printer both recurse over blocks. It goes over the operations with a list, so the depth does not matter there. The place is the operation that contains the first block that is too deep. |
+| Types are nested too deep | more than 256 functions for types that call each other | in `emit/frame/link`. A function that a body asks for has the depth 1, and one that another type function asks for first has one more than that. A type that was asked for before keeps its depth, so a recursive type is not affected. The place is the function whose body asked first. |
+| Constant is nested too deep | more than 256 values with parts inside each other in one constant | in `emit/values/constant` while it is built. The place is the function or the constant that uses it. |
 
 The parser accepts 128 levels, but a chain of `else if` is one block deeper for each test, and a constant that the compiler evaluated can have any depth. A test writes and runs functions with the largest depth. Closures need the most stack: 512 of them inside each other took about 70 % of the default stack of Node (J12), so the limit is lower.
 
@@ -141,7 +141,7 @@ An expression has no limit, because a part of it gets a name.
 
 ## 6. State
 
-The other parts describe the finished backend. This table says what exists. `test/cases.test.mjs` runs every shared case that has calls, and allows no refusal except those of exports.
+The other parts describe the finished backend. This table says what exists. `test/cases/cases.test.mjs` runs every shared case that has calls, and allows no refusal except those of exports.
 
 | Part of the specification | Built | Not built |
 | --- | --- | --- |

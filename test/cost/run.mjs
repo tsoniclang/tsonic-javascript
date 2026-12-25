@@ -34,7 +34,7 @@ for (const [root, worker, ...names] of [
 }
 groups.sort((a, b) => a.label.localeCompare(b.label));
 console.log(JSON.stringify({ node: process.version, v8: process.versions.v8, cpu: cpus()[0].model,
-    os: process.platform, arch: process.arch, controlBytes: (await stat(new URL("control.mjs", import.meta.url))).size }));
+    os: process.platform, arch: process.arch, controlBytes: (await stat(new URL("./control.mjs", import.meta.url))).size }));
 const worker = new Worker(new URL("./measure.mjs", import.meta.url), { workerData: groups });
 worker.once("error", error => { throw error; });
 worker.on("message", message => console.log(JSON.stringify(message)));

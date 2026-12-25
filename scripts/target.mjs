@@ -1,5 +1,5 @@
-import { inputs } from "./inputs.mjs";
-import { formats, targetSources } from "./target-sources.mjs";
+import { inputs } from "./platform/inputs.mjs";
+import { formats, targetSources } from "./platform/target-sources.mjs";
 
 const input = { normalWrite: "None", failureWrite: "None", retained: false, callback: "Never", condition: "None", obligation: null };
 

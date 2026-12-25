@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
-import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import type { InstanceId, InstanceKey, ModuleConstantId, ModuleConstantKey } from "@core/storage/key";
 import { appendRow, createList, editRow, type List, replaceRow, rowAt, rowCount } from "@platform/list";
-import type { Entry } from "@program/boundary";
-import type { Program } from "@program/program";
-import type { Reach } from "@program/reach";
+import type { Entry } from "@program/rows/boundary";
+import type { Program } from "@program/rows/program";
+import type { Reach } from "@program/targets/reach";
 import type { ModuleId } from "@source/project";
 import { type borrow, Error, type ImplicitlyCopyable, move, type mut, type owned, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";

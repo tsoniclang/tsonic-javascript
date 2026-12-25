@@ -1,4 +1,4 @@
-import type { Refusal } from "@program/refusal";
+import type { Refusal } from "@program/targets/refusal";
 import { type Error, move, type owned } from "@platform/core";
 
 export const codeRoot = "JS_ROOT";

@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { instantiate } from "./types.mjs";
+import { instantiate, mentions } from "./types.mjs";
 
 const F = ts.TypeFlags;
 
@@ -60,24 +60,4 @@ function add(rows, parameter, type) {
     let name = parameter.symbol.name;
     for (let count = 2; names.has(name); count += 1) name = parameter.symbol.name + count;
     rows.set(parameter, { name, index: [...rows.values()].filter(row => row.name !== undefined).length });
-}
-
-// Whether a type contains a type parameter, or any one if `parameter` is null.
-export function mentions(checker, type, parameter, depth = 0, seen = new Set()) {
-    if (seen.has(type)) return false;
-    seen.add(type);
-    if (depth > 20) return true;
-    const inside = other => mentions(checker, other, parameter, depth + 1, seen);
-    if (type.flags & F.TypeParameter) return type === parameter || (parameter === null && !type.isThisType);
-    if (type.isUnionOrIntersection()) return type.types.some(inside);
-    if (type.flags & (F.IndexedAccess | F.Conditional | F.Index | F.Substitution)) return true;
-    if (type.aliasTypeArguments?.some(inside)) return true;
-    if ((type.flags & F.Object) === 0) return false;
-    if (type.target !== undefined && type.symbol !== undefined && (type.symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface))) {
-        return checker.getTypeArguments(type).slice(0, type.target.typeParameters?.length ?? 0).some(inside);
-    }
-    if (checker.isTupleType(type)) return checker.getTypeArguments(type).some(inside);
-    if (type.symbol !== undefined && (type.symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface))) return false;
-    return type.getCallSignatures().some(row => inside(row.getReturnType()) || row.parameters.some(item => inside(checker.getTypeOfSymbol(item))))
-        || checker.getPropertiesOfType(type).some(item => inside(checker.getTypeOfSymbol(item)));
 }

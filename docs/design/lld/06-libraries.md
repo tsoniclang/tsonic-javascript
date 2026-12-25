@@ -1,6 +1,6 @@
 # 6. Libraries
 
-How the backend answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
+How the backend answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package. A direct import can use each declaration with a Tsonic form. Where the reader leaves one out, a use gives `LINK10` with the reason. The program can expose the operation through a native wrapper. There is no guarantee that any particular package works or that its behavior on loading or calling is safe. The boundary is defined in [part 14, section 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#12-loading-errors-and-measurements).
 
 The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([section 3](#3-reading)). What the frontend cannot take, such as plain data with a list in a field, it leaves out.
 
@@ -14,8 +14,8 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | libraries/find.mjs | from a name and a folder to the installed package: folder, version, file with the types, format of the file that Node loads; and whether Node finds a given file by a name | types |
 | libraries/program.mjs | the TypeScript program for the packages that are asked for, their exports and how each one is reached | Tsonic text |
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
-| libraries/types.mjs | what TypeScript knows of a type and has no function for: a type with other types for its parameters, and whether a value can fit it for some of them | forms |
-| libraries/generics.mjs | what a type parameter stands for | forms |
+| libraries/types.mjs | structural queries on TypeScript types, including whether a type mentions a parameter, substitution and whether a value can fit it for any choice of parameters | forms |
+| libraries/generics.mjs | the environment that assigns meanings to the parameters of a declaration, using the structural queries in types.mjs | inspecting the structure of a type |
 | libraries/choices.mjs | the types that a class with type parameters is described for: which choices are the same one, the name of each, and the one of the bare name | forms |
 | libraries/forms.mjs | the form of one type in each direction: text, conversion, values, or what is known about a type without a form | which signature is taken |
 | libraries/origins.mjs | which inputs a result can come from, and which inputs are owned for that reason | facts |
@@ -28,9 +28,9 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | command/reader.mjs, steps.mjs, support.mjs | [part 7](07-command.md#1-files) | |
 | selection/library, selection/conversion | the links and conversions as the backend stores them ([part 1](01-output.md#8-selection)) | reading types |
 | selection/native | the conversions of a native file, from the types of the program ([section 8](#values-of-a-native-file)) | what a conversion does |
-| emit/library | the function of a module for a function of a library: conversions, the call, the error ([section 7](#7-links-and-calls)) | which link a function has |
-| emit/convert | a value on its way into a library or out of it ([section 7](#7-links-and-calls)) | the call: `emit/library` |
-| emit/unknown | the operations of an `Unknown` ([section 7](#7-links-and-calls)) | |
+| emit/adapters/library | the function of a module for a function of a library: conversions, the call, the error ([section 7](#7-links-and-calls)) | which link a function has |
+| emit/adapters/convert | a value on its way into a library or out of it ([section 7](#7-links-and-calls)) | the call: `emit/adapters/library` |
+| emit/values/unknown | the operations of an `Unknown` ([section 7](#7-links-and-calls)) | |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | |
 
 `libraries` imports nothing from `src`, and `src` nothing from it. `command/reader.mjs` is the only file of the command that uses the reader. It loads it when a program has a name for npm, because loading TypeScript takes about 0.2 seconds.
@@ -53,7 +53,7 @@ The reader for npm needs the compiler of TypeScript, so it is a native file. Its
 
 | Steps for | Words |
 | --- | --- |
-| the description | `module`, `item`, `type`, `member`, `refer`, `pass`, `fact`, `writes`, `calls`, `requires`, `thread`, `allow`, `omit`, then `call`, `input`, `kind`, `alternative`, `value` and `end` for an omission with inputs, and `found`, `missing` for each name |
+| the description | `module`, `item`, `type`, `member`, `refer`, `pass`, `fact`, `calls`, `requires`, `thread`, `allow`, `omit`, then `call`, `input`, `kind`, `alternative`, `value` and `end` for an omission with inputs, and `found`, `missing` for each name |
 | the links | `function`, `static`, `value`, `object`, `field`, `fixed`, and `refuse` |
 
 TypeScript is loaded at the first question and not at the start. A program without a library of npm and without native files does not pay for it.
@@ -128,7 +128,9 @@ An export that the library does not have is not an omission. Neither declared no
 | a type that TypeScript computes, such as `T extends true ? A : B` or `T[K]`, if it depends on a type parameter of a class or on an open one | left out | the smallest type that TypeScript knows for all cases: `A \| B` |
 | tuple, `bigint`, `symbol`, object with any keys, function with several signatures | left out | left out |
 
-**Objects that have only fields.** As an input, the program makes them: a class with the name of the type, whose constructor takes the required fields. A field that can be left out is `T | null` and is only passed if it is not `null`. A field with exactly one possible value, such as `withFileTypes: true`, is not in the class and is always passed. **As a result** they are a handle, called `Name_Object`. **Reason:** the library can keep and change the object, it can contain itself, and copying a large tree to read one field is work that nobody asked for. If a program gets such an object, the inputs with the type `Name` accept it too.
+**Listed numbers.** The reader keeps numbers distinct from strings through the steps, including the values of omitted inputs. The frontend writes the decimal digits of each number for `stateNumber` as in [part 11 of the compiler](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/11-interface.md). The first command and the test of all Node declarations give their rows directly to `state` in the compiler's `bootstrap/statements.mjs`, which writes the digits for them. The compiler accepts an optional decimal exponent for a floating input.
+
+**Objects that have only fields.** As an input, the program makes them: a class with the name of the type, whose constructor takes the required fields. A field that can be left out is `T | null` and is only passed if it is not `null`. A required field whose type is a single literal, such as `withFileTypes: true` or `no: null`, has no input in the class. The output passes its fixed value, using `linkNothing` for `null`. If a required field accepts only `undefined`, `void` or either combined with `null`, it also has no input and the output leaves it out. Reading the field gives `undefined`, which the declaration permits. A package that depends on the presence of such a key (`"no" in options`) needs a native wrapper. **As a result** they are a handle, called `Name_Object`. **Reason:** the library can keep and change the object, it can contain itself, and copying a large tree to read one field is work that nobody asked for. If a program gets such an object, the inputs with the type `Name` accept it too.
 
 **Objects as inputs.** An input accepts a handle only if the program can have one: a described function, field or callback gives it, or the program imports its type. **Reason:** `writeFileSync` also takes twelve kinds of typed arrays and a `URL`. Without this rule it had 45 signatures, and 42 of them could not be called. What is left out is listed with its reason, like every other omission. A new result can make a handle available and with it more results, so the description is repeated until no handle is added.
 
@@ -229,7 +231,7 @@ The declarations of a library can need more than the frontend takes. What it tak
 | `data` | no | plain data with parts that are not copied or that can be of any type (`Unknown`), and a list of values for a field. The frontend copies a value of a library field by field, so it takes only fields that it can copy, and no statement about a field ([part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md), section 5). |
 | `names` | `string`, `float64`, `boolean`, `void`, `never`, `null`, `owned`, `Slice`, `uint8`, `[]`, `Error`, `Task`, `Unknown` | the names that the text of a declaration can use, besides the types that the answer declares |
 
-A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: plain data that is not copied`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written is given by its kinds. An omission with an input that no value of Tsonic can be, such as a `symbol`, rules nothing out, so it is dropped if something with its name is declared, and else stated without its inputs. The frontend takes an input without kinds for one of which nothing is known. A class that is left out covers its members. Another name for it is left out as well. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
+A declaration that needs more is left out with the reason `not supported yet` and what is missing, for example `not supported yet: plain data that is not copied`. Its inputs are known, so it rules calls out like any other omission. An input whose type cannot be written is given by its kinds. An omission with an input that no value of Tsonic can be, such as a `symbol`, rules nothing out, so it is dropped if something with its name is declared, and else stated without its inputs. The frontend takes an input without kinds for one of which nothing is known. A class that is left out covers its members. Another name for it is left out with the same reason. An export with a reserved word names a function by a declaration id. After filtering, this id must belong to a surviving signature of the same function. If the reader leaves out every signature, the exported name carries the reason of the original declaration. An omission of a member refers to the retained class in the same module. So everything in the answer of the reader is either passed on or omitted with a reason, and a test counts both.
 
 **Type parameters of functions** are declared as they are. A program chooses the types, and each choice is checked like a declaration with the types written out. The frontend refuses a type with a loan or with something to release. A function as a `T` is refused too: an input with the type `T` is lent, and a library could keep the function that it gets there. An input that contains a function by its type is `owned` and says how it is called.
 
@@ -286,7 +288,7 @@ The conversion of a type argument follows from the type that the program has the
 
 ### Values
 
-- A handle is the object itself. A copy of it is the same object, two handles are compared with `===`, and it never goes to another thread. In `layout/shape` it has a form of its own and not that of a class, because the program sees no field in it.
+- A handle is the object itself. A copy of it is the same object, two handles are compared with `===`, and it never goes to another thread. In `layout/model/shape` it has a form of its own and not that of a class, because the program sees no field in it.
 - Options and other plain data are a class of the category `value`. In the program such a value is an object with all fields of the class, like any other class. For the library it is a new object with the fields that are not `null` and with the fixed ones. A result of this kind is a handle, and its fields are read when the program asks.
 - An array that a library returns is copied into a list, because the library may keep it. The other direction is copied too ([section 5](#5-forms)). For bytes, the visible part is copied into a new plain `Uint8Array`. The `slice` of a `Buffer` would share the memory, and that of `Uint8Array` would give a `Buffer` again, so the list would have two kinds of storage.
 - A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library. An error that comes later is ignored then. A task that a library gets becomes a `Promise`.
@@ -383,7 +385,7 @@ JavaScript has no release that a library could run for the values it holds, and 
 
 ### Values of a native file
 
-A native file is ordinary JavaScript. It knows nothing of the runtime of the output, imports nothing from it, and its authors work by this table. It is not the table for a caller in JavaScript that uses an exported function of the program. Such a caller gets the values as the program has them ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md)).
+A native file is ordinary JavaScript. It knows nothing of the runtime of the output, imports nothing from it, and its authors work by this table. It is not the table for a caller in JavaScript that uses an exported function of the program. Such a caller gets the values as the program has them ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/embedding.md)).
 
 | Type | On the side of JavaScript |
 | --- | --- |
@@ -415,7 +417,7 @@ A native file is ordinary JavaScript. It knows nothing of the runtime of the out
 
 **What is converted.** Four rows differ from what the program has: bytes, a task, an async sequence, and a function in whose inputs or result one of them is. They are converted where they stand by themselves, behind `| null`, as a member of another union, as an element of a list, a field of a record type, the result of a task or an item of a sequence. A place is never converted, because it is the storage itself. A slice for change is no place, also not in a function type: its elements can be written, but nothing puts another slice there ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)). The type decides everything, so the rules of a native file say nothing about it. A function without such a type is called directly, as before, and costs nothing.
 
-`selection/native` finds the types that change and makes the conversion of each one, in the form of [section 7](#7-links-and-calls). `emit/library` writes the function of the module with them, as for a described library. A record type with something to convert has one function of the module for each direction, like plain data, so it can contain itself. There are two differences from a described library:
+`selection/native` finds the types that change and makes the conversion of each one, in the form of [section 7](#7-links-and-calls). `emit/adapters/library` writes the function of the module with them, as for a described library. A record type with something to convert has one function of the module for each direction, like plain data, so it can contain itself. Each record field goes through its own conversion. A loan can be a field of a class, never of a record (compiler part 20). A slice can be passed directly, never as an arm of a union (compiler part 17). There are two differences from a described library:
 
 - **Errors.** What the function throws is not changed. The reason of a `Promise` becomes an error with a text, because it can be anything.
 - **Bytes are not copied.** The declared type says who owns them, which a `.d.ts` file does not:
@@ -510,7 +512,7 @@ The reader describes no loop. A list that a library returns is copied, so the lo
 - `Unknown` is the value itself. `undefined` becomes `null` where it comes in, because the language has one state for both and `void 0` marks empty storage here.
 - A union with `Unknown` always has tags, also after type arguments are put in. Absence of the union stays `null`, and an `Unknown` that holds nothing is `{ tag, value: null }`. An object of a library that itself has the fields `tag` and `value` is inside such an object and is never read as one.
 
-What comes back to a library is in [section 7](#7-links-and-calls). The operations of an `Unknown` are a test and a reading for each type (emit/unknown).
+What comes back to a library is in [section 7](#7-links-and-calls). The operations of an `Unknown` are a test and a reading for each type (emit/values/unknown).
 
 ## 11. Functions of the interface
 
@@ -528,6 +530,10 @@ The words of [section 3](#3-reading) are the calls of `Answer`, and `command/des
 ## 12. Tests
 
 Three proofs: TypeScript takes for each described call the signature that its link names. The described calls give on Node what a direct call gives. The text of each module has no error of syntax, and each name in it is declared there or comes from `refers`.
+
+Call a function from a native file and let the file call one from the program. Check that changing a place uses the original base and the right key, including a returned place, and that a loan for reading receives the value. Include a function inside another value and one that receives a function. Convert bytes in the same call to check the position of the next argument.
+
+Use both public links for absence with `Unknown | null` and lists. Check the result in both directions, including a present `Unknown` that holds `null`. In packages check the arguments of a rest callback and distinguish an error, a list and bytes in a result. In native files check the shape and contents of bytes in a sequence, a slice, a fixed array, a record and a function in a union.
 
 The stand-in in `describe.test.mjs` keeps the rules of part 11 that the reader can break: an id is used once and declared before a fact names it, no kind comes twice, a member follows its class, every operation has `requires` and `thread`. It runs with these limits and with everything switched on.
 

@@ -1,7 +1,7 @@
 // The target `js`.
 import type { InputBytes } from "@platform/input";
 import { rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { programModules } from "@index";
 import type { ModuleRow } from "@public/program";
 import { Output } from "@command/output/output";
@@ -57,13 +57,17 @@ export class JavaScript implements Target {
         link(program, plan, options, this.reader, output);
         if (output.refusals.count > 0) return;
         const emission = emitJavaScript(program, options);
+        const internal: borrow<InternalError | null> = emission.internal;
+        if (internal !== null) {
+            output.fail(`${internal.diagnostic.message}: ${internal.cause.message}`);
+            return;
+        }
         const refused = emission.diagnostic;
         if (refused !== null) {
             const site = refused.site;
-            const internal: borrow<InternalError | null> = emission.internal;
-            const message = internal === null ? refused.message : `${refused.message}: ${internal.cause.message}`;
-            if (site === null) output.refuse(refused.code, message);
-            else output.refuseAt(site.instance, site.source, site.start, refused.code, message);
+            if (site === null) output.refuse(refused.code, refused.message);
+            else output.refuseAt(site.instance, site.source, site.start, refused.code, refused.message);
+            return;
         }
         const project: borrow<JavaScriptProject | null> = emission.project;
         if (project !== null) write(project, output, plan.output);

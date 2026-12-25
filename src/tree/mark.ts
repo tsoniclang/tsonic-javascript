@@ -1,4 +1,4 @@
-import { Uint32Vector } from "@base/uint32-vector";
+import { Uint32Vector } from "@base/identity/uint32-vector";
 import type { ImplicitlyCopyable, mut, uint32 } from "@platform/core";
 
 // A place in the source file of the module. The line and the column begin with 0, and a column counts units of UTF-16.

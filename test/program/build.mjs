@@ -217,7 +217,15 @@ class Code {
         client.closes(this.draft, result, body);
         return result;
     }
-    show(result, delivery, from, content = "change") { this.take([from]); client.shows(this.draft, result, delivery, mode[content]); return result; }
+    show(result, delivery, from, content) { client.shows(this.draft, result, delivery, from, mode[content]); return result; }
+    // Borrow an interface variable whose object holds the loan in its first field.
+    through(seen, holder, delivery, loan) {
+        const made = this.begin(this.temporary(holder));
+        this.write([made, field(0, this.types[loan])], loan);
+        this.complete(made);
+        const shown = this.show(this.local(seen), delivery, made, "value");
+        return this.loan([shown], seen);
+    }
 
     done(name, result = -1, type = this.program.nothing, content = "value") {
         return client.instance(this.program.builder, this.draft, name, result + 1, result < 0 ? type : this.types[result], mode[content]);
@@ -254,6 +262,8 @@ export class Program {
     union(...arms) { for (const arm of [...arms].sort((a, b) => a - b)) client.typeItem(this.builder, arm); return client.union(this.builder); }
     array(element, length) { return client.array(this.builder, element, length); }
     list(element) { return client.growing(this.builder, element); }
+    slice(element) { return client.slice(this.builder, element); }
+    map(key, element) { return client.mapping(this.builder, key, element); }
     shared(payload) { return client.shared(this.builder, payload); }
     sequence(payload) { return client.sequence(this.builder, payload); }
     task(payload) { return client.task(this.builder, payload); }

@@ -1,36 +1,36 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/constant";
-import type { ExternalKey, InstanceKey } from "@core/key";
-import { Origin, roleWritten } from "@core/origin";
-import { Run } from "@core/run";
-import type { Declaration } from "@names/declaration";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/storage/constant";
+import type { ExternalKey, InstanceKey } from "@core/storage/key";
+import { Origin, roleWritten } from "@core/storage/origin";
+import { Run } from "@core/storage/run";
+import type { Declaration } from "@names/declarations/declaration";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
-    domainUInt8, type NumericDomain } from "@names/standard";
+    domainUInt8, type NumericDomain } from "@names/declarations/standard";
 import { createList } from "@platform/list";
-import { Delivery } from "@core/delivery";
-import { Entry, External, Module, ModuleConstant } from "@program/boundary";
-import { Application, type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/function";
-import { ArmPart, ClassForm, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart, RecordLayout } from "@core/layout";
+import { Delivery } from "@core/storage/delivery";
+import { Entry, External, Module, ModuleConstant } from "@program/rows/boundary";
+import { Application, type BodyForm, Closure, Instance, ordinaryForm, sequenceForm, taskForm } from "@core/bodies/function";
+import { ArmPart, ClassForm, ClassLayout, Cleanup, type CleanupPart, ElementsPart, Field, FieldPart, PayloadPart, RecordLayout } from "@core/storage/layout";
 import { Counter } from "@diagnostics/counter";
 import { budgetWork } from "@diagnostics/dimensions";
 import { Reports } from "@diagnostics/reports";
-import { ProgramRows } from "@program/program";
-import { CallSignature, Definition, Input } from "@core/signature";
+import { ProgramRows } from "@program/rows/program";
+import { CallSignature, Definition, Input } from "@core/storage/signature";
 import { ExternalRules, InputRules, OperationRule, type ParameterRule, type PlaceRule } from "@source/external";
 import { AnalysisLimits, EvaluationLimits, ProjectLimits, SourceLimits } from "@source/limits";
 import { ModuleKey } from "@source/project";
 import { Span } from "@source/span";
-import type { Node } from "@syntax/node";
-import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindList, kindMutex, kindNominal, kindShared,
-    kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains";
-import { Types } from "@types/formation";
-import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/origins";
-import { RecordFields } from "@types/records";
-import type { LoanStep } from "@types/steps";
-import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/type-rows";
+import type { Node } from "@syntax/nodes/node";
+import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindList, kindMap, kindMutex, kindNominal, kindShared, kindSlice,
+    kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains/domains";
+import { Types } from "@types/formation/formation";
+import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/rows/origins";
+import { RecordFields } from "@types/rows/records";
+import type { LoanStep } from "@types/domains/steps";
+import { mutablePassing, ownedPassing, ParameterList, type PassingMode, readPassing, type TypeId, type TypeRow } from "@types/rows/type-rows";
 import { NumericBits } from "@platform/bits";
-import { Scalar } from "@types/value";
+import { Scalar } from "@types/domains/value";
 import { move, type mut, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
 import { accessNamed, formNative, LibraryExport, SuppliedLinks } from "../../src/selection/library.js";
@@ -143,6 +143,13 @@ function resource(builder: mut<Builder>, kind: Kind, payload: uint32): uint32 {
 
 export function shared(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindShared, payload); }
 export function growing(builder: mut<Builder>, element: uint32): uint32 { return resource(builder, kindList, element); }
+export function slice(builder: mut<Builder>, element: uint32): uint32 { return resource(builder, kindSlice, element); }
+export function mapping(builder: mut<Builder>, key: uint32, element: uint32): uint32 {
+    let actuals = new IdList<TypeRow>();
+    actuals.append(typeAt(key));
+    actuals.append(typeAt(element));
+    return builder.types.library(kindMap, actuals).position;
+}
 export function weak(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindWeak, payload); }
 export function atomic(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindAtomic, payload); }
 export function mutex(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindMutex, payload); }

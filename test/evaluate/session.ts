@@ -1,25 +1,25 @@
-import { Id } from "@base/id";
-import type { IdList } from "@base/id-list";
+import { Id } from "@base/identity/id";
+import type { IdList } from "@base/identity/list";
 import { AbsentConstant, AggregateConstant, CallableConstant, type ChangedElement, type Constant, type ConstantId, FilledConstant,
-    ScalarConstant, TextConstant } from "@core/constant";
-import type { Delivery } from "@core/delivery";
-import type { Closure, Instance } from "@core/function";
-import type { ClosureId, DeliveryId, InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
-import type { Cleanup, CleanupPart, Field } from "@core/layout";
-import type { Run } from "@core/run";
-import type { Verified } from "@core/verified";
-import { Account } from "@evaluate/account";
-import { Machine } from "@evaluate/machine";
-import { Escaped, type Outcome, Produced, Prohibited, Refused } from "@evaluate/outcome";
-import { constantOf } from "@evaluate/result";
-import { run } from "@evaluate/run";
-import type { ConstantRows, Source } from "@evaluate/source";
+    ScalarConstant, TextConstant } from "@core/storage/constant";
+import type { Delivery } from "@core/storage/delivery";
+import type { Closure, Instance } from "@core/bodies/function";
+import type { ClosureId, DeliveryId, InstanceId, InstanceKey, ModuleConstantId } from "@core/storage/key";
+import type { Cleanup, CleanupPart, Field } from "@core/storage/layout";
+import type { Run } from "@core/storage/run";
+import type { Verified } from "@core/bodies/verified";
+import { Account } from "@evaluate/state/account";
+import { Machine } from "@evaluate/state/machine";
+import { Escaped, type Outcome, Produced, Prohibited, Refused } from "@evaluate/state/outcome";
+import { constantOf } from "@evaluate/control/result";
+import { run } from "@evaluate/control/run";
+import type { ConstantRows, Source } from "@evaluate/state/source";
 import { type borrow, is, move, type mut, type owned, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import type { Descriptions } from "@types/described";
-import type { Types } from "@types/formation";
-import type { Quotations } from "@types/quotations";
-import type { TypeId } from "@types/type-rows";
+import type { Descriptions } from "@types/rows/described";
+import type { Types } from "@types/formation/formation";
+import type { Quotations } from "@types/formation/quotations";
+import type { TypeId } from "@types/rows/type-rows";
 import type { Builder } from "../program/build.js";
 
 // The rows of the test program. Everything is ready.

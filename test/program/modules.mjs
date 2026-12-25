@@ -8,7 +8,7 @@ let number = 0;
 before(async () => {
     await load();
     await mkdir(folder + "/runtime", { recursive: true });
-    await cp("src/runtime", folder + "/runtime", { recursive: true, filter: path => !path.endsWith(".ts") });
+    await cp("dist/runtime", folder + "/runtime", { recursive: true, filter: path => !path.endsWith(".ts") });
     await writeFile(folder + "/package.json", '{ "type": "module" }');
 });
 

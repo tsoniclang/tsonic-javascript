@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import { PairIndex } from "@base/pair-index";
-import { TextIndex } from "@base/text-index";
-import type { InstanceId } from "@core/key";
+import { Id } from "@base/identity/id";
+import { PairIndex } from "@base/identity/pair-index";
+import { TextIndex } from "@base/text/text-index";
+import type { InstanceId } from "@core/storage/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { Entry } from "@program/boundary";
-import { Refusal, siteOf } from "@program/refusal";
-import type { Program } from "@program/program";
+import { Entry } from "@program/rows/boundary";
+import { Refusal, siteOf } from "@program/targets/refusal";
+import type { Program } from "@program/rows/program";
 import type { ModuleId } from "@source/project";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";

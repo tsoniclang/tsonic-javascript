@@ -6,9 +6,9 @@ repository, choose fresh output directories and run the following commands.
 ```sh
 mkdir -p .temp
 node ../tsonic/scripts/frontend-project.mjs .temp/input
-node scripts/verify-platform.mjs .temp/input .temp/runtime
-node scripts/build-frontend.mjs .temp/input .temp/runtime .temp/first --target
-node scripts/check-frontend.mjs .temp/input .temp/first --target .temp/second
+node scripts/platform/verify.mjs .temp/input .temp/runtime
+node scripts/compiler/build-frontend.mjs .temp/input .temp/runtime .temp/first --target
+node scripts/compiler/check-frontend.mjs .temp/input .temp/first --target .temp/second
 diff -qr .temp/first .temp/second
 ```
 
@@ -20,7 +20,7 @@ The scripts add the source of this repository. Each step loads the platform file
 names and the number of arguments. A file that prints
 nothing when it is loaded can still do something, so `runtime/node.json` has the digests of the reviewed files only.
 
-Use `node scripts/check-frontend.mjs .temp/input dist/compiler` to check
+Use `node scripts/compiler/check-frontend.mjs .temp/input dist/compiler` to check
 the frontend. Adding `--target` without a destination
 checks the combined compiler without emitting files.
 
@@ -43,7 +43,7 @@ node out/start.mjs build
 diff -r out/first out/js
 ```
 
-`test/command-js.test.mjs` does the same, and compares the modules with those in `dist/compiler`.
+`test/command/command-js.test.mjs` does the same, and compares the modules with those in `dist/compiler`.
 
 ## Without a checkout
 
@@ -52,9 +52,9 @@ Copy these into a fresh directory: `.temp/input` as `input`, `.temp/first` as `e
 no TypeScript and no compiler other than `emitted` is needed.
 
 ```sh
-node scripts/check-frontend.mjs input emitted --target rebuilt
+node scripts/compiler/check-frontend.mjs input emitted --target rebuilt
 diff -qr emitted rebuilt
-node scripts/check-frontend.mjs input rebuilt --target repeated
+node scripts/compiler/check-frontend.mjs input rebuilt --target repeated
 diff -qr rebuilt repeated
 ```
 

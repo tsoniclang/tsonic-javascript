@@ -37,7 +37,7 @@ export function project(context, packages) {
 // A project with the packages of test/libraries/packages.
 export function installed(context) {
     const made = folder(context);
-    cpSync(new URL("packages/", import.meta.url), join(made, "node_modules"), { recursive: true });
+    cpSync(new URL("./packages/", import.meta.url), join(made, "node_modules"), { recursive: true });
     return made;
 }
 export const one = (types, version = "1.0.0") => ({ "node_modules/sample": { name: "sample", version, types } });

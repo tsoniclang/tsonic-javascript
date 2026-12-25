@@ -6,14 +6,14 @@ import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { portable } from "@tsonic/host/build";
-import { targetSources } from "./target-sources.mjs";
+import { targetSources } from "./platform/target-sources.mjs";
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
 // The functions on text and bytes of the package that is built. During its build they are not there yet.
 export const platform = join(root, "dist/compiler/platform.mjs");
 const shared = join(fileURLToPath(import.meta.resolve("@tsonic/host/build")), "../../command"), slashed = path => path.split(sep).join("/");
 
-// The names `@command/run` and `@base/id` as paths from the file at `path`.
+// The names `@command/run` and `@base/identity/id` as paths from the file at `path`.
 const placed = (path, text) => text.replace(/ from "@([a-z0-9/-]+)";$/gm, (whole, name) => {
     if (name.startsWith("tsonic/")) return whole;
     const target = posix.relative(posix.dirname(path), name.startsWith("command/") ? name : "frontend/" + name);
