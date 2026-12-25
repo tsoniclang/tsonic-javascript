@@ -1,5 +1,5 @@
 # The process belongs to the native state of this command. Its two ends are connected by one Unix socket pair.
-from std.ffi import external_call
+from std.ffi import external_call, get_errno
 from .installation import directory, versionof
 
 
@@ -12,7 +12,7 @@ def runtime() raises -> String:
 
 
 def interrupted() -> Bool:
-    return external_call["__errno_location", Pointer[Int32, MutUntrackedOrigin]]()[] == 4
+    return Int32(get_errno().value) == 4
 
 
 def launch(descriptor: Int32, file: String) raises -> Int32:
