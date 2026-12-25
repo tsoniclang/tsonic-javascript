@@ -1,7 +1,7 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { TypeRow, TypeId } from "@types/type-rows";
-import type { Program } from "@program/program";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { TypeRow, TypeId } from "@types/rows/type-rows";
+import type { Program } from "@program/rows/program";
 import type { mut, uint32 } from "@platform/core";
 import { formNull, type Shapes } from "./shape.js";
 

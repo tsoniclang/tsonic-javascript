@@ -1,22 +1,22 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Uint32Vector, zeros } from "@base/uint32-vector";
-import { Begin, Complete } from "@core/build";
-import { Leave, ReturnExit } from "@core/control";
-import type { Operation, OperationId, OperationRow } from "@core/operation";
-import { FieldStep, type PlaceId } from "@core/place";
-import { Release, type ReleaseStep } from "@core/release";
-import type { Slot, SlotId } from "@core/slot";
-import { Write } from "@core/transfer";
-import type { Verified } from "@core/verified";
-import { Inputs } from "@core/inputs";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import { Begin, Complete } from "@core/operations/build";
+import { Leave, ReturnExit } from "@core/operations/control";
+import type { Operation, OperationId, OperationRow } from "@core/operations/operation";
+import { FieldStep, type PlaceId } from "@core/storage/place";
+import { Release, type ReleaseStep } from "@core/bodies/release";
+import type { Slot, SlotId } from "@core/storage/slot";
+import { Write } from "@core/operations/transfer";
+import type { Verified } from "@core/bodies/verified";
+import { Inputs } from "@core/bodies/inputs";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
-import { written } from "@program/order";
+import { written } from "@program/rows/order";
 import { ObjectShape } from "../../layout/model/shape.js";
-import type { Exits } from "@program/exits";
+import type { Exits } from "@program/targets/exits";
 import type { Levels } from "./levels.js";
-import type { Outline } from "@program/outline";
+import type { Outline } from "@program/rows/outline";
 import type { Source } from "../frame/source.js";
 
 // The number of fields of a class.

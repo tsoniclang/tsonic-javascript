@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
-import type { TypeId } from "@types/type-rows";
-import type { Constant } from "@core/constant";
-import { ArmStep, ElementStep, EntryStep, FieldStep, type Operand, type Place, type PlaceId, SharedStep, type Step, type Taken, TargetStep } from "@core/place";
-import type { Slot, SlotId } from "@core/slot";
-import type { Field } from "@core/layout";
+import { Id } from "@base/identity/id";
+import type { TypeId } from "@types/rows/type-rows";
+import type { Constant } from "@core/storage/constant";
+import { ArmStep, ElementStep, EntryStep, FieldStep, type Operand, type Place, type PlaceId, SharedStep, type Step, type Taken, TargetStep } from "@core/storage/place";
+import type { Slot, SlotId } from "@core/storage/slot";
+import type { Field } from "@core/storage/layout";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../../layout/loans/addresses.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../../layout/model/place.js";

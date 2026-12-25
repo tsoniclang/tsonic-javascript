@@ -1,6 +1,6 @@
-import { IdList } from "@base/id-list";
-import type { OperationId } from "@core/operation";
-import type { TypeId } from "@types/type-rows";
+import { IdList } from "@base/identity/list";
+import type { OperationId } from "@core/operations/operation";
+import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, type mut } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { formBoolean, NumberShape, ResourceShape } from "../../layout/model/shape.js";

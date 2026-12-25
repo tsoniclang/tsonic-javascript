@@ -1,9 +1,9 @@
-import { IdList } from "@base/id-list";
-import type { BuiltInTarget } from "@core/call";
-import { domainFloat32, type NumericDomain } from "@names/standard";
-import type { TypeId } from "@types/type-rows";
-import { floating, kindUnknown } from "@types/domains";
-import { builtAsNumber, builtAsText, builtAsTruth, builtIsAbsent, builtUnknown } from "@types/operations";
+import { IdList } from "@base/identity/list";
+import type { BuiltInTarget } from "@core/operations/call";
+import { domainFloat32, type NumericDomain } from "@names/declarations/standard";
+import type { TypeId } from "@types/rows/type-rows";
+import { floating, kindUnknown } from "@types/domains/domains";
+import { builtAsNumber, builtAsText, builtAsTruth, builtIsAbsent, builtUnknown } from "@types/builtins/operations";
 import { Error, is, type mut } from "@platform/core";
 import { NumberShape, wide } from "../../layout/model/shape.js";
 import { runtimeFoundUnknown, runtimeReadFloat, runtimeReadText, runtimeReadTruth, runtimeReadWhole, runtimeReadWideWhole } from "../../runtime/catalog.js";

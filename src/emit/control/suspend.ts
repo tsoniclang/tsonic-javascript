@@ -1,10 +1,10 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Await, type Control, Start, Yield } from "@core/control";
-import { wayClosed } from "@core/edge";
-import type { OperationId, OperationRow } from "@core/operation";
-import type { Slot } from "@core/slot";
-import { asyncSequenceForm, type BodyForm, sequenceForm, taskForm } from "@core/function";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Await, type Control, Start, Yield } from "@core/operations/control";
+import { wayClosed } from "@core/bodies/edge";
+import type { OperationId, OperationRow } from "@core/operations/operation";
+import type { Slot } from "@core/storage/slot";
+import { asyncSequenceForm, type BodyForm, sequenceForm, taskForm } from "@core/bodies/function";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import { runtimeItem, runtimeStartSequence, runtimeStartTask } from "../../runtime/catalog.js";
 import { Binding } from "../../tree/binding.js";
@@ -13,7 +13,7 @@ import { Anonymous, type Expression, YieldValue } from "../../tree/expression.js
 import { generatorRoutine, plainRoutine, Routine, type RoutineForm } from "../../tree/routine.js";
 import { Constant, Evaluate, Return, type Statement } from "../../tree/statement.js";
 import type { Closing } from "./closing.js";
-import type { Exits } from "@program/exits";
+import type { Exits } from "@program/targets/exits";
 import { create, type ExpressionId, invoke, member, nothing, reference, returning } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Homes } from "../slots/homes.js";

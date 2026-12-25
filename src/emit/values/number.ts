@@ -1,12 +1,12 @@
-import type { IdList } from "@base/id-list";
-import type { Convert } from "@core/compute";
-import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, type NumericDomain } from "@names/standard";
+import type { IdList } from "@base/identity/list";
+import type { Convert } from "@core/operations/compute";
+import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, type NumericDomain } from "@names/declarations/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive,
-    opPower, opRemainder, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/operators";
-import { floating } from "@types/domains";
-import { within } from "@types/numbers";
+    opPower, opRemainder, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/tokens/operators";
+import { floating } from "@types/domains/domains";
+import { within } from "@types/domains/numbers";
 import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual,
-    relationLess, relationLessEqual } from "@types/operators";
+    relationLess, relationLessEqual } from "@types/domains/operators";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { wide, width } from "../../layout/model/shape.js";
 import { runtimeConversion, runtimeDivisor, runtimeExactPower, runtimeExactPowerWide, runtimeOverflow, runtimePower,

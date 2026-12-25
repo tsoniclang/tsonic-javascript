@@ -1,6 +1,6 @@
 // How the output reaches functions without a body: the steps of the reader, and the exports of native files.
 import { List, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { Output } from "@command/output/output";
 import { realFolder, shown } from "@command/package/sources";
 import { Plan } from "@command/project/plan";

@@ -1,7 +1,7 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { LoopId, LoopMark } from "@core/marks";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { LoopId, LoopMark } from "@core/storage/marks";
 import { is, move, type mut, type uint32 } from "@platform/core";
 import { Label } from "../../tree/binding.js";
 import { Binary, Choice, type Expression, Sequence, Unary } from "../../tree/expression.js";

@@ -1,10 +1,10 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { InterfaceBuild } from "@core/build";
-import type { DeliveryId } from "@core/key";
-import type { Slot } from "@core/slot";
-import type { Program } from "@program/program";
-import type { TypeId } from "@types/type-rows";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { InterfaceBuild } from "@core/operations/build";
+import type { DeliveryId } from "@core/storage/key";
+import type { Slot } from "@core/storage/slot";
+import type { Program } from "@program/rows/program";
+import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { keyName, valueName } from "../../layout/model/view.js";

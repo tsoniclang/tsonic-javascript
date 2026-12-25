@@ -1,21 +1,21 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { Advance, Await, BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/control";
-import { wayClosed } from "@core/edge";
-import type { LoopId } from "@core/marks";
-import type { OperationId, OperationRow } from "@core/operation";
-import type { Verified } from "@core/verified";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import { Advance, Await, BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/operations/control";
+import { wayClosed } from "@core/bodies/edge";
+import type { LoopId } from "@core/storage/marks";
+import type { OperationId, OperationRow } from "@core/operations/operation";
+import type { Verified } from "@core/bodies/verified";
 import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { Assign, YieldValue } from "../../tree/expression.js";
 import { TruthLiteral } from "../../tree/literal.js";
 import { Caught, Evaluate, If, Protect as Guarded, Raise, type Statement, Variable } from "../../tree/statement.js";
-import type { Exits } from "@program/exits";
+import type { Exits } from "@program/targets/exits";
 import { type ExpressionId, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import type { Outline } from "@program/outline";
-import type { Releases } from "@program/releases";
+import type { Outline } from "@program/rows/outline";
+import type { Releases } from "@program/targets/releases";
 import type { Source } from "../frame/source.js";
 
 // Closing a generator runs its `finally` blocks. An error in one of them would be caught by a `catch` further out, but

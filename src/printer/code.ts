@@ -1,6 +1,6 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector } from "@base/identity/uint32-vector";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import { decimal } from "../platform/format.js";
 import type { Binding, Label } from "../tree/binding.js";

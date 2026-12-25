@@ -1,9 +1,9 @@
-import { IdList } from "@base/id-list";
-import type { BuiltInTarget } from "@core/call";
-import type { OperationId } from "@core/operation";
+import { IdList } from "@base/identity/list";
+import type { BuiltInTarget } from "@core/operations/call";
+import type { OperationId } from "@core/operations/operation";
 import { type BuiltIn, builtDivide, builtGroup, builtGroupEnd, builtGroupStart, builtMatch, builtMatchEnd,
     builtMatches, builtMatchStart, builtMatchText, builtNamed, builtNamedEnd, builtNamedStart,
-    builtRegExp, builtRewrite, builtRewriteAll, builtSwap, builtSwapAll, builtTest } from "@types/operations";
+    builtRegExp, builtRewrite, builtRewriteAll, builtSwap, builtSwapAll, builtTest } from "@types/builtins/operations";
 import { Error, type mut } from "@platform/core";
 import { type RuntimeFunction, runtimeCreatePattern, runtimeDivide, runtimeGroupEnd, runtimeGroupStart, runtimeGroupText, runtimeMatchEnd,
     runtimeMatches, runtimeMatchStart, runtimeNamedEnd, runtimeNamedStart, runtimeNamedText,

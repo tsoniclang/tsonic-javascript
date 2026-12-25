@@ -1,8 +1,8 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { type Library, libraryMutex } from "@names/standard";
-import type { Program } from "@program/program";
-import type { TypeId, TypeRow } from "@types/type-rows";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import { type Library, libraryMutex } from "@names/declarations/standard";
+import type { Program } from "@program/rows/program";
+import type { TypeId, TypeRow } from "@types/rows/type-rows";
 import { is, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, ObjectShape, formNull, formNumber, formObject, formString, NumberShape, PlainShape, ResourceShape, type Shape, type Shapes,
     UnionShape, width } from "./shape.js";

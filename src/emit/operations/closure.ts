@@ -1,9 +1,9 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { ClosureBuild } from "@core/build";
-import { type PlaceId, TargetStep } from "@core/place";
-import { CaptureSlot, type Slot, type SlotId } from "@core/slot";
-import type { TypeId } from "@types/type-rows";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { ClosureBuild } from "@core/operations/build";
+import { type PlaceId, TargetStep } from "@core/storage/place";
+import { CaptureSlot, type Slot, type SlotId } from "@core/storage/slot";
+import type { TypeId } from "@types/rows/type-rows";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { stepAt, storageDepth } from "../../layout/model/place.js";

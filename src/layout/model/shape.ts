@@ -1,15 +1,15 @@
-import { Id } from "@base/id";
-import { ClassType, InterfaceType, LibraryType, Primitive, RecordType, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/type-rows";
+import { Id } from "@base/identity/id";
+import { ClassType, InterfaceType, LibraryType, Primitive, RecordType, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/rows/type-rows";
 import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryMap,
     libraryMatch, libraryPosition, libraryRegExp, librarySet, librarySlice,
-    libraryUnknown, NumericDomain } from "@names/standard";
+    libraryUnknown, NumericDomain } from "@names/declarations/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
-import type { ClassForm, Field } from "@core/layout";
-import type { Run } from "@core/run";
+import type { ClassForm, Field } from "@core/storage/layout";
+import type { Run } from "@core/storage/run";
 import { categoryValue } from "@source/facts";
-import type { Program } from "@program/program";
-import { type Kind, kindAbsence, kindBoolean, kindEntry, kindString } from "@types/domains";
-import type { Types } from "@types/formation";
+import type { Program } from "@program/rows/program";
+import { type Kind, kindAbsence, kindBoolean, kindEntry, kindString } from "@types/domains/domains";
+import type { Types } from "@types/formation/formation";
 import { type borrow, Error, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
 
 // What `typeof` or a comparison with `null` can tell about a value.

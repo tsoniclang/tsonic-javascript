@@ -1,8 +1,8 @@
-import type { TypeId } from "@types/type-rows";
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { libraryShared, libraryWeak } from "@names/standard";
-import type { Program } from "@program/program";
+import type { TypeId } from "@types/rows/type-rows";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { libraryShared, libraryWeak } from "@names/declarations/standard";
+import type { Program } from "@program/rows/program";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { runtimeUncopied } from "../../runtime/catalog.js";

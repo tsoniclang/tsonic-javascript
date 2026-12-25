@@ -1,19 +1,19 @@
-import { IdList } from "@base/id-list";
-import { Uint32Vector } from "@base/uint32-vector";
-import type { ScopeId } from "@core/marks";
-import type { ReleaseStep } from "@core/release";
-import type { Id } from "@base/id";
+import { IdList } from "@base/identity/list";
+import { Uint32Vector } from "@base/identity/uint32-vector";
+import type { ScopeId } from "@core/storage/marks";
+import type { ReleaseStep } from "@core/bodies/release";
+import type { Id } from "@base/identity/id";
 import type { borrow, ImplicitlyCopyable, mut, uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { operatorEqual, operatorGreater } from "../../tree/operator.js";
 import { Caught, Finalized, If, Protect, Raise, type Statement } from "../../tree/statement.js";
-import type { Cases } from "@program/cases";
+import type { Cases } from "@program/targets/cases";
 import { binary, integer, reference } from "../frame/expression.js";
 import type { Flags } from "./flags.js";
 import type { Frame } from "../frame/frame.js";
-import { finallyForm, type Region } from "@program/regions";
+import { finallyForm, type Region } from "@program/targets/regions";
 import { Chain, releaseSteps } from "./release.js";
-import type { Releases } from "@program/releases";
+import type { Releases } from "@program/targets/releases";
 import type { Source } from "../frame/source.js";
 import { Tails } from "./tails.js";
 

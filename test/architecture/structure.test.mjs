@@ -7,7 +7,7 @@ const shared = name => import(new URL("../test/architecture/" + name, import.met
 const [{ checkLength, checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
 // What the rows of a `Program` refer to.
-const program = ["@program/", "@core/", "@types/", "@names/standard", "@patterns/pattern", "@source/project", "@source/external", "@source/facts", "@syntax/operators"];
+const program = ["@program/", "@core/", "@types/", "@names/declarations/standard", "@patterns/pattern", "@source/project", "@source/external", "@source/facts", "@syntax/tokens/operators"];
 const general = ["@base/", "@platform/", "@patterns/characters", "tsonic/", "platform/format.ts"];
 const backend = {
     folders: ["tree", "runtime", "printer", "layout", "selection", "emit", "project"],
@@ -35,9 +35,9 @@ test("a folder imports only from earlier ones, and nothing is declared without a
 
 test("the rules refuse a later folder and a stage of the frontend that a program does not refer to", () => {
     const from = path => `import type { A } from "${path}";`;
-    inspect(backend, "emit/a.ts", from("../selection/links.js") + from("@core/body"));
+    inspect(backend, "emit/a.ts", from("../selection/links.js") + from("@core/bodies/body"));
     for (const [file, path] of [["selection/a.ts", "../emit/body.js"], ["printer/a.ts", "../layout/layout.js"],
-        ["tree/a.ts", "@core/body"], ["emit/a.ts", "@typing/check"], ["emit/a.ts", "@names/scopes"]]) {
+        ["tree/a.ts", "@core/bodies/body"], ["emit/a.ts", "@typing/bodies/check"], ["emit/a.ts", "@names/resolution/scopes"]]) {
         assert.throws(() => inspect(backend, file, from(path)), /imports/);
     }
 });

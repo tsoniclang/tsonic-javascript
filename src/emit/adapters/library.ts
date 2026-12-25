@@ -1,6 +1,6 @@
-import { IdList } from "@base/id-list";
-import type { ExternalId } from "@core/key";
-import type { TypeId } from "@types/type-rows";
+import { IdList } from "@base/identity/list";
+import type { ExternalId } from "@core/storage/key";
+import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { ObjectShape, replaceable } from "../../layout/model/shape.js";
 import { accessMember, accessObject, type FieldLink, formBase, formMake, formNativeNew, formNew, formRead, formWrite, type FunctionLink } from "../../selection/library.js";

@@ -1,17 +1,17 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { Join } from "@core/build";
-import type { BuiltInTarget } from "@core/call";
-import { type Constant, ScalarConstant } from "@core/constant";
-import type { OperationId } from "@core/operation";
-import type { Taken } from "@core/place";
-import { domainFloat32 } from "@names/standard";
-import { floating } from "@types/domains";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { Join } from "@core/operations/build";
+import type { BuiltInTarget } from "@core/operations/call";
+import { type Constant, ScalarConstant } from "@core/storage/constant";
+import type { OperationId } from "@core/operations/operation";
+import type { Taken } from "@core/storage/place";
+import { domainFloat32 } from "@names/declarations/standard";
+import { floating } from "@types/domains/domains";
 import { type BuiltIn, builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, builtCodeAt, builtCompare, builtContains,
     builtEnd, builtEndsWith, builtFind, builtFindLast, builtFromBytes, builtFromCode, builtIsEmpty, builtJoin, builtLower, builtNext,
     builtOffset16, builtParse, builtPrevious, builtReplaceAll, builtSlice, builtSplit, builtStart, builtStartsWith, builtToBytes, builtTrim, builtUnits,
-    builtUpper, builtWidth } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+    builtUpper, builtWidth } from "@types/builtins/operations";
+import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { scalarAt, unitLength } from "@platform/strings";
 import { formString, NumberShape, SliceShape, wide } from "../../layout/model/shape.js";

@@ -1,8 +1,8 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { FieldPart } from "@core/layout";
-import { libraryGuard, libraryMutex, libraryShared } from "@names/standard";
-import type { TypeId } from "@types/type-rows";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { FieldPart } from "@core/storage/layout";
+import { libraryGuard, libraryMutex, libraryShared } from "@names/declarations/standard";
+import type { TypeId } from "@types/rows/type-rows";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, FunctionShape, ListShape, MapShape, ObjectShape, ResourceShape, UnionShape, ViewShape } from "../../layout/model/shape.js";

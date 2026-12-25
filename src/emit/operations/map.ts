@@ -1,13 +1,13 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { BuiltInTarget, Call } from "@core/call";
-import type { Find } from "@core/compute";
-import type { OperationId } from "@core/operation";
-import type { Taken } from "@core/place";
-import type { Slot } from "@core/slot";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { BuiltInTarget, Call } from "@core/operations/call";
+import type { Find } from "@core/operations/compute";
+import type { OperationId } from "@core/operations/operation";
+import type { Taken } from "@core/storage/place";
+import type { Slot } from "@core/storage/slot";
 import { type BuiltIn, builtClear, builtCount, builtExclude, builtFirst, builtFollowing, builtFound, builtGet, builtInclude, builtPut,
-    builtReplace, builtReserve, builtTake } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+    builtReplace, builtReserve, builtTake } from "@types/builtins/operations";
+import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, type mut } from "@platform/core";
 import { MapShape } from "../../layout/model/shape.js";
 import { runtimeEntry, runtimeFirst, runtimeFollowing, runtimeGet, runtimeInclude, runtimePut, runtimeReplace, runtimeTake } from "../../runtime/catalog.js";

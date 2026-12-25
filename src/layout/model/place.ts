@@ -1,11 +1,11 @@
-import type { TypeId } from "@types/type-rows";
-import type { BodyRows } from "@core/body";
-import { ArmStep, ElementStep, type Place, type Step, stepType, type Taken } from "@core/place";
-import { CallableConstant } from "@core/constant";
-import type { Slot } from "@core/slot";
-import type { Field } from "@core/layout";
-import type { Program } from "@program/program";
-import { Id } from "@base/id";
+import type { TypeId } from "@types/rows/type-rows";
+import type { BodyRows } from "@core/bodies/body";
+import { ArmStep, ElementStep, type Place, type Step, stepType, type Taken } from "@core/storage/place";
+import { CallableConstant } from "@core/storage/constant";
+import type { Slot } from "@core/storage/slot";
+import type { Field } from "@core/storage/layout";
+import type { Program } from "@program/rows/program";
+import { Id } from "@base/identity/id";
 import { Error, is, type uint32 } from "@platform/core";
 import { ObjectShape, type Shapes, SliceShape } from "./shape.js";
 

@@ -1,8 +1,8 @@
-import { Id } from "@base/id";
-import type { InstanceKey } from "@core/key";
-import type { OperationRow } from "@core/operation";
-import type { Verified } from "@core/verified";
-import type { Program } from "@program/program";
+import { Id } from "@base/identity/id";
+import type { InstanceKey } from "@core/storage/key";
+import type { OperationRow } from "@core/operations/operation";
+import type { Verified } from "@core/bodies/verified";
+import type { Program } from "@program/rows/program";
 import type { borrow, uint32 } from "tsonic/core";
 import { Plan } from "../../src/emit/slots/plan.js";
 import { Source } from "../../src/emit/frame/source.js";

@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import { type Library, libraryAtomic, libraryError, libraryMutex, libraryWeak } from "@names/standard";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import { type Library, libraryAtomic, libraryError, libraryMutex, libraryWeak } from "@names/declarations/standard";
 import { is, move, type uint32 } from "@platform/core";
-import { BodyList } from "@program/body-list";
-import type { Program } from "@program/program";
-import { Releasing } from "@program/releasing";
-import type { TypeRow } from "@types/type-rows";
+import { BodyList } from "@program/rows/body-list";
+import type { Program } from "@program/rows/program";
+import { Releasing } from "@program/targets/releasing";
+import type { TypeRow } from "@types/rows/type-rows";
 import { FixedTypes } from "./fixed.js";
 import { Loans } from "./loans/addresses.js";
 import { SharedMemory } from "./model/memory.js";

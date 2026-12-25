@@ -1,8 +1,8 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { OperationId } from "@core/operation";
-import type { Slot, SlotId } from "@core/slot";
-import { Borrow, Copy, Move, Pin, type Transfer, Unpin, Write } from "@core/transfer";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { OperationId } from "@core/operations/operation";
+import type { Slot, SlotId } from "@core/storage/slot";
+import { Borrow, Copy, Move, Pin, type Transfer, Unpin, Write } from "@core/operations/transfer";
 import { is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { Element, type Expression, Member, Reference } from "../../tree/expression.js";
 import { Finalized, Protect, type Statement } from "../../tree/statement.js";

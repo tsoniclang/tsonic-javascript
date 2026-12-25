@@ -133,8 +133,8 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, `fields`, types | `layout/shape`, `layout/union`, `emit/helper` |
 | whether a value can be copied | `copies` | `emit/helper` |
 | what a release does | `cleanup`, `cleanups` | `emit/release` |
-| which types have something to release, and which can own each other | `Releasing` | `layout/layout`, `emit/release`, `@program/releases` |
-| when what is released | the exits, `continuations`, the flags | `@program/releases`, `@program/exits`, `emit/flags` |
+| which types have something to release, and which can own each other | `Releasing` | `layout/layout`, `emit/release`, `@program/targets/releases` |
+| when what is released | the exits, `continuations`, the flags | `@program/targets/releases`, `@program/targets/exits`, `emit/flags` |
 | what can fail | `fails` | `emit/number`, `emit/compute` |
 | which temporaries can be written at their use, and which operations are left out | `Nesting` with `spares` | `emit/source` |
 | from where a loan can come and what is done through it | `LoanFlow` | `layout/loan-edges`, `layout/loan-forms` |

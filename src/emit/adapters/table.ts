@@ -1,6 +1,6 @@
-import { IdList } from "@base/id-list";
-import type { DeliveryId } from "@core/key";
-import type { Program } from "@program/program";
+import { IdList } from "@base/identity/list";
+import type { DeliveryId } from "@core/storage/key";
+import type { Program } from "@program/rows/program";
 import type { mut, uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { keyName, releaseName, stepName, valueName } from "../../layout/model/view.js";

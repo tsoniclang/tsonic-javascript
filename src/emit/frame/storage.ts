@@ -1,6 +1,6 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { SlotId } from "@core/slot";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { SlotId } from "@core/storage/slot";
 import { Error, type mut, type uint32 } from "@platform/core";
 import type { Expression } from "../../tree/expression.js";
 import type { ExpressionId } from "./expression.js";

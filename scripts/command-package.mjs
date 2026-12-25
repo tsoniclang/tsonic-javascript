@@ -13,7 +13,7 @@ export const root = fileURLToPath(new URL("..", import.meta.url));
 export const platform = join(root, "dist/compiler/platform.mjs");
 const shared = join(fileURLToPath(import.meta.resolve("@tsonic/host/build")), "../../command"), slashed = path => path.split(sep).join("/");
 
-// The names `@command/run` and `@base/id` as paths from the file at `path`.
+// The names `@command/run` and `@base/identity/id` as paths from the file at `path`.
 const placed = (path, text) => text.replace(/ from "@([a-z0-9/-]+)";$/gm, (whole, name) => {
     if (name.startsWith("tsonic/")) return whole;
     const target = posix.relative(posix.dirname(path), name.startsWith("command/") ? name : "frontend/" + name);

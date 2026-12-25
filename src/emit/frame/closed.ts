@@ -1,4 +1,4 @@
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import type { borrow } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 

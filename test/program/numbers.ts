@@ -1,10 +1,10 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { Convert } from "@core/compute";
-import type { Place } from "@core/place";
-import type { Slot } from "@core/slot";
-import type { Program } from "@program/program";
-import { modeChecked, modeWrapping, NumericConversion, NumericOperation } from "@types/operators";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { Convert } from "@core/operations/compute";
+import type { Place } from "@core/storage/place";
+import type { Slot } from "@core/storage/slot";
+import type { Program } from "@program/rows/program";
+import { modeChecked, modeWrapping, NumericConversion, NumericOperation } from "@types/domains/operators";
 import { move, type mut } from "tsonic/core";
 import { reference } from "../../src/emit/frame/expression.js";
 import { FaultSite, Frame } from "../../src/emit/frame/frame.js";

@@ -1,5 +1,5 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { move, type mut, type owned, type uint32 } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { Assign, type Expression } from "../../tree/expression.js";

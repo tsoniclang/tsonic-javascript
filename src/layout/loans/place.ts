@@ -1,13 +1,13 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { BodyRows } from "@core/body";
-import { ClosureBuild } from "@core/build";
-import { BuiltInTarget, Call } from "@core/call";
-import { Inputs, resultOf } from "@core/inputs";
-import type { Operation, OperationRow } from "@core/operation";
-import type { Place, PlaceId } from "@core/place";
-import { type Slot, type SlotId, SlotUse, temporarySlot } from "@core/slot";
-import { Borrow, Write } from "@core/transfer";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { BodyRows } from "@core/bodies/body";
+import { ClosureBuild } from "@core/operations/build";
+import { BuiltInTarget, Call } from "@core/operations/call";
+import { Inputs, resultOf } from "@core/bodies/inputs";
+import type { Operation, OperationRow } from "@core/operations/operation";
+import type { Place, PlaceId } from "@core/storage/place";
+import { type Slot, type SlotId, SlotUse, temporarySlot } from "@core/storage/slot";
+import { Borrow, Write } from "@core/operations/transfer";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 
 export function temporary(rows: BodyRows, id: SlotId): boolean {

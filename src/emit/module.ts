@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import type { InstanceId, InstanceKey, ModuleConstantId } from "@core/key";
-import type { Verified } from "@core/verified";
-import type { Origin } from "@core/origin";
+import { Id } from "@base/identity/id";
+import type { InstanceId, InstanceKey, ModuleConstantId } from "@core/storage/key";
+import type { Verified } from "@core/bodies/verified";
+import type { Origin } from "@core/storage/origin";
 import { type List, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
-import { Refusal, siteOf } from "@program/refusal";
-import { textOfInstance, textOfType } from "@program/type-text";
+import type { Program } from "@program/rows/program";
+import { Refusal, siteOf } from "@program/targets/refusal";
+import { textOfInstance, textOfType } from "@program/types/type-text";
 import { type borrow, type Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { concat } from "../platform/format.js";

@@ -1,11 +1,11 @@
-import { Id } from "@base/id";
-import { Uint32Vector, zeros } from "@base/uint32-vector";
+import { Id } from "@base/identity/id";
+import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import { move, type mut, type uint32 } from "@platform/core";
-import type { BodyList } from "@program/body-list";
-import type { Entry } from "@program/boundary";
-import type { LoanFlow } from "@program/loan-flow";
-import { inputCount } from "@program/loan-nodes";
-import type { Program } from "@program/program";
+import type { BodyList } from "@program/rows/body-list";
+import type { Entry } from "@program/rows/boundary";
+import type { LoanFlow } from "@program/loans/flow";
+import { inputCount } from "@program/loans/nodes";
+import type { Program } from "@program/rows/program";
 import { joinKeys, keyUnknown, keyVaries } from "./key.js";
 import { type LoanEdges, loanCapture, loanName, loanTemporary } from "./edges.js";
 

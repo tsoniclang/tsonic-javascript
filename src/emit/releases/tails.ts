@@ -1,7 +1,7 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { PairIndex } from "@base/pair-index";
-import { Uint32Vector } from "@base/uint32-vector";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { PairIndex } from "@base/identity/pair-index";
+import { Uint32Vector } from "@base/identity/uint32-vector";
 import type { mut, uint32 } from "@platform/core";
 import { Finalized, Protect, type Statement, Tail } from "../../tree/statement.js";
 import type { Tree } from "../../tree/tree.js";

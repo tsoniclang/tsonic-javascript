@@ -1,6 +1,6 @@
-import type { Id } from "@base/id";
+import type { Id } from "@base/identity/id";
 import { appendRow, createList, type List } from "@platform/list";
-import type { Entry } from "@program/boundary";
+import type { Entry } from "@program/rows/boundary";
 import type { ModuleId } from "@source/project";
 import type { ImplicitlyCopyable, mut } from "@platform/core";
 import { SuppliedLinks } from "./library.js";

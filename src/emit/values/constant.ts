@@ -1,14 +1,14 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
 import { AbsentConstant, AggregateConstant, CallableConstant, type Constant, type ConstantId, FilledConstant, PatternConstant,
-    ScalarConstant, StaticConstant, TextConstant } from "@core/constant";
-import type { InstanceKey } from "@core/key";
-import type { Program } from "@program/program";
-import { domainFloat32, NumericDomain } from "@names/standard";
-import { floating, kindBoolean } from "@types/domains";
-import { OpenNumber } from "@types/open-numbers";
-import type { TypeId } from "@types/type-rows";
-import type { Scalar } from "@types/value";
+    ScalarConstant, StaticConstant, TextConstant } from "@core/storage/constant";
+import type { InstanceKey } from "@core/storage/key";
+import type { Program } from "@program/rows/program";
+import { domainFloat32, NumericDomain } from "@names/declarations/standard";
+import { floating, kindBoolean } from "@types/domains/domains";
+import { OpenNumber } from "@types/builtins/open-numbers";
+import type { TypeId } from "@types/rows/type-rows";
+import type { Scalar } from "@types/domains/value";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { ArrayShape, ObjectShape, formString, ListShape, UnionShape, wide, width } from "../../layout/model/shape.js";

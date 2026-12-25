@@ -1,13 +1,13 @@
-import type { Block } from "@core/block";
-import type { BodyRows } from "@core/body";
-import { ClosureBuild } from "@core/build";
-import type { InstanceId } from "@core/key";
-import type { Origin } from "@core/origin";
+import type { Block } from "@core/storage/block";
+import type { BodyRows } from "@core/bodies/body";
+import { ClosureBuild } from "@core/operations/build";
+import type { InstanceId } from "@core/storage/key";
+import type { Origin } from "@core/storage/origin";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { type borrow, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
-import type { BodyList } from "@program/body-list";
-import { blocksOf } from "@core/walk";
+import type { BodyList } from "@program/rows/body-list";
+import { blocksOf } from "@core/bodies/walk";
 
 const deepest: uint32 = 384;
 

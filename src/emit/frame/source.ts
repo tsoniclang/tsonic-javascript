@@ -1,25 +1,25 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { TypeId } from "@types/type-rows";
-import type { BodyRows } from "@core/body";
-import { ClosureBuild } from "@core/build";
-import { BuiltInTarget, Call } from "@core/call";
-import { Copy, Pin, Write } from "@core/transfer";
-import type { Operation, OperationId, OperationRow } from "@core/operation";
-import { type Place, type PlaceId, selector } from "@core/place";
-import type { Slot, SlotId } from "@core/slot";
-import type { Verified } from "@core/verified";
-import { type Nesting, nesting } from "@program/nesting";
-import type { Program } from "@program/program";
-import type { BodyForm } from "@core/function";
-import { builtFirst, builtFollowing } from "@types/operations";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { TypeId } from "@types/rows/type-rows";
+import type { BodyRows } from "@core/bodies/body";
+import { ClosureBuild } from "@core/operations/build";
+import { BuiltInTarget, Call } from "@core/operations/call";
+import { Copy, Pin, Write } from "@core/operations/transfer";
+import type { Operation, OperationId, OperationRow } from "@core/operations/operation";
+import { type Place, type PlaceId, selector } from "@core/storage/place";
+import type { Slot, SlotId } from "@core/storage/slot";
+import type { Verified } from "@core/bodies/verified";
+import { type Nesting, nesting } from "@program/reads/nesting";
+import type { Program } from "@program/rows/program";
+import type { BodyForm } from "@core/bodies/function";
+import { builtFirst, builtFollowing } from "@types/builtins/operations";
 import { type borrow, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { temporary } from "../../layout/loans/place.js";
 import { rootType, throughSlice } from "../../layout/model/place.js";
 import { replaceable } from "../../layout/model/shape.js";
 import { FaultSite } from "./frame.js";
-import { Releases } from "@program/releases";
+import { Releases } from "@program/targets/releases";
 
 // The body that is translated, with the answers about it. Nothing here changes.
 export class Source {

@@ -270,7 +270,7 @@ An error is an `Error` of JavaScript, and `throw` is `throw`.
 
 `error.message` is the field of the JavaScript error. For a failure of the language it is the text that the common specification gives, and `error.category` has the name of the failure. What a library throws can be any value. It becomes an `Error` with a text where it arrives.
 
-**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/operators`), and the messages are its texts. `test/runtime/runtime.test.mjs` reads both from that file and compares them with every function here, so neither side has one more. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
+**Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/domains/operators`), and the messages are its texts. `test/runtime/runtime.test.mjs` reads both from that file and compares them with every function here, so neither side has one more. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
 
 **Checks are written in place.** Generated code tests, and only the failure is a call:
 

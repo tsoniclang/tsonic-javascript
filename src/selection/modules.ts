@@ -1,14 +1,14 @@
-import { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { InstanceKey, ModuleConstantKey } from "@core/key";
+import { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { InstanceKey, ModuleConstantKey } from "@core/storage/key";
 import { appendRow, createList, editRow, type List, rowAt, rowCount } from "@platform/list";
-import type { Entry } from "@program/boundary";
-import type { Program } from "@program/program";
+import type { Entry } from "@program/rows/boundary";
+import type { Program } from "@program/rows/program";
 import type { ModuleId, ModuleKey } from "@source/project";
 import { type borrow, Error, move, type uint32 } from "@platform/core";
 import { concat, decimal } from "../platform/format.js";
-import type { Reach } from "@program/reach";
+import type { Reach } from "@program/targets/reach";
 
 // An output file and what is defined in it, in the order of the program.
 export class OutputModule {

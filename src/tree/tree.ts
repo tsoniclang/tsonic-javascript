@@ -1,6 +1,6 @@
-import { Arena } from "@base/arena";
-import { Id } from "@base/id";
-import type { IdList } from "@base/id-list";
+import { Arena } from "@base/identity/arena";
+import { Id } from "@base/identity/id";
+import type { IdList } from "@base/identity/list";
 import type { mut, uint32 } from "@platform/core";
 import type { Binding, Label } from "./binding.js";
 import { Block } from "./block.js";

@@ -1,5 +1,5 @@
-import type { Id } from "@base/id";
-import { Uint32Vector } from "@base/uint32-vector";
+import type { Id } from "@base/identity/id";
+import { Uint32Vector } from "@base/identity/uint32-vector";
 import { appendRow, createList, exchangeRow, type List, rowAt } from "@platform/list";
 import type { ImplicitlyCopyable, mut, uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";

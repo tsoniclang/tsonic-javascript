@@ -1,12 +1,12 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import { BuiltInTarget, type Call, SlotTarget, type Target, ValueTarget } from "@core/call";
-import type { ExternalKey, InstanceId, InstanceKey } from "@core/key";
-import type { OperationId } from "@core/operation";
-import type { Taken } from "@core/place";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import { BuiltInTarget, type Call, SlotTarget, type Target, ValueTarget } from "@core/operations/call";
+import type { ExternalKey, InstanceId, InstanceKey } from "@core/storage/key";
+import type { OperationId } from "@core/operations/operation";
+import type { Taken } from "@core/storage/place";
 import { appends, type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
-    builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/operations";
-import type { Types } from "@types/formation";
+    builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/builtins/operations";
+import type { Types } from "@types/formation/formation";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../../layout/loans/addresses.js";
 import { MapShape, replaceable } from "../../layout/model/shape.js";

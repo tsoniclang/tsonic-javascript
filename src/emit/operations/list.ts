@@ -1,8 +1,8 @@
-import { IdList } from "@base/id-list";
-import type { BuiltInTarget } from "@core/call";
-import type { OperationId } from "@core/operation";
-import { appends, type BuiltIn, builtAdd, builtAppendOwned, builtClear, builtCount, builtExchange, builtInsert, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+import { IdList } from "@base/identity/list";
+import type { BuiltInTarget } from "@core/operations/call";
+import type { OperationId } from "@core/operations/operation";
+import { appends, type BuiltIn, builtAdd, builtAppendOwned, builtClear, builtCount, builtExchange, builtInsert, builtPart, builtPartToChange, builtPop, builtRemove, builtReserve, builtResize } from "@types/builtins/operations";
+import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, move, type mut } from "@platform/core";
 import { ListShape } from "../../layout/model/shape.js";
 import { runtimeAddByte, runtimeAppendAll, runtimeAppendBytes, runtimeBounds, runtimeClearBytes, runtimeInsertByte, runtimePopByte, runtimeRemoveByte, runtimeReserveBytes, runtimeResizeBytes,

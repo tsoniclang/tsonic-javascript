@@ -1,13 +1,13 @@
-import { Id } from "@base/id";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { ScopeId } from "@core/marks";
-import type { OperationId } from "@core/operation";
-import { type Slot, type SlotId, SlotUse } from "@core/slot";
+import { Id } from "@base/identity/id";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { ScopeId } from "@core/storage/marks";
+import type { OperationId } from "@core/operations/operation";
+import { type Slot, type SlotId, SlotUse } from "@core/storage/slot";
 import { is, type mut, type uint32 } from "@platform/core";
 import { Frame } from "../frame/frame.js";
 import type { Homes } from "./homes.js";
 import type { Levels } from "./levels.js";
-import type { Spot } from "@program/outline";
+import type { Spot } from "@program/rows/outline";
 import { declare } from "./result.js";
 import { Source } from "../frame/source.js";
 

@@ -1,8 +1,8 @@
-import type { IdList } from "@base/id-list";
-import type { ExternalKey } from "@core/key";
+import type { IdList } from "@base/identity/list";
+import type { ExternalKey } from "@core/storage/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { Entry } from "@program/boundary";
-import type { Program } from "@program/program";
+import type { Entry } from "@program/rows/boundary";
+import type { Program } from "@program/rows/program";
 import { type ImplicitlyCopyable, move, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { replaceable } from "../layout/model/shape.js";

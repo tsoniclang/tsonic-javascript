@@ -1,7 +1,7 @@
-import { IdList } from "@base/id-list";
-import type { Widen } from "@core/build";
-import type { TypeId } from "@types/type-rows";
-import type { Program } from "@program/program";
+import { IdList } from "@base/identity/list";
+import type { Widen } from "@core/operations/build";
+import type { TypeId } from "@types/rows/type-rows";
+import type { Program } from "@program/rows/program";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { formNull, formObject, UnionShape } from "../../layout/model/shape.js";

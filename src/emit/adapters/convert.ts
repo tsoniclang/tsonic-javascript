@@ -1,5 +1,5 @@
-import { IdList } from "@base/id-list";
-import type { TypeId } from "@types/type-rows";
+import { IdList } from "@base/identity/list";
+import type { TypeId } from "@types/rows/type-rows";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, ObjectShape, formNull, formString, FunctionShape, HandleShape, ListShape, PlainShape, replaceable, ResourceShape, type Shape, SliceShape, UnionShape } from "../../layout/model/shape.js";
 import { type RuntimeFunction, runtimeAwaitPromise, runtimeBytesFrom, runtimeBytesOfNumbers, runtimeCopyNumbers, runtimeCopyPart, runtimeElementsOf, runtimeErrorFrom, runtimeItemsOf, runtimeKeepRelease,

@@ -1,8 +1,8 @@
-import { IdList } from "@base/id-list";
-import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/build";
-import type { OperationId } from "@core/operation";
-import type { SlotId } from "@core/slot";
-import type { TypeId } from "@types/type-rows";
+import { IdList } from "@base/identity/list";
+import { ArrayBuild, ArrayFill, Begin, type Build, Complete, InterfaceBuild, Join, Widen } from "@core/operations/build";
+import type { OperationId } from "@core/operations/operation";
+import type { SlotId } from "@core/storage/slot";
+import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { ArrayShape, ObjectShape, ListShape } from "../../layout/model/shape.js";
 import { type Expression, FieldValue } from "../../tree/expression.js";

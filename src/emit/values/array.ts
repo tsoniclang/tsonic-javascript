@@ -1,6 +1,6 @@
-import { IdList } from "@base/id-list";
+import { IdList } from "@base/identity/list";
 import { domainFloat32, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64, domainUInt8,
-    type NumericDomain } from "@names/standard";
+    type NumericDomain } from "@names/declarations/standard";
 import { Error, is, type mut } from "@platform/core";
 import { ArrayShape, formBoolean, formNull, ListShape, NumberShape, PlainShape, type Shape, type Shapes, UnionShape, wide } from "../../layout/model/shape.js";
 import { runtimeMakeBytes } from "../../runtime/catalog.js";

@@ -1,7 +1,7 @@
 // The target `js`.
 import type { InputBytes } from "@platform/input";
 import { rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
+import type { Program } from "@program/rows/program";
 import { programModules } from "@index";
 import type { ModuleRow } from "@public/program";
 import { Output } from "@command/output/output";

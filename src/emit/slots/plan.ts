@@ -1,9 +1,9 @@
 import { move } from "@platform/core";
-import { Exits } from "@program/exits";
+import { Exits } from "@program/targets/exits";
 import { Homes } from "./homes.js";
 import { Levels } from "./levels.js";
-import { Outline } from "@program/outline";
-import { Regions } from "@program/regions";
+import { Outline } from "@program/rows/outline";
+import { Regions } from "@program/targets/regions";
 import type { Source } from "../frame/source.js";
 
 // What is known about a body before it is written.

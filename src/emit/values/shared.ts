@@ -1,4 +1,4 @@
-import type { TypeId } from "@types/type-rows";
+import type { TypeId } from "@types/rows/type-rows";
 import type { mut } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { wayAcross, wayLocal } from "../../layout/counts.js";

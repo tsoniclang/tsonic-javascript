@@ -1,9 +1,9 @@
-import type { Id } from "@base/id";
-import { IdList } from "@base/id-list";
-import type { NumericDomain } from "@names/standard";
-import type { Program } from "@program/program";
-import type { TypeId } from "@types/type-rows";
-import { floating } from "@types/domains";
+import type { Id } from "@base/identity/id";
+import { IdList } from "@base/identity/list";
+import type { NumericDomain } from "@names/declarations/standard";
+import type { Program } from "@program/rows/program";
+import type { TypeId } from "@types/rows/type-rows";
+import { floating } from "@types/domains/domains";
 import { is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { armBytes } from "../../layout/model/memory.js";

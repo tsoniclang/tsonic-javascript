@@ -1,13 +1,13 @@
-import { Id } from "@base/id";
-import type { IdList } from "@base/id-list";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { Body } from "@core/body";
-import type { ScopeId, ScopeMark } from "@core/marks";
-import type { OperationId, OperationRow } from "@core/operation";
+import { Id } from "@base/identity/id";
+import type { IdList } from "@base/identity/list";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { Body } from "@core/bodies/body";
+import type { ScopeId, ScopeMark } from "@core/storage/marks";
+import type { OperationId, OperationRow } from "@core/operations/operation";
 import type { mut, uint32 } from "@platform/core";
-import { written } from "@program/order";
-import { type Outline, Spot } from "@program/outline";
-import type { Regions } from "@program/regions";
+import { written } from "@program/rows/order";
+import { type Outline, Spot } from "@program/rows/outline";
+import type { Regions } from "@program/targets/regions";
 
 // The blocks of the output while a body is written: the blocks of the core without the bodies of scopes, which add no
 // braces, and the regions of the scopes. A region has the number of its scope after all blocks. A position in a block is

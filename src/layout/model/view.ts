@@ -1,10 +1,10 @@
-import { Id } from "@base/id";
-import { PairIndex } from "@base/pair-index";
-import { type Uint32Vector, zeros } from "@base/uint32-vector";
-import type { DeliveryId, DeliveryKey, InstanceId } from "@core/key";
+import { Id } from "@base/identity/id";
+import { PairIndex } from "@base/identity/pair-index";
+import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import type { DeliveryId, DeliveryKey, InstanceId } from "@core/storage/key";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import type { Program } from "@program/program";
-import type { TypeId } from "@types/type-rows";
+import type { Program } from "@program/rows/program";
+import type { TypeId } from "@types/rows/type-rows";
 import type { mut, uint32 } from "@platform/core";
 import { concat, decimal } from "../../platform/format.js";
 
