@@ -73,7 +73,7 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
         packages.mjs          a project with packages
         mappings.mjs          a reader of source maps, independent of the printer
         recorder.mjs          the program of F03 and its native file
-        run-text.mjs          compiles and runs one text
+        run-text.mjs          obtains programs from the shared corpus for additional JS observations
         standin.mjs           takes the steps of the reader in place of the command
         trace.mjs             a program that notes events
         generated.mjs         loads a shared set with the installed target and its adapter
@@ -107,6 +107,8 @@ The tests of whole programs use the same sources for observations of the emitted
 | `test/sharing.test.mjs` | A module constant crossing a method call obeys the same sharing rules as a direct return. |
 | `test/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
 | `test/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
+
+The files in `test/programs/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/program-exits`, `arrays/paths-in-programs`, `constants/program-initializers` and `generics/program-bodies`.
 
 The corpus and generated tests of [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands) own the programs, the inputs and the expected results. Run the sets for bodies, conditions, values given away, known arms, pairs, numeric bounds and unions through the same adapter as the corpus. The files in the target select the sample and report counts. In a program with a native boundary, `record` appends to a list private to the emitted module. Both `drain` and `notes` leave a fresh empty list, returning the sum or the previous list. A check of the JavaScript shape, the task or sequence protocol, use of a worker or the emitted source can share a program with a language test.
 
