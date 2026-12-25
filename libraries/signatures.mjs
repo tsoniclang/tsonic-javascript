@@ -1,9 +1,8 @@
 import ts from "typescript";
 import { nullable } from "./forms.mjs";
-import { mentions } from "./generics.mjs";
 import { fewest, placesOf, unfit } from "./inputs.mjs";
 import { withoutNames } from "./origins.mjs";
-import { never } from "./types.mjs";
+import { mentions, never } from "./types.mjs";
 
 // The most inputs that are described for a `...rest` that is no input of its own, and the most forms of one number of inputs.
 const most = 8, limit = 64;

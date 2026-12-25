@@ -1,10 +1,10 @@
 import ts from "typescript";
 import { Choices } from "./choices.mjs";
-import { Generics, mentions } from "./generics.mjs";
+import { Generics } from "./generics.mjs";
 import { mark, marks } from "./homes.mjs";
 import { fewest, isName, placesOf, unfit } from "./inputs.mjs";
 import { given as ofLibrary, returned } from "./origins.mjs";
-import { bounds, isOpen, never, parts } from "./types.mjs";
+import { bounds, isOpen, mentions, never, parts } from "./types.mjs";
 
 const F = ts.TypeFlags, S = ts.SymbolFlags;
 const has = (type, flags) => (type.flags & flags) !== 0;
