@@ -21,7 +21,7 @@ async function compiler(kind, folder) {
 // The sample of one process. Its time begins when the process begins.
 async function sample(kind, folder, destination) {
     const { check, prepare, accepted, emit } = await compiler(kind, folder), { catalog, read } = await load("catalog.mjs");
-    const project = await read(await catalog({ backend }), "compilers/backend"), input = prepare(project);
+    const project = await read(await catalog({ backend }), "compilers/backend", kind), input = prepare(project);
     const begin = performance.now(), checked = check(input), middle = performance.now();
     if (!accepted(checked)) throw new Error("The source is not accepted");
     const output = emit(checked, project), end = performance.now();
