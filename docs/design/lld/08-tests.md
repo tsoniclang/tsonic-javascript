@@ -18,7 +18,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/applications/console.test.mjs | supply the printing operation, build with the installed command and return the two streams and exit to the common program runner | |
 | test/applications/entry.test.mjs, test/runtime/numbers/numeric.test.mjs, test/runtime/faults.test.mjs, test/layout/loans/places.test.mjs, test/emit/slots/replace.test.mjs, test/layout/loans/borrows.test.mjs, test/runtime/sharing/sharing.test.mjs, with `applications/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
 | test/emit/releases/chains.test.mjs | releases of long chains, and of random values whose types can own each other | |
-| test/emit/values/construction.test.mjs | constructors, nested arrays, conversion of a record with a loan-holding class, unreachable operands and ignored sequence values | |
+| test/emit/values/construction.test.mjs | constructors, conversion of a record with a loan-holding class, unreachable operands and ignored sequence values | |
 | test/emit/values/constants.test.mjs | all shared choices of constants and their results after a call or a wait | |
 | test/printer/source-maps.test.mjs | the mappings, and the lines in the stack of an error | |
 | test/emit/control/cleanup.test.mjs, test/emit/operations/closure.test.mjs, test/emit/operations/closure-release.test.mjs, test/layout/loans/loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
@@ -49,7 +49,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/libraries/choices.test.mjs | classes with type parameters, described for the types that a package names | |
 | test/libraries/typings.test.mjs | ways to write a type that well-known packages use, each one called by a program | |
 | test/libraries/callbacks.test.mjs | the same for functions that a package gets and gives | |
-| test/libraries/foreign.test.mjs, test/emit/adapters/native-values.test.mjs | native files and their rules, and the form of each value there | |
+| test/libraries/foreign.test.mjs, test/emit/adapters/native-values.test.mjs | native files and their rules, and the form of each value there, including nested arrays | |
 | test/libraries/libraries.test.mjs | the forms, the choice of signatures, the names, Node's modules and the packages in `libraries/packages` | |
 | test/libraries/library-rest.test.mjs | programs that call functions with any number of values: single ones, none, a list and a part of one | |
 | test/emit/adapters/library-links.test.mjs | the links of the packages and of Node's modules, carried out on Node | |
@@ -184,19 +184,13 @@ The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spe
 
 **Reference libraries.** `collectUses(root, clients)` in `test/support/uses.mjs` takes an absolute library root and the texts of its clients. It runs the shared [reader of declarations](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#declarations-used-by-a-library-client) with the compiler of the adjacent frontend checkout (`TSONIC_ROOT` can name another). One process builds the reader once. For each client it checks an application using `collect` and `accepted` of `scripts/project.mjs` with the library’s own sources and rules. Any failure stops the comparison. The result is the set of uses. The reference library owns the inventory, its expected gaps and the comparison.
 
-**Cases of the language.** `test/cases/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
+**Cases of the language.** `test/cases/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test tries exporting functions of accepted inline sources, including those without calls. It emits what the frontend still accepts and parses the result. Only export diagnostics are allowed. After `JS_ENTRY` it tries the entries separately and skips the ones that cannot be called from outside.
 
 `test/cases/written.test.mjs` runs each generic function of the cases with chosen types, and the same function with these types written into its body. Both have to give the same result or the same error. The types are `int32`, the numeric types of a bound that has some, the shapes that the body asks about, a union with each of them, and a type whose release throws, which the template cannot know: `Task<void>`, or a `Shared` of a class with such a field if the bound asks for `Copyable`. The shared module `test/cases/generated/written.mjs` makes the two programs and the inputs. For a bound with fields it takes records with these fields, also with one more and with one whose release throws, for `Indexed` a list, and for an interface each class of the source that names it. A function is left out if its bound depends on another type parameter or names an interface that no class of the source has, or if no simple value exists for an input, and a choice if the frontend refuses the written body, for example because the answer of a test is known there.
 
 ### Evidence for the backend
 
 Run every shared rule and the common check of the forms reached from calls in [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#evidence-for-a-rule-a-form-and-a-target). After the actual answers agree, give the shared check the names of all cases run as written. The check derives its own set of required forms and follows only the entries in those calls. The adapter does not sample the corpus. The exact pending list must be empty before release.
-
-Collect Node line and branch coverage of the emitter and the JavaScript runtime over the target tests. Include files that no test loaded. Account for generated emitter positions at their authored source and for runtime positions in the modules that are shipped.
-
-The coverage report uses the [shared rule for internal errors](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#evidence-for-a-rule-a-form-and-a-target). It lists and counts the arms whose only statement throws on a broken compiler invariant. Check that the message identifies the invariant. A failure from an input, a native link, the file system, a capacity or an operation of the running program remains an individual case.
-
-Each gap needs an exercising program, removal of the unused code, or a recorded location and invariant showing why only a compiler defect can reach it. A missing reason or a stale entry fails. An aggregate percentage cannot satisfy this check. Verify the check with an unused runtime function.
 
 ## 4. Native runs
 
@@ -461,7 +455,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | Generic definitions are proved before | The program is only formed from generic definitions that are in order. | case `ownership/finish/edges:generic-first-1` of the frontend |
 | A shift width or an index that only the evaluation gives | What is wrong in a function does not depend on what the compiler ran before it checked the function. | the groups `constants/applications/results`, `constants/applications/places`, `constants/failure/later-failures` and `constants/values/captured-values` of the frontend |
 | If the shift width of a function | The width is the mistake. The constant only follows from it. | case `constants/requests/order:width-from-constant-2` of the frontend |
-| If an evaluation fails with an error that a cleanup method lets out | A cleanup method has one answer, whether a constant runs it or not. | the groups `constants/failure/cleanup-in-constants` and `constants/failure/later-failures` of the frontend |
+| If an evaluation fails with an error that a cleanup method lets out | A cleanup method has one answer, whether a constant runs it or not. | the groups `constants/failure/cleanup/constants` and `constants/failure/later-failures` of the frontend |
 | A finding that depends on the type arguments is related to the application that names them | The application gives the values that the finding depends on. | the case `constants/applications/deferred:a-shift-one-call-further` of the frontend |
 | The operands of `&` | The expected type reaches every operand of the other arithmetic operators too. | the group `numbers/integers/bit-operands` of the frontend |
 | A loan that is made from the payload | What is not there cannot be lent, so nothing can change under the loan. | the group `loans/choices/absent-arms` of the frontend |

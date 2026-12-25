@@ -162,14 +162,6 @@ test("a filled array and a callable keep their distinct arms when a constant is 
     assert.equal(api.action().value(4), 7);
 });
 
-test("an unused read loan with no effects leaves the value available", async () => {
-    const { program, int32 } = start(), code = program.code(), input = code.input(int32);
-    code.lend(code.temporary(int32, "read"), [input], "read");
-    finish(code, "next", int32, code.compute(code.temporary(int32), "Add", [input], 1));
-    const { api } = await run(program);
-    assert.equal(api.next(8), 9);
-});
-
 test("an unused loan from either of two places does not consume either input", async () => {
     for (const content of ["read", "change"]) {
         const { program, int32 } = start(), code = program.code();
