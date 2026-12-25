@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as api from "@tsonic/javascript";
+import { emit } from "./support/adapter.mjs";
 import { field, target } from "./program/build.mjs";
 import { finish, run, start } from "./program/modules.mjs";
 import { compile, exercise, text } from "./support/project.mjs";
@@ -124,4 +126,11 @@ test("a constant of a class has the name of the class in front", () => {
     const all = output.modules.map(file => text(output, file)).join("");
     assert.match(all, /const Limits_names = /);
     assert.match(all, /const Box_names = /);
+});
+
+test("choices of constants survive another call and a wait", async context => {
+    const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"));
+    const { compiler } = await import(new URL("current.mjs", cases));
+    const { compareConstants } = await import(new URL("generated/constants.mjs", cases));
+    context.diagnostic(JSON.stringify(await compareConstants(compiler(api, emit))));
 });
