@@ -564,6 +564,8 @@ The compiler itself as a project is in [part 7](07-command.md#6-how-the-command-
 
 ## 10. Tests
 
+The tests of the output keep the observations that require JavaScript here. [Part 8](08-tests.md#3-shared-cases) defines how the same emitter, files and task receiver serve the cases, generated sets and applications of the shared compiler. A library call selects its entries in the root of the checked program. Runtime files come from the build of this target. A fixture that needs a pending task has its own link. No test changes the runtime to influence scheduling.
+
 1. **Printer, by structure.** Printed text is parsed by an independent parser and compared with the tree. The trees are generated, with every expression in every operand position.
 2. **Printer, by value.** Generated arithmetic is evaluated by Node and by the test.
 3. **Names.** Reserved words, invalid identifiers, roots of intrinsics, two blocks in a row, nested blocks, wanted names that look like generated ones or temporaries, an arrow that refers to a later binding of an enclosing block.

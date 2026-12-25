@@ -60,6 +60,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
           page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`
           tree/               a default export, data that contains itself
       support/
+        adapter.mjs           selects the exports, links the test operations and receives results for the shared runner (not written yet)
         project.mjs           a program for a test: write, compile, run
         calls.mjs             how often a function of the output was called
         failure-texts.mjs     the texts of the failures in the shared compiler
@@ -115,6 +116,13 @@ The tests of whole programs include these observations in the same files as thei
 `test/generic-forms.test.mjs` runs random functions with loops, errors, tasks, sequences and closures, also with fixed seeds. Each program has four forms: generic, and written out for each of its types, both with and without a test in each function that could throw. All four give the same result, and all values are released once. `programs.mjs` in `test/support/forms` makes the forms, `bodies.mjs` the bodies, and `values.mjs` has the classes and the types. `test/support/run-text.mjs` compiles and runs such a text.
 
 ## 3. Shared cases
+
+The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#the-adapter-of-a-target) applies to all four forms. `test/support/adapter.mjs` owns the following operations.
+
+- Select the named entries of a checked library in its root module. Write the actual JavaScript output and its runtime. Use the shared call runner for modules that Node loads. Receive the single outcome of a task with `take`, including a failed outcome. The same operation serves generated bodies and source tests.
+- Link the declaration `later` of the fixture to a queued completion. It cannot finish in the call. There is no test of the order of two independent completions. An application runs in a fresh Node process with the given arguments. The runner gets the exit code and both streams.
+- Give the shared sets their ordinary sizes and fixed seeds. Retain the complete byte domains, every required release trace and the choices of `SEED`, `COUNT`, `FROM`, `STEP` and `EVERY` used by the sets. A last bit fixed only by JavaScript stays in this repository. The same applies to observations of emitted text, coverage, mappings, workers, native representations, npm and performance.
+- The command tests supply the invocations of the invented and actual targets to the [shared steps](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#10-tests). They own the launcher, files of the platform, controls of Node, installation and execution of the result. The steps own comparisons of folders, findings and recovery.
 
 **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
 
