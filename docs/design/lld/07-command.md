@@ -19,6 +19,8 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | `support.mjs` | what is left out with the reason `not supported yet` | the steps |
 | `create` | the files of `new` | |
 
+For a fixed field of a data class the reader reports the form of the value as `text`, `number`, `truth` or `null`. The command adds the corresponding field to the link. A required field whose value is `null` has a name and no input from the program. It is present on the object that the package receives.
+
 ## 2. Settings
 
 | Field | Default | Meaning |
