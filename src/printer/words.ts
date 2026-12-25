@@ -1,4 +1,5 @@
 import { scalarAt, sliceUnits, unitLength } from "@platform/strings";
+import { unitWidth } from "@platform/text";
 import { identifierPart, identifierStart } from "@patterns/characters";
 import { Error, type mut, type uint32 } from "@platform/core";
 import type { Writer } from "./writer.js";
@@ -17,18 +18,16 @@ function reserved(text: string): boolean {
         || text === "while" || text === "with" || text === "yield";
 }
 
-function units(scalar: uint32): uint32 { return scalar > 0xffff ? 2 : 1; }
-
 // An IdentifierName of ECMAScript.
 export function memberName(text: string): boolean {
     const first = scalarAt(text, 0);
     if (first === null || !identifierStart(first)) return false;
     const length = unitLength(text);
-    let offset = units(first);
+    let offset = unitWidth(first);
     while (offset < length) {
         const scalar = scalarAt(text, offset);
         if (scalar === null || !identifierPart(scalar)) return false;
-        offset += units(scalar);
+        offset += unitWidth(scalar);
     }
     return true;
 }
@@ -71,14 +70,15 @@ export function quote(out: mut<Writer>, text: string): void {
     while (offset < length) {
         const scalar = scalarAt(text, offset);
         if (scalar === null) throw new Error("Unpaired surrogate in the output");
+        const next = offset + unitWidth(scalar);
         const escaped = escape(scalar);
         if (escaped !== null) {
             copyUnits(out, text, start, offset);
             out.text(escaped);
             if (escaped === "\\x0" || escaped === "\\x1") out.text(digit(scalar % 16));
-            start = offset + 1;
+            start = next;
         }
-        offset += units(scalar);
+        offset = next;
     }
     copyUnits(out, text, start, length);
     out.text("\"");

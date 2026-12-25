@@ -31,7 +31,8 @@ A `Tail` has no mark: several exits share it, and the release belongs to none of
 
 A segment that has the mark of the one before it is left out only within one line of the output. The standard gives a place without a segment before it in its line no source, and Node adds the distance of the lines. So each line that has something to report begins with a segment of its own.
 
-- **Columns** count units of UTF-16 on both sides, as the standard says.
+- **Columns** count units of UTF-16 on both sides, as the standard says. The frontend supplies the original position with both the site and the line starts already converted. The writer counts the generated text with `length16` from the same platform module. Each printed newline starts a new row. An escaped line separator stays on the current row.
+- **Scanning** a name or a quoted text uses the units of the compiler host. Advance by `unitWidth` per scalar, including when skipping an escaped character. A UTF-8 host needs three bytes to skip U+2028 or U+2029. The test in `test/printer/source-maps.test.mjs` compares both encodings for the same source, its mappings and a diagnostic on that line.
 - **Shared text.** The printer keeps the text of a `Tail` that it prints often. Such a text has no segments, so it can be repeated.
 - **A name** is not in the map. A function keeps the name that it has in the source, if that is free.
 - **An operation in a text of `code`** has the place of the `code` that the program wrote ([part 23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md) of the specification).

@@ -188,3 +188,36 @@ test("the modules of an installed library have lines in its folder, and a librar
     const { stderr } = run(cwd, ["--enable-source-maps", "caller.mjs", manifest.entries[0].module], { status: 1 });
     assert.deepEqual(frames(stderr).map(row => row.split(" ")[1]).filter(row => row.includes(".ts")), lines, stderr);
 });
+
+test("UTF-8 and UTF-16 hosts print the same identifiers, escapes, columns and diagnostics", async () => {
+    const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"));
+    const { inBytes } = await import(new URL("bytes.mjs", cases));
+    const { build } = await import(new URL("current.mjs", cases));
+    const { projectOf } = await import(new URL("read.mjs", cases));
+    const node = await import("@tsonic/javascript");
+    const { api: bytes } = await inBytes(import.meta.resolve("@tsonic/javascript"));
+    const source = [
+        "function take(text: string, n: int32): void { if (n < 0) throw new Error(text); }",
+        "function π漢𝒳(): int32 { return 1; }",
+        'export function main(): void { take("é漢😀\\u2028a\\u2029b\\n\\u0001c", π漢𝒳()); }',
+    ].join("\r\n");
+    const check = (api, text) => api.checkSource(build(api, projectOf({ source: text })));
+    function files(api) {
+        const { program, diagnostics } = check(api, source);
+        assert.ok(program, JSON.stringify(diagnostics));
+        const output = api.emitJavaScript(program, api.createOptions(false));
+        assert.ok(output.project, JSON.stringify(output.diagnostic));
+        return structuredClone(output.project.files);
+    }
+    const expected = files(node);
+    assert.deepEqual(files(bytes), expected);
+    const { text, mappings } = expected.find(file => file.source !== null);
+    assert.ok(text.includes('"é漢😀\\u2028a\\u2029b\\n\\x01c"'), text);
+    const at = text.indexOf("π漢𝒳()", text.indexOf("é漢😀"));
+    assert.ok(at > text.indexOf("é漢😀"), text);
+    assert.deepEqual(sourceOf(decoded(mappings), ...placeAt(text, at)), placeAt(source, source.lastIndexOf("π漢𝒳()")));
+    const bad = source.replace(", π漢𝒳());", ", missing());");
+    const errors = structuredClone(check(node, bad).diagnostics);
+    assert.equal(errors[0].site.start, bad.indexOf("missing"));
+    assert.deepEqual(structuredClone(check(bytes, bad).diagnostics), errors);
+});
