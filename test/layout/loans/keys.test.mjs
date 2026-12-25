@@ -65,7 +65,11 @@ test("a function of the platform gets a base and a key, and returns them the sam
     code.callExternal(choose, [code.loan([it], pixel)]);
     finish(code, "run", pixel, code.move(code.temporary(pixel), [it]));
     const { api } = await run(program, `export function change(base, key, value) { base[key] = value; }
-        export function choose(base, key, out) { out[0] = "red"; return base[key]; }`);
+        export function choose(base, key, out) {
+            if (out.length !== 1) throw new Error("Expected one slot for the returned key");
+            out[0] = "red";
+            return base[key];
+        }`);
     assert.deepEqual(api.run({ red: 0, blue: 0 }), { red: 4, blue: 3 });
 });
 

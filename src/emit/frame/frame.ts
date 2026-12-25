@@ -8,7 +8,7 @@ import type { Block } from "../../tree/block.js";
 import { Element, type Expression, Reference } from "../../tree/expression.js";
 import { FloatLiteral, IntegerLiteral, TextLiteral, TruthLiteral, WideLiteral } from "../../tree/literal.js";
 import { Constant, Evaluate, If, type Statement } from "../../tree/statement.js";
-import { type ExpressionId, integer, list, reference, text } from "./expression.js";
+import { type ExpressionId, integer, list, nothing, reference, text } from "./expression.js";
 import type { Link } from "./link.js";
 import { Storage } from "./storage.js";
 
@@ -240,9 +240,11 @@ export class Frame {
         if (this.starts.count() !== 0 || this.open.count() !== 0) throw new Error("The body is not complete");
         const keys = this.keyArray;
         if (keys === null) return this.link.tree.block(this.statements);
-        const empty = list(this.link.tree, new IdList<Expression>());
+        let items = new IdList<Expression>();
+        items.append(nothing(this.link.tree));
+        const cell = list(this.link.tree, items);
         let all = new IdList<Statement>();
-        all.append(this.link.tree.addStatement(new Constant(keys, empty)));
+        all.append(this.link.tree.addStatement(new Constant(keys, cell)));
         for (let position: uint32 = 0; position < this.statements.count(); position += 1) all.append(this.statements.at(position));
         return this.link.tree.block(all);
     }
