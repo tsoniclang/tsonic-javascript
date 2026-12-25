@@ -301,3 +301,95 @@ test("the methods of a class get bytes in the same way, also for a part from the
     });
     exercise(output, `assert.deepEqual([api.written(), api.read()], ["65/1,66,67,4,", "|\u20acB"]);`);
 });
+
+test("a native function returned as a value gets a place and returns its key after the bytes", () => {
+    const output = foreign(`
+        import { lookup } from "./foreign.js";
+        class Pair { a: int32; b: int32; constructor() { this.a = 1; this.b = 2; } }
+        function increment(x: mut<int32>): void { x += 1; }
+        export function edit(p: mut<Pair>): void {
+            const f = lookup();
+            const bytes: uint8[] = [5, 8];
+            increment(f(p.a, bytes));
+            increment(f(p.b, bytes));
+        }
+    `, ["edit"], [{ declaration: "lookup(): (x: mut<int32>, bytes: uint8[]) => mut<int32, x>" }], { native: `
+        import assert from "node:assert/strict";
+        export function lookup() {
+            return (base, key, bytes, out) => {
+                assert.deepEqual(bytes, Uint8Array.of(5, 8));
+                base[key] += bytes[0];
+                out[0] = key;
+                return base;
+            };
+        }
+    ` });
+    exercise(output, `
+        const p = { a: 2, b: 4 };
+        api.edit(p);
+        assert.deepEqual(p, { a: 8, b: 10 });
+    `);
+});
+
+test("a native file calls a program function with a place and a second input for reading", () => {
+    const output = foreign(`
+        import { visit } from "./foreign.js";
+        function edit(x: mut<int32>, bytes: uint8[]): mut<int32, x> { x += int32(bytes[1]); return x; }
+        export function run(): int32 { return visit(edit); }
+    `, ["run"], [{
+        declaration: "visit(f: (x: mut<int32>, bytes: uint8[]) => mut<int32, x>): int32",
+        rules: { ...fails, reenters: true, inputs: [{ ...lent, calls: ["during", "repeated"], accepts: "passes" }] },
+    }], { native: `
+        import assert from "node:assert/strict";
+        export function visit(f) {
+            const box = { n: 3 }, out = [];
+            const base = f(box, "n", Uint8Array.of(4, 9), out);
+            assert.equal(base, box);
+            assert.equal(out[0], "n");
+            return box.n;
+        }
+    ` });
+    exercise(output, "assert.equal(api.run(), 12);");
+});
+
+test("a function in a list reads a scalar and receives a place even with a single constant key", () => {
+    const output = foreign(`
+        import { edits } from "./foreign.js";
+        class Pair { a: int32; b: int32; constructor() { this.a = 3; this.b = 7; } }
+        export function run(): int32 {
+            let pair = new Pair();
+            const functions = edits();
+            functions[0](pair.a, pair.b);
+            return pair.a;
+        }
+    `, ["run"], [{ declaration: "edits(): ((x: mut<int32>, y: int32) => void)[]" }], { native: `
+        import assert from "node:assert/strict";
+        export const edits = () => [(base, key, y) => {
+            assert.equal(key, "a");
+            assert.equal(y, 7);
+            base[key] += y;
+        }];
+    ` });
+    exercise(output, "assert.equal(api.run(), 10);");
+});
+
+test("a returned function takes a callback with its own input and result places", () => {
+    const output = foreign(`
+        import { caller } from "./foreign.js";
+        function identity(x: mut<int32>): mut<int32> { return x; }
+        export function run(): int32 { const call = caller(); return call(identity); }
+    `, ["run"], [{
+        declaration: "caller(): (f: (x: mut<int32>) => mut<int32, x>) => int32",
+        rules: { result: [{ calls: ["during", "repeated"], accepts: "passes" }] },
+    }], { native: `
+        import assert from "node:assert/strict";
+        export const caller = () => f => {
+            const box = [7, 13], out = [];
+            const base = f(box, 1, out);
+            assert.equal(base, box);
+            assert.equal(out[0], 1);
+            return base[out[0]];
+        };
+    ` });
+    exercise(output, "assert.equal(api.run(), 13);");
+});
