@@ -45,7 +45,6 @@ export function mode(name) {
 }
 export function stop() { throw new Error("stop"); }
 export function same(value) { return value; }
-export function first(value, other) { return value; }
 
 export function invoke(call) {
     try { return call(); }
@@ -89,6 +88,7 @@ export function add(left, right) { return left.value + right.value; }
 export class Cell {
     constructor(value) { this.value = value; }
     get() { return this.value; }
+    echo(input) { return input; }
 }
 export class Deque {
     items = [];

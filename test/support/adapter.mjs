@@ -18,9 +18,11 @@ export function links(program, options) {
         api.linkValue(options, "same", 0);
     }
     const native = functions.filter(({ id }) => id.startsWith("boundary#"));
-    for (const { id, name, method } of native) {
-        const make = id === "boundary#B.constructor";
-        const symbol = make ? "B" : id === "boundary#abs(int32)" ? "magnitude" : id === "boundary#abs(boolean)" ? "truth" : name;
+    for (const { id, method } of native) {
+        const operation = id.slice("boundary#".length);
+        const make = operation.endsWith(".constructor");
+        const name = make ? operation.split(".")[0] : operation.split(".").at(-1);
+        const symbol = name === "abs(int32)" ? "magnitude" : name === "abs(boolean)" ? "truth" : name;
         api.linkFunction(options, id, make ? "native new" : "native", "./boundary.mjs", method && !make ? "object" : "named", symbol);
     }
     return native.length !== 0;
