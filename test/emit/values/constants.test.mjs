@@ -171,13 +171,15 @@ test("an unused read loan with no effects leaves the value available", async () 
 });
 
 test("an unused loan from either of two places does not consume either input", async () => {
-    const { program, int32 } = start(), code = program.code();
-    const left = code.input(int32), right = code.input(int32), flag = code.input(program.truth);
-    const slot = code.temporary(int32, "read");
-    code.choose([flag], () => code.lend(slot, [left], "read"), () => code.lend(slot, [right], "read"));
-    finish(code, "sum", int32, code.compute(code.temporary(int32), "Add", [left], [right]));
-    const { api } = await run(program);
-    assert.deepEqual([api.sum(2, 3, true), api.sum(2, 3, false)], [5, 5]);
+    for (const content of ["read", "change"]) {
+        const { program, int32 } = start(), code = program.code();
+        const left = code.input(int32), right = code.input(int32), flag = code.input(program.truth);
+        const slot = code.temporary(int32, content);
+        code.choose([flag], () => code.lend(slot, [left], content), () => code.lend(slot, [right], content));
+        finish(code, "sum", int32, code.compute(code.temporary(int32), "Add", [left], [right]));
+        const { api } = await run(program);
+        assert.deepEqual([api.sum(2, 3, true), api.sum(2, 3, false)], [5, 5]);
+    }
 });
 
 test("an optional regular expression constant still tests the caller's text", () => {
