@@ -13,12 +13,16 @@ const [{ addedTo, takes }, { compiler }, { readCases }, { calledCases, everyOutp
 async function agrees(current, cases) {
     const { ran, wrong } = await runCalls(current, cases);
     assert.deepEqual(wrong, []);
-    assert.ok(ran > 0);
+    assert.equal(ran, cases.length);
 }
 
+const { checkForms } = await load("evidence/check.mjs");
 const called = await calledCases();
 
-test("the output of every case that the frontend accepts as written gives the results of its calls", () => agrees(compiler(api, emit), called));
+test("the output of every case that the frontend accepts as written gives the results of its calls", async t => {
+    await agrees(compiler(api, emit), called);
+    t.diagnostic(checkForms(called));
+});
 
 // STEP=1 takes all cases, and FIRST other ones.
 test("a case with a text added gives the same results", () => {
