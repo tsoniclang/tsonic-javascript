@@ -85,6 +85,8 @@ The body is a generator. It yields a task to wait for it, and an `Item` to give 
 - `next()` opens the request and runs the body until it waits, gives an item or ends. It gives the sequence itself, which has `take(consumer)` like a task. So a step makes no object besides its item. A second `next()` while a request is open is `SequenceBusy`.
 - The outcome is delivered in a microtask, once. So 100,000 items that are ready do not grow the stack.
 - `close()` ends the waiting, releases an item that was not delivered, and runs the cleanup of the body. An open request gets the end. The body that waits for the item owns the sequence, and closing that body closes what it waits for, which is the sequence. This is the edge `closed` of `Advance`.
+- For a native iterator the promise owns the result until it hands the step to the body. If the request ends before that, the promise converts and releases a late item. Once the body yields a converted item, the sequence owns it until delivery. Both paths have the same release function. An end marker needs no release.
+- A call to `close()` from inside the running body takes effect at its next suspension or end. As in an ordinary close, the pending item is released before the body finishes. Even if that release fails, the runtime closes the child and runs the finalizers. A failure during this deferred close reaches the open request.
 - Inputs of a body that has not started are released as for a `Sequence`: if there are any, the body begins with a `yield`, and the function calls `next()` of the generator once before `startSequence` gets it.
 
 **For a caller in JavaScript,** `Symbol.asyncIterator` gives another object: its `next()` gives a `Promise` of `{ done, value }`, and its `return()` closes the sequence once. Both share the state of the table in part 15 of the specification, section 3, so `SequenceBusy` holds for both.
@@ -109,7 +111,7 @@ What may change its thread is decided by the shared compiler. A task stays on it
 
 ## 12. Tests
 
-1. `test/emit/control/suspension.test.mjs`, `test/runtime/async/waiting.test.mjs` and `test/runtime/async/async.test.mjs` close tasks, sequences and async sequences at each point where they wait. A direct runtime test takes the same request twice before delivery and again after delivery. Only the first receiver gets the item. Another test closes a generator whose cleanup tries to yield. The runtime reports the suspension and releases the pending item once.
+1. `test/emit/control/suspension.test.mjs`, `test/runtime/async/waiting.test.mjs` and `test/runtime/async/async.test.mjs` close tasks, sequences and async sequences at each point where they wait. A direct runtime test takes the same request twice before delivery and again after delivery. Only the first receiver gets the item. Another test closes a generator whose cleanup tries to yield. The runtime reports the suspension and releases the pending item once. Native iterator tests cover cancellation before arrival, between conversion and delivery, and after delivery. Closing from a running step checks the order of item release and body cleanup, including a failing release.
 2. `test/project/start.test.mjs` runs programs with each form of `main`.
 3. `test/runtime/sharing/worker-locks.test.mjs` and `test/runtime/sharing/shared.test.mjs` use several threads. `test/runtime/sharing/mutex.test.mjs` has several owners of a list, a map and functions in one thread, with and without `worker`.
 4. 100,000 items and tasks that are ready do not grow the stack.
