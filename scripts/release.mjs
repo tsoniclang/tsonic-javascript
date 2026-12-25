@@ -1,12 +1,11 @@
 // Makes the archives of a release and checks them as a user gets them. Publishes nothing. docs/release.md is the guide.
-//   node scripts/release.mjs NEW_DIRECTORY [NODE...]
-// A new user is played with this Node, and with each of the others: the paths of their programs `node`.
+//   node scripts/release.mjs NEW_DIRECTORY
 // The repositories tsonic, node-js, globals-js, libs and tsumo are beside this one.
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { frontend, nodeLibrary } from "./inputs.mjs";
@@ -167,7 +166,7 @@ async function site(at) {
     if (!existsSync(join(folder, "public/index.html"))) throw new Error("The site has no first page");
 }
 
-if (process.argv.length < 3) throw new Error("Usage: node scripts/release.mjs NEW_DIRECTORY [NODE...]");
+if (process.argv.length !== 3) throw new Error("Usage: node scripts/release.mjs NEW_DIRECTORY");
 const output = resolve(process.argv[2]), work = mkdtempSync(join(tmpdir(), "tsonic-release-")), rows = [];
 mkdirSync(output);
 const server = await registry(rows, (await run(work, "npm", "config", "get", "registry")).trim());
@@ -193,14 +192,6 @@ try {
     await program(user);
     await library(join(work, "library"));
     await site(user);
-    const path = environment.PATH;
-    for (const [index, node] of process.argv.slice(3).entries()) {
-        environment.PATH = dirname(resolve(node)) + delimiter + path;
-        const other = join(work, "other" + index);
-        mkdirSync(other);
-        await program(other);
-        console.log("A new user with Node", (await run(other, "node", "--version")).trim());
-    }
     expect(readdirSync(output).length, rows.length, "The number of archives");
     console.log("");
     for (const row of rows) console.log(`${row.name} ${row.version}: ${row.entryCount} files, ${Math.round(row.size / 1000)} kB, ${Math.round(row.unpackedSize / 1000)} kB unpacked`);

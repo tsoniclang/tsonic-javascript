@@ -6,7 +6,7 @@ Tsonic is a language with the syntax of TypeScript, fixed-width numbers and owne
 
 ## Compile a function
 
-It needs Node 22 from 22.18 on, Node 24 from 24.24 on, or Node 26.13.1 or later.
+Node 26 is supported from 26.13.1. Each later LTS line, starting with Node 28, is added after it passes the tests.
 
 ```sh
 npm install --save-dev @tsonic/javascript
@@ -138,7 +138,7 @@ npm test
 
 - The output runs in Node. Browsers have not been tested.
 - There are no type declarations for the output.
-- The full tests run on Linux x64. The installed package was tested there with all supported versions of Node.
+- The full tests run on Linux x64. The release host uses Node 26.13.1.
 
 ## License
 
