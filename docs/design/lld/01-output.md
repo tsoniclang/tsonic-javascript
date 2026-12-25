@@ -5,6 +5,8 @@ How the output is described as data, printed, named and put into files. The part
     Program -> exports and reach -> layout -> links and entry checks -> emit -> tree -> printer -> text
     project runs these steps and gives the files and the manifest
 
+Imports of a public file of the compiler use its path below `src`, prefixed with `@` and without the extension. The [compiler module map](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/README.md#compiler-modules) gives those paths and boundaries. The build keeps the order of compiler roots when their paths change.
+
 Another backend repeats the folders. It has its own tree and printer, because those describe its target language.
 
 ## 1. Directory structure
