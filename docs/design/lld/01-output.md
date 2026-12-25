@@ -44,7 +44,6 @@ This is the complete list of the files outside of `test`. The files of `test` ar
         bytes.mjs
         fault.mjs
         files.ts              the runtime files that the output uses
-        letters.mjs
         library.mjs
         map.mjs
         pattern-text.mjs
@@ -382,7 +381,6 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | pattern-text.mjs | `createPattern(text, flags)` | reader |
 | reader.mjs | `readPattern(text)`, `readMistake(flags)`: the reader of the frontend. Each gives a mistake or null. It is made when this repository is built ([part 4](04-functions.md#13-regular-expressions)). | |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
-| letters.mjs | `upperText`, `lowerText` | |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
 | library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat`; for a converted function `keepRelease(made, value)` | |
 | promise.mjs | `awaitPromise(promise, receive, release)`, `promiseOf(start, give)` | library |

@@ -64,7 +64,7 @@ Node reads the comment of a module only when it compiles the module, so the call
 
 ## 5. Cost
 
-Measured with Node 22.18.0, 24.24.0 and 26.13.1:
+These ranges combine historical measurements across several Node releases, including 26.13.1.
 
 | | |
 | --- | --- |
@@ -78,6 +78,6 @@ Measured with Node 22.18.0, 24.24.0 and 26.13.1:
 `test/source-maps.test.mjs`:
 
 1. The segments of random trees are read again by an independent reader of the format and by the one of Node. Each call and each `throw` has the mark that it was given, also in a statement over several lines, and what has no mark has no source, also as the last thing of a module.
-2. An error of a check, one of a native file, and one that passes three functions and a closure show the lines of the source, on each Node of `engines`.
+2. An error of a check, one of a native file, and one that passes three functions and a closure show the lines of the source, on every supported Node line.
 3. A text with characters outside of the first plane before the place, a program with `code`, and a release that several exits share.
 4. A program that uses an installed library, and a library that a program in JavaScript calls with `--enable-source-maps`.

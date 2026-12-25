@@ -33,7 +33,6 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | |
-| runtime/letters.mjs | `upper` and `lower` with the letters of Unicode 17.0 | |
 | runtime/position.mjs | `Position` | |
 | runtime/map.mjs | entries, the cursor of a loop, and the operations of section 8 | |
 | runtime/shared.mjs, shared-worker.mjs, atomic.mjs, mutex.mjs, mutex-worker.mjs | section 9 | |
@@ -175,7 +174,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 ## 7. Text and positions
 
 - `string` is the text of JavaScript. A text from outside that contains half of a surrogate pair is refused where it comes in.
-- `upper` and `lower` have the letters of Unicode 17.0 ([part 18](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md) of the specification, section 1). Node 26.13.1 and 24.24.0 have this version, and the oldest one, 22.18.0, has 16.0. `letters.mjs` asks once when it is loaded whether the platform knows U+16EBB. If it does, the two functions are `toUpperCase` and `toLowerCase`. If not, they correct what is different: 28 letters that get an upper case and 28 that get a lower case, and the characters that decide which `Σ` is at the end of a word. A text without them costs one search with a pattern more, and only there. The file has 2 KB. The result has to stay that of 17.0 on a Node with a later version too. No such Node exists yet, and the file does not correct one: it would know more letters than the language. `test/letters.test.mjs` fails there. Then the file gets the other direction, before that Node is supported.
+- `upper` and `lower` use Unicode 17.0 ([part 18](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/18-text-and-maps.md) of the specification, section 1). In `src/emit/text.ts`, `sameMethod` selects `toUpperCase` or `toLowerCase` directly. This removes `src/runtime/letters.mjs` and both entries in `src/runtime/catalog.ts`. Node 26.13.1 provides these mappings, including the final sigma. `test/letters.test.mjs` checks the platform version and the emitted operations on all Unicode characters against the same digest as the compiler.
 - `Position` is an object `{ text, at }` with a number in UTF-16. It never changes. A walk through a text with one object for each step took 0.3 ms, with plain numbers 0.2 ms (J5).
 - An operation with a position of another text fails. The check compares the two texts with `!==`, which is quick for the same object. A comparison of two positions checks this too and then compares the numbers. It can be left out where the program says that the position belongs to the text; the frontend does not say it yet.
 - Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.

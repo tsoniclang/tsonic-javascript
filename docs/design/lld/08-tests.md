@@ -147,7 +147,7 @@ Each gap needs an exercising program, removal of the unused code, or a recorded 
 
 ## 4. Native runs
 
-Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. The versions of Node that are supported are in `engines` of `package.json`. `scripts/release.mjs` runs what a new user does with each of them: install the archives in an empty folder, `new`, `check`, `build`, run, an error of `check` with its place, and an error at run time with the line of the `.ts` file.
+Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. The [high-level design](../HLD.md) names the supported Node line. `scripts/release.mjs` takes only the new output folder and tests what a new user does on the release host: install the archives in an empty folder, `new`, `check`, `build`, run, an error of `check` with its place, and an error at run time with the line of the `.ts` file.
 
 ## 5. Structure
 

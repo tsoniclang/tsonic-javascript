@@ -21,7 +21,7 @@ For JavaScript this means:
 
 **Libraries.** `node:` and `js:` name compatibility libraries with a provider for each target. They are separate from the language and compiler. On JavaScript the providers are `@tsonic/node-js` and `@tsonic/globals-js`. For example, `node:fs` names our library and `fs` names the module of Node ([part 6](lld/06-libraries.md#2-finding)).
 
-**Version.** The versions of Node that `engines` in `package.json` names: 22.18.0, 24.24.0 and 26.13.1 are the oldest of each line. The output is the same for all of them.
+**Version.** Node 26 is supported from 26.13.1. Each later LTS line, starting with Node 28, is added after it passes the tests. The package declares the minimum `>=26.13.1` in `engines.node`. A supported runtime must have Unicode 17.0 for text and patterns.
 
 The language is described in the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/README.md) of the shared compiler. "Part 14 of the specification" is its low-level design with this number, and "part 4" alone is a part of this design. The shared compiler is also called the frontend, in the names of files and in some sentences. Ids such as J9 are rows of the [measurements](measurements.md).
 
@@ -96,7 +96,7 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 | **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/closing` |
 | **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/memory`, `emit/memory` |
 | **A text can contain half of a surrogate pair.** | it is refused where it comes in | `runtime/library` |
-| **The letters depend on the version of Node.** | `upper` and `lower` correct an older version | `runtime/letters` |
+| **The letters depend on the version of Node.** | emit the native case methods and require Unicode 17.0 in the platform tests | `emit/text`, `test/letters.test.mjs` |
 | **`import()` calls a function with the name `then`.** | an export with this name is refused | `selection/exports` |
 | **A `RegExp` keeps a place inside.** | it is set before each search | `runtime/pattern` |
 | **The native stack ends.** The specification promises that a chain of values of any length is released. | the release of a type that can own another value of its type is a loop with a list of pending work | `emit/unwind`, `runtime/release` |
