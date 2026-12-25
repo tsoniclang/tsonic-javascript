@@ -64,8 +64,8 @@ export class Loans {
     functionResult(program: Program, type: TypeId): uint32 { return this.flow.nodes.functionResult(program, type); }
     outside(): uint32 { return this.flow.nodes.outside; }
 
-    // The result follows the inputs. Null if no class is seen through the interface.
-    member(type: TypeId, member: uint32, position: uint32): uint32 | null { return this.flow.nodes.member(type, member, position); }
+    // The result follows the inputs. With no delivery the member belongs to outside code.
+    member(type: TypeId, member: uint32, position: uint32): uint32 { return this.flow.nodes.member(type, member, position); }
 
     // The loan inside a value of an interface. Null if no class is seen through it.
     view(type: TypeId): uint32 | null { return this.flow.nodes.view(type); }
