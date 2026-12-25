@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { posix } from "node:path";
 import { test } from "node:test";
-import ts from "typescript";
+import { formats } from "../../scripts/platform/target-sources.mjs";
 
 // The rules are those of the frontend. The installed `@tsonic/host` is a link to its checkout.
 const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
-const [{ checkLength, checkStructure, inspect }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
+const [{ checkLength, checkStructure, checkTestImports, inspect, relativeImports }, { unused }] = await Promise.all(["rules.ts", "unused.ts"].map(shared));
 
 // What the rows of a `Program` refer to.
 const program = ["@program/", "@core/", "@types/", "@names/declarations/standard", "@patterns/pattern", "@source/project", "@source/external", "@source/facts", "@syntax/tokens/operators"];
@@ -143,20 +143,6 @@ function acyclic(edges) {
     for (const file of edges.keys()) visit(file);
 }
 
-function specifiers(file, text) {
-    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest), found = [];
-    function visit(node) {
-        if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-            if (node.moduleSpecifier) found.push(node.moduleSpecifier.text);
-        }
-        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-            node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) found.push(node.arguments[0].text);
-        ts.forEachChild(node, visit);
-    }
-    visit(tree);
-    return found.filter(name => name.startsWith("."));
-}
-
 async function checkMap(files, modules) {
     const edges = new Map(), runtime = new Map();
     for (const file of files) if (file.startsWith("src/runtime/") && file.endsWith(".mjs")) {
@@ -167,7 +153,7 @@ async function checkMap(files, modules) {
     for (const file of files) {
         if (!/\.(?:ts|mjs)$/.test(file)) continue;
         const source = posix.dirname(file), row = modules.get(source), imports = new Set();
-        for (const name of specifiers(file, await readFile(file, "utf8"))) {
+        for (const name of relativeImports(file, await readFile(file, "utf8"))) {
             const path = posix.join(source, name);
             if (path === "src/platform/format.js" || path === "src/runtime/text/reader.mjs") continue;
             const target = runtime.has(posix.basename(file)) && file.startsWith("src/runtime/") ?
@@ -201,6 +187,7 @@ test("the files and the module boundaries are the ones in the design", async () 
 test("the design names every test file and no page names a test that is gone", async () => {
     const files = await filesOf("test");
     assert.deepEqual(inventory(await readFile(design + "08-tests.md", "utf8")).sort(), files.sort());
+    checkTestImports(files, new Set([formats().source]));
     const seen = new Set(files);
     for (const page of await filesOf("docs/design")) {
         const text = await readFile(page, "utf8");
