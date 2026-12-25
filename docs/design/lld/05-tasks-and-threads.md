@@ -95,7 +95,7 @@ A result of a library or of a native file arrives as a `Promise` or in a callbac
 
 ## 10. Threads
 
-Without `worker` in `tsonic.json` the program has one thread. An `Atomic` is a field, and a `Mutex` is an object with the value and the mark `held`. Every type can be inside, and a `Shared<Mutex<T>>` is how several owners change one value: a cache, or a list of listeners. A lock never waits, because a guard does not live across an `await`.
+Without `worker` in `tsonic.json` the program has one thread. An `Atomic` is a field, and a `Mutex` is an object with the value and the mark `held`. There is no fixed size requirement. The common rules for a payload still apply. A loan cannot escape into a mutex (ORIGIN02), and a value that has to be finished cannot be stored there (FINISH02). A `Shared<Mutex<T>>` is how several owners change one value: a cache, or a list of listeners. A lock never waits, because a guard does not live across an `await`.
 
 With `worker` values can be posted to workers that load the same output. The program itself runs on the main thread as without `worker`: `Atomics.wait` works there on every version of Node that is supported, so it can wait for a lock like any other thread. The word of a lock holds `threadId + 1` of its owner, because the main thread has the id 0. What code outside of the program can have is then kept in shared memory, if it fits there: the count of a `Shared`, an `Atomic`, and a `Mutex` with a value of a fixed size. Everything else is as without `worker`. The table of the three ways is in [part 2](02-values.md#9-shared-weak-atomic-and-mutex).
 
