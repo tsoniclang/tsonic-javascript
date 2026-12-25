@@ -129,6 +129,14 @@ The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spe
 
 `test/written.test.mjs` runs each generic function of the cases with chosen types, and the same function with these types written into its body. Both have to give the same result or the same error. The types are `int32`, the numeric types of a bound that has some, the shapes that the body asks about, a union with each of them, and a type whose release throws, which the template cannot know: `Task<void>`, or a `Shared` of a class with such a field if the bound asks for `Copyable`. `test/support/written.mjs` makes the two programs and the inputs. For a bound with fields it takes records with these fields, also with one more and with one whose release throws, for `Indexed` a list, and for an interface each class of the source that names it. A function is left out if its bound depends on another type parameter or names an interface that no class of the source has, or if no simple value exists for an input, and a choice if the frontend refuses the written body, for example because the answer of a test is known there.
 
+### Evidence for the backend
+
+Run every shared rule and the common check of the forms reached from calls in [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#evidence-for-a-rule-a-form-and-a-target). The adapter does not sample the corpus. The exact pending list must be empty before release.
+
+Collect Node line and branch coverage of the emitter and the JavaScript runtime over the target tests. Include files that no test loaded. Account for generated emitter positions at their authored source and for runtime positions in the modules that are shipped.
+
+Each gap needs an exercising program, removal of the unused code, or a recorded location and invariant showing why only a compiler defect can reach it. A missing reason or a stale entry fails. An aggregate percentage cannot satisfy this check. Verify the check with an unused runtime function.
+
 ## 4. Native runs
 
 Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. The versions of Node that are supported are in `engines` of `package.json`. `scripts/release.mjs` runs what a new user does with each of them: install the archives in an empty folder, `new`, `check`, `build`, run, an error of `check` with its place, and an error at run time with the line of the `.ts` file.
