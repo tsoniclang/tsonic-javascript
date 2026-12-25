@@ -453,6 +453,8 @@ Reading a file or a socket makes one small object for each piece, whatever its l
 
 **A function.** One that has something to convert is an arrow of the module, and what it owns can still be released through it. The program calls such a function of a native file like one of a described library, so what it throws becomes an error with a text.
 
+**A callback kept by a native file.** The file owns the function. On the program thread call `callback.release?.()` exactly once after the last invocation or detachment, including cancellation, removal of a listener and the final event or release of its source. Detach first. If the function is running, finish its call before release, also on failure. A release error follows the same path as a callback error. Preserve the declared effects of the operation that detaches it. JavaScript does not guarantee release of a listener still attached at process exit. See [part 14 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#7-one-form-for-each-kind-of-thing).
+
 **Stopping the work.** Closing a task ends the waiting. The backend does not tell the native file, and there is no hidden input for it: the language has the means already. When a task is closed, everything that its body owns is released. So the function around the call owns a value with a `@drop` method, and this method stops the work. An answer that arrives in pieces is still work after the function has returned, so the value goes with the answer:
 
     // fetch.ts, in a library
