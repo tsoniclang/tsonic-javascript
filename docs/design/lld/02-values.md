@@ -230,7 +230,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 | `m.reserve(n)` | nothing |
 
 - Whether a key is there is asked of the entry, never of the value, which can be empty itself. `get`, `replace` and `take` give `undefined` if there is no entry, and no value is that. For values of the type `Unknown` the result is `foundUnknown(get(m, k), tag)`, because `Unknown | null` has two empty states.
-- **`put`** stores the new value and then releases the old one. The rule of the language is the other way round. The difference cannot be seen: what runs during the release has no way to the map, because `set` has it for change. In this order the map is complete also if the release fails. Replacing keeps the entry and its place.
+- **`put`** stores the new value and then releases the old one. The release cannot observe the order because `set` has exclusive access to the map. A failure of the release leaves the new value stored. Replacing keeps the entry and its place.
 - **`clearMap`** takes the values out, empties the map, and releases from the last to the first. It goes on after an error and throws the last one, as `cutList` does.
 
 The loop over a map or a set is in [part 4](04-functions.md#9-loops-over-values).
