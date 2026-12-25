@@ -63,6 +63,7 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
           tree/               a default export, data that contains itself
       support/
         uses.mjs              submits each reference library’s client batch to the shared reader of declarations
+        boundary.mjs          the native operations of the shared cases
         adapter.mjs           selects the exports, links the test operations and receives results for the shared runner
         project.mjs           a program for a test: write, compile, run
         calls.mjs             how often a function of the output was called
@@ -120,6 +121,7 @@ The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spe
 
 - Select the named entries of a checked library in its root module. Write the actual JavaScript output and its runtime. Use the shared call runner for modules that Node loads. Receive the single outcome of a task with `take`, including a failed outcome. The same operation serves generated bodies and source tests.
 - Link the declaration `later` of the fixture to a queued completion. It cannot finish in the call. There is no test of the order of two independent completions. An application runs in a fresh Node process with the given arguments. The runner gets the exit code and both streams.
+- Link the used operations of the shared boundary module as native functions, overloads, a constructor and an instance method. Each output has its own module state. Use the ordinary location convention for a mutable receiver. A borrowed callback stays with its owner. Take the retained callback out of the module before calling it, and release it in `finally`.
 - Give the shared sets their ordinary sizes and fixed seeds. Retain the complete byte domains, every required release trace and the choices of `SEED`, `COUNT`, `FROM`, `STEP` and `EVERY` used by the sets. A last bit fixed only by JavaScript stays in this repository. The same applies to observations of emitted text, coverage, mappings, workers, native representations, npm and performance.
 - The command tests supply the invocations of the invented and actual targets to the [shared steps](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#10-tests). They own the launcher, files of the platform, controls of Node, installation and execution of the result. The steps own comparisons of folders, findings and recovery.
 
