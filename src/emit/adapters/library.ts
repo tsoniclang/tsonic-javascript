@@ -227,7 +227,7 @@ export function writeRecord(link: mut<Link>, types: Closed, type: TypeId, taking
         const field = types.program.rows.fields.at(types.program.rows.pool.at(shape.fields, position));
         const own = member(link.tree, value, field.name);
         const way = nativeWay(link, field.type, taking);
-        const next = replaceable(types.program.types, field.type, field.content.mutable()) ? own : converted(link, types, way, own);
+        const next = converted(link, types, way, own);
         fields.append(link.tree.fields.add(new FieldValue(field.name, next)));
     }
     const result = object(link.tree, fields);

@@ -191,3 +191,49 @@ test("a nullable projection of a tagged field reads its containing value once", 
     const get = value => api.read({ get value() { reads += 1; return value; } });
     assert.deepEqual([get(null), get({ tag: 1, value: 8 }), reads], [null, 8, 2]);
 });
+
+test("a single return after two assignments uses the stored key of the result", async () => {
+    const { program, int32, pixel } = start(), find = program.code();
+    const it = find.input(pixel, "change"), red = find.input(program.truth), out = find.output(int32, "change");
+    const choose = index => find.write([out], find.loan([it, target(pixel), field(index, int32)], int32));
+    find.choose([red], () => choose(0), () => choose(1));
+    find.end();
+    const selected = find.done("select", out, int32, "change");
+    const code = program.code(), given = code.input(pixel, "change"), flag = code.input(program.truth);
+    const found = code.call(selected, [code.loan([given, target(pixel)], pixel), flag], code.temporary(int32, "change"));
+    update(code, [found, target(int32)], () => 3);
+    code.done("change");
+    const { api } = await run(program), one = { red: 1, blue: 2 };
+    api.change(one, true);
+    assert.deepEqual(one, { red: 4, blue: 2 });
+    api.change(one, false);
+    assert.deepEqual(one, { red: 4, blue: 5 });
+});
+
+test("a settled input and a computed value cross the same cleanup", async () => {
+    const { program, int32 } = start(), log = program.record("Log", { count: int32 });
+    const file = program.record("File", { log: [log, "change"] }), hook = program.code(), self = hook.input(file, "change");
+    update(hook, [self, target(file), field(0, log), target(log), field(0, int32)], () => 1);
+    program.cleanup(file, [], hook.done("close"));
+    const next = program.callable([], int32), code = program.code(), number = code.input(int32);
+    const at = code.input(next), given = code.input(file), out = code.output(int32);
+    code.scope(() => {
+        const own = code.local(file);
+        code.write([own], code.move(code.temporary(file), [given]));
+        code.callValue(at, [], code.temporary(int32));
+        const first = code.last(), saved = copy(code, [number]);
+        const value = code.callValue(at, [], code.temporary(int32)), second = code.last();
+        const sum = code.compute(code.temporary(int32), "Add", [saved], [value], "int32", "sure");
+        code.write([out], sum);
+        const steps = [{ place: [own], type: file }];
+        code.facts({ exits: [[[first, "failed", steps], [second, "failed", steps], [code.last(), "completed", steps]]] });
+    });
+    code.end();
+    code.done("sum", out);
+    const { api } = await run(program), events = { count: 0 };
+    let calls = 0;
+    assert.equal(api.sum(7, () => ++calls, { log: events }), 9);
+    assert.deepEqual([calls, events.count], [2, 1]);
+    assert.throws(() => api.sum(8, () => { if (++calls === 4) throw new Error("no"); return 1; }, { log: events }), /no/);
+    assert.deepEqual([calls, events.count], [4, 2]);
+});

@@ -3,7 +3,7 @@ import { Id } from "@base/identity/id";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import type { TypeRow, TypeId } from "@types/rows/type-rows";
 import type { Body } from "@core/bodies/body";
-import { Begin, ClosureBuild, Complete } from "@core/operations/build";
+import { Begin, Complete } from "@core/operations/build";
 import { BuiltInTarget, Call } from "@core/operations/call";
 import { Compare } from "@core/operations/compute";
 import type { DeliveryKey, ExternalKey } from "@core/storage/key";
@@ -18,10 +18,10 @@ import type { CallSignature } from "@core/storage/signature";
 import { familyList, familyMap } from "@types/builtins/operations";
 import { compareIdentity, PlainSubject } from "@types/domains/operators";
 import { mutablePassing } from "@types/rows/type-rows";
-import { is, type mut, type uint32 } from "@platform/core";
+import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/rows/body-list";
 import { written } from "@program/rows/order";
-import { stepAt, storageDepth, typeAfter } from "./model/place.js";
+import { rootType, stepAt, storageDepth, typeAfter } from "./model/place.js";
 import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./model/shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
@@ -140,7 +140,7 @@ export class FixedTypes {
     // The object that directly contains the storage of the place.
     private change(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body, id: PlaceId): void {
         const place = body.rows.places.at(id);
-        const root = rootType(program, body, place);
+        const root = rootType(program, body.rows, place);
         const depth = storageDepth(body.rows, shapes, place, root);
         if (depth === 0) return;
         const last = stepAt(body.rows, place, depth - 1);
@@ -161,9 +161,9 @@ export class FixedTypes {
 
     // A copy of a handle is the same object, so its copies stay equal.
     private identity(this: mut<FixedTypes>, program: Program, shapes: Shapes, body: Body, operand: Operand): void {
-        if (!is<Id<Place>>(operand)) return;
+        if (!is<Id<Place>>(operand)) throw new Error("Expected a place for an identity comparison");
         const place = body.rows.places.at(operand);
-        const type = typeAfter(body.rows, place, place.steps.count, rootType(program, body, place));
+        const type = typeAfter(body.rows, place, place.steps.count, rootType(program, body.rows, place));
         if (!is<HandleShape>(shapes.at(type))) this.changed.replace(type.position, 1);
     }
 
@@ -215,11 +215,6 @@ function open(program: Program, shape: Shape): boolean {
     return false;
 }
 
-function rootType(program: Program, body: Body, place: Place): TypeId {
-    const root = place.root;
-    return is<Id<Slot>>(root) ? body.rows.slots.at(root).type : program.rows.moduleConstants.at(root).type;
-}
-
 // The object that a constructor builds, or null in another function.
 function constructed(body: Body): SlotId | null {
     for (let position: uint32 = 0; position < body.rows.operations.count(); position += 1) {
@@ -239,10 +234,6 @@ function handedOut(body: Body): boolean {
             if (whole(body, operation.place, result)) return true;
         } else if (is<Borrow>(operation)) {
             if (whole(body, operation.place, result)) return true;
-        } else if (is<ClosureBuild>(operation)) {
-            for (let capture: uint32 = 0; capture < operation.captures.count; capture += 1) {
-                if (whole(body, body.rows.captures.at(body.rows.pool.at(operation.captures, capture)).source, result)) return true;
-            }
         }
     }
     return false;

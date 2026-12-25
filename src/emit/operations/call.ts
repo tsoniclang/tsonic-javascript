@@ -47,14 +47,14 @@ function inputAt(source: Source, operation: Call, position: uint32): Taken {
     return source.code.body.rows.taken.at(source.code.body.rows.pool.at(operation.inputs, position));
 }
 
-// The storage that gets the input, or null if no such function exists.
-function inputNode(source: Source, operation: Call, position: uint32): uint32 | null {
+// The storage that gets the input of a function call. Built-ins use their own operations.
+function inputNode(source: Source, operation: Call, position: uint32): uint32 {
     const target = operation.target;
     const loans: borrow<Loans> = source.layout.loans;
     if (is<Id<InstanceKey>>(target)) return loans.input(source.program, source.layout.bodies, target, position);
     if (is<Id<ExternalKey>>(target)) return loans.outside();
     if (is<ValueTarget>(target)) return loans.functionInput(takenType(source.program, source.code.body.rows, target.callee), position);
-    if (!is<SlotTarget>(target)) return null;
+    if (!is<SlotTarget>(target)) throw new Error("Expected a function call");
     return loans.member(takenType(source.program, source.code.body.rows, inputAt(source, operation, 0)), target.position, position);
 }
 

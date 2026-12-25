@@ -55,7 +55,6 @@ export class StandIn {
             this.#omit(id, owner, name, this.#inputs, reason);
         },
         fact: (id, subject, position, fact) => { this.#state(id, fact, subject, position); },
-        writes: (id, subject, position) => { this.#state(id, "writes", subject, position); },
         requires: (id, subject, position) => { this.#state(id, "requires", subject, position); },
         thread: id => { this.#state(id, "thread"); },
         calls: (id, subject, position, how) => {

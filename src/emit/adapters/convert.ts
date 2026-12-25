@@ -67,7 +67,6 @@ function belongs(shape: Shape, kind: ConversionForm): boolean {
     if (is<PlainShape>(shape)) return kind.same(convertText) && shape.form.same(formString);
     if (is<ListShape>(shape)) return kind.same(convertList) || (shape.packed && (kind.same(convertBytes) || kind.same(convertView)));
     if (is<ArrayShape>(shape)) return kind.same(convertList) || kind.same(convertView);
-    if (is<SliceShape>(shape)) return kind.same(convertSlice) || kind.same(convertView);
     if (is<FunctionShape>(shape)) return kind.same(convertFunction) || kind.same(convertRest);
     if (is<ObjectShape>(shape)) return kind.same(convertData) || kind.same(convertRecord);
     return is<ResourceShape>(shape) && (kind.same(convertError) || kind.same(convertTask) || kind.same(convertSequence) || kind.same(convertAsyncSequence));
