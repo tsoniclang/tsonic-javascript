@@ -17,7 +17,7 @@ For JavaScript this means:
 | errors | `throw` with an `Error` |
 | calls | functions; an object is passed by reference |
 
-**Second condition: the tools of the platform build.** The backend writes JavaScript: ordinary ES modules with standard source maps. Everything after that, such as a bundler, a framework or an adapter for a package of npm, belongs to the tools of JavaScript and to those who use them. They can take the output like any other modules, and nothing here is built for one of them.
+**Second condition: the tools of the platform build.** The backend writes JavaScript: ordinary ES modules with standard source maps. The tools of JavaScript bundle and publish those modules. The [reader](lld/06-libraries.md) reads installed package types for direct imports. A native wrapper can expose operations whose types have no Tsonic form. The compiler makes no promise about a specific package or what it does when loaded or called.
 
 **Libraries.** `node:` and `js:` name compatibility libraries with a provider for each target. They are separate from the language and compiler. On JavaScript the providers are `@tsonic/node-js` and `@tsonic/globals-js`. For example, `node:fs` names our library and `fs` names the module of Node ([part 6](lld/06-libraries.md#2-finding)).
 

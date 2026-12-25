@@ -1,6 +1,6 @@
 # 6. Libraries
 
-How the backend answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package.
+How the backend answers `find` and `describe` of the frontend ([part 14 of its design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)). The reader takes the types from the `.d.ts` files with the compiler of TypeScript. It never loads or runs the package. A direct import can use each declaration with a Tsonic form. Where the reader leaves one out, a use gives `LINK10` with the reason. The program can expose the operation through a native wrapper. There is no guarantee that any particular package works or that its behavior on loading or calling is safe. The boundary is defined in [part 14, section 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#12-loading-errors-and-measurements).
 
 The command makes the inputs of `describe` and turns its answer into calls of the frontend and of the backend ([section 3](#3-reading)). What the frontend cannot take, such as plain data with a list in a field, it leaves out.
 
