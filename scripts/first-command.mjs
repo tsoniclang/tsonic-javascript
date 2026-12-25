@@ -10,6 +10,8 @@ import { contentOf } from "../libraries/homes.mjs";
 import { commandExports, commandSources, platform, root } from "./command-package.mjs";
 import { accepted, collect, emitted, position, write } from "./project.mjs";
 
+const { state } = await import(new URL("statements.mjs", import.meta.resolve("@tsonic/host/build")));
+
 // As in the package that the command builds, so that both have the same modules.
 const program = "project", inside = "src/", node = "@tsonic/node-js";
 
@@ -26,7 +28,7 @@ export async function described(api, project, rows) {
         }
         for (const { name, id } of row.refers) api.referTo(project, name, id);
         for (const { name, id } of row.passes) api.passOn(project, name, id);
-        for (const [name, ...inputs] of row.facts) api[name](project, ...inputs);
+        state(api, project, row.facts);
     }
     for (const [position, { instance, specifier }] of rows.entries()) {
         const home = modules.find(row => row.libraries.includes(uses[position].library));

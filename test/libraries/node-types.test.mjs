@@ -8,6 +8,8 @@ import { allKinds, kindsOf, stated, support, supported } from "../../command/sup
 import { describe, find } from "../../libraries/describe.mjs";
 import { open } from "../../libraries/program.mjs";
 
+const { state } = await import(new URL("statements.mjs", import.meta.resolve("@tsonic/host/build")));
+
 // The compiler refuses a described module as a whole if one text or one statement in it does not fit. So everything that
 // the reader says about Node is given to the frontend at once: every export of every module, with every member.
 
@@ -39,7 +41,7 @@ function omit(project, { id, owner, name, inputs, reason }) {
         for (const [position, row] of choice.entries()) {
             if (row.text !== undefined) api.omittedInput(project, own, position, row.text);
             else if (allKinds.some(kind => !row.kinds.includes(kind))) for (const kind of row.kinds) api.omittedKind(project, own, position, kind);
-            for (const value of row.values ?? []) api[stated[typeof value]](project, own, position, value);
+            state(api, project, (row.values ?? []).map(value => [stated[typeof value], own, position, value]));
         }
     }
 }
@@ -53,7 +55,7 @@ function declare(project, row) {
     for (const { name, id } of row.refers) api.referTo(project, name, id);
     for (const { name, id } of row.passes) api.passOn(project, name, id);
     for (const item of row.omitted) omit(project, item);
-    for (const [name, ...values] of row.facts) api[name](project, ...values);
+    state(api, project, row.facts);
 }
 
 function checked(modules, imports) {

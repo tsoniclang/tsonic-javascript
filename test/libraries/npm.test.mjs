@@ -477,3 +477,20 @@ test("a package sees the actual alternatives inside a list and returns a callabl
     `, ["run"]);
     exercise(output, 'assert.deepEqual([api.run(false), api.run(true)], ["empty", "ok4"]);');
 });
+
+test("a package's listed number and truth inputs are checked before the call", () => {
+    const limited = {
+        types: "export declare function pick(index: 1 | 2, yes: true): number;",
+        code: 'export function pick(index, yes) { if (yes !== true) throw new Error("wrong truth"); return index; }',
+    };
+    const using = 'import { pick } from "limited"; ';
+    const output = built({ limited }, using + `
+        export function first(): float64 { return pick(1, true); }
+        export function second(): float64 { return pick(2, true); }
+    `, ["first", "second"]);
+    exercise(output, "assert.deepEqual([api.first(), api.second()], [1, 2]);");
+    for (const inputs of ["3, true", "1, false", "n, true", "2, flag"]) {
+        const source = using + `export function value(n: float64, flag: boolean): float64 { return pick(${inputs}); }`;
+        built({ limited }, source, null, { reject: /EXTERNAL03/ });
+    }
+});
