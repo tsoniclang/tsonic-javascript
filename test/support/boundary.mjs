@@ -38,6 +38,7 @@ export class B {
 }
 
 export function size(path) { return path.length; }
+export function join({ data, start, count }) { return data.slice(start, start + count).join("/"); }
 export function mode(name) {
     if (name === "r") return 1;
     if (name === "w") return 2;
