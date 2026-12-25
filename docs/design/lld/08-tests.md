@@ -232,7 +232,22 @@ The initial compiler was built from the input revisions. The first change used t
 
 The last pair gives 2.36 times the checking time and 2.64 times the peak of 0.2.0. The release accepts these ratios. In separate allocation profiles the three stages of 0.3.0 allocated about 9,156, 9,267 and 7,994 MiB during checking. The live JavaScript heap after collection was 547, 498 and 499 MiB respectively, against 263 MiB for 0.2.0. Verification still accounts for 4,137 MiB of allocation, including 2,124 for checking loans. It also checks ownership and determines releases on each exit. The rest is spread over other stages. The targets need the lowered bodies, types and published facts. Any further change to their structure needs to preserve the complete answers, including the order of evaluation, failures and releases.
 
-**A question for the next measurement.** Three platform functions accounted for about 2.48 seconds in a sampled check of 12.99 seconds. In the two repositories at tsonic `c1e9007fd` and tsonic-js `e5994e1`, the `src` and `command` folders contain 2,172 calls in the source, 725 of `rowAt`, 687 of `appendRow` and 760 of `rowCount`. Measure whether the compiler can use the lists of the language there. The target already writes indexing and `push` for such lists. A move must keep checked indices, growth limits, ownership and the bootstrap working. The profile includes the operations themselves, so the full time of the three functions is no estimate of the saving.
+### Two user programs
+
+Five alternating pairs in fresh processes on the same machine, with the resulting compiler at tsonic `c1e9007fd` and tsonic-js `e5994e1`. Each cell gives the median time in ms and the process peak so far in MiB. The command includes startup and writing the files. The handbook uses the same two-line `main` from `start/install.md`. Tsumo exports the same four functions in both versions and grew from 520,314 bytes of source at `539407d` to 685,466 at `6a96645`.
+
+| Program | 0.2.0 check | 0.2.0 command | 0.3.0 check | 0.3.0 command |
+| --- | ---: | ---: | ---: | ---: |
+| Handbook | 15.2 / 73.8 | 159.5 / 74.4 | 18.6 / 101.5 | 364.9 / 102.5 |
+| Tsumo | 1,247.8 / 282.0 | 1,957.1 / 293.3 | 3,009.7 / 557.6 | 5,517.1 / 621.1 |
+
+In separate CPU profiles of 0.3.0, loading the 702 compiler modules in Node took about 300 ms of the small build. For Tsumo about 0.4 s went to loading, 1.2 s to writing the output and 1 s to reading the types of installed JavaScript libraries, for which 0.2.0 had contracts prepared in advance.
+
+### Questions for the next measurement
+
+**Lists in the compiler.** Three platform functions accounted for about 2.48 seconds in a sampled check of 12.99 seconds. In the two repositories at tsonic `c1e9007fd` and tsonic-js `e5994e1`, the `src` and `command` folders contain 2,172 calls in the source, 725 of `rowAt`, 687 of `appendRow` and 760 of `rowCount`. Measure whether the compiler can use the lists of the language there. The target already writes indexing and `push` for such lists. A move must keep checked indices, growth limits, ownership and the bootstrap working. The profile includes the operations themselves, so the full time of the three functions is no estimate of the saving.
+
+**Loading the command.** Would publishing the compiler as one file instead of 702 reduce the cost of a small build, most of which goes to loading those files?
 
 ## 7. Limits of a run
 
