@@ -19,13 +19,15 @@ For JavaScript this means:
 
 **Second condition: the tools of the platform build.** The backend writes JavaScript: ordinary ES modules with standard source maps. Everything after that, such as a bundler, a framework or an adapter for a package of npm, belongs to the tools of JavaScript and to those who use them. They can take the output like any other modules, and nothing here is built for one of them.
 
+**Libraries.** `node:` and `js:` name compatibility libraries with a provider for each target. They are separate from the language and compiler. On JavaScript the providers are `@tsonic/node-js` and `@tsonic/globals-js`. For example, `node:fs` names our library and `fs` names the module of Node ([part 6](lld/06-libraries.md#2-finding)).
+
 **Version.** The versions of Node that `engines` in `package.json` names: 22.18.0, 24.24.0 and 26.13.1 are the oldest of each line. The output is the same for all of them.
 
 The language is described in the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/README.md) of the shared compiler. "Part 14 of the specification" is its low-level design with this number, and "part 4" alone is a part of this design. The shared compiler is also called the frontend, in the names of files and in some sentences. Ids such as J9 are rows of the [measurements](measurements.md).
 
 ## 2. From Program to the native program
 
-    Program -> layout -> selection -> emit -> tree -> printer -> modules of JavaScript -> Node
+    Program -> exports and reach -> layout -> links and entry checks -> emit -> tree -> printer -> modules of JavaScript -> Node
 
 | Step | Folder | Gives | Part |
 | --- | --- | --- | --- |
@@ -51,7 +53,7 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 
 **One compiler checks the ownership.** JavaScript knows no owner, so nothing checks the plan of releases or a loan again. The tests compare the output with interpreters of the language ([part 3](lld/03-loans-and-releases.md#11-tests)).
 
-**The same structure as the other targets.** The folders, the headings of the design and the names of files with the same task are those of `tsonic-cil` and `tsonic-mojo`. `layout` comes before `selection` here, because the links of functions depend on the forms of types.
+**The same structure as the other targets.** This backend is the reference for folder names and the [order of imports](lld/01-output.md#2-imports). The order in which `project` runs the steps follows their inputs. Selection starts with the exports and their reach. JavaScript computes layout before linking functions because their conversions depend on the forms of types.
 
 ## 3. Native forms
 
@@ -113,7 +115,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 | JS_LIMIT | something is nested too deep | `emit/depth`, `emit/link`, `emit/constant` |
 | JS_INTERNAL | a mistake in this repository. The message has the function or the constant that was written, and the type if it was a function for a type. | `emit/module` |
 
-The messages are in [part 1](lld/01-output.md#8-selection). JS_OPERATION of 0.2.0 has no successor: `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
+The messages are in [part 1](lld/01-output.md#8-selection). `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
 
 **What is nested too deep**
 
@@ -156,10 +158,3 @@ The other parts describe the finished backend. This table says what exists. `tes
 | `ast`, `code` ([22](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/22-ast.md), [23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md)) | everything. Nothing of `ast` reaches a backend. | |
 
 `export *`, the spread of a record and a loop that waits need nothing here, because the core has only operations that are there already. What is left to do is on the page [work](../work.md).
-
-## 7. Open decisions
-
-None. The two that were here are answered:
-
-1. A chain of any length is released, on every target. [Part 3, section 9](lld/03-loans-and-releases.md#9-deep-structures) has the form.
-2. A name with `node:` is always our library `@tsonic/node-js`, on every target, and never the module of Node itself. The name without it, `fs`, is the module of Node, and only this target has it ([part 6](lld/06-libraries.md#2-finding)).
