@@ -109,7 +109,7 @@ The tests of whole programs use the same sources for observations of the emitted
 | `test/exports.test.mjs` | Changing the order of two dependencies with the same local names preserves the selected exports and their values. |
 | `test/suspension.test.mjs` | At every yield and awaited failure in a bounded loop the trace records only entered scopes, with each finalizer and release in order. |
 
-The files in `test/programs/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/program-exits`, `arrays/paths-in-programs`, `constants/program-initializers` and `generics/program-bodies`.
+The application tests call `test/programs/run.mjs` of the frontend. The files in `test/programs/` keep the client for checking the emitted project and the launcher. Its other programs are in the corpus, under `functions/program-exits`, `arrays/paths-in-programs`, `constants/program-initializers` and `generics/program-bodies`.
 
 The corpus and generated tests of [part 12](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands) own the programs, the inputs and the expected results. Run the sets for bodies, conditions, values given away, known arms, pairs, numeric bounds and unions through the same adapter as the corpus. The files in the target select the sample and report counts. In a program with a native boundary, `record` appends to a list private to the emitted module. Both `drain` and `notes` leave a fresh empty list, returning the sum or the previous list. A check of the JavaScript shape, the task or sequence protocol, use of a worker or the emitted source can share a program with a language test.
 
@@ -281,7 +281,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 
 | Entry | Reason | Shown by |
 | --- | --- | --- |
-| Record types and object literals, `has`, `switch` over a union | They are new forms of the language. | the case groups `records` and `unions/switch`; the rule for the forms in `test/cases/forms.mjs` of the frontend |
+| Record types and object literals, `has`, `switch` over a union | They are new forms of the language. | the case groups `records` and `unions/switch`; the rule for the forms in `test/cases/comparison/forms.mjs` of the frontend |
 | An import that no module of the program and no library answers is LINK07 | A library is found by its name and not by a file, so the finding says why the name has no answer. | the case group `modules/modules` |
 | `...` is one token | The reader takes the longest token, as for every other sign. | the case group `functions/parameters` |
 | After an error in the head of a declaration | A finding that only follows from a broken name does not help. | the case group `modules/names` |
