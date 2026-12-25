@@ -14,11 +14,29 @@ const { checkContract, write } = await shared("contract.mjs");
 const { launch } = await shared("cases.mjs");
 await mkdir(".temp", { recursive: true });
 const folder = await mkdtemp(resolve(".temp/command-")), program = join(folder, "program/start.mjs");
-const parts = { exports: { "backend/test/command/main.ts": ["main"], "backend/command/manifest.ts": ["quoted"] }, further: ["test/command/main.ts"] };
+const parts = { exports: { "frontend/index.ts": ["checkSource"], "backend/test/command/main.ts": ["main"], "backend/command/manifest.ts": ["quoted"] }, further: ["test/command/main.ts"] };
 const entries = await firstCommand(api, join(folder, "program"), join(folder, "program"), parts);
 await writeFile(program, startText(entries, "."));
 
 await checkContract((cwd, words, options) => launch(process.execPath, [program], cwd, words, options), folder);
+
+test("a compiler exception leaves the older output intact and asks for a report once", async () => {
+    const copy = join(folder, "throwing"), at = join(folder, "previous");
+    await cp(join(folder, "program"), copy, { recursive: true });
+    const frontend = join(copy, entries.find(row => row.name === "checkSource").module);
+    await cp(frontend, join(copy, "original.mjs"));
+    await writeFile(frontend, 'export * from "./original.mjs";\nexport function checkSource() { throw new Error("Test exception"); }\n');
+    await write(at, {
+        "tsonic.json": '{ "main": "src/main.ts", "targets": ["x"] }',
+        "src/main.ts": "export function main(): void {}\n",
+        "out/x/.tsonic": "x\ntsonic-x 0.9.0\n", "out/x/old.txt": "old\n",
+    });
+    assert.deepEqual(await launch(process.execPath, [join(copy, "start.mjs")], at, ["build"]), {
+        code: 3, output: "", errors: "The compiler failed. This is a compiler defect. Please report it at https://github.com/tsoniclang/tsonic/issues.\nTest exception\n",
+    });
+    assert.equal(await readFile(join(at, "out/x/.tsonic"), "utf8"), "x\ntsonic-x 0.9.0\n");
+    assert.equal(await readFile(join(at, "out/x/old.txt"), "utf8"), "old\n");
+});
 
 test("the first build names the files of its library as Node finds them", async () => {
     const node = "node_modules/@tsonic/node-js", start = join(folder, "first"), named = "@tsonic/node-js/src/";
