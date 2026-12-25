@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { examples, native } from "./support/run-text.mjs";
 
-const cases = await examples("concurrency/wait-and-close");
+const cases = await examples("concurrency/waiting/wait-and-close");
 
 const received = task => new Promise(receive => task.take(receive));
 

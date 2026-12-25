@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { compile, exercise } from "./support/project.mjs";
 import { counted } from "./support/calls.mjs";
 
-const cases = await examples("loans/caller-storage");
+const cases = await examples("loans/origins/caller-storage");
 
 test("a failing update preserves the JavaScript object supplied by the caller", async () => {
     const api = await native(cases["short-circuit-coalesce-assignment"], ["set"]);

@@ -5,7 +5,7 @@ import { counted } from "./support/calls.mjs";
 import { compile, exercise } from "./support/project.mjs";
 import { fixture } from "./support/recorder.mjs";
 
-const cases = await examples("generics/by-width");
+const cases = await examples("generics/numbers/by-width");
 
 test("C01 nested constructors and a unary alias produce ordinary concrete fields", () => {
     const source = cases["nested-constructors-concrete-fields"].source;

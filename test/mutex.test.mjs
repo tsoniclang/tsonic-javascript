@@ -5,7 +5,7 @@ import { traced } from "./support/trace.mjs";
 
 import { examples } from "./support/run-text.mjs";
 
-const cases = await examples("concurrency/owners-and-guards");
+const cases = await examples("concurrency/guards/owners-and-guards");
 const { source: program } = cases["mutex-single-thread-owners"];
 
 for (const worker of [false, true]) test("a mutex of one thread has any value, and several owners change it" + (worker ? ", also in a worker" : ""), () => {

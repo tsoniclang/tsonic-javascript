@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { examples, native } from "./support/run-text.mjs";
 
-const cases = await examples("concurrency/sequence-results");
+const cases = await examples("concurrency/sequences/results");
 
 const received = task => new Promise(receive => task.take(receive));
 const item = value => ({ ok: true, value: { done: false, value } }), end = { ok: true, value: { done: true, value: null } };

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { compile, exercise, inert } from "./support/project.mjs";
 
-const cases = await examples("loans/changed-fields");
+const cases = await examples("loans/access/changed-fields");
 const tick = readFileSync(new URL("../examples/tick.ts", import.meta.url), "utf8");
 
 test("F02 passes the caller's field location to advance", () => {

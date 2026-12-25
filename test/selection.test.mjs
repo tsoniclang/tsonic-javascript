@@ -30,7 +30,7 @@ test("copyable fields are independent while transfer preserves a reference objec
 // The same spelling must still cite CALL04 at the use in command output.
 for (const reverse of [false, true]) {
     test("the command reports a tie in either declaration order " + reverse, async () => {
-        const selection = await examples("functions/selection-in-programs");
+        const selection = await examples("functions/selection/programs");
         const { source } = selection["order-" + Number(reverse)];
         compile({ "main.ts": source + 'function tied(): string { return describe(int32(42)); }' },
             { names: ["explicit", "byDefault", "narrow", "numeric", "text"], reject: /main\.ts:\d+:\d+ CALL04/ });

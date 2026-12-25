@@ -8,7 +8,7 @@ import { target } from "../scripts/target.mjs";
 import { store } from "./project/build.mjs";
 import { main } from "./programs/sources.mjs";
 
-const examplesOf = await examples("functions/program-exits");
+const examplesOf = await examples("functions/control/program-exits");
 const conditional = examplesOf["short-circuit"].source;
 
 let api;

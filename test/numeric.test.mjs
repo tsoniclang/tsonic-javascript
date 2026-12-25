@@ -58,7 +58,7 @@ function nativeFaults({ source, calls }) {
 }
 
 test("numeric failures retain their categories and operations", async () => {
-    nativeFaults((await examples("numbers/destination-interval"))["wide-and-narrow"]);
+    nativeFaults((await examples("numbers/conversions/destination-interval"))["wide-and-narrow"]);
     for (const signed of [true, false]) {
         for (const width of [8, 16, 32, 64]) {
             nativeFaults(integer(width, signed));

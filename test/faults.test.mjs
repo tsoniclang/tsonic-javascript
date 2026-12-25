@@ -2,7 +2,7 @@ import { examples } from "./support/run-text.mjs";
 import test from "node:test";
 import { compile, exercise } from "./support/project.mjs";
 
-const shared = (await examples("failure/numeric-origins"))["original-error"].source;
+const shared = (await examples("failure/handlers/numeric-origins"))["original-error"].source;
 
 test("each fault retains its category, operation and UTF-16 site, including after unwinding", () => {
     const source = shared;
