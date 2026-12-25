@@ -208,7 +208,7 @@ export class Frame {
     }
 
     leave(this: mut<Frame>): IdList<Statement> {
-        if (this.pending() !== 0) throw new Error("A value that nothing uses");
+        if (this.pending() !== 0) throw new Error("The block ends with an unconsumed expression");
         this.bases.pop();
         const start = this.starts.pop();
         let inside = new IdList<Statement>();

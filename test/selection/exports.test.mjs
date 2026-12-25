@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as api from "../../dist/index.js";
+import { accepted, collect, position } from "../../scripts/project.mjs";
 import { compile, exercise, inert } from "../support/project.mjs";
 
 const run = "export function run(): int32 { return 1; }";
@@ -45,6 +46,34 @@ test("a link with an unknown word is refused in the call that gets it", () => {
     assert.throws(() => api.linkFunction(options, "id", "method", "library", "named", "run"), /Unknown form of a link: method/);
     assert.throws(() => api.linkFunction(options, "id", "function", "library", "star", "run"), /Unknown access of a link: star/);
     assert.throws(() => api.linkValue(options, "map", 1), /Unknown conversion: map/);
+});
+
+test("a static member needs a function link and a field needs a class", () => {
+    const options = api.createOptions(false);
+    assert.throws(() => api.linkStatic(options, "make"), /static function without a link/);
+    assert.throws(() => api.linkField(options, "size", false), /field without a class/);
+});
+
+test("each class of plain data has one link and each visible field has one conversion", async () => {
+    const main = { instance: "app", module: "main.ts", bytes: Buffer.from(run), named: null };
+    const program = accepted(api, await collect(api, false, [main], {}));
+    const linked = () => {
+        const options = api.createOptions(false);
+        api.selectName(options, position(api, program, "app", "main.ts"), "run");
+        api.linkObject(options, "Point");
+        return options;
+    };
+    const twice = linked();
+    api.linkObject(twice, "Point");
+    assert.throws(() => api.emitJavaScript(program, twice), /class of plain data that is linked twice/);
+    const missing = linked();
+    api.linkField(missing, "size", false);
+    assert.throws(() => api.emitJavaScript(program, missing), /conversion.*field size/i);
+    const complete = linked();
+    api.linkField(complete, "size", false);
+    api.linkValue(complete, "same", 0);
+    api.linkText(complete, "kind", "point");
+    assert.ok(api.emitJavaScript(program, complete).project);
 });
 
 // Both dependencies define a Cell and a read. The binding, the initializer and the

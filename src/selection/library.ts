@@ -236,7 +236,7 @@ export class FunctionLinks {
             const field = rowAt(supplied.fields, position);
             appendRow(this.fields, field);
             if (!this.conversions.measure(supplied.owners.at(field.owner), supplied.end(field.owner), field.fixed === null ? 1 : 0)) {
-                throw new Error(concat("The conversion of the field ", field.name));
+                throw new Error(concat("Invalid conversion for field ", field.name));
             }
         }
         this.objects = new TextIndex(0xffff_fff0);

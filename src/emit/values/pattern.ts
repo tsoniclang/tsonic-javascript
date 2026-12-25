@@ -64,7 +64,7 @@ export function patternCall(frame: mut<Frame>, source: Source, id: OperationId, 
         return frame.link.invoke(runtimeCreatePattern, inputs);
     }
     const group = groupFunction(operation);
-    if (group === null) throw new Error("Unknown operation of a pattern");
+    if (group === null) throw new Error("Expected a pattern group operation");
     frame.locate(inputs, faultSite(source, id, "Group"));
     return frame.link.invoke(group, inputs);
 }
