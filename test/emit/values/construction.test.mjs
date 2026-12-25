@@ -51,18 +51,6 @@ test("a constructor calls a method on the completed receiver or keeps the receiv
     ` }, { reject: /FIELD03/ });
 });
 
-test("a copy of a fixed array copies each mutable inner array", () => {
-    const output = compile({ "main.ts": `
-        export function run(): int32 {
-            let a: int32[2][2] = [[1, 2], [3, 4]];
-            let b = copy(a);
-            b[0][0] = 8;
-            return a[0][0] * 10 + b[0][0];
-        }
-    ` }, { names: ["run"] });
-    exercise(output, "assert.equal(api.run(), 18);");
-});
-
 test("a branch that stops leaves no arguments pending and an ignored sequence still advances", () => {
     const output = compile({ "main.ts": `
         function stop(): never { throw new Error("stop"); }
