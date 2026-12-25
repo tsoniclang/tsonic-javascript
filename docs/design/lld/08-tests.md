@@ -76,7 +76,7 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
         run-text.mjs          compiles and runs one text
         standin.mjs           takes the steps of the reader in place of the command
         trace.mjs             a program that notes events
-        written.mjs           a generic function, and the same with its types written into the body
+        generated.mjs         loads a shared set with the installed target and its adapter
 
 ## 2. Groups
 
@@ -99,7 +99,7 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
 
 ### Observations
 
-The tests of whole programs include these observations in the same files as their shorter examples.
+The tests of whole programs use the same sources for observations of the emitted project and of the language wherever both matter. Check the JavaScript error category and operation for all failing numeric inputs, in addition to the error message that every target checks.
 
 | Test | What it checks |
 | --- | --- |
@@ -132,7 +132,7 @@ The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spe
 
 **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
 
-`test/written.test.mjs` runs each generic function of the cases with chosen types, and the same function with these types written into its body. Both have to give the same result or the same error. The types are `int32`, the numeric types of a bound that has some, the shapes that the body asks about, a union with each of them, and a type whose release throws, which the template cannot know: `Task<void>`, or a `Shared` of a class with such a field if the bound asks for `Copyable`. `test/support/written.mjs` makes the two programs and the inputs. For a bound with fields it takes records with these fields, also with one more and with one whose release throws, for `Indexed` a list, and for an interface each class of the source that names it. A function is left out if its bound depends on another type parameter or names an interface that no class of the source has, or if no simple value exists for an input, and a choice if the frontend refuses the written body, for example because the answer of a test is known there.
+`test/written.test.mjs` runs each generic function of the cases with chosen types, and the same function with these types written into its body. Both have to give the same result or the same error. The types are `int32`, the numeric types of a bound that has some, the shapes that the body asks about, a union with each of them, and a type whose release throws, which the template cannot know: `Task<void>`, or a `Shared` of a class with such a field if the bound asks for `Copyable`. The shared module `test/cases/generated/written.mjs` makes the two programs and the inputs. For a bound with fields it takes records with these fields, also with one more and with one whose release throws, for `Indexed` a list, and for an interface each class of the source that names it. A function is left out if its bound depends on another type parameter or names an interface that no class of the source has, or if no simple value exists for an input, and a choice if the frontend refuses the written body, for example because the answer of a test is known there.
 
 ### Evidence for the backend
 
