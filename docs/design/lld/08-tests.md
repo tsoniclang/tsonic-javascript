@@ -193,6 +193,8 @@ Run every shared rule and the common check of the forms reached from calls in [p
 
 Collect Node line and branch coverage of the emitter and the JavaScript runtime over the target tests. Include files that no test loaded. Account for generated emitter positions at their authored source and for runtime positions in the modules that are shipped.
 
+The coverage report uses the [shared rule for internal errors](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#evidence-for-a-rule-a-form-and-a-target). It lists and counts the arms whose only statement throws on a broken compiler invariant. Check that the message identifies the invariant. A failure from an input, a native link, the file system, a capacity or an operation of the running program remains an individual case.
+
 Each gap needs an exercising program, removal of the unused code, or a recorded location and invariant showing why only a compiler defect can reach it. A missing reason or a stale entry fails. An aggregate percentage cannot satisfy this check. Verify the check with an unused runtime function.
 
 ## 4. Native runs
