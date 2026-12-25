@@ -53,7 +53,7 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 
 **One compiler checks the ownership.** JavaScript knows no owner, so nothing checks the plan of releases or a loan again. The tests compare the output with interpreters of the language ([part 3](lld/03-loans-and-releases.md#11-tests)).
 
-**The same structure as the other targets.** This backend is the reference for folder names and the [order of imports](lld/01-output.md#2-imports). The order in which `project` runs the steps follows their inputs. Selection starts with the exports and their reach. JavaScript computes layout before linking functions because their conversions depend on the forms of types.
+**The same structure as the other targets.** This backend is the reference for folder names and the [order of imports](lld/01-output.md#2-imports). The [module map](lld/01-output.md#modules) gives the responsibilities and public boundaries within each layer. Each test belongs to the subject it checks. The order in which `project` runs the steps follows their inputs. Selection starts with the exports and their reach. JavaScript computes layout before linking functions because their conversions depend on the forms of types.
 
 ## 3. Native forms
 

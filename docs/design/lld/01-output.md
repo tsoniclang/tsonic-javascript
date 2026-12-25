@@ -9,6 +9,51 @@ Another backend repeats the folders. It has its own tree and printer, because th
 
 ## 1. Directory structure
 
+### Modules
+
+Within a layer each module owns the files directly in its folder. The table follows the dependency order of section 9 of the frontend HLD. Its import column names the allowed direct dependencies between modules of this repository, including type imports and re-exports. A reference across a module boundary uses a public file. Public file names are relative to their row. The compiler primitives and checked-program types available from the frontend are restricted separately in section 2. No file or module imports in a cycle.
+
+| Module | Owns | May import | Folder | Public files | Part | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tree` | JavaScript data, names, marks and precedence | — | `src/tree` | `binding.ts`, `block.ts`, `expression.ts`, `intrinsic.ts`, `literal.ts`, `mark.ts`, `module.ts`, `operator.ts`, `precedence.ts`, `routine.ts`, `rows.ts`, `run.ts`, `statement.ts`, `tree.ts` | 1 | `test/printer` |
+| `arrays` | array storage and byte access | — | `src/runtime/arrays` | `array.mjs`, `bytes.mjs` | 2 | `test/runtime/arrays` |
+| `numbers` | target rounding and exponentiation | — | `src/runtime/numbers` | `power.mjs`, `round.mjs` | 2 | `test/runtime/numbers` |
+| `async` | library failures crossing promises, iteration and task execution | — | `src/runtime/async` | `iterable.mjs`, `library.mjs`, `promise.mjs`, `sequence.mjs`, `task.mjs` | 5 | `test/runtime/async` |
+| `runtime` | runtime names, dependency closure, faults, text and shared resources | — | `src/runtime` | `atomic.mjs`, `catalog.ts`, `fault.mjs`, `files.ts`, `map.mjs`, `mutex-worker.mjs`, `mutex.mjs`, `pattern-text.mjs`, `pattern.mjs`, `position.mjs`, `release.mjs`, `shared-worker.mjs`, `shared.mjs`, `slice.mjs`, `text.mjs` | 1 | `test/runtime` |
+| `printer` | rendering JavaScript and recording source positions | `tree` | `src/printer` | `module.ts` | 1, 9 | `test/printer` |
+| `model` | shapes, places and memory offsets of values | — | `src/layout/model` | `memory.ts`, `place.ts`, `shape.ts`, `union.ts`, `view.ts` | 2 | `test/layout/model` |
+| `loans` | JavaScript addresses and keys for loans of the checked program | `model` | `src/layout/loans` | `addresses.ts`, `place.ts` | 3 | `test/layout/loans` |
+| `layout` | constant identity, shared owner counts and the combined layout | `loans`, `model` | `src/layout` | `counts.ts`, `layout.ts` | 2, 3 | `test/layout` |
+| `selection` | entry visibility, reach, module names and native links | `layout`, `model`, `tree` | `src/selection` | `conversion.ts`, `diagnostic.ts`, `entries.ts`, `exports.ts`, `library.ts`, `links.ts`, `modules.ts`, `options.ts`, `owners.ts` | 1 | `test/selection` |
+| `frame` | tree construction state and bindings of referenced modules | `layout`, `loans`, `model`, `runtime`, `selection`, `tree` | `src/emit/frame` | `closed.ts`, `expression.ts`, `frame.ts`, `link.ts`, `source.ts` | 4 | `test/emit/frame` |
+| `values` | literal values, places, views and primitive operations | `frame`, `layout`, `loans`, `model`, `runtime`, `tree` | `src/emit/values` | `array.ts`, `constant.ts`, `lock.ts`, `number.ts`, `place.ts`, `shared.ts`, `union.ts`, `view.ts` | 2 | `test/emit/values` |
+| `releases` | release lists, flags, handlers and recursive unwinding | `frame`, `layout`, `model`, `runtime`, `tree`, `values` | `src/emit/releases` | `flags.ts`, `handler.ts`, `release.ts`, `unwind.ts` | 3 | `test/emit/releases` |
+| `adapters` | typed factories, interface tables, memory and library conversions | `frame`, `layout`, `model`, `releases`, `runtime`, `selection`, `tree`, `values` | `src/emit/adapters` | `helper.ts` | 2, 4 | `test/emit/adapters` |
+| `slots` | slot storage, declaration blocks and assignment destinations | `adapters`, `frame`, `layout`, `loans`, `model`, `tree`, `values` | `src/emit/slots` | `homes.ts`, `plan.ts`, `result.ts`, `variable.ts` | 3, 4 | `test/emit/slots` |
+| `operations` | calls, collections, construction, computation and transfer | `adapters`, `frame`, `loans`, `model`, `releases`, `runtime`, `slots`, `tree`, `values` | `src/emit/operations` | `build.ts`, `call.ts`, `closure.ts`, `compute.ts`, `parts.ts`, `transfer.ts` | 4 | `test/emit/operations` |
+| `control` | branching, completion and suspension of scopes | `frame`, `releases`, `runtime`, `slots`, `tree`, `values` | `src/emit/control` | `closing.ts`, `control.ts`, `part.ts`, `scope.ts`, `suspend.ts` | 4, 5 | `test/emit/control` |
+| `emit` | ordering operations within a body and assembling one output module | `adapters`, `control`, `frame`, `layout`, `operations`, `runtime`, `selection`, `slots`, `tree`, `values` | `src/emit` | `module.ts` | 4 | `test/emit` |
+| `project` | execution order, files, manifest and startup | `emit`, `layout`, `model`, `printer`, `runtime`, `selection` | `src/project` | `emission.ts`, `manifest.ts` | 1 | `test/project` |
+| `api` | entry points available to a caller of the backend | `model`, `project`, `selection`, `tree` | `src` | `index.ts` | 1 | `test/project` |
+| `libraries` | discovery and descriptions of installed libraries | — | `libraries` | `describe.mjs`, `find.mjs`, `homes.mjs`, `package.mjs` | 6 | `test/libraries` |
+| `command` | target options, command execution and package reader bindings | `api`, `libraries`, `project`, `selection` | `command` | `main.ts`, `reader.mjs`, `steps.mjs`, `support.mjs` | 7 | `test/command` |
+| `declarations` | JavaScript caller declarations for the compiler package | — | `compiler` | `target.d.ts` | 1 | `test/project` |
+| `platform` | approved platform file identities for the self build | — | `runtime` | `node.json` | 1 | `test/architecture` |
+| `inputs` | source discovery and checks on native platform inputs | — | `scripts/platform` | `files.mjs`, `inputs.mjs`, `target-sources.mjs`, `verify.mjs` | 1 | `test/architecture` |
+| `build` | bootstrap, command, reader, project writing and release archives | `command`, `inputs`, `libraries` | `scripts` | `build.mjs`, `check-dist.mjs`, `project.mjs`, `release.mjs` | 1 | `test/architecture` |
+| `compiler` | self compilation, loading and independent reproduction | `build`, `inputs` | `scripts/compiler` | `build-frontend.mjs`, `check-frontend.mjs`, `generate.mjs`, `load-compiler.mjs` | 1 | `test/architecture` |
+| `audio` | audio operations and re-exported entry points | — | `examples/audio` | `audio.ts`, `levels.ts`, `mix.ts`, `ramp.ts`, `selector.ts` | 8 | `test/examples` |
+| `geometry` | geometric values and transformations | — | `examples/geometry` | `geometry.ts`, `points.ts`, `transform.ts` | 8 | `test/examples` |
+| `resources` | retained state, guards and ownership in application code | — | `examples/resources` | `account.ts`, `meter.ts`, `readings.ts`, `reservation.ts`, `session.ts` | 8 | `test/examples` |
+| `application` | executable entry and update of a pixel | — | `examples/application` | `main.ts`, `tick.ts` | 8 | `test/examples` |
+| `examples` | collections, measured values and sequences | — | `examples` | `column.ts`, `measurement.ts`, `reader.ts`, `series.ts` | 8 | `test/examples` |
+
+The build installs runtime modules by their unique file name in one `runtime/` beside emitted code. Grouping their sources leaves the specifiers and installed paths intact. The same file lookup supplies a self-build and an application. Module folders under `examples` group the sources presented to a project. Each project retains its own local module names.
+
+Each file has at most 600 lines, preferably 500. Each folder has at most 20 directly contained units, preferably 15. Companions such as `x.ts`, `x.mjs`, `x.rules.json` and `x.out` count once. Subfolders do not count. Divide by subject. Three or more names starting with one word take that word as a folder and drop it from the names. A folder for a single file needs a package or import name that requires it. Normally there are at most four levels below `src` or `test`. The names `internal`, `misc`, `common` and `helpers` do not specify a subject. Only test tools may use `support`.
+
+### Files by module
+
 This is the complete list of the files outside of `test`. The files of `test` are in [part 8](08-tests.md#1-files). `test/structure.test.mjs` compares both with the disk in both directions. A file is added, moved or renamed here first. A file that is planned is marked `(not written yet)`; the mark goes away in the commit that adds the file.
 
     src/

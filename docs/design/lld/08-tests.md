@@ -151,6 +151,8 @@ Node runs the text of the output as it is, so there is one way to build a progra
 
 ## 5. Structure
 
+Each test belongs in its subject folder, never directly in `test/`. The structure check enforces the [module map and limits](01-output.md#modules), including the limit of 600 lines per file and 20 units per folder, the names of subjects, repeated first words and test locations. It compares all module folders and files with the design in both directions, checks every import between modules and rejects cycles. A module cannot gain a new import just because its layer permits that earlier layer.
+
 - The list of [part 1](01-output.md#1-directory-structure) and the disk agree in both directions, except in the folders that the list leaves open.
 - The other files of the tests are named in section 1, and no page names a test that is gone.
 - A folder imports only from earlier ones, no file imports in a circle, and nothing is declared without a use. These rules are those of the shared compiler.
