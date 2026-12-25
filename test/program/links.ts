@@ -6,7 +6,7 @@ import { Refusal } from "@program/refusal";
 import type { Program } from "@program/program";
 import { is, move, type uint32 } from "tsonic/core";
 import { Error } from "tsonic/resources";
-import { Shapes } from "../../src/layout/shape.js";
+import { Shapes } from "../../src/layout/model/shape.js";
 import { ExportedNames } from "../../src/selection/exports.js";
 import { selectLinks, type SuppliedLinks } from "../../src/selection/library.js";
 import { Links } from "../../src/selection/links.js";

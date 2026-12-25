@@ -1,7 +1,7 @@
 // A project of the frontend for the scripts, which know all their files. `api` has the functions of a compiler of any
 // generation. The command does this for a package on the disk, with its settings and its findings.
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { copyFile, mkdir, readdir, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const word = value => typeof value === "boolean" ? value ? "yes" : "no" : value;
@@ -96,8 +96,20 @@ export function emitted(api, program, options) {
     throw new Error(diagnostic.code + " " + diagnostic.message + (internal ? ": " + internal.cause.message : ""));
 }
 
+// Runtime modules import one another by their installed names.
+export async function runtimeFiles(root = fileURLToPath(new URL("../src/runtime/", import.meta.url))) {
+    const files = new Map();
+    for (const path of (await readdir(root, { recursive: true })).sort()) {
+        if (!path.endsWith(".mjs")) continue;
+        const name = basename(path);
+        if (files.has(name)) throw new Error("Duplicate runtime file " + name);
+        files.set(name, join(root, path));
+    }
+    return files;
+}
+
 // Writes an output into a new folder. `runtime` is the folder with the runtime files, and `extra` has further files by their path.
-export async function write(folder, project, { runtime = fileURLToPath(new URL("../src/runtime/", import.meta.url)), extra = new Map() } = {}) {
+export async function write(folder, project, { runtime, extra = new Map() } = {}) {
     const { profile, launcher, exports: entries, bindings } = project;
     const files = [...project.files.map(({ path, text }) => [path, text]), ...extra, ["manifest.json", JSON.stringify({ profile, launcher, entries, bindings }, null, 2) + "\n"]];
     await mkdir(dirname(folder), { recursive: true });
@@ -106,6 +118,9 @@ export async function write(folder, project, { runtime = fileURLToPath(new URL("
         await mkdir(dirname(join(folder, path)), { recursive: true });
         await writeFile(join(folder, path), content, { flag: "wx" });
     }
-    if (project.runtime.length > 0) await mkdir(join(folder, "runtime"));
-    for (const name of project.runtime) await copyFile(join(runtime, name), join(folder, "runtime", name));
+    if (project.runtime.length > 0) {
+        const sources = await runtimeFiles(runtime);
+        await mkdir(join(folder, "runtime"));
+        for (const name of project.runtime) await copyFile(sources.get(name), join(folder, "runtime", name));
+    }
 }

@@ -141,6 +141,6 @@ export async function store(project, providers = {}) {
     await mkdir(join(out, "runtime"), { recursive: true });
     for (const [name, text] of Object.entries(providers)) await writeFile(join(parent, name), text);
     for (const { path, text } of project.files) await writeFile(join(out, path), text);
-    for (const name of project.runtime) await copyFile(resolve("src/runtime", name), join(out, "runtime", name));
+    for (const name of project.runtime) await copyFile(resolve("dist/runtime", name), join(out, "runtime", name));
     return name => pathToFileURL(join(out, name)).href;
 }

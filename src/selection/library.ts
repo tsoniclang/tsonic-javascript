@@ -10,7 +10,7 @@ import type { Program } from "@program/program";
 import { Supply } from "@program/supply";
 import { Error, type ImplicitlyCopyable, move, type mut, type uint32 } from "@platform/core";
 import { concat } from "../platform/format.js";
-import { replaceable, type Shapes } from "../layout/shape.js";
+import { replaceable, type Shapes } from "../layout/model/shape.js";
 import type { FloatLiteral, Keyword, TextLiteral, TruthLiteral } from "../tree/literal.js";
 import { type Conversion, Conversions, unknown } from "./conversion.js";
 import { codeProvider } from "./diagnostic.js";

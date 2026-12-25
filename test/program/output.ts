@@ -4,8 +4,8 @@ import type { OperationRow } from "@core/operation";
 import type { Verified } from "@core/verified";
 import type { Program } from "@program/program";
 import type { borrow, uint32 } from "tsonic/core";
-import { Plan } from "../../src/emit/plan.js";
-import { Source } from "../../src/emit/source.js";
+import { Plan } from "../../src/emit/slots/plan.js";
+import { Source } from "../../src/emit/frame/source.js";
 import type { Layout } from "../../src/layout/layout.js";
 
 // How many operations of a function build objects that are written as one literal.

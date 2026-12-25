@@ -1,6 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { lockAcross, unlockAcross } from "../../src/runtime/mutex-worker.mjs";
-import { leaveAcross, retainAcross, upgradeAcross } from "../../src/runtime/shared-worker.mjs";
+import { lockAcross, unlockAcross } from "../../dist/runtime/mutex-worker.mjs";
+import { leaveAcross, retainAcross, upgradeAcross } from "../../dist/runtime/shared-worker.mjs";
 
 const load = (view, offset) => view.getFloat64(offset, true);
 const store = (view, offset, value) => view.setFloat64(offset, value, true);

@@ -21,8 +21,8 @@ import { mutablePassing } from "@types/type-rows";
 import { is, type mut, type uint32 } from "@platform/core";
 import type { BodyList } from "@program/body-list";
 import { written } from "@program/order";
-import { stepAt, storageDepth, typeAfter } from "./place.js";
-import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./shape.js";
+import { stepAt, storageDepth, typeAfter } from "./model/place.js";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shape, type Shapes, SliceShape, UnionShape, ViewShape } from "./model/shape.js";
 
 // Finds the types whose objects never change after they are complete. Two owners can share such an object, also with code
 // outside the program, which may change only what the declared types let it change.

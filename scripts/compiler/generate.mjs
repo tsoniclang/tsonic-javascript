@@ -1,0 +1,41 @@
+import { identity, platformFiles } from "../platform/files.mjs";
+import { emitted, position, write } from "../project.mjs";
+import { formats } from "../platform/target-sources.mjs";
+
+function verify(evidence, reviewed) {
+    if (evidence.inert !== true || evidence.profile !== "Node" || evidence.node !== process.version ||
+        evidence.platform !== process.platform || evidence.arch !== process.arch ||
+        evidence.artifact !== reviewed.artifact || evidence.dependencyClosure !== reviewed.dependencyClosure ||
+        evidence.importOnlyRun !== [process.version, process.platform, process.arch, reviewed.dependencyClosure].join("/")) {
+        throw new Error("Missing matching Node provider verification");
+    }
+}
+
+// Every external function of the program gets the function of the platform with its name, and no function is left over.
+function linkPlatform(api, options, program, evidence) {
+    const unused = new Set(Object.keys(evidence.symbols));
+    for (const { id, name, arity } of api.externals(program)) {
+        if (!unused.delete(name)) throw new Error("Unknown or duplicate platform operation " + name);
+        if (evidence.symbols[name] !== arity) throw new Error("Wrong Node calling convention for " + name);
+        api.linkFunction(options, id, "native", "./platform.mjs", "named", name);
+    }
+    return unused;
+}
+
+// Emits the compiler with its platform. `declarations` are the modules with external functions, and `interfaces` are the
+// modules whose exported functions JavaScript calls.
+export async function generate(api, program, { declarations, interfaces }, { directory, evidence }, destination) {
+    const reviewed = identity(declarations);
+    const files = await platformFiles(directory);
+    verify(evidence, reviewed);
+    const options = api.createOptions(false);
+    const roots = interfaces.map(([instance, module]) => position(api, program, instance, module));
+    for (const [entry, { root }] of api.programEntries(program).entries()) if (roots.includes(root)) api.selectEntry(options, entry);
+    const unused = linkPlatform(api, options, program, evidence);
+    // The frontend alone does not use the functions on text.
+    if (interfaces.length === 1) for (const name of Object.keys(formats().rules)) unused.delete(name);
+    if (unused.size !== 0) throw new Error("Unexpected platform exports " + [...unused].join(", "));
+    const project = emitted(api, program, options);
+    await write(destination, project, { extra: files });
+    console.log("Emitted", project.files.length, "modules", project.bindings.length, "required bindings");
+}

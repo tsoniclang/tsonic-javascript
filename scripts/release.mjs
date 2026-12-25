@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { frontend, nodeLibrary } from "./inputs.mjs";
+import { frontend, nodeLibrary } from "./platform/inputs.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), beside = name => join(root, "..", name);
 const sources = /^(tsonic\.json|src\/[a-z0-9_/-]+\.(ts|mjs|rules\.json))$/;

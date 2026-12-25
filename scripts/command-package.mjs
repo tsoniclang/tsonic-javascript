@@ -6,7 +6,7 @@ import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { portable } from "@tsonic/host/build";
-import { targetSources } from "./target-sources.mjs";
+import { targetSources } from "./platform/target-sources.mjs";
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
 // The functions on text and bytes of the package that is built. During its build they are not there yet.

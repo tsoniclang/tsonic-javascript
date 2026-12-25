@@ -16,13 +16,13 @@ import type { OutputModule } from "../selection/modules.js";
 import { ConstantItem, Export, FunctionItem, Reexport } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
 import { writeBody } from "./body.js";
-import { newConstant } from "./constant.js";
-import { tooDeep } from "./depth.js";
-import { Frame } from "./frame.js";
-import { writeHelpers } from "./helper.js";
-import { Link } from "./link.js";
-import { Plan } from "./plan.js";
-import { Source } from "./source.js";
+import { newConstant } from "./values/constant.js";
+import { tooDeep } from "./control/depth.js";
+import { Frame } from "./frame/frame.js";
+import { writeHelpers } from "./adapters/helper.js";
+import { Link } from "./frame/link.js";
+import { Plan } from "./slots/plan.js";
+import { Source } from "./frame/source.js";
 
 function limited(program: Program, layout: Layout, module: OutputModule): Refusal | null {
     for (let position: uint32 = 0; position < module.functions.count(); position += 1) {

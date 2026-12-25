@@ -7,7 +7,7 @@ import { appendRow, createList, type List, rowCount } from "@platform/list";
 import type { Entry, External, Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
-import { plain } from "./layout/shape.js";
+import { plain } from "./layout/model/shape.js";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
 import { conversionOf } from "./selection/conversion.js";
 import { accessOf, formOf, LibraryExport, places } from "./selection/library.js";

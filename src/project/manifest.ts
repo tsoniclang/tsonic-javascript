@@ -5,7 +5,7 @@ import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { type ImplicitlyCopyable, move, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { replaceable } from "../layout/shape.js";
+import { replaceable } from "../layout/model/shape.js";
 import type { FunctionLink } from "../selection/library.js";
 import type { Links } from "../selection/links.js";
 

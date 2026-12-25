@@ -8,8 +8,8 @@ import type { Program } from "@program/program";
 import { SharedOwners } from "@program/shared-owners";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
-import type { SharedMemory } from "./memory.js";
-import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./shape.js";
+import type { SharedMemory } from "./model/memory.js";
+import { ArrayShape, ObjectShape, FunctionShape, HandleShape, ListShape, MapShape, ResourceShape, type Shapes, UnionShape, ViewShape } from "./model/shape.js";
 
 class Way implements ImplicitlyCopyable {
     readonly label: string;

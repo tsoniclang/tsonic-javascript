@@ -7,12 +7,12 @@ import type { Program } from "@program/program";
 import { Releasing } from "@program/releasing";
 import type { TypeRow } from "@types/type-rows";
 import { FixedTypes } from "./fixed.js";
-import { Loans } from "./loan.js";
-import { SharedMemory } from "./memory.js";
-import { ResourceShape, Shapes } from "./shape.js";
+import { Loans } from "./loans/addresses.js";
+import { SharedMemory } from "./model/memory.js";
+import { ResourceShape, Shapes } from "./model/shape.js";
 import { Threads } from "./counts.js";
-import { Tags } from "./union.js";
-import { Views } from "./view.js";
+import { Tags } from "./model/union.js";
+import { Views } from "./model/view.js";
 
 // Whether a release does something for a value of the library itself. The garbage collector does the rest for the others.
 function counted(library: Library): boolean {

@@ -9,7 +9,7 @@ import { textOfType } from "@program/type-text";
 import { produces } from "@types/domains";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import type { Layout } from "../layout/layout.js";
-import { ArrayShape, FunctionShape, ListShape, MapShape, ObjectShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
+import { ArrayShape, FunctionShape, ListShape, MapShape, ObjectShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/model/shape.js";
 import { concat } from "../platform/format.js";
 import { codeEntry } from "./diagnostic.js";
 

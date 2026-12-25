@@ -8,7 +8,7 @@ import type { Program } from "@program/program";
 import type { Types } from "@types/formation";
 import type { TypeId, TypeRow } from "@types/type-rows";
 import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
-import { ArrayShape, FunctionShape, ListShape, ObjectShape, ResourceShape, replaceable, type Shape, type Shapes, SliceShape, UnionShape } from "../layout/shape.js";
+import { ArrayShape, FunctionShape, ListShape, ObjectShape, ResourceShape, replaceable, type Shape, type Shapes, SliceShape, UnionShape } from "../layout/model/shape.js";
 import { type ConversionForm, convertAsyncSequence, convertFunction, convertList, convertNull, convertRecord, convertSame, convertSequence, convertSlice, convertTask,
     convertUnion, convertView, type Conversions } from "./conversion.js";
 

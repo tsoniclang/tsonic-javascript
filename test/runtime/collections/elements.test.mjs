@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { compile, exercise, text } from "../../support/project.mjs";
+import { foreign, lent } from "../../support/foreign.mjs";
+import { examples, native } from "../../support/run-text.mjs";
+
+const cases = await examples("arrays/element-lifetimes");
+
+test("an invalid insertion throws a native Error with the Bounds category", async () => {
+    const api = await native(cases["list-part-copy-move"], ["inserted"]);
+    assert.throws(() => api.inserted(3), error => error.constructor === Error && error.category === "Bounds");
+});
+
+test("a list of bytes shows only what it contains, and a part of a part counts from its own start", () => {
+    const output = foreign(`
+        import { sum } from "../../foreign.js";
+        export function reserved(): float64 { let list: uint8[] = [1, 2, 3]; list.reserve(8); list.add(4); list.pop(); return sum(list); }
+        export function part(from: uint32, to: uint32): float64 { const list: uint8[] = [1, 2, 4, 8, 16, 32]; return sum(list.slice(1, 5).slice(from, to)); }
+        export function change(): string { let list: int32[] = [1, 2, 3, 4, 5]; { let part: mut<Slice<int32>> = list.slice(1); let inner: mut<Slice<int32>> = part.slice(1, 3); inner[0] = 9; } return \`\${list[1]}\${list[2]}\${list[3]}\`; }
+    `, ["reserved", "part", "change"], [{ declaration: "sum(bytes: Slice<uint8>): float64", rules: { inputs: [lent] } }], { native: `
+        export const seen = [];
+        export function sum(bytes) { seen.push(bytes.constructor.name, bytes.length); return bytes.reduce((sum, value) => sum + value, 0); }
+    ` });
+    exercise(output, `
+        import { seen } from "../../foreign.mjs";
+        assert.equal(api.reserved(), 6);
+        assert.deepEqual(seen.splice(0), ["Uint8Array", 3]);
+        assert.deepEqual([api.part(0, 4), api.part(1, 3), api.part(2, 2), api.change()], [30, 12, 0, "294"]);
+        assert.throws(() => api.part(1, 5), error => error.category === "Bounds");
+    `);
+});
+
+test("an entry that is missing is not one with an empty value", () => {
+    const output = compile({ "main.ts": cases["map-missing-entry"].source }, { names: ["found"] });
+    exercise(output, 'assert.deepEqual(["empty", "text", "none"].map(api.found), ["empty", "a", "missing"]);');
+    assert.doesNotMatch(text(output, output.manifest.entries[0].module), /undefined/);
+});
