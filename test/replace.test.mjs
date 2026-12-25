@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compile, text } from "./support/project.mjs";
 
-const project = compile({ "main.ts": (await examples("ownership/replaced-values"))["replace-and-exchange-place-values"].source }, { names: ["run"] });
+const project = compile({ "main.ts": (await examples("ownership/exchange-through-places"))["replace-and-exchange-place-values"].source }, { names: ["run"] });
 const output = project.modules.map(file => text(project, file)).join("\n");
 
 // The lines of a function of the output.
