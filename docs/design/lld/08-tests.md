@@ -60,7 +60,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
           page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`
           tree/               a default export, data that contains itself
       support/
-        adapter.mjs           selects the exports, links the test operations and receives results for the shared runner (not written yet)
+        adapter.mjs           selects the exports, links the test operations and receives results for the shared runner
         project.mjs           a program for a test: write, compile, run
         calls.mjs             how often a function of the output was called
         failure-texts.mjs     the texts of the failures in the shared compiler
