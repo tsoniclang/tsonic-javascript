@@ -15,7 +15,7 @@ const program = "project", inside = "src/", node = "@tsonic/node-js";
 
 // The names of Node, as the reader describes them. What the reader leaves out is not told to the compiler here. The build
 // by the command itself checks this too.
-async function described(api, project, rows) {
+export async function described(api, project, rows) {
     const { describe, find } = await import("../libraries/describe.mjs");
     const uses = rows.map(({ specifier, names }) => ({ library: find(specifier, root), names })), modules = supported(describe(root, uses, api.spelledMembers(project)), support);
     for (const row of modules) {
@@ -75,13 +75,12 @@ export async function firstCommand(api, directory, place, { exports, further = [
         const bytes = readFileSync(join(library, module)), rules = join(library, module.replace(/ts$/, "rules.json"));
         return { instance, module, bytes, named: existsSync(rules) ? { text: bytes.toString(), rules: JSON.parse(readFileSync(rules, "utf8")) } : null };
     };
-    let modules = [], open = [];
+    let modules = [];
     const project = await collect(api, false, selected.map(([path]) => source(program, inside + path)), {
         source,
         library: (_, specifier) => specifier.startsWith("node:") ? source(node, specifier.slice("node:".length) + ".ts") : null,
-        others: (_, rows) => { open = rows; },
+        others: async (project, rows) => { modules = await described(api, project, rows); },
     });
-    if (open.length > 0) modules = await described(api, project, open);
     const checked = accepted(api, project), options = api.createOptions(false), sites = api.externals(checked);
     for (const [path, names] of selected) for (const name of names) api.selectName(options, position(api, checked, program, inside + path), name);
     const ownPath = native => native === platform ? planned(place, native) : pathTo(place, native);

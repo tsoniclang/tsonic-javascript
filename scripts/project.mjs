@@ -70,7 +70,7 @@ export async function collect(api, application, roots, { source = () => null, li
         // Every row is answered before the next question, so this must not stop at the first one.
         if (rows.filter(answer).length > 0) continue;
         if (others === undefined) throw new Error("There is no module " + rows[0].specifier);
-        others(project, rows);
+        await others(project, rows);
         return project;
     }
 }
