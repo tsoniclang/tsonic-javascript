@@ -73,7 +73,7 @@ export class JavaScript implements Target {
         if (project !== null) write(project, output, plan.output);
     }
 
-    created(folder: string, library: boolean): NewFile[] { return created(); }
+    created(folder: string, library: boolean, output: string): NewFile[] { return created(); }
 }
 
 function write(project: JavaScriptProject, output: mut<Output>, folder: string): void {

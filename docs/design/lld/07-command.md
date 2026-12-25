@@ -35,7 +35,7 @@ For a fixed field of a data class the reader reports the form of the value as `t
 
 ## 3. New packages
 
-`tsonic-js new` makes a package of its own or adds the files of this target to one. The common files come from the shared command. `create` gives `package.json`, which says that the package is a module of JavaScript, and `tsconfig.json`, with which an editor opens a file for this target (`render.js.ts`) before the common one.
+`tsonic-js new` makes a package of its own or adds the files of this target to one. The common files come from the shared command. The output folder supplied to `created` does not affect the package or editor files of JavaScript. `create` gives `package.json`, which says that the package is a module of JavaScript, and `tsconfig.json`, with which an editor opens a file for this target (`render.js.ts`) before the common one.
 
 ## 4. Check and build
 
