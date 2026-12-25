@@ -60,6 +60,7 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
           page/               CommonJS with `export =`: a class that can be called without `new`, a namespace, a type of `texts`
           tree/               a default export, data that contains itself
       support/
+        uses.mjs              submits each reference library’s client batch to the shared reader of declarations
         adapter.mjs           selects the exports, links the test operations and receives results for the shared runner
         project.mjs           a program for a test: write, compile, run
         calls.mjs             how often a function of the output was called
@@ -123,6 +124,8 @@ The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spe
 - Link the declaration `later` of the fixture to a queued completion. It cannot finish in the call. There is no test of the order of two independent completions. An application runs in a fresh Node process with the given arguments. The runner gets the exit code and both streams.
 - Give the shared sets their ordinary sizes and fixed seeds. Retain the complete byte domains, every required release trace and the choices of `SEED`, `COUNT`, `FROM`, `STEP` and `EVERY` used by the sets. A last bit fixed only by JavaScript stays in this repository. The same applies to observations of emitted text, coverage, mappings, workers, native representations, npm and performance.
 - The command tests supply the invocations of the invented and actual targets to the [shared steps](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#10-tests). They own the launcher, files of the platform, controls of Node, installation and execution of the result. The steps own comparisons of folders, findings and recovery.
+
+**Reference libraries.** `collectUses(root, clients)` in `test/support/uses.mjs` takes an absolute library root and the texts of its clients. It runs the shared [reader of declarations](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#declarations-used-by-a-library-client) with the compiler of the adjacent frontend checkout (`TSONIC_ROOT` can name another). One process builds the reader once. For each client it checks an application using `collect` and `accepted` of `scripts/project.mjs` with the library’s own sources and rules. Any failure stops the comparison. The result is the set of uses. The reference library owns the inventory, its expected gaps and the comparison.
 
 **Cases of the language.** `test/cases.test.mjs` runs the cases with calls of `test/cases` in the frontend ([design](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md)). It reads the files beside the installed `@tsonic/host`. Another test runs the calls once more [with a text of `code` added](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#a-case-with-a-text-added) to each project: every ninth case, and all with `STEP=1`. A third test exports every function of the accepted cases, also of those without calls, emits what the frontend still accepts and parses the result. The only diagnostics it allows are those of the exports and of a `Mutex` outside of a worker.
 
