@@ -5,6 +5,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import * as api from "@tsonic/javascript";
 import { accepted, collect, emitted, position, write } from "../../../scripts/project.mjs";
+import { built } from "../../support/packages.mjs";
 import { exercise, sandbox } from "../../support/project.mjs";
 import { lent, quiet } from "../../support/foreign.mjs";
 import { startTask } from "../../../dist/runtime/task.mjs";
@@ -96,6 +97,13 @@ test("the links of Node's modules work on Node", async context => {
     assert.deepEqual([await carrier.call("node:child_process", "SpawnSyncReturns_string_Object.stdout(): string;", [run]), await carrier.call("node:child_process", "SpawnSyncReturns_string_Object.status(): float64 | null;", [run])], ["2\n", 0]);
 });
 
+async function describedProgram(source, text, rules) {
+    const main = { instance: "app", module: "main.ts", bytes: Buffer.from(source), named: null };
+    return accepted(api, await collect(api, false, [main], {
+        source: (instance, module) => ({ instance, module, bytes: Buffer.from(text), named: { text, rules } }),
+    }));
+}
+
 // A TypeScript reader can simplify a union with unknown before the link is made. Supply the two links explicitly.
 test("the link distinguishes absence from a present Unknown holding null", async () => {
     const types = ["Unknown", "string[]"];
@@ -109,10 +117,7 @@ test("the link distinguishes absence from a present Unknown holding null", async
         export function run${i}(take: boolean): string {
             return seewide${i}(wide${i}(take)) + "/" + seethin${i}(thin${i}(take));
         }`).join("\n");
-    const main = { instance: "app", module: "main.ts", bytes: Buffer.from(source), named: null };
-    const program = accepted(api, await collect(api, false, [main], {
-        source: (instance, module) => ({ instance, module, bytes: Buffer.from(text), named: { text, rules } }),
-    }));
+    const program = await describedProgram(source, text, rules);
     const options = api.createOptions(false);
     for (const { id } of api.externals(program)) {
         const name = id.split("#")[1], send = name.startsWith("see");
@@ -140,4 +145,71 @@ test("the link distinguishes absence from a present Unknown holding null", async
         assert.equal(api.run1(false), "undefined/null");
         assert.equal(api.run1(true), "x/y");
     `);
+});
+
+test("a link must agree with the receiver, input and result it describes", async () => {
+    async function check(parameter, argument, inputs, bad) {
+        const source = 'import { take } from "./foreign.js"; export function run(): int32 { let x: int32 = 3; return take(' + argument + '); }';
+        const program = await describedProgram(source, "export declare function take(" + parameter + "): int32;", {
+            take: { ...quiet, inputs },
+        });
+        const [{ id }] = api.externals(program);
+        for (const [form, access] of bad) {
+            const options = api.createOptions(false);
+            api.selectName(options, position(api, program, "app", "main.ts"), "run");
+            api.linkFunction(options, id, form, "./foreign.mjs", access, "take");
+            for (const _ of inputs) api.linkValue(options, "same", 0);
+            api.linkValue(options, "same", 0);
+            const { project, diagnostic, internal } = api.emitJavaScript(program, options);
+            assert.equal(project, null, form);
+            assert.equal(internal, null, form);
+            assert.equal(diagnostic.code, "JS_PROVIDER");
+            assert.match(diagnostic.message, /has a link that does not fit its inputs/);
+        }
+    }
+    await check("", "", [], [["function", "object"], ["make", "named"]]);
+    await check("x: int32", "x", [lent], [["read", "named"], ["base", "named"], ["write", "named"]]);
+    await check("x: mut<int32>", "x", [{ ...lent, writes: ["contents", "none"] }], [["function", "named"]]);
+});
+
+test("conversions of one union cannot nest unions or repeat a specific kind", async () => {
+    const program = await describedProgram('import { accept } from "./foreign.js"; export function run(): int32 { return accept("yes"); }',
+        "export declare function accept(value: string | boolean): int32;", { accept: { ...quiet, inputs: [lent] } });
+    const [{ id }] = api.externals(program);
+    for (const parts of [
+        [["union", 2], ["text", 0], ["text", 0]],
+        [["union", 2], ["union", 1], ["text", 0], ["same", 0]],
+        [["union", 2], ["text", 0], ["same", 0]],
+    ]) {
+        const options = api.createOptions(false);
+        api.selectName(options, position(api, program, "app", "main.ts"), "run");
+        api.linkFunction(options, id, "function", "./choice.mjs", "named", "accept");
+        for (const [kind, count] of parts) api.linkValue(options, kind, count);
+        api.linkValue(options, "same", 0);
+        const result = api.emitJavaScript(program, options);
+        assert.equal(result.internal, null);
+        if (parts.length === 3 && parts[2][0] === "same") {
+            assert.ok(result.project);
+        } else {
+            assert.equal(result.diagnostic.code, "JS_PROVIDER");
+            assert.match(result.diagnostic.message, /has a link that does not fit its inputs/);
+        }
+    }
+});
+
+test("a package receives fixed fields of all four forms and the declared empty value", () => {
+    const detail = {
+        types: `export interface Options { title: string; no: null; unset: undefined; empty: void; either: null | undefined; count: 0; enabled: false; mode: "read"; }
+            export declare function blank(value: Options, extra: string | undefined, index: 1 | 2, ok: true): boolean;`,
+        code: `export function blank(value, extra, index, ok) {
+            return value.title === "A" && value.no === null && value.count === 0 && value.enabled === false
+                && ["unset", "empty", "either"].every(key => value[key] === undefined && !(key in value))
+                && value.mode === "read" && extra === undefined && index === 2 && ok === true;
+        }`,
+    };
+    const output = built({ detail }, `
+        import { blank, Options } from "detail";
+        export function run(): boolean { return blank(new Options("A"), null, 2, true); }
+    `, ["run"]);
+    exercise(output, "assert.equal(api.run(), true);");
 });

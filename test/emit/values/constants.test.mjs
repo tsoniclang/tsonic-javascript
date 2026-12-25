@@ -134,3 +134,38 @@ test("choices of constants survive another call and a wait", async context => {
     const { compareConstants } = await import(new URL("generated/constants.mjs", cases));
     context.diagnostic(JSON.stringify(await compareConstants(compiler(api, emit))));
 });
+
+test("a filled array and a callable keep their distinct arms when a constant is returned directly", async () => {
+    const { program, int32 } = start(), call = program.callable([int32], int32);
+    const plus = program.code(), input = plus.input(int32);
+    const callee = finish(plus, "plus", int32, plus.compute(plus.temporary(int32), "Add", [input], 3));
+    const array = program.array(int32, 8), other = program.array(int32, 2);
+    const either = program.union(array, other, call), values = program.filled(array, { 5: program.number(7) });
+    for (const [name, type, value] of [
+        ["direct", array, values],
+        ["numbers", either, program.aggregate(either, [values])],
+        ["action", either, program.aggregate(either, [program.functionValue(call, callee)])],
+    ]) {
+        const code = program.code(), out = code.output(type);
+        code.writeConstant([out], value);
+        code.end();
+        code.done(name, out);
+    }
+    const blank = program.code(), empty = program.array(program.absence, 3);
+    finish(blank, "empty", empty, blank.fill(blank.temporary(empty)));
+    const { api } = await run(program);
+    assert.deepEqual(api.empty(), [null, null, null]);
+    assert.deepEqual(api.direct(), [0, 0, 0, 0, 0, 7, 0, 0]);
+    assert.equal(api.direct(), api.direct());
+    assert.deepEqual(api.numbers().value, api.direct());
+    assert.notEqual(api.action().tag, api.numbers().tag);
+    assert.equal(api.action().value(4), 7);
+});
+
+test("an unused read loan with no effects leaves the value available", async () => {
+    const { program, int32 } = start(), code = program.code(), input = code.input(int32);
+    code.lend(code.temporary(int32, "read"), [input], "read");
+    finish(code, "next", int32, code.compute(code.temporary(int32), "Add", [input], 1));
+    const { api } = await run(program);
+    assert.equal(api.next(8), 9);
+});

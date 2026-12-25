@@ -3,7 +3,7 @@ import { IdList } from "@base/identity/list";
 import { Body, BodyRows, Result } from "@core/bodies/body";
 import { ArrayBuild, ArrayFill, Begin, Capture, ClosureBuild, Complete, InterfaceBuild, Widen } from "@core/operations/build";
 import { BuiltInTarget, Call, SlotTarget, type Target, ValueTarget } from "@core/operations/call";
-import { type BuiltIn, builtAtomic, builtError, builtLoad, builtLock, builtMutex, builtShared, builtStore, builtUpgrade, builtWeaken } from "@types/builtins/operations";
+import { type BuiltIn, builtAtomic, builtError, builtGet, builtLoad, builtLock, builtMutex, builtPart, builtShared, builtStore, builtUpgrade, builtWeaken } from "@types/builtins/operations";
 import { Arithmetic, Bound, Compare, Convert, Not, Test, Unary } from "@core/operations/compute";
 import type { Constant } from "@core/storage/constant";
 import { Await, BreakExit, Choose, ContinueExit, Finalizer, Handler, Leave, Loop, Protect, ReturnExit, Scope, Start, ThrowExit, Yield } from "@core/operations/control";
@@ -324,6 +324,8 @@ export function callsConstant(draft: mut<Draft>, result: uint32, callee: uint32)
     calls(draft, result, new ValueTarget(new Id<Constant>(callee), null));
 }
 function builtIn(name: string): BuiltIn {
+    if (name === "get") return builtGet;
+    if (name === "part") return builtPart;
     if (name === "shared") return builtShared;
     if (name === "atomic") return builtAtomic;
     if (name === "mutex") return builtMutex;

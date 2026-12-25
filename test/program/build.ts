@@ -22,7 +22,7 @@ import { AnalysisLimits, EvaluationLimits, ProjectLimits, SourceLimits } from "@
 import { ModuleKey } from "@source/project";
 import { Span } from "@source/span";
 import type { Node } from "@syntax/nodes/node";
-import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindList, kindMutex, kindNominal, kindShared,
+import { kindAbsence, kindAtomic, kindBoolean, kindError, kindArray, kindGuard, kindInterface, kindList, kindMap, kindMutex, kindNominal, kindShared, kindSlice,
     kindString, kindSequence, kindTask, kindVoid, kindWeak, Kind } from "@types/domains/domains";
 import { Types } from "@types/formation/formation";
 import { leafOrigin, mutableMode, Provider, readMode, ResultBinding, type ResultBindingId } from "@types/rows/origins";
@@ -143,6 +143,13 @@ function resource(builder: mut<Builder>, kind: Kind, payload: uint32): uint32 {
 
 export function shared(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindShared, payload); }
 export function growing(builder: mut<Builder>, element: uint32): uint32 { return resource(builder, kindList, element); }
+export function slice(builder: mut<Builder>, element: uint32): uint32 { return resource(builder, kindSlice, element); }
+export function mapping(builder: mut<Builder>, key: uint32, element: uint32): uint32 {
+    let actuals = new IdList<TypeRow>();
+    actuals.append(typeAt(key));
+    actuals.append(typeAt(element));
+    return builder.types.library(kindMap, actuals).position;
+}
 export function weak(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindWeak, payload); }
 export function atomic(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindAtomic, payload); }
 export function mutex(builder: mut<Builder>, payload: uint32): uint32 { return resource(builder, kindMutex, payload); }

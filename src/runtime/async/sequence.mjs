@@ -55,14 +55,16 @@ class AsyncSequence {
             this.#open = false;
             this.#outcome = null;
         }
+        this.#end(outcome?.value instanceof Item ? outcome.value : null);
+    }
+
+    #end(item) {
         try {
-            if (outcome !== null && outcome.value instanceof Item) this.#discard(outcome.value);
+            if (item !== null && this.#release !== null) this.#release(item.value);
         } finally {
             this.#finish();
         }
     }
-
-    #discard(item) { if (this.#release !== null) this.#release(item.value); }
 
     #finish() {
         const ended = this.#state === "ended", child = this.#child;
@@ -119,8 +121,7 @@ class AsyncSequence {
     #stop(item) {
         let outcome = end();
         try {
-            if (item !== null) this.#discard(item);
-            this.#finish();
+            this.#end(item);
         } catch (error) {
             outcome = { ok: false, value: error };
         }

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { itemsOf, sequenceFrom, sequenceTo } from "../../../dist/runtime/iterable.mjs";
+import { awaitPromise } from "../../../dist/runtime/promise.mjs";
 import { Item, startSequence } from "../../../dist/runtime/sequence.mjs";
 import { examples, native } from "../../support/run-text.mjs";
 
@@ -100,4 +102,117 @@ test("an input that an async arrow leaves out ends once with the task, also afte
         events(3, 5, 4);
     }
     events();
+});
+
+test("native items have one owner before and after conversion, until delivery or close", async () => {
+    for (const when of ["before arrival", "after conversion", "after delivery", "end"]) {
+        const events = [];
+        const native = {
+            [Symbol.asyncIterator]() { return this; },
+            next() { return Promise.resolve({ done: when === "end", value: 7 }); },
+            return() { events.push("returned"); return { done: true }; },
+        };
+        const sequence = sequenceFrom(native, value => {
+            events.push("converted");
+            return value + 1;
+        }, value => events.push(value));
+        const answer = next(sequence);
+        if (when === "after conversion") {
+            await Promise.resolve();
+            assert.deepEqual(events, ["converted"]);
+        }
+        if (when === "after delivery") assert.deepEqual(await answer, item(8));
+        sequence.close();
+        sequence.close();
+        if (when !== "after delivery") assert.deepEqual(await answer, end);
+        if (when === "after conversion") assert.deepEqual(events, ["converted", 8, "returned"]);
+        else if (when === "after delivery") assert.deepEqual(events, ["converted", "returned"]);
+        else if (when === "before arrival") assert.deepEqual(events, ["returned", "converted", 8]);
+        else assert.deepEqual(events, ["returned"]);
+    }
+});
+
+test("a native iterator is returned once even if its return fails before the first request", async () => {
+    for (const immediate of [false, true]) {
+        let closed = 0;
+        const sequence = sequenceFrom({
+            [Symbol.asyncIterator]() { return this; },
+            next: assert.fail,
+            return() {
+                closed++;
+                if (immediate) throw new Error("immediate");
+                return Promise.reject(new Error("later"));
+            },
+        }, null, null);
+        sequence.close();
+        sequence.close();
+        assert.deepEqual(await next(sequence), end);
+        assert.equal(closed, 1);
+    }
+});
+
+test("returning from converted iterators closes their sources and never converts an end marker", async () => {
+    const events = [];
+    function* values() {
+        try { yield 2; }
+        finally { events.push("closed"); }
+    }
+    const double = value => 2 * value;
+    const plain = itemsOf(values(), double);
+    assert.equal(plain[Symbol.iterator](), plain);
+    assert.deepEqual(plain.next(), { done: false, value: 4 });
+    assert.deepEqual(plain.return(9), { done: true, value: 9 });
+    assert.deepEqual(plain.next(), { done: true, value: undefined });
+    const sequence = startSequence((function* () {
+        try { yield new Item(3); }
+        finally { events.push("async closed"); }
+    })(), null);
+    const raw = sequence[Symbol.asyncIterator]();
+    assert.equal(raw[Symbol.asyncIterator](), raw);
+    const converted = sequenceTo(sequence, double);
+    assert.equal(converted[Symbol.asyncIterator](), converted);
+    assert.deepEqual(await converted.next(), { done: false, value: 6 });
+    assert.deepEqual(await converted.return(7), { done: true, value: 7 });
+    assert.deepEqual(await raw.next(), { done: true, value: undefined });
+    assert.deepEqual(events, ["closed", "async closed"]);
+});
+
+test("close in a running sequence finishes the body even if releasing the item fails", async () => {
+    const events = [];
+    const sequence = startSequence((function* () {
+        try {
+            sequence.close();
+            yield new Item(4);
+        } finally { events.push("body"); }
+    })(), value => { events.push(value); throw new Error("release"); });
+    assert.deepEqual(await next(sequence), { ok: false, value: "release" });
+    assert.deepEqual(await next(sequence), end);
+    sequence.close();
+    assert.deepEqual(events, [4, "body"]);
+});
+
+test("close in a running sequence closes the child it is about to wait for", async () => {
+    const events = [];
+    const child = awaitPromise(Promise.resolve(7), null, value => events.push(value));
+    const sequence = startSequence((function* () {
+        try {
+            sequence.close();
+            yield child;
+            assert.fail("the closed sequence resumed");
+        } finally { events.push("body"); }
+    })(), null);
+    assert.deepEqual(await next(sequence), end);
+    assert.throws(() => child.take(assert.fail), /TaskConsumed/);
+    assert.deepEqual(events, ["body", 7]);
+});
+
+test("closing a promise after take cancels a queued delivery and releases once", async () => {
+    const released = [];
+    const task = awaitPromise(Promise.resolve(8), null, value => released.push(value));
+    await Promise.resolve();
+    task.take(assert.fail);
+    task.close();
+    task.close();
+    await Promise.resolve();
+    assert.deepEqual(released, [8]);
 });

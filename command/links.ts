@@ -33,15 +33,16 @@ function step(reader: Reader, options: mut<JavaScriptOptions>, output: mut<Outpu
     else if (word === "field") linkField(options, reader.text(0), reader.truth(1));
     else if (word === "refuse") output.refuse(code, reader.text(0));
     else if (word !== "fixed") throw new Error(`The reader has the unknown step ${word}`);
-    else if (reader.form(1) === "text") linkFixed(reader, options);
-    else if (reader.form(1) === "number") linkNumber(options, reader.text(0), reader.number(1));
-    else linkTruth(options, reader.text(0), reader.truth(1));
+    else linkFixed(reader, options);
 }
 
 function linkFixed(reader: Reader, options: mut<JavaScriptOptions>): void {
-    const value = reader.maybe(1);
-    if (value === null) linkNothing(options, reader.text(0));
-    else linkText(options, reader.text(0), value);
+    const name = reader.text(0);
+    const form = reader.form(1);
+    if (form === "null") linkNothing(options, name);
+    else if (form === "text") linkText(options, name, reader.text(1));
+    else if (form === "number") linkNumber(options, name, reader.number(1));
+    else linkTruth(options, name, reader.truth(1));
 }
 
 // The class and the name in the id of a member: `Box.fill` or `Box.fill(uint8)`. `null` for a function.

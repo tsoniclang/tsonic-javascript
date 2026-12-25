@@ -464,3 +464,42 @@ test("native unions carry bytes as a fixed array, a function result and a record
         assert.equal(api.run(false), "none 12 none end");
     `);
 });
+
+test("a native declaration converts bytes between the input key and returned key", () => {
+    const output = foreign(`
+        import { adjust } from "./foreign.js";
+        class Pair { a: int32; b: int32; constructor() { this.a = 1; this.b = 2; } }
+        function increment(x: mut<int32>): void { x += 1; }
+        export function edit(p: mut<Pair>): void {
+            const bytes: uint8[] = [3, 7];
+            increment(adjust(p.b, bytes));
+        }
+    `, ["edit"], [{
+        declaration: "adjust(x: mut<int32>, bytes: uint8[]): mut<int32, x>",
+        rules: { inputs: [{ escapes: "result", writes: ["replace", "none"] }, lent] },
+    }], { native: `
+        import assert from "node:assert/strict";
+        export function adjust(base, key, bytes, out) {
+            assert.deepEqual(bytes, Uint8Array.of(3, 7));
+            base[key] += bytes[1];
+            out[0] = key;
+            return base;
+        }
+    ` });
+    exercise(output, "const p = {a: 9, b: 4}; api.edit(p); assert.deepEqual(p, {a: 9, b: 12});");
+});
+
+test("a tagged input of bytes or a class passes only the selected value to the native file", () => {
+    const output = foreign(`
+        import { Packet, kind } from "./foreign.js";
+        export function run(): int32 {
+            const bytes: uint8[] = [1, 2, 3];
+            const label = new Packet();
+            return kind(bytes) * 10 + kind(label);
+        }
+    `, ["run"], [{ declaration: "kind(input: uint8[] | Packet): int32", rules: { inputs: [lent] } }], {
+        header: "export class Packet { label: string; constructor() { this.label = \"x\"; } }\n",
+        native: "export const kind = value => value instanceof Uint8Array ? value.length : 4;",
+    });
+    exercise(output, "assert.equal(api.run(), 34);");
+});

@@ -42,7 +42,7 @@ function* items(iterator, receive, release) {
 export function sequenceFrom(iterable, receive, release) {
     const frame = items(iterable[Symbol.asyncIterator](), receive, release);
     frame.next();
-    return startSequence(frame, null);
+    return startSequence(frame, release);
 }
 
 // A sequence of the program whose items are converted for a native file.

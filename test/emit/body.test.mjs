@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { Program, target } from "../program/build.mjs";
 import { random, run } from "../program/run.mjs";
 
@@ -245,4 +246,26 @@ test("random bodies do what an interpreter of their operations does", async () =
     }
     // Both kinds have to occur, or the test proves nothing.
     assert.ok(results.get("fault") > 100 && results.get("value") > 100, JSON.stringify([...results]));
+});
+
+test("an ignored map lookup still evaluates the key and a whole slice keeps the original range", async () => {
+    const program = new Program(), { int32 } = program;
+    const table = program.map(int32, int32), lookup = program.code(), items = lookup.input(table, "read");
+    const key = program.external("key", "./key.mjs", [], int32);
+    const next = lookup.callExternal(key, [], lookup.temporary(int32));
+    lookup.builtIn("get", table, [items, next]);
+    lookup.end();
+    program.entry("probe", lookup.done("probe"));
+    const part = program.slice(int32), whole = program.code(), input = whole.input(part, "read");
+    const result = whole.builtIn("part", part, [input], whole.temporary(part, "read")), out = whole.output(part, "read");
+    whole.leave(out, result);
+    program.entry("whole", whole.done("whole", out, part, "read"));
+    const { api, path } = await run(program, { "key.mjs": "export let calls = 0; export function key() { return ++calls; }" });
+    const values = new Map([[1, 7]]);
+    api.probe(values);
+    api.probe(values);
+    assert.equal((await import(new URL("key.mjs", pathToFileURL(path)))).calls, 2);
+    assert.deepEqual([...values], [[1, 7]]);
+    const view = { data: [1, 2, 3, 4], start: 1, count: 2 };
+    assert.equal(api.whole(view), view);
 });

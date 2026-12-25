@@ -126,3 +126,28 @@ test("ordinary calls and user operators only fault when reached, even when they 
         assert.throws(() => api.skip(true), {category:"ShiftRange"});
     `);
 });
+
+test("a nullable Unknown in a field keeps an absent payload distinct from the empty arm", () => {
+    const source = `
+        class Box {
+            value: Unknown | null;
+            constructor(n: int32) { this.value = n === 0 ? null : n === 1 ? Unknown.from(null) : Unknown.from("ok"); }
+        }
+        export function field(n: int32): string {
+            const box = new Box(n);
+            if (box.value === null) return "empty";
+            return box.value.isAbsent() ? "present" : box.value.asString() ?? "other";
+        }
+        export function lookup(): int32 {
+            let table = new Map<string, int32>();
+            table.set("one", 1);
+            table.get("missing");
+            table.get("one");
+            return table.get("one") ?? 0;
+        }
+    `;
+    exercise(compile({ "main.ts": source }, { names: ["field", "lookup"] }), `
+        assert.deepEqual([api.field(0), api.field(1), api.field(2)], ["empty", "present", "ok"]);
+        assert.equal(api.lookup(), 1);
+    `);
+});

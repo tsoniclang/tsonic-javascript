@@ -226,3 +226,22 @@ test("an awaited failure unwinds the current iteration and every enclosing scope
         }
     `);
 });
+
+test("waiting for a sequence item preserves the finalizer and handler even without reading the item", () => {
+    traced(`
+        async function* stream(): AsyncSequence<int32> { yield 5; yield 6; }
+        export async function count(): Task<int32> {
+            let n: int32 = 0;
+            try {
+                try {
+                    for await (const item of stream()) { n += 1; }
+                } finally { note(n); throw new Error("after"); }
+            } catch (error) { note(8); }
+            return n;
+        }
+    `, ["count"], `
+        const result = await new Promise(receive => api.count().take(receive));
+        assert.deepEqual(result, { ok: true, value: 2 });
+        events(2, 8);
+    `);
+});

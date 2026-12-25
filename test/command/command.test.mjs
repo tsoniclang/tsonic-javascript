@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import * as api from "@tsonic/javascript";
+import { exported, installed, named, planned, Reader } from "../../command/reader.mjs";
 import { firstCommand, startText } from "../../scripts/first-command.mjs";
 
 const shared = path => import(new URL("../test/cases/command/" + path, import.meta.resolve("@tsonic/host/build")));
@@ -12,8 +14,9 @@ const { checkContract, write } = await shared("contract.mjs");
 const { launch } = await shared("cases.mjs");
 await mkdir(".temp", { recursive: true });
 const folder = await mkdtemp(resolve(".temp/command-")), program = join(folder, "program/start.mjs");
-const parts = { exports: { "backend/test/command/main.ts": ["main"] }, further: ["test/command/main.ts"] };
-await writeFile(program, startText(await firstCommand(api, join(folder, "program"), join(folder, "program"), parts), "."));
+const parts = { exports: { "backend/test/command/main.ts": ["main"], "backend/command/manifest.ts": ["quoted"] }, further: ["test/command/main.ts"] };
+const entries = await firstCommand(api, join(folder, "program"), join(folder, "program"), parts);
+await writeFile(program, startText(entries, "."));
 
 await checkContract((cwd, words, options) => launch(process.execPath, [program], cwd, words, options), folder);
 
@@ -55,4 +58,36 @@ test("the options of the process that builds do not decide the name of a native 
         before: ["--conditions=special"], env: { ...process.env, NODE_OPTIONS: "--conditions=special" },
     });
     assert.deepEqual({ code, out, error }, { code: 0, out: "acme/a.mjs ../../node_modules/acme/b.mjs\n", error: "" });
+});
+
+test("manifest text round trips every control character, quotes, backslashes and supplementary characters", async () => {
+    const file = entries.find(row => row.name === "quoted").module;
+    const { quoted } = await import(pathToFileURL(join(folder, "program", file)).href);
+    const chars = Array.from({ length: 32 }, (_, i) => String.fromCodePoint(i));
+    const value = ['"', "\\", ...chars, "🌱"].join("");
+    const encoded = quoted(value);
+    assert.equal(JSON.parse(encoded), value);
+    for (const ch of chars) assert.ok(!encoded.includes(ch));
+});
+
+test("the reader keeps named namespace exports and escapes relative native paths without executing the module", async () => {
+    const at = await mkdtemp(join(tmpdir(), "reader-")), file = join(at, "a?#.mjs");
+    await write(at, { "a?#.mjs": 'export * as shapes from "./missing.mjs"; throw new Error("executed");' });
+    assert.deepEqual(installed(at, at, true), []);
+    assert.deepEqual(exported(file), ["shapes"]);
+    assert.equal(planned(at, file), "./a%3F%23.mjs");
+    assert.deepEqual(named(at, [file]), ["./a%3F%23.mjs"]);
+    assert.throws(() => named(file, [file]), { code: "ENOTDIR" });
+});
+
+test("reading a missing package keeps the position numeric and rejects a read as text", () => {
+    const reader = new Reader();
+    reader.use("app", folder, "missing-for-the-reader-test");
+    reader.name("unknown");
+    reader.read(folder);
+    assert.ok(reader.next());
+    assert.equal(reader.word(), "missing");
+    assert.equal(reader.number(0), 0);
+    assert.throws(() => reader.text(0), /Expected a string at 0 of/);
+    assert.equal(reader.next(), false);
 });
