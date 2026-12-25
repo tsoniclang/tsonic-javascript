@@ -313,7 +313,7 @@ One row for each entry of the list in `HLD.md`, in its order. The first column h
 | `return` with its value on the next line | Both changed the meaning of a program without a word: the value was never returned, and the backslash was lost. | `examples/driver-points-to-unknown-escapes-and-the-first` and `-2` |
 | A method such as `on(this: mut<Events>, f: owned<() => void>): void { this.all.add(move(f)); }` | The caller knows which loans a function holds, so the check is there. | the group `loans/origins/kept-inputs` of the frontend |
 | A method that keeps an input cannot supply | A caller of the interface sees only what the interface says. | the group `loans/origins/kept-inputs` of the frontend |
-| A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/callbacks/retention:function-can-keep-view-only-1` |
+| A function that stores a view in a `@reference` object | A loan is a value. Whoever gets it by read can store a copy of it just like an owner. | case `closures/callbacks/persistent:function-can-keep-view-only-1` |
 | While a sequence or a task is being closed | Nobody asks the body for a value or gives it one while it is closed. | case `concurrency/waiting/loans:no-suspension-while-sequence-closed-2` |
 | A value that a generator yields | The consumer can keep the value longer than the generator exists. | case `concurrency/waiting/suspend:task-sequence-as-value-6` |
 | Closing a task or a sequence can fail | Closing runs finalizers and hooks of the body. | case `concurrency/waiting/sequences:closing-task-sequence-can-fail-1` |
