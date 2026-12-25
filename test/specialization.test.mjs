@@ -1,24 +1,14 @@
+import { examples } from "./support/run-text.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { counted } from "./support/calls.mjs";
 import { compile, exercise } from "./support/project.mjs";
 import { fixture } from "./support/recorder.mjs";
 
+const cases = await examples("generics/by-width");
+
 test("C01 nested constructors and a unary alias produce ordinary concrete fields", () => {
-    const source = `
-        class Box<T> {
-            item: T;
-            constructor(item: owned<T>) { this.item = move(item); }
-        }
-        class Pair<A, B> {
-            second: B;
-            constructor(second: owned<B>) { this.second = move(second); }
-        }
-        type Twice<F extends typefn<1>, T> = F<F<T>>;
-        type WithText<T> = Pair<string, T>;
-        export function boxed(value: Twice<Box, int32>): int32 { return value.item.item; }
-        export function named(value: Twice<WithText, int32>): int32 { return value.second.second; }
-    `;
+    const source = cases["nested-constructors-concrete-fields"].source;
     const output = compile({ "main.ts": source }, { names: ["boxed", "named"] });
     exercise(output, `
         assert.equal(api.boxed.length, 1);
@@ -29,22 +19,7 @@ test("C01 nested constructors and a unary alias produce ordinary concrete fields
 });
 
 test("C04 empty storage, bounded indices and checked dynamic accesses have distinct behavior", () => {
-    const source = `
-        export function none(n: uint32): boolean {
-            const empty = new Index<0>[0]();
-            return Index.from<0>(n) === null;
-        }
-        export function read(n: uint32): int32 | null {
-            const data: int32[4] = [1, 2, 3, 4];
-            const slot = Index.from<4>(n);
-            if (slot === null) return null;
-            return data[slot];
-        }
-        export function ordinary(n: uint32): int32 {
-            const data: int32[4] = [1, 2, 3, 4];
-            return data[n];
-        }
-    `;
+    const source = cases["empty-storage-bounded-and-checked-index"].source;
     const names = ["none", "read", "ordinary"];
     exercise(compile({ "main.ts": source }, { names }), `
         assert.equal(api.none(0), true);
@@ -141,28 +116,7 @@ test("C06–08 required loops and recursion agree with live code at two downstre
 });
 
 test("ordinary calls and user operators only fault when reached, even when they return constants", () => {
-    const source = `
-        class Count {
-            static [operators.add](x: Count, n: uint32): uint32 { return n; }
-        }
-        function four(): uint32 { return 4; }
-        function bits(): uint32 { return 32; }
-        export function shift(user: boolean): int32 {
-            if (user) return 1 << (new Count() + uint32(32));
-            let count: uint32 = 32;
-            return 1 << count;
-        }
-        export function index(user: boolean): int32 {
-            const a = new int32[4]();
-            if (user) return a[new Count() + uint32(4)];
-            return a[four()];
-        }
-        export function skip(run: boolean): int32 {
-            if (run) return 1 << bits();
-            if (false) return 1 / 0;
-            return 42;
-        }
-    `;
+    const source = cases["lazy-faults-constants"].source;
     exercise(compile({ "main.ts": source }, { names: ["shift", "index", "skip"] }), `
         for (const flag of [true, false]) {
             assert.throws(() => api.index(flag), {category:"Bounds", operation:"Index"});
@@ -170,24 +124,5 @@ test("ordinary calls and user operators only fault when reached, even when they 
         }
         assert.equal(api.skip(false), 42);
         assert.throws(() => api.skip(true), {category:"ShiftRange"});
-    `);
-});
-
-test("downstream specializations evaluate a static expression separately for each width", () => {
-    const files = {
-        "library.ts": `
-            export function offset<N extends comptime<uint32>>(): uint32 {
-                return comptime(N + 1);
-            }
-        `,
-        "main.ts": `
-            import { offset } from "./library.js";
-            export function first(): uint32 { return offset<4>(); }
-            export function second(): uint32 { return offset<8>(); }
-        `,
-    };
-    exercise(compile(files, { names: ["first", "second"] }), `
-        assert.equal(api.first(), 5);
-        assert.equal(api.second(), 9);
     `);
 });
