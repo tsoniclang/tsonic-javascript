@@ -12,7 +12,6 @@ covers the command changes since 0.2.0.
 The compiler uses `@tsonic/node-js` 0.1.0 for imports starting with
 `node:`. Install `@tsonic/globals-js` 0.1.0 for `js:globals` and `js:intl`.
 Typed JSON parsing and writing are in `@tsonic/json` 0.1.0.
-The site generator `tsumo` 0.1.0 uses the same compiler and libraries.
 
 ## Packages
 
@@ -97,7 +96,6 @@ npm publish ../archives/tsonic-node-js-0.1.0.tgz
 npm publish ../archives/tsonic-globals-js-0.1.0.tgz
 npm publish ../archives/tsonic-json-0.1.0.tgz
 npm publish ../archives/tsonic-javascript-0.3.0.tgz
-npm publish ../archives/tsumo-0.1.0.tgz
 npm publish ../archives/tsonic-0.3.0.tgz        # optional
 ```
 
@@ -132,6 +130,6 @@ The user can wait, or make an exception for our packages:
 npm install --save-dev '--min-release-age-exclude=@tsonic/*' @tsonic/javascript
 ```
 
-The pattern has to be `@tsonic/*`, because `@tsonic/javascript` needs `@tsonic/node-js` of the same day. For `tsumo` and `tsonic` it is one more `--min-release-age-exclude` with that name. `npx tsonic-js --version` shows which version was installed.
+The pattern has to be `@tsonic/*`, because `@tsonic/javascript` needs `@tsonic/node-js` of the same day. For the optional launcher add `--min-release-age-exclude=tsonic`. `npx tsonic-js --version` shows which version was installed.
 
 The first build of `tsonic` starts from a published compiler, which [its guide](https://github.com/tsoniclang/tsonic/blob/main/docs/guide/rebuild.md#starting-compiler) names. A new release does not change that.
