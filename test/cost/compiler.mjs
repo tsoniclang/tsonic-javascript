@@ -9,7 +9,7 @@ import { write } from "../../scripts/project.mjs";
 
 const backend = fileURLToPath(new URL("../..", import.meta.url));
 // The frontend keeps the project and the adapters for both compilers.
-const load = name => import(new URL("../test/projects/" + name, import.meta.resolve("@tsonic/host/build")));
+const load = name => import(new URL("../test/comparisons/" + name, import.meta.resolve("@tsonic/host/build")));
 const kinds = ["released", "rebuilt"];
 
 async function compiler(kind, folder) {

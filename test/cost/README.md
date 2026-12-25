@@ -79,7 +79,7 @@ Both compilers check and emit two projects: the frontend alone, and the frontend
 
 ```sh
 cd ../tsonic
-node test/projects/run.mjs compare RELEASED CURRENT compilers/frontend compilers/backend
+node test/comparisons/run.mjs compare RELEASED CURRENT compilers/frontend compilers/backend
 ```
 
 `RELEASED` is the folder of the package 0.2.0, and `CURRENT` a copy of this repository whose `dist/compiler` holds the rebuilt compiler.

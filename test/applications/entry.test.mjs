@@ -14,7 +14,7 @@ const conditional = examplesOf["short-circuit"].source;
 let api;
 
 before(async () => {
-    api = await compileClient("test/programs/source.ts", { contracts: target.contracts, roots: ["src/index.ts"] });
+    api = await compileClient("test/applications/source.ts", { contracts: target.contracts, roots: ["src/index.ts"] });
 });
 
 async function emit(text, { application = false, dependency = null } = {}) {
