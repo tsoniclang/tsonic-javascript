@@ -57,10 +57,10 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 
 | Chapter | Contents |
 | --- | --- |
-| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) | the command, programs, functions for JavaScript |
-| [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/embedding.md) | how values are passed, tasks, sequences, errors, workers |
-| [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/external.md) | using functions of the platform in Tsonic |
-| [Compiler errors](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/errors.md) | all codes |
+| [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md) | the command, programs, functions for JavaScript |
+| [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/embedding.md) | how values are passed, tasks, sequences, errors, workers |
+| [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/external.md) | using functions of the platform in Tsonic |
+| [Compiler errors](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/reference/errors.md) | all codes |
 
 [`examples/`](examples/) has 19 small programs.
 
@@ -81,7 +81,7 @@ node out/js/start.mjs
 }
 ```
 
-`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/install.md) has more about each of them, and [the design of the command](docs/design/lld/07-command.md) the fields for JavaScript.
+`npx tsonic-js check` finds all errors and writes nothing. The output is in `out/js`, or in the folder that the field `output` names, and replaces that of the last build. A library for Tsonic has no `main`. It is checked, and installed with its sources. [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md) has more about each of them, and [the design of the command](docs/design/lld/07-command.md) the fields for JavaScript.
 
 ## Use it from a program
 
