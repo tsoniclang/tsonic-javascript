@@ -1,4 +1,5 @@
 // Emission and execution of the shared library cases on Node.
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as api from "@tsonic/javascript";
 import { write } from "../../scripts/project.mjs";
@@ -10,20 +11,30 @@ const outcome = value => typeof value?.take !== "function" ? value
     : new Promise((resolve, reject) => value.take(({ ok, value: result }) => ok ? resolve(result) : reject(result)));
 
 export function links(program, options) {
-    if (api.externals(program).some(({ id }) => id === "turn#later")) {
+    const functions = api.externals(program);
+    if (functions.some(({ id }) => id === "turn#later")) {
         api.linkFunction(options, "turn#later", "function", "node:timers/promises", "named", "setImmediate");
         api.linkValue(options, "task", 1);
         api.linkValue(options, "same", 0);
     }
+    const native = functions.filter(({ id }) => id.startsWith("boundary#"));
+    for (const { id, name, method } of native) {
+        const make = id === "boundary#B.constructor";
+        const symbol = make ? "B" : id === "boundary#abs(int32)" ? "magnitude" : id === "boundary#abs(boolean)" ? "truth" : name;
+        api.linkFunction(options, id, make ? "native new" : "native", "./boundary.mjs", method && !make ? "object" : "named", symbol);
+    }
+    return native.length !== 0;
 }
 
 export async function emit(program, root, names) {
     const options = api.createOptions(false);
     for (const name of names) api.selectName(options, root, name);
-    links(program, options);
+    const native = links(program, options);
     const { project, diagnostic, internal } = api.emitJavaScript(program, options);
     if (diagnostic !== null) return { failed: diagnostic.code + " " + diagnostic.message + (internal ? ": " + internal.cause.message : "") };
     const folder = join(await caseFolder(), "out");
-    await write(folder, project, { runtime: "dist/runtime" });
+    const extra = new Map();
+    if (native) extra.set("boundary.mjs", await readFile(new URL("./boundary.mjs", import.meta.url)));
+    await write(folder, project, { runtime: "dist/runtime", extra });
     return { folder, exports: project.exports, outcome };
 }
