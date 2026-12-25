@@ -200,7 +200,7 @@ test("conversions of one union cannot nest unions or repeat a specific kind", as
 test("a package receives fixed fields of all four forms and the declared empty value", () => {
     const detail = {
         types: `export interface Options { title: string; no: null; unset: undefined; empty: void; either: null | undefined; count: 0; enabled: false; mode: "read"; }
-            export declare function blank(value: Options, extra: string | undefined, index: 1 | 2, ok: true): boolean;`,
+            export declare function blank(value: Options, extra: string | undefined, index: number, ok: true): boolean;`,
         code: `export function blank(value, extra, index, ok) {
             return value.title === "A" && value.no === null && value.count === 0 && value.enabled === false
                 && ["unset", "empty", "either"].every(key => value[key] === undefined && !(key in value))

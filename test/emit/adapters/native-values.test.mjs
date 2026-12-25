@@ -489,17 +489,19 @@ test("a native declaration converts bytes between the input key and returned key
     exercise(output, "const p = {a: 9, b: 4}; api.edit(p); assert.deepEqual(p, {a: 9, b: 12});");
 });
 
-test("a tagged input of bytes or a class passes only the selected value to the native file", () => {
+test("a native file passes a union of two object types back for the program to inspect", () => {
     const output = foreign(`
-        import { Packet, kind } from "./foreign.js";
+        import { Packet, relay } from "./foreign.js";
         export function run(): int32 {
             const bytes: uint8[] = [1, 2, 3];
-            const label = new Packet();
-            return kind(bytes) * 10 + kind(label);
+            const first = relay(move(bytes));
+            const second = relay(new Packet());
+            const length = is<Packet>(first) ? 0 : int32(first.count);
+            return length * 10 + (is<Packet>(second) ? second.label : 0);
         }
-    `, ["run"], [{ declaration: "kind(input: uint8[] | Packet): int32", rules: { inputs: [lent] } }], {
-        header: "export class Packet { label: string; constructor() { this.label = \"x\"; } }\n",
-        native: "export const kind = value => value instanceof Uint8Array ? value.length : 4;",
+    `, ["run"], [{ declaration: "relay(input: owned<uint8[] | Packet>): uint8[] | Packet", rules: { inputs: [{ keeps: false }] } }], {
+        header: "export class Packet { label: int32; constructor() { this.label = 4; } }\n",
+        native: "export const relay = value => value;",
     });
     exercise(output, "assert.equal(api.run(), 34);");
 });

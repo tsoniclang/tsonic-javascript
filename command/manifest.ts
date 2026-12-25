@@ -3,7 +3,7 @@ import { List, rowAt, rowCount } from "@platform/list";
 import { JavaScriptProject } from "../src/project/emission";
 import { JavaScriptBinding, JavaScriptExport } from "../src/project/manifest";
 
-function digit(value: uint32): string { return "0123456789abcdef".split("")[value]; }
+const digits: string[16] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"];
 
 // A text of JSON.
 export function quoted(text: string): string {
@@ -12,7 +12,7 @@ export function quoted(text: string): string {
         if (code === "\"".code) parts.add("\\\"");
         else if (code === "\\".code) parts.add("\\\\");
         else if (code >= 32) parts.add(string.fromCode(code) ?? "");
-        else parts.add(`\\u00${code >= 16 ? "1" : "0"}${digit(code % 16)}`);
+        else parts.add(`\\u00${code >= 16 ? "1" : "0"}${digits[code % 16]}`);
     }
     return `"${parts.join("")}"`;
 }
