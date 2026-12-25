@@ -15,6 +15,7 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
 | body.test.mjs, number.test.mjs, layout.test.mjs, callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls | |
 | scope.test.mjs, release.test.mjs, order.test.mjs | random bodies: what each way out releases, and in which order | |
 | update.test.mjs, keys.test.mjs, copies.test.mjs, inputs.test.mjs, constants.test.mjs, objects.test.mjs | assignment in place, keys of addresses, copies, also those that an input gets, constants, literals of objects | |
+| applications.test.mjs | supply the printing operation, build with the installed command and return the two streams and exit to the common program runner | |
 | programs.test.mjs, numeric.test.mjs, faults.test.mjs, places.test.mjs, replace.test.mjs, borrows.test.mjs, sharing.test.mjs, with `programs/` | whole programs: expressions, numbers, failures, places, `exchange` and `replace`, loans | |
 | chains.test.mjs | releases of long chains, and of random values whose types can own each other | |
 | constants.test.mjs | all shared choices of constants and their results after a call or a wait | |
@@ -37,7 +38,7 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
 | cost.test.mjs, with `cost/` | size and speed | |
 | declarations.test.mjs, dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
 | command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
-| command-js.test.mjs, with `command/` | the cases in `test/command/js`, and the command that builds itself. `faults.mjs` makes the calls that change files fail, and refuses every path outside of the temporary folder of the case. | |
+| command-js.test.mjs, with `command/` | the actual command, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
 | install.test.mjs | packages from `npm pack`, installed without network outside of the repository, and started there | |
 | describe.test.mjs | the steps for an answer and for the links, with a stand-in for the command | |
 | node-types.test.mjs | the description of every export and member of Node at once, checked by the frontend | |
