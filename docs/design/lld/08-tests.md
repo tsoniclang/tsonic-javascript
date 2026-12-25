@@ -9,7 +9,7 @@ Each test lives with its subject. The observations below describe the test entri
 | File | Owns | Excludes |
 | --- | --- | --- |
 | test/architecture/structure.test.mjs | folders, imports, sizes, and the files of the designs | |
-| test/printer/output.test.mjs, with `output/` | the printer: generated trees, names, parentheses, numbers, texts | |
+| test/printer/output.test.mjs, with `output/` | the printer: generated trees, names including names of typed arrays the emitter never uses, parentheses, numbers, texts | |
 | test/runtime/runtime.test.mjs, with `runtime/thread.mjs` | each file of the runtime, the catalog, and the texts of the failures against the frontend, which `support/failure-texts.mjs` reads | |
 | test/project/project.test.mjs, with `project/` | selection, links, manifest and messages, for programs built by hand | |
 | test/emit/body.test.mjs, test/runtime/numbers/number.test.mjs, test/layout/layout.test.mjs, test/emit/operations/callee.test.mjs, with `program/` | bodies built by hand: statements, numbers, places of loans, calls | |
@@ -25,7 +25,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/runtime/collections/elements.test.mjs, test/runtime/text/values.test.mjs, test/runtime/collections/slices.test.mjs, test/runtime/text/letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
 | test/emit/adapters/dispatch.test.mjs, test/emit/operations/specialization.test.mjs | interface values, one body for each closed type | |
 | test/emit/control/suspension.test.mjs, test/runtime/async/waiting.test.mjs, test/runtime/async/async.test.mjs, test/project/start.test.mjs | tasks and sequences, and the start of a program | |
-| test/runtime/sharing/shared.test.mjs, test/runtime/sharing/thread.test.mjs, test/runtime/sharing/mutex.test.mjs, test/runtime/sharing/worker-locks.test.mjs | `Shared`, threads, `Mutex` in one thread and in several | |
+| test/runtime/sharing/shared.test.mjs, test/runtime/sharing/thread.test.mjs, test/runtime/sharing/mutex.test.mjs, test/runtime/sharing/worker-locks.test.mjs | `Shared`, threads, both signs at each of the four integer widths and the boolean representation of a shared `Atomic`, `Mutex` in one thread and in several | |
 | test/emit/module.test.mjs, test/selection/exports.test.mjs, test/selection/loading.test.mjs | the modules of the output, what they export, loading them | |
 | test/cases/cases.test.mjs, test/cases/written.test.mjs, test/evaluate/evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output | |
 | test/emit/control/combinations.test.mjs | the complete product of holders and control paths of part 12. A worker receives paths and inputs, loads the emitted synchronous entries of the thread column, and returns the calls in order | rules of ownership and calculation of the expected traces |

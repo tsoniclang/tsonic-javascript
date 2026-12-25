@@ -158,7 +158,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | binding.ts | `Binding { wanted: string \| null }`, `Label` |
 | operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and strength |
 | precedence.ts | the binding strength of every kind of expression |
-| intrinsic.ts | `Intrinsic`: the closed list of JavaScript globals that generated code uses, such as `Math.imul`, `Atomics.load`, `Float64Array` |
+| intrinsic.ts | `Intrinsic`: the closed list of JavaScript globals that generated code uses, such as `Math.imul`, `Atomics.load`, `BigUint64Array` |
 | literal.ts | `TextLiteral`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null`, `void 0` and `this` |
 | expression.ts | the union `Expression` |
 | statement.ts | the union `Statement` |

@@ -19,14 +19,14 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | emit/frame/closed | the program, and the answers about its closed types | |
 | emit/operations/build | objects, arrays, and which file builds the other values | |
 | emit/slots/literal | which operations build an object as one literal | writing it |
-| emit/values/array | an array or a list from its elements, an array with the zero value of its type, the typed array of a number type | |
+| emit/values/array | an array or a list from its elements, an array with the zero value of its type | |
 | emit/operations/list | the operations of a list ([section 6](#6-lists-and-slices)) | how a list is released |
 | emit/values/slice | a slice of the whole and of a part ([section 6](#6-lists-and-slices)) | the place of an element: `emit/values/place` |
 | emit/values/text | the operations of a text and of a position, and `Join` ([section 7](#7-text-and-positions)) | |
 | emit/operations/map | the operations of a map and a set ([section 8](#8-maps-and-sets)) | |
 | emit/values/union | the test whether an arm is active, and `Widen` | |
 | emit/values/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
-| emit/values/lock | the operations of an `Atomic`, a `Mutex` and a guard | what is in shared memory |
+| emit/values/lock | the operations of an `Atomic`, a `Mutex` and a guard, including the typed array of a shared atomic | which values can go to another thread |
 | emit/adapters/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
 | emit/values/constant | constants as expressions, and constants of a module | |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | |
@@ -244,6 +244,8 @@ The loop over a map or a set is in [part 4](04-functions.md#9-loops-over-values)
 | simple | no other thread, or no code outside has a value of this type | a number: `share(value)` | a field: `{ value }` | an object: `createMutex(value)` |
 | across | the value can be in another thread | a count in shared memory: `shareAcross(value)` | shared memory: `createAtomic(Int32Array, value)` | shared memory: `createMutexAcross(size, store, value)` |
 | local | code outside has such a value, but it has to stay in its thread | as simple, and the handle cannot be posted: `keepLocal(share(value))` | does not occur | the same: `keepLocal(createMutex(value))` |
+
+For an atomic in shared memory, use the integer typed array with the width and sign of the payload. At 64 bits these are `BigInt64Array` and `BigUint64Array`. A boolean uses `Uint8Array` and reads back as a truth value. The frontend admits no other payload. If a checked atomic violates that invariant, stop before choosing a representation. A fallback could silently change the stored value.
 
 What has to stay in its thread:
 
