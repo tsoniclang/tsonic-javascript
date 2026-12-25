@@ -531,6 +531,8 @@ Three proofs: TypeScript takes for each described call the signature that its li
 
 Call a function from a native file and let the file call one from the program. Check that changing a place uses the original base and the right key, including a returned place, and that a loan for reading receives the value. Include a function inside another value and one that receives a function. Convert bytes in the same call to check the position of the next argument.
 
+Use both public links for absence with `Unknown | null` and lists. Check the result in both directions, including a present `Unknown` that holds `null`. In packages check the arguments of a rest callback and distinguish an error, a list and bytes in a result. In native files check the shape and contents of bytes in a sequence, a slice, a fixed array, a record and a function in a union.
+
 The stand-in in `describe.test.mjs` keeps the rules of part 11 that the reader can break: an id is used once and declared before a fact names it, no kind comes twice, a member follows its class, every operation has `requires` and `thread`. It runs with these limits and with everything switched on.
 
 The files are in [part 8](08-tests.md#1-files).
