@@ -1,23 +1,11 @@
+import { examples } from "./support/run-text.mjs";
 import test from "node:test";
 import { compile, exercise } from "./support/project.mjs";
 
+const shared = (await examples("failure/numeric-origins"))["original-error"].source;
+
 test("each fault retains its category, operation and UTF-16 site, including after unwinding", () => {
-    const source = `
-        // An astral character before every span 🛰
-        export function divide(n: int32): int32 { return 3 / n; }
-        export function remainder(n: int32): int32 { return 4 % n; }
-        export function rethrow(n: int32): int32 {
-            try { return divide(n); } catch (error) { throw move(error); }
-        }
-        export function add(n: int32): int32 { return checked(n + 1); }
-        export function shift(n: uint32): int32 { return 1 << n; }
-        export function narrow(n: float64): int32 { return int32(n); }
-        export function at(n: uint32): int32 {
-            const a = new int32[2]();
-            return a[n];
-        }
-        export async function later(n: owned<int32>): Task<int32> { return divide(n); }
-    `;
+    const source = shared;
     const names = ["divide", "remainder", "rethrow", "add", "shift", "narrow", "at", "later"];
     const output = compile({ "main.ts": source }, { names });
     exercise(output, `
