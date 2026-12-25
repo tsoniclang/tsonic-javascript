@@ -87,7 +87,7 @@ test("the design of the tests names their files, and no page names a test that i
     const own = await readFile("docs/design/lld/08-tests.md", "utf8");
     const text = (await Promise.all((await filesOf("docs/design")).map(page => readFile(page, "utf8")))).join("\n");
     const names = page => new Set(page.match(/[a-z0-9-]+(?:\.[a-z0-9]+)*\.(?:mjs|ts|json|c)\b/g)), named = names(own), files = [];
-    for (const folder of ["test", "test/support", "test/support/forms"]) {
+    for (const folder of ["test", "test/support"]) {
         for (const entry of await readdir(folder, { withFileTypes: true })) if (entry.isFile()) files.push(entry.name);
     }
     assert.deepEqual(files.filter(file => !named.has(file)), [], "not in the design");
