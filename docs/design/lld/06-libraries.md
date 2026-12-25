@@ -14,8 +14,8 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | libraries/find.mjs | from a name and a folder to the installed package: folder, version, file with the types, format of the file that Node loads; and whether Node finds a given file by a name | types |
 | libraries/program.mjs | the TypeScript program for the packages that are asked for, their exports and how each one is reached | Tsonic text |
 | libraries/homes.mjs | the module that a type belongs to, the names of types, ids | forms |
-| libraries/types.mjs | what TypeScript knows of a type and has no function for: a type with other types for its parameters, and whether a value can fit it for some of them | forms |
-| libraries/generics.mjs | what a type parameter stands for | forms |
+| libraries/types.mjs | structural queries on TypeScript types, including whether a type mentions a parameter, substitution and whether a value can fit it for any choice of parameters | forms |
+| libraries/generics.mjs | the environment that assigns meanings to the parameters of a declaration, using the structural queries in types.mjs | inspecting the structure of a type |
 | libraries/choices.mjs | the types that a class with type parameters is described for: which choices are the same one, the name of each, and the one of the bare name | forms |
 | libraries/forms.mjs | the form of one type in each direction: text, conversion, values, or what is known about a type without a form | which signature is taken |
 | libraries/origins.mjs | which inputs a result can come from, and which inputs are owned for that reason | facts |
