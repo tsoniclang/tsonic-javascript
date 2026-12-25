@@ -122,7 +122,7 @@ test("an interface value that a function returns is computed once", async () => 
 
 test("the names in a table are different, and none is release", async () => {
     const program = new Program(), { int32 } = program, type = program.record("Lock", {}), seen = program.view();
-    const members = ["release", "read", "read"].map((name, position) => {
+    const members = ["release", "read", "read", "key"].map((name, position) => {
         const code = program.code();
         code.input(type, "read");
         return finish(code, name, int32, code.copy(code.temporary(int32), [code.compute(code.temporary(int32), "Add", position, 1)]));
@@ -130,37 +130,42 @@ test("the names in a table are different, and none is release", async () => {
     const delivery = program.delivery(type, seen, members);
     const code = program.code(), it = code.input(type, "read");
     const shown = () => code.show(code.temporary(seen, "read"), delivery, it, "read");
-    const parts = [0, 1, 2].map(position => code.callMember(position, [shown()], code.temporary(int32)));
-    const row = program.array(int32, 3);
+    const parts = [0, 1, 2, 3].map(position => code.callMember(position, [shown()], code.temporary(int32)));
+    const row = program.array(int32, 4);
     finish(code, "all", row, code.items(code.temporary(row), parts));
     const { text, api } = await run(program);
-    assert.deepEqual([...api.all({})], [1, 2, 3]);
-    assert.match(text, /\{ release_1: release, read: read\w*, read_1: read\w*, release: null \}/);
+    assert.deepEqual([...api.all({})], [1, 2, 3, 4]);
+    assert.match(text, /\{ release_1: release, read: read\w*, read_1: read\w*, key: key, release: null \}/);
 });
 
-test("a value that is replaced through an interface has a base, and the key if there are several", async () => {
-    for (const several of [false, true]) {
-        const { program, pixel, int32 } = start(), seen = program.view(), row = program.array(pixel, 2);
-        const member = program.code(), it = member.input(pixel, "change"), from = member.input(pixel);
-        member.write([it, target(pixel)], from);
-        const delivery = program.delivery(pixel, seen, [member.done("replace")]);
-        const code = program.code(), rows = code.input(row, "change"), at = code.input(int32), next = code.input(pixel);
-        const show = place => code.show(code.temporary(seen, "change"), delivery, code.loan(place, pixel));
-        code.callMember(0, [show([rows, target(row), element(at, pixel)]), next]);
-        const own = code.local(pixel);
-        code.copy(own, [next]);
-        if (several) code.callMember(0, [show([own]), next]);
-        finish(code, "change", pixel, code.move(code.temporary(pixel), [own]));
-        // Two callers of a loan for reading: the value goes into an array.
-        const reader = program.code(), one = reader.input(pixel, "read");
-        reader.show(reader.temporary(seen, "read"), delivery, one, "read");
-        reader.done("read");
-        const { text, api } = await run(program), list = [{ red: 1, blue: 1 }, { red: 2, blue: 2 }], added = { red: 9, blue: 9 };
-        assert.deepEqual(api.change(list, 1, added), added);
-        assert.deepEqual(list, [{ red: 1, blue: 1 }, added]);
-        assert.match(text, /this\.key = key;/);
-        api.read(added);
+test("an interface with a loan in a field replaces the right element or local", async () => {
+    const { program, pixel, int32 } = start(), seen = program.view(), row = program.array(pixel, 2);
+    const holder = program.record("PixelRef", { at: [pixel, "change"] });
+    const member = program.code(), it = member.input(holder, "change"), from = member.input(pixel);
+    member.write([it, target(holder), field(0, pixel), target(pixel)], from);
+    const delivery = program.delivery(holder, seen, [member.done("replace")]);
+    const code = program.code(), rows = code.input(row, "change"), at = code.input(int32), next = code.input(pixel);
+    const replace = (place, value) => code.callMember(0, [code.through(seen, holder, delivery, code.loan(place, pixel)), value]);
+    const own = code.copy(code.local(pixel), [rows, target(row), element(at, pixel)]);
+    replace([rows, target(row), element(at, pixel)], code.copy(code.temporary(pixel), [next]));
+    replace([own], next);
+    finish(code, "change", pixel, code.move(code.temporary(pixel), [own]));
+    const { text, api } = await run(program), added = { red: 9, blue: 9 };
+    for (const index of [0, 1]) {
+        const list = [{ red: 1, blue: 1 }, { red: 2, blue: 2 }], expected = structuredClone(list);
+        expected[index] = added;
+        assert.deepEqual(api.change(list, index, added), added);
+        assert.deepEqual(list, expected);
     }
+    assert.match(text, /\.at_key/);
+    assert.doesNotMatch(text, /this\.key = key;/);
+});
+
+test("a new mutable interface from a class loan is invalid even without a replacing method", () => {
+    const { program, pixel } = start(), seen = program.view(), code = program.code(), one = code.input(pixel, "change");
+    code.show(code.temporary(seen, "change"), program.delivery(pixel, seen, []), one, "change");
+    code.done("invalid");
+    assert.throws(() => program.files(), /A loan of a class cannot be replaced through an interface/);
 });
 
 test("an interface that owns its value sees the value that replaces it", async () => {
@@ -170,11 +175,15 @@ test("an interface that owns its value sees the value that replaces it", async (
         member.write([it, target(pixel)], from);
         const replace = member.done("replace"), getter = program.code(), one = getter.input(pixel, "read");
         const delivery = program.delivery(pixel, seen, [replace, finish(getter, "red", int32, getter.copy(getter.temporary(int32), [one, target(pixel), field(0, int32)]))]);
+        // The same table can be used for reading a borrowed object.
+        const reader = program.code(), source = reader.input(pixel, "read");
+        const borrowed = reader.show(reader.temporary(seen, "read"), delivery, source, "read");
+        finish(reader, "read", int32, reader.callMember(1, [borrowed], reader.temporary(int32)));
         const code = program.code(), first = code.input(pixel), next = code.input(pixel);
         if (several) {
             // A second caller with another key.
             const other = program.code(), row = program.array(pixel, 1), rows = other.input(row, "change"), at = other.input(int32), given = other.input(pixel);
-            other.callMember(0, [other.show(other.temporary(seen, "change"), delivery, other.loan([rows, target(row), element(at, pixel)], pixel)), given]);
+            other.call(replace, [other.loan([rows, target(row), element(at, pixel)], pixel), given]);
             other.done("other");
         }
         const shown = code.show(code.local(seen), delivery, first, "value");
@@ -184,7 +193,14 @@ test("an interface that owns its value sees the value that replaces it", async (
         finish(code, "run", int32, code.compute(code.temporary(int32), "Add", [red()], [before]));
         const { text, api } = await run(program);
         assert.equal(api.run({ red: 1, blue: 0 }, { red: 20, blue: 0 }), 21);
-        assert.equal(/_view\(\[.*\], 0\)/.test(text), several);
+        assert.equal(api.read({ red: 17, blue: 0 }), 17);
+        assert.match(text, /_view\(\[.*\]\)/);
+        assert.doesNotMatch(text, /this\.key = key;/);
+        if (several) {
+            const list = [{ red: 1, blue: 0 }];
+            api.other(list, 0, { red: 8, blue: 0 });
+            assert.deepEqual(list, [{ red: 8, blue: 0 }]);
+        }
     }
 });
 

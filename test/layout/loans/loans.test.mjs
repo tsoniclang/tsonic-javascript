@@ -135,12 +135,12 @@ class Loans {
         this.invoke(code, called, loans);
     }
 
-    // Shows a pixel or a line as an interface value, and calls a function of it.
+    // The object behind the interface holds a loan of the pixel or line.
     show(code) {
-        const { concrete, delivery, run } = this.shown[this.pick(this.shown.length)];
+        const { concrete, holder, delivery, run } = this.shown[this.pick(this.shown.length)];
         if (this.place(code, concrete, code.roots) === null) return;
         const { slot } = this.loan(code, concrete, code.roots), value = this.number(code);
-        code.callMember(0, [code.show(code.temporary(this.seen, "change"), delivery, slot), value]);
+        code.callMember(0, [code.through(this.seen, holder, delivery, slot), value]);
         code.steps.push(slots => run([slots[slot], slots[value]]));
         this.count("member");
     }
@@ -325,7 +325,10 @@ class Loans {
         this.add("choose", [any([line, grid])], pixel);
         this.shown = [pixel, line].map(concrete => {
             const { id, run } = this.add("act", [concrete]);
-            return { concrete, run, delivery: this.program.delivery(concrete, this.seen, [id]) };
+            const holder = this.program.record(concrete === pixel ? "PixelRef" : "LineRef", { at: [concrete, "change"] });
+            const member = this.program.code(), it = member.input(holder, "change"), by = member.input(int32);
+            member.call(id, [member.loan([it, target(holder), field(0, concrete), target(concrete)], concrete), by]);
+            return { concrete, holder, run, delivery: this.program.delivery(holder, this.seen, [member.done("change")]) };
         });
         for (let count = 0; count < 3; count += 1) this.add("g" + count, [any(all), any(all)].slice(this.pick(2)));
         const types = [int32, pixel, line, row, grid], code = this.start(types, true);
@@ -364,5 +367,7 @@ test("random functions on loans do what an interpreter with addresses does", asy
     // Every form has to occur, or the test proves nothing.
     for (const name of ["number", "object", "direct", "value", "member", "kept", "field", "closure", "inner", "found", "lent", "taken", "copied"]) assert.ok(counts[name] > 50, name + " " + counts[name]);
     const whole = texts.join("");
-    for (const form of [/key_out\[0\] = /, / = keys\[0\]/, /at_key: /, /this\.key = key;/, /const \$\d+ = \[\$/, /(\$\d+)\.act\(\1\.value, \1\.key/]) assert.match(whole, form);
+    for (const form of [/key_out\[0\] = /, / = keys\[0\]/, /at_key: /, /const \$\d+ = \[\$/,
+        /act\w*\((\$\d+)\.at, \1\.at_key, /, /(\$\d+)\.change\(\1\.value, /]) assert.match(whole, form);
+    assert.doesNotMatch(whole, /this\.key = key;/);
 });

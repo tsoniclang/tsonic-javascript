@@ -25,13 +25,15 @@ test("a returned loan brings its key back, also through functions, function valu
     const again = pass.call(inner, [pass.loan([through, target(row)], row), place], pass.temporary(int32, "change"));
     const outer = finish(pass, "pass", int32, again, "change");
     const action = program.callable([[row, "change"], int32], int32, "change");
-    const member = program.code(), self = member.input(box, "change"), index = member.input(int32);
-    const shown = program.delivery(box, seen, [finish(member, "at", int32, member.loan([self, target(box), field(0, row), element(index, int32)], int32), "change")]);
+    const holder = program.record("RowRef", { row: [row, "change"] });
+    const member = program.code(), self = member.input(holder, "change"), index = member.input(int32);
+    const held = [self, target(holder), field(0, row), target(row), element(index, int32)];
+    const shown = program.delivery(holder, seen, [finish(member, "at", int32, member.loan(held, int32), "change")]);
     const ways = {
         direct: (code, it) => code.call(outer, [code.loan([it, target(box), field(0, row)], row), { constant: program.number(1) }], code.temporary(int32, "change")),
         value: (code, it) => code.callConstant(program.functionValue(action, outer), [code.loan([it, target(box), field(0, row)], row), { constant: program.number(1) }],
             code.temporary(int32, "change")),
-        member: (code, it) => code.callMember(0, [code.show(code.temporary(seen, "change"), shown, code.loan([it, target(box)], box)), { constant: program.number(1) }],
+        member: (code, it) => code.callMember(0, [code.through(seen, holder, shown, code.loan([it, target(box), field(0, row)], row)), { constant: program.number(1) }],
             code.temporary(int32, "change")),
     };
     for (const [name, call] of Object.entries(ways)) {

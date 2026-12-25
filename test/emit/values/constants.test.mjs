@@ -41,7 +41,7 @@ test("constants of every kind", async () => {
         program.functionValue(action, callee), program.externalValue(action, outside)];
     const constant = program.constant("table", all, program.aggregate(all, parts));
     const code = program.code();
-    finish(code, "get", all, code.constant(code.temporary(all, "read"), constant), "read");
+    finish(code, "get", all, code.lend(code.temporary(all, "read"), code.constantPlace(constant, all), "read"), "read");
     const arrow = program.code();
     finish(arrow, "apply", int32, arrow.callConstant(parts[6], [{ constant: one }], arrow.temporary(int32)));
     const { text, api } = await run(program, "export function double(value) { return value * 2; }"), it = api.get();
@@ -63,7 +63,7 @@ test("an array that is mostly zero is written with its changes only", async () =
     };
     for (const [name, [type, value]] of Object.entries(constants)) {
         const table = program.constant(name, type, value), code = program.code();
-        finish(code, name + "Of", type, code.constant(code.temporary(type, "read"), table), "read");
+        finish(code, name + "Of", type, code.lend(code.temporary(type, "read"), code.constantPlace(table, type), "read"), "read");
     }
     const { text, api } = await run(program);
     const expected = (length, zero, changes) => Object.assign(Array(length).fill(zero), changes);

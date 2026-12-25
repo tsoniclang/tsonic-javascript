@@ -217,7 +217,15 @@ class Code {
         client.closes(this.draft, result, body);
         return result;
     }
-    show(result, delivery, from, content = "change") { this.take([from]); client.shows(this.draft, result, delivery, mode[content]); return result; }
+    show(result, delivery, from, content) { this.take([from]); client.shows(this.draft, result, delivery, mode[content]); return result; }
+    // Borrow an interface variable whose object holds the loan in its first field.
+    through(seen, holder, delivery, loan) {
+        const made = this.begin(this.temporary(holder));
+        this.write([made, field(0, this.types[loan])], loan);
+        this.complete(made);
+        const shown = this.show(this.local(seen), delivery, made, "value");
+        return this.loan([shown], seen);
+    }
 
     done(name, result = -1, type = this.program.nothing, content = "value") {
         return client.instance(this.program.builder, this.draft, name, result + 1, result < 0 ? type : this.types[result], mode[content]);
