@@ -70,7 +70,6 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
         packages.mjs          a project with packages
         mappings.mjs          a reader of source maps, independent of the printer
         recorder.mjs          the program of F03 and its native file
-        releases.mjs          random values that contain others, and the expected order of their releases
         run-text.mjs          compiles and runs one text
         standin.mjs           takes the steps of the reader in place of the command
         trace.mjs             a program that notes events
@@ -108,7 +107,8 @@ The tests of whole programs include these observations in the same files as thei
 
 ### Random programs
 
-`test/nested-releases.test.mjs` runs random programs with fixed seeds: values up to three levels inside of others, some of which fail when they are released, in a function that clears, removes, replaces or drops them. `test/support/releases.mjs` also gives the expected order of the releases and the errors that arrive. If several releases fail, the last error arrives, and all values are released once.
+`test/nested-releases.test.mjs` takes the first 80 seeds of the [shared release comparisons](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). `test/chains.test.mjs` runs all 18 long chains in both success and failure and the first 24 seeds of the trees. The output tree tests use the same sequence of random choices as the shared release trees.
+
 
 `test/generic-forms.test.mjs` runs seeds 1 through 37 of the [four forms](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). Each accepted form runs in its own emitted module. This includes 144 calls, with four additional programs checked for the expected refusal.
 
