@@ -138,7 +138,8 @@ export function main(): void {
 async function library(at) {
     const words = join(at, "words"), reader = join(at, "reader");
     for (const folder of [words, reader]) {
-        mkdirSync(folder, { recursive: true });
+        // Give npm a project here even when the temporary directory is inside another package.
+        write(folder, { "package.json": "{}\n" });
         await run(folder, "npm", "install", ...quiet, "--save-dev", "@tsonic/javascript");
     }
     await run(words, "npx", "tsonic-js", "new", "--library", "words");
