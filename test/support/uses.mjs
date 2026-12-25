@@ -41,7 +41,7 @@ function hiddenInputs(folder, internal = []) {
         if (ts.isTypeReferenceNode(node)) {
             const symbol = resolve(checker.getSymbolAtLocation(node.typeName));
             const nominal = ts.SymbolFlags.Class | ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias;
-            if (symbol?.flags & nominal) into.add(symbol);
+            if (symbol?.declarations?.length && (symbol.flags & nominal)) into.add(symbol);
         }
         ts.forEachChild(node, child => types(child, into, reverse));
     }
