@@ -6,27 +6,27 @@ How bodies, calls, function values and control look in JavaScript. The rules are
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| layout/view | the names in an interface value: its fields, and for each interface the functions of its tables | the functions themselves |
-| emit/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
-| emit/storage | for each slot the expression of its variable, its key and its array. These expressions can be used more than once. | |
-| emit/levels | the blocks of `Outline` and the `try` blocks of `regions` as one tree | |
-| emit/plan | what is known about a body before it is written: the answers of `Outline`, `exits`, `regions` and `homes` | |
-| emit/depth | whether the blocks of a body are nested too deep, with those of its closures | |
-| emit/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
-| emit/variable | for each operation or `try` the slots that are declared before it | where a slot belongs: `emit/homes` |
-| emit/expression | short functions that add one expression to the tree, and the block that only gives one | |
-| emit/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
-| emit/result | gives the value of an operation to its slot: an open expression, a declaration, an assignment or a statement | |
-| emit/compute | the operations that compute a value: their operands, the check, the result | how a number is computed |
-| emit/number | arithmetic, comparison, conversion and their checks, and the smallest and the largest number of an integer type | places |
-| emit/part | a complete block with the values that it ends with, and two of them as one test | |
-| emit/call | calls, inputs, results, the operations of a resource | the operations of lists and texts |
-| emit/closure | the expression for each capture, and the release of a closure | the body of the closure |
-| emit/view | interface values, the names in their tables, and how a function gets the value inside | |
-| emit/table | the constructor of the interface values of one class, with its table: the functions of the class and its release | how an interface value is made and read: that is `emit/view` |
-| emit/parts | `Unpack` and `UnpackList`: the parts of a value in the variables of their slots | the scope of a pattern, defaults and releases: lowering writes them as operations |
-| emit/pattern | patterns and matches ([section 13](#13-regular-expressions)) | reading a pattern |
-| emit/control | `Choose`, `Loop`, `Protect`, `Leave` | |
+| layout/model/view | the names in an interface value: its fields, and for each interface the functions of its tables | the functions themselves |
+| emit/frame/source | the body that is translated: its rows, its number, nested temporaries, the answers of `layout` about its slots. Read only. | |
+| emit/frame/storage | for each slot the expression of its variable, its key and its array. These expressions can be used more than once. | |
+| emit/slots/levels | the blocks of `Outline` and the `try` blocks of `regions` as one tree | |
+| emit/slots/plan | what is known about a body before it is written: the answers of `Outline`, `exits`, `regions` and `homes` | |
+| emit/control/depth | whether the blocks of a body are nested too deep, with those of its closures | |
+| emit/slots/homes | for each slot the block and the operation where it is declared, and whether it is a constant | |
+| emit/slots/variable | for each operation or `try` the slots that are declared before it | where a slot belongs: `emit/slots/homes` |
+| emit/frame/expression | short functions that add one expression to the tree, and the block that only gives one | |
+| emit/frame/frame | the state of one body: the binding of each slot, open expressions, the statements written so far | |
+| emit/slots/result | gives the value of an operation to its slot: an open expression, a declaration, an assignment or a statement | |
+| emit/operations/compute | the operations that compute a value: their operands, the check, the result | how a number is computed |
+| emit/values/number | arithmetic, comparison, conversion and their checks, and the smallest and the largest number of an integer type | places |
+| emit/control/part | a complete block with the values that it ends with, and two of them as one test | |
+| emit/operations/call | calls, inputs, results, the operations of a resource | the operations of lists and texts |
+| emit/operations/closure | the expression for each capture, and the release of a closure | the body of the closure |
+| emit/values/view | interface values, the names in their tables, and how a function gets the value inside | |
+| emit/adapters/table | the constructor of the interface values of one class, with its table: the functions of the class and its release | how an interface value is made and read: that is `emit/values/view` |
+| emit/operations/parts | `Unpack` and `UnpackList`: the parts of a value in the variables of their slots | the scope of a pattern, defaults and releases: lowering writes them as operations |
+| emit/values/pattern | patterns and matches ([section 13](#13-regular-expressions)) | reading a pattern |
+| emit/control/control | `Choose`, `Loop`, `Protect`, `Leave` | |
 | emit/body | one body: operations in order, and the operations with blocks | |
 
 The files for values are in [part 2](02-values.md#1-files), those for loans and releases in [part 3](03-loans-and-releases.md#1-files).
@@ -83,7 +83,7 @@ An operation that `spares` names has no output.
 - If an operation needs the object of a nested input twice, all entries get a name before it takes them.
 - An operation that becomes a statement first gives a name to every open expression, in order. So everything runs in the order of the operations. An open expression that is a constant or a variable that nobody assigns again stays open.
 
-An operation has no output either if the frontend says that nobody uses what it computes (`spares` in `Nesting`): a test of which an instance knows the answer, and what only this test reads. `emit/homes` does not count such an operation as a use, and `emit/body` passes over it. The check of an index before it is an operation of its own and stays.
+An operation has no output either if the frontend says that nobody uses what it computes (`spares` in `Nesting`): a test of which an instance knows the answer, and what only this test reads. `emit/slots/homes` does not count such an operation as a use, and `emit/body` passes over it. The check of an index before it is an operation of its own and stays.
 
 An operation that control cannot reach has no output: `emit/body` ends a block after the first operation that does not complete, and drops the open expressions, which are names and constants. In `return two(1, stop())` with `stop(): never` the output is `stop();`. If the operation is itself an open expression, as in `return 1 / 0`, the operations that use it are written. A side of a branch that does not complete can be without a value.
 
@@ -108,7 +108,7 @@ A check needs its value twice, so the value gets a name:
 
 | Target | Output |
 | --- | --- |
-| instance, function without a body | the binding from `emit/link` |
+| instance, function without a body | the binding from `emit/frame/link` |
 | function value | the value |
 | position of an interface | `shape.draw(shape.value, …)`. The interface value is used twice, so it gets a name first. |
 
@@ -133,7 +133,7 @@ An arrow is emitted where it is built and uses the variables around it. There is
 | copy of a value that neither side changes | the original variable |
 | other copy, or a moved value | a variable of its own beside the closure. In a loop every round has its own. |
 
-`emit/body` writes the body of the closure with a frame of its own in the same module. `emit/closure` puts the expression for each capture into the storage of that frame.
+`emit/body` writes the body of the closure with a frame of its own in the same module. `emit/operations/closure` puts the expression for each capture into the storage of that frame.
 
 **A loan.** Core puts it into a temporary first, and the closure takes the temporary. A constant with the value of the place would be wrong, because the closure can assign the place. So this temporary gets no variable. The operation that makes the loan writes only the constants that the place needs, and the storage of the temporary is the place:
 
@@ -145,7 +145,7 @@ An arrow is emitted where it is built and uses the variables around it. There is
 - A loan that is passed to a function which needs an address has a base and a key in the closure as well. A key that is not known is put into a constant.
 - A temporary that is the root of the place, or an index in it, has a variable, because the closure needs it later.
 
-**An assignment in a closure.** If the closure replaces a whole variable of the function around it, the variable is a `let`. `Loans.replaced` tells this for each captured loan, also through closures inside the closure. For `emit/homes` it is one more write of the slot.
+**An assignment in a closure.** If the closure replaces a whole variable of the function around it, the variable is a `let`. `Loans.replaced` tells this for each captured loan, also through closures inside the closure. For `emit/slots/homes` it is one more write of the slot.
 
 **A value.** The expression of the copy or of the moved place is the variable itself if the variable is never assigned again and the copy is the value (cases 1 and 2 of [part 2](02-values.md#10-copies)). Then the closure uses this variable. Every other value gets a constant before the closure. It is a `let` if the closure assigns it, and an array with one element if the closure needs its address.
 
@@ -198,9 +198,9 @@ An object with a constructor is the ordinary form of JavaScript, and Node recogn
 
 **Declarations**
 
-**Where a slot is declared.** `emit/homes` decides it before the first statement is written.
+**Where a slot is declared.** `emit/slots/homes` decides it before the first statement is written.
 
-- Every operation belongs to a block. Both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The body of a scope belongs to the block around it, because a scope adds no braces: the frontend makes one for every full expression, and a value of it is often used after it. Only the operations that the `try` of a scope contains are a block, inside the one of the scope. `emit/levels` computes this.
+- Every operation belongs to a block. Both sides of a `Choose`, body and step of a loop, and each part of a `Protect` are blocks. The body of a scope belongs to the block around it, because a scope adds no braces: the frontend makes one for every full expression, and a value of it is often used after it. Only the operations that the `try` of a scope contains are a block, inside the one of the scope. `emit/slots/levels` computes this.
 - A slot is mentioned where an operation reads or writes it, and where a release needs it. A release on a normal way out is at the operation that leaves. A release in a `catch` or `finally` is outside the `try`.
 - The slot is declared in the innermost block that contains all its mentions, before the first operation there that contains one.
 - It is a `const` if it is written once and that operation is where it is declared. If it is written more often and the first write is where it is declared, it is a `let` with that value. Otherwise it is a `let` without a value. A slot that is kept in an array is a `const` that holds the array.
@@ -231,7 +231,7 @@ The frontend writes the first two with operations that exist: a comparison, a lo
 
 The block of the end is written inside the `if`. It leaves in every case, so what follows needs no `else`. The sequence stays in its variable. On the edges `failed` and `ended` it is gone, so nothing closes it there. `yield*` is the same loop with a `yield` in it.
 
-**The loop.** An entry of a loop is a cursor: an object `{ rest, done, value }` with an iterator of the platform. `first(m)` makes it, and `following(c)` moves it on and gives it back, so one object serves the whole loop. The question whether there is an entry is `!c.done`. The key is `c.value.key`, the value `c.value.value`, and the key of a set is `c.value`. `emit/source` knows which slots hold a cursor: the results of `first` and `following`, the slot of the loop, and copies of it. Every other entry comes from a `Find`.
+**The loop.** An entry of a loop is a cursor: an object `{ rest, done, value }` with an iterator of the platform. `first(m)` makes it, and `following(c)` moves it on and gives it back, so one object serves the whole loop. The question whether there is an entry is `!c.done`. The key is `c.value.key`, the value `c.value.value`, and the key of a set is `c.value`. `emit/frame/source` knows which slots hold a cursor: the results of `first` and `following`, the slot of the loop, and copies of it. Every other entry comes from a `Find`.
 
 **Steps of a sequence.** `Advance` asks for the next item and has a block for the end:
 
@@ -342,7 +342,7 @@ The engine is that of JavaScript. The rules are in [part 19](https://github.com/
 ## 14. Tests
 
 1. **Bodies by hand.** A test client builds a small `Program` from plain numbers: types, instances, bodies and facts. Each operation is emitted, printed and run in Node. `test/program/build.ts` has the types, constants and functions of such a program, `body.ts` one body and its facts, and `client.ts` the output and the answers of `layout`. `test/emit/slots/objects.test.mjs` does this for objects and arrays, `test/layout/model/views.test.mjs` for unions and interface values, `test/emit/values/constants.test.mjs` for constants and modules, `test/layout/loans/keys.test.mjs` for loans with a key and for shared memory, `test/emit/operations/closure.test.mjs` for closures, `test/emit/operations/callee.test.mjs` for calls of function values and for each kind of capture in part 6 of the specification.
-2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter. The bodies must contain calls: without an effect in between, a wrong order of open expressions cannot be noticed. If `flush` in `emit/frame` leaves the expressions open, this test has to fail.
+2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter. The bodies must contain calls: without an effect in between, a wrong order of open expressions cannot be noticed. If `flush` in `emit/frame/frame` leaves the expressions open, this test has to fail.
 3. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
 4. **The interpreter of the frontend.** `test/evaluate/evaluate.test.mjs` writes random bodies with every operation that the compiler can compute, and with scopes, owners, loops, handlers and finalizers. Each runs in `@evaluate/*` and, emitted, in Node. Events, values and faults must be equal. The test prints its seeds. `test/program/writer.mjs` writes the control and the owners, also for the test of the releases.
 5. **Interface values.** `interfaces/through-values` of the shared corpus: calls and changes through an interface, a generic class behind one, and the release of what is behind one.

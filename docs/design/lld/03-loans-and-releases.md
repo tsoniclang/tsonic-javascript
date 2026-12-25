@@ -6,21 +6,21 @@ How loans and releases look in JavaScript. The rules are in [part 3](https://git
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| layout/loan | the answers: direct or address, the key, slots that are kept in an array, and the loans of each body that only name a place | |
-| layout/loan-edges | which edges of `LoanFlow` JavaScript follows, and the key and the slot of each loan that begins at a place | where loans go: `LoanFlow` of the frontend |
-| layout/loan-forms | what follows from these edges: which nodes need an address, which keys reach them, which variable a closure assigns | |
-| layout/key | what is known about a key: nothing, one constant, different ones | |
-| layout/loan-place | what a slot of a body stands for: a loan that only names a place, a capture that is never assigned, a temporary | what an operation reads: `core/inputs` of the frontend |
-| layout/place | the storage of a place, the type after each step, the type of a function or an interface value | expressions |
-| emit/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
-| emit/place | a place as an expression, or as base and key | |
-| emit/release | releases as statements, which function releases a type | when a list applies |
+| layout/loans/addresses | the answers: direct or address, the key, slots that are kept in an array, and the loans of each body that only name a place | |
+| layout/loans/edges | which edges of `LoanFlow` JavaScript follows, and the key and the slot of each loan that begins at a place | where loans go: `LoanFlow` of the frontend |
+| layout/loans/forms | what follows from these edges: which nodes need an address, which keys reach them, which variable a closure assigns | |
+| layout/loans/key | what is known about a key: nothing, one constant, different ones | |
+| layout/loans/place | what a slot of a body stands for: a loan that only names a place, a capture that is never assigned, a temporary | what an operation reads: `core/inputs` of the frontend |
+| layout/model/place | the storage of a place, the type after each step, the type of a function or an interface value | expressions |
+| emit/operations/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
+| emit/values/place | a place as an expression, or as base and key | |
+| emit/releases/release | releases as statements, which function releases a type | when a list applies |
 | `Releases`, `Exits`, `Regions` and `Cases` of the frontend ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md)) | the lists of a body without the releases that do nothing, the exits of each operation, what the `try` of a scope contains, and the number of each exit | statements |
-| emit/flags | the variables of flags, and the assignments on their edges | |
-| emit/tails | a whole list of releases as one statement, once for each list and what follows it | what one release does, and when a list applies |
-| emit/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
-| emit/handler | the `try` of a scope with its handler, and releases in place | which list applies |
-| emit/unwind | the release function of a type, and the step of one whose values can own each other ([section 9](#9-deep-structures)) | who calls it |
+| emit/releases/flags | the variables of flags, and the assignments on their edges | |
+| emit/releases/tails | a whole list of releases as one statement, once for each list and what follows it | what one release does, and when a list applies |
+| emit/control/scope | which list applies on each way out: the exits of an operation, the number, the `try` around a region | what one release does |
+| emit/releases/handler | the `try` of a scope with its handler, and releases in place | which list applies |
+| emit/releases/unwind | the release function of a type, and the step of one whose values can own each other ([section 9](#9-deep-structures)) | who calls it |
 | runtime/release.mjs | the loop over the pending work | |
 
 ## 2. The forms of a loan
@@ -53,18 +53,18 @@ A loan with an address in a field takes two fields. The second has the name of t
 
 ## 3. Which form a loan gets
 
-**What the frontend answers.** `LoanFlow` ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md) of the specification, section 7) has a node for everything that is lent or that holds a loan, an edge from each loan to what comes from it, and for each node whether something replaces everything that the loan refers to. All functions that are used as a value of one function type share the nodes of that type, and all implementations of an interface member share its nodes. `layout` does not follow a loan from operation to operation. It reads the operations once, to see which capture is assigned (`layout/loan-place`), and it adds only what is a fact of JavaScript:
+**What the frontend answers.** `LoanFlow` ([part 0](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/00-core-and-program.md) of the specification, section 7) has a node for everything that is lent or that holds a loan, an edge from each loan to what comes from it, and for each node whether something replaces everything that the loan refers to. All functions that are used as a value of one function type share the nodes of that type, and all implementations of an interface member share its nodes. `layout` does not follow a loan from operation to operation. It reads the operations once, to see which capture is assigned (`layout/loans/place`), and it adds only what is a fact of JavaScript:
 
 | Question | Where | Why it is not in the frontend |
 | --- | --- | --- |
-| Which edges pass an address on? | `layout/loan-edges` | A loan for reading is a value, and the arm of a union with a tag has a storage of its own. Both follow from the forms of this target. |
-| What is the key? | `layout/loan-edges`, `layout/loan-forms` | A key is the name of a property. |
-| Which loan only names a place? Which variable does a closure assign? | `layout/loan-place`, `layout/loan-forms` | It says that no variable and no address is written, because the output repeats the place. |
-| Which inputs get a key from outside? | `layout/loan-forms` | A caller in JavaScript passes a base and a key. |
+| Which edges pass an address on? | `layout/loans/edges` | A loan for reading is a value, and the arm of a union with a tag has a storage of its own. Both follow from the forms of this target. |
+| What is the key? | `layout/loans/edges`, `layout/loans/forms` | A key is the name of a property. |
+| Which loan only names a place? Which variable does a closure assign? | `layout/loans/place`, `layout/loans/forms` | It says that no variable and no address is written, because the output repeats the place. |
+| Which inputs get a key from outside? | `layout/loans/forms` | A caller in JavaScript passes a base and a key. |
 
-**The edges that count.** `layout/loan-edges` stops an edge if
+**The edges that count.** `layout/loans/edges` stops an edge if
 
-- one of its nodes is a slot or a field with a loan for reading, a slice, or a value while it is released. The first two are the value: nothing puts another slice in the place of a `mut<Slice<T>>`, so it is never an address. For the last `emit/release` puts the object into an array if the hook needs an address.
+- one of its nodes is a slot or a field with a loan for reading, a slice, or a value while it is released. The first two are the value: nothing puts another slice in the place of a `mut<Slice<T>>`, so it is never an address. For the last `emit/releases/release` puts the object into an array if the hook needs an address.
 - it lends a part of a list, an array or a slice. The part is an object of its own, and nothing replaces what a loan of it refers to.
 - it lends a place that has a storage of its own after the last loan on the way to it (table "Where a place is" below). Then the new loan has another base and another key. Only the referent of a loan, absence, and an arm without a storage of its own leave the loan as it is.
 
@@ -97,9 +97,9 @@ A direct loan never goes into an address, because then its own node would need o
     i += 1;                 // i = i + 1 | 0;
     row[next()] += 2;       // const $1 = next(); row[$1] = row[$1] + 2 | 0;
 
-`layout/loan-place` finds these loans: temporaries that one `Borrow` for change writes, that no operation takes, and from which no operation makes another loan for change. The first input of `replace value` counts as not taken (`BuiltIn.replaces()`): the call is a write of the whole place, for the forms and for `emit/homes`. No other access can change such a place, or the path to it, while the loan lives (part 0 of the specification, section 3). So nothing in it needs a constant, except the temporaries that hold an index or the beginning of the path.
+`layout/loans/place` finds these loans: temporaries that one `Borrow` for change writes, that no operation takes, and from which no operation makes another loan for change. The first input of `replace value` counts as not taken (`BuiltIn.replaces()`): the call is a write of the whole place, for the forms and for `emit/slots/homes`. No other access can change such a place, or the path to it, while the loan lives (part 0 of the specification, section 3). So nothing in it needs a constant, except the temporaries that hold an index or the beginning of the path.
 
-For the forms such a loan passes on what it needs without needing it: if the whole referent is written through it, the loan that its place goes through needs an address. A variable whose loan it is needs none and is not kept in an array. For `emit/homes`, a write of the whole place of such a loan is a write of the variable, and each use of the loan mentions the variables in its place.
+For the forms such a loan passes on what it needs without needing it: if the whole referent is written through it, the loan that its place goes through needs an address. A variable whose loan it is needs none and is not kept in an array. For `emit/slots/homes`, a write of the whole place of such a loan is a write of the variable, and each use of the loan mentions the variables in its place.
 
 ### A caller outside of the program
 
@@ -116,7 +116,7 @@ This is the rule for JavaScript that calls an exported function itself. The mani
 
 A loan is a `Location` only if something in the program replaces the whole value through it. So a change of the body of a function can change the form, and a caller reads the manifest of the output that it loads. A loan for reading is always `Direct`. A result for change that nothing in the program writes to as a whole is `Direct` too, and for a number that is the number alone.
 
-`LoanFlow` does not know these callers. It lists the exported functions apart, and `layout/loan-forms` begins a key that varies at each of their inputs and results. External functions have the same rule in the other direction: the program gives them a base and a key.
+`LoanFlow` does not know these callers. It lists the exported functions apart, and `layout/loans/forms` begins a key that varies at each of their inputs and results. External functions have the same rule in the other direction: the program gives them a base and a key.
 
 ## 4. Loans that can be missing
 
@@ -154,7 +154,7 @@ A release that is plain is skipped: the garbage collector does it. What remains 
 
 **Lists.** A list of the core is its first release and the list after it, and lists share their ends. `Releases` of the frontend gives a number to each list without the releases that do nothing. Equal lists have one number, and the rest of a list has a smaller number. So a question about all lists is answered in one pass over the numbers, and a question about one list in one step: whether it is empty, whether one of its releases can throw, whether another list is its end.
 
-**Lists that several exits have.** What a release writes depends on the step and on the variables of the body, and not on the exit. So `emit/tails` writes each list once, as a `Tail` of the tree: the first release and the `Tail` of the rest. An exit out of several scopes has the list of the inner scope and then the one of the next scope. The key is therefore the number of the list and the row that comes after it. For N owners and N exits the tree gets N rows for the releases, and not one row for each release of each exit. The release before a write is not in it, because it treats the flags in another way, and neither are the groups of a handler that tests a number.
+**Lists that several exits have.** What a release writes depends on the step and on the variables of the body, and not on the exit. So `emit/releases/tails` writes each list once, as a `Tail` of the tree: the first release and the `Tail` of the rest. An exit out of several scopes has the list of the inner scope and then the one of the next scope. The key is therefore the number of the list and the row that comes after it. For N owners and N exits the tree gets N rows for the releases, and not one row for each release of each exit. The release before a write is not in it, because it treats the flags in another way, and neither are the groups of a handler that tests a number.
 
 **The root scope** has no operation in the core. Its body is the root block, and `Outline` gives this block the mark of the root scope. From there it is treated like any other scope: its owned inputs, locals and temporaries are released on the edges out of it, and it can have a `try`. The last `return;` of a function without a result is not written, because the function ends there anyway.
 
@@ -268,7 +268,7 @@ The error of a close is passed on, and a written handler catches it like any oth
 
 A chain of any length is released: the release of a type whose values can own each other uses no native stack that grows with the depth. `Releasing.group(type)` of the frontend names these types ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md) of the specification, section 8). Every other type keeps the function of [section 7](#7-releases).
 
-**The step of a type.** A type of a group gets two functions, both written by `emit/unwind`. The step releases one value and leaves what comes back to the group in a list of pending work. The release of the type starts the loop:
+**The step of a type.** A type of a group gets two functions, both written by `emit/releases/unwind`. The step releases one value and leaves what comes back to the group in a list of pending work. The release of the type starts the loop:
 
     function release_Node(value) { unwind(step_Node, value); }
     function step_Node(value, work) {

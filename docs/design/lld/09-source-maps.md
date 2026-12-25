@@ -7,7 +7,7 @@ How an error and a debugger show the lines of the `.ts` files. The output has a 
 | File | Owns | Excludes |
 | --- | --- | --- |
 | tree/mark | `Mark { line, column }`: a place in the source file of the module | which operation it belongs to |
-| emit/link, emit/body | the mark of the function, the constant or the operation that is being translated | where a mark is printed |
+| emit/frame/link, emit/body | the mark of the function, the constant or the operation that is being translated | where a mark is printed |
 | printer/mapping | the field `mappings`: segments from the text of the output to marks, in the form of the standard | positions in the output: `printer/writer` |
 | project/files | `JavaScriptFile { path, text, source, mappings }`. `source` is the module of the program, or null for `start.mjs`. | |
 | project/start | the text of `start.mjs`, which switches the maps on | |
@@ -27,7 +27,7 @@ The printer writes a segment in three places, because an engine reports no other
 
 If what is called has no name, as in `values[0](x)`, the segment is at the parenthesis, because an engine reports that place.
 
-A `Tail` has no mark: several exits share it, and the release belongs to none of them. The functions of `emit/helper`, such as those that copy or release a type, have none either. A segment without a source ends the range of the one before it. Node does not see such a segment if it is the last thing of a map, so the mappings then end with a `;`.
+A `Tail` has no mark: several exits share it, and the release belongs to none of them. The functions of `emit/adapters/helper`, such as those that copy or release a type, have none either. A segment without a source ends the range of the one before it. Node does not see such a segment if it is the last thing of a map, so the mappings then end with a `;`.
 
 A segment that has the mark of the one before it is left out only within one line of the output. The standard gives a place without a segment before it in its line no source, and Node adds the distance of the lines. So each line that has something to report begins with a segment of its own.
 

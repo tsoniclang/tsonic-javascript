@@ -91,15 +91,15 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 
 | Difference | What we do | Owner |
 | --- | --- | --- |
-| **No integers of a fixed width.** `a + b` of two `int32` can leave the range. | the wrapping of the type, or a test if the operation can fail | `emit/number` |
-| **No reference to a variable.** | a variable whose place is lent for a new value is an array with one element | `layout/loan`, `emit/storage` |
-| **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/closing` |
-| **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/memory`, `emit/memory` |
+| **No integers of a fixed width.** `a + b` of two `int32` can leave the range. | the wrapping of the type, or a test if the operation can fail | `emit/values/number` |
+| **No reference to a variable.** | a variable whose place is lent for a new value is an array with one element | `layout/loans/addresses`, `emit/frame/storage` |
+| **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/control/closing` |
+| **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/model/memory`, `emit/adapters/memory` |
 | **A text can contain half of a surrogate pair.** | it is refused where it comes in | `runtime/library` |
-| **The letters depend on the version of Node.** | emit the native case methods and require Unicode 17.0 in the platform tests | `emit/text`, `test/runtime/text/letters.test.mjs` |
+| **The letters depend on the version of Node.** | emit the native case methods and require Unicode 17.0 in the platform tests | `emit/values/text`, `test/runtime/text/letters.test.mjs` |
 | **`import()` calls a function with the name `then`.** | an export with this name is refused | `selection/exports` |
 | **A `RegExp` keeps a place inside.** | it is set before each search | `runtime/pattern` |
-| **The native stack ends.** The specification promises that a chain of values of any length is released. | the release of a type that can own another value of its type is a loop with a list of pending work | `emit/unwind`, `runtime/release` |
+| **The native stack ends.** The specification promises that a chain of values of any length is released. | the release of a type that can own another value of its type is a loop with a list of pending work | `emit/releases/unwind`, `runtime/release` |
 | **An error names places of the output.** | each module has a source map, and the start file switches them on | `printer/mapping`, `project/start` |
 
 ## 5. Limits and refusals
@@ -112,7 +112,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 | JS_NAME | two functions would have one name, or the name is `then` | `selection/exports` |
 | JS_ENTRY | code outside could not tell the members of a union apart | `selection/entries` |
 | JS_PROVIDER | a function without a body has no link, two links, or one that does not fit; its library has changed; a native file does not export it; a class of the category `owner` would hold a value with a release, or is `Copyable` | `selection/library`, `selection/owners`, `command/links` |
-| JS_LIMIT | something is nested too deep | `emit/depth`, `emit/link`, `emit/constant` |
+| JS_LIMIT | something is nested too deep | `emit/control/depth`, `emit/frame/link`, `emit/values/constant` |
 | JS_INTERNAL | a mistake in this repository. The message has the function or the constant that was written, and the type if it was a function for a type. | `emit/module` |
 
 The messages are in [part 1](lld/01-output.md#8-selection). `emit` handles every operation, and the compiler checks that no case is missing. Every `Call` in a program has a closed target. A call through an interface that no class has gets the name `member_N` in the table, and it never runs because no value of the interface can exist.
@@ -123,9 +123,9 @@ Three limits are reported as `JS_LIMIT`, with a place in the source. Nothing of 
 
 | Message | Case | Measured |
 | --- | --- | --- |
-| Statements are nested too deep | more than 384 blocks of core inside each other. The body of a closure is inside the block that builds it. | in `emit/depth`, before the function is written, because `emit/body` and the printer both recurse over blocks. It goes over the operations with a list, so the depth does not matter there. The place is the operation that contains the first block that is too deep. |
-| Types are nested too deep | more than 256 functions for types that call each other | in `emit/link`. A function that a body asks for has the depth 1, and one that another type function asks for first has one more than that. A type that was asked for before keeps its depth, so a recursive type is not affected. The place is the function whose body asked first. |
-| Constant is nested too deep | more than 256 values with parts inside each other in one constant | in `emit/constant` while it is built. The place is the function or the constant that uses it. |
+| Statements are nested too deep | more than 384 blocks of core inside each other. The body of a closure is inside the block that builds it. | in `emit/control/depth`, before the function is written, because `emit/body` and the printer both recurse over blocks. It goes over the operations with a list, so the depth does not matter there. The place is the operation that contains the first block that is too deep. |
+| Types are nested too deep | more than 256 functions for types that call each other | in `emit/frame/link`. A function that a body asks for has the depth 1, and one that another type function asks for first has one more than that. A type that was asked for before keeps its depth, so a recursive type is not affected. The place is the function whose body asked first. |
+| Constant is nested too deep | more than 256 values with parts inside each other in one constant | in `emit/values/constant` while it is built. The place is the function or the constant that uses it. |
 
 The parser accepts 128 levels, but a chain of `else if` is one block deeper for each test, and a constant that the compiler evaluated can have any depth. A test writes and runs functions with the largest depth. Closures need the most stack: 512 of them inside each other took about 70 % of the default stack of Node (J12), so the limit is lower.
 

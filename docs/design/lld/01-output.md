@@ -127,23 +127,23 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 
 | Question | Answer in Program | Read by |
 | --- | --- | --- |
-| functions, closures, their inputs, results, slots | `instances`, `closures`, signatures | `emit/body`, `emit/source` |
+| functions, closures, their inputs, results, slots | `instances`, `closures`, signatures | `emit/body`, `emit/frame/source` |
 | operations and blocks, in their order | core, `written`, `Outline` | `emit` |
-| one number for each body and slot | `BodyList`, `SlotSpace` | `layout`, `emit/source` |
-| fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, `fields`, types | `layout/shape`, `layout/union`, `emit/helper` |
-| whether a value can be copied | `copies` | `emit/helper` |
-| what a release does | `cleanup`, `cleanups` | `emit/release` |
-| which types have something to release, and which can own each other | `Releasing` | `layout/layout`, `emit/release`, `@program/targets/releases` |
-| when what is released | the exits, `continuations`, the flags | `@program/targets/releases`, `@program/targets/exits`, `emit/flags` |
-| what can fail | `fails` | `emit/number`, `emit/compute` |
-| which temporaries can be written at their use, and which operations are left out | `Nesting` with `spares` | `emit/source` |
-| from where a loan can come and what is done through it | `LoanFlow` | `layout/loan-edges`, `layout/loan-forms` |
-| functions behind an interface | `deliveries` | `layout/view`, `emit/table` |
+| one number for each body and slot | `BodyList`, `SlotSpace` | `layout`, `emit/frame/source` |
+| fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, `fields`, types | `layout/model/shape`, `layout/model/union`, `emit/adapters/helper` |
+| whether a value can be copied | `copies` | `emit/adapters/helper` |
+| what a release does | `cleanup`, `cleanups` | `emit/releases/release` |
+| which types have something to release, and which can own each other | `Releasing` | `layout/layout`, `emit/releases/release`, `@program/targets/releases` |
+| when what is released | the exits, `continuations`, the flags | `@program/targets/releases`, `@program/targets/exits`, `emit/releases/flags` |
+| what can fail | `fails` | `emit/values/number`, `emit/operations/compute` |
+| which temporaries can be written at their use, and which operations are left out | `Nesting` with `spares` | `emit/frame/source` |
+| from where a loan can come and what is done through it | `LoanFlow` | `layout/loans/edges`, `layout/loans/forms` |
+| functions behind an interface | `deliveries` | `layout/model/view`, `emit/adapters/table` |
 | external operations | `externals` with ids | `selection/library` |
-| module constants and their values | `moduleConstants`, `constants` | `emit/constant`, `selection/links` |
+| module constants and their values | `moduleConstants`, `constants` | `emit/values/constant`, `selection/links` |
 | what an export needs | `Reach` | `project/emission` |
 | what the caller can select | `main`, `entries` | `selection/exports` |
-| places in the source | `siteOf`, `site` | wherever a program is refused, `emit/source` |
+| places in the source | `siteOf`, `site` | wherever a program is refused, `emit/frame/source` |
 
 ## 4. Tree
 
@@ -283,7 +283,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | iterable.mjs | `sequenceFrom(iterable, receive, release)`, `sequenceTo(sequence, give)`, `itemsOf(sequence, change)` | promise, sequence |
 | sequence.mjs | `startSequence(frame, release)`, `Item` | |
 
-`…` stands for `operation, site, start, end`, as in `fault.mjs`. `emit/unknown` uses the readers for an `Unknown` ([part 5](05-tasks-and-threads.md#8-async-sequences)).
+`…` stands for `operation, site, start, end`, as in `fault.mjs`. `emit/values/unknown` uses the readers for an `Unknown` ([part 5](05-tasks-and-threads.md#8-async-sequences)).
 
 `leave` answers whether this was the last owner. The caller then takes the value out of the handle and releases it, because only generated code knows how.
 
@@ -406,8 +406,8 @@ A module that uses such a function imports it itself. The module that declares i
 | project/start.ts | the text of `start.mjs`. It begins with `#!/usr/bin/env node`, so a package can name it as its command: npm makes the file of `bin` executable, and the first line says what runs it. It switches the source maps on, loads the module with `main` and calls it ([part 9](09-source-maps.md#4-who-switches-them-on)). If the signature of `main` says `Task<void>`, the module waits for `promiseOf(main, null)`, so its end and its error are those of the program. If nothing can end the wait, Node ends the program with code 13. | |
 | project/manifest.ts | the data of `manifest.json` | writing it |
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
-| emit/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
-| emit/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
+| emit/frame/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
+| emit/adapters/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
 | emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
 
     options -> exports -> reach -> layout -> library links -> owners -> modules -> links -> entries -> emit, printer -> files, manifest
@@ -420,9 +420,9 @@ The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `
 
 **One output module**
 
-A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `selection/links`. A function of a native file is imported from there. For a function of a library the binding is the function that `emit/library` writes ([part 6](06-libraries.md#7-links-and-calls)). A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name. The frames of a function and of the closures inside it share this knowledge, because a closure uses the bindings of the function.
+A module of the program becomes one output module if it exports a selected function or contains an instance or a constant that is used. `emit/frame/link` returns a binding for whatever a body refers to. If it is in another module, it adds an import once. The name under which it is exported comes from `selection/links`. A function of a native file is imported from there. For a function of a library the binding is the function that `emit/adapters/library` writes ([part 6](06-libraries.md#7-links-and-calls)). A `Link` is made for one file of `Links`: `new Link(program, links, file)`. Everything that it gives a binding is never assigned again, so a reference to it needs no other name. The frames of a function and of the closures inside it share this knowledge, because a closure uses the bindings of the function.
 
-For each type function, table and shared constant it returns a binding at the first request and remembers that it has to be written. `emit/helper` writes them after the bodies, until nothing is left.
+For each type function, table and shared constant it returns a binding at the first request and remembers that it has to be written. `emit/adapters/helper` writes them after the bodies, until nothing is left.
 
 `emitModule` in `emit/module` writes one output module. `project/emission` calls it for each file, and tests call it directly.
 
@@ -432,7 +432,7 @@ For each type function, table and shared constant it returns a binding at the fi
 4. What `link` was asked for.
 5. The runtime files that the module imports are added to `RuntimeFiles`.
 
-The type functions of `emit/helper` are not exported. Each module has its own, only for the types it needs.
+The type functions of `emit/adapters/helper` are not exported. Each module has its own, only for the types it needs.
 
 ### The interface of the package
 

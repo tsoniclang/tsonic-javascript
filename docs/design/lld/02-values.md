@@ -11,24 +11,24 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | File | Owns | Excludes |
 | --- | --- | --- |
 | layout/layout | `Layout`, which holds the answers of the files above | |
-| layout/shape | the JavaScript form of a closed type, and whether two forms can be told apart by `typeof` | |
-| layout/union | which unions carry a tag, the tag of each arm | tests as code |
+| layout/model/shape | the JavaScript form of a closed type, and whether two forms can be told apart by `typeof` | |
+| layout/model/union | which unions carry a tag, the tag of each arm | tests as code |
 | layout/fixed | types whose objects never change after they are complete | |
-| layout/memory | how many bytes a value takes in shared memory, and which types fit there | code |
+| layout/model/memory | how many bytes a value takes in shared memory, and which types fit there | code |
 | layout/counts | the way of each `Shared`, `Weak`, `Atomic`, `Mutex` and guard: simple, local or across | what may go to another thread, and which types code outside can have, which the frontend decides |
-| emit/closed | the program, and the answers about its closed types | |
-| emit/build | objects, arrays, and which file builds the other values | |
-| emit/literal | which operations build an object as one literal | writing it |
-| emit/array | an array or a list from its elements, an array with the zero value of its type, the typed array of a number type | |
-| emit/list | the operations of a list ([section 6](#6-lists-and-slices)) | how a list is released |
-| emit/slice | a slice of the whole and of a part ([section 6](#6-lists-and-slices)) | the place of an element: `emit/place` |
-| emit/text | the operations of a text and of a position, and `Join` ([section 7](#7-text-and-positions)) | |
-| emit/map | the operations of a map and a set ([section 8](#8-maps-and-sets)) | |
-| emit/union | the test whether an arm is active, and `Widen` | |
-| emit/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
-| emit/lock | the operations of an `Atomic`, a `Mutex` and a guard | what is in shared memory |
-| emit/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
-| emit/constant | constants as expressions, and constants of a module | |
+| emit/frame/closed | the program, and the answers about its closed types | |
+| emit/operations/build | objects, arrays, and which file builds the other values | |
+| emit/slots/literal | which operations build an object as one literal | writing it |
+| emit/values/array | an array or a list from its elements, an array with the zero value of its type, the typed array of a number type | |
+| emit/operations/list | the operations of a list ([section 6](#6-lists-and-slices)) | how a list is released |
+| emit/values/slice | a slice of the whole and of a part ([section 6](#6-lists-and-slices)) | the place of an element: `emit/values/place` |
+| emit/values/text | the operations of a text and of a position, and `Join` ([section 7](#7-text-and-positions)) | |
+| emit/operations/map | the operations of a map and a set ([section 8](#8-maps-and-sets)) | |
+| emit/values/union | the test whether an arm is active, and `Widen` | |
+| emit/values/shared | the calls that make, copy, upgrade and give away an owner | how they are counted |
+| emit/values/lock | the operations of an `Atomic`, a `Mutex` and a guard | what is in shared memory |
+| emit/adapters/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
+| emit/values/constant | constants as expressions, and constants of a module | |
 | runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | |
@@ -46,7 +46,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | boolean, text | the same | the same |
 | absence | `null` | `null` or `undefined` |
 | class | an object literal with the written field names, always all fields and in the same order | a class with a constructor |
-| record type | the same, with the fields in the order of the type. Both are an `ObjectShape` in layout/shape. | an object literal |
+| record type | the same, with the fields in the order of the type. Both are an `ObjectShape` in layout/model/shape. | an object literal |
 | handle of a library | the object of the library itself ([part 6](06-libraries.md#7-links-and-calls)) | the same |
 | array of `uint8` | `Uint8Array` | the same |
 | other array | array | array, or a typed array for many numbers |
@@ -77,7 +77,7 @@ An object is an object literal with all fields, always in the same order, so the
 - nothing else mentions the object before the end: no operation reads it, and no release that does something needs one of its fields;
 - the end is not a `Leave` in a `Protect` with a finalizer, which could still write a field.
 
-If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. The end takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/homes`, the end is the operation that writes the slot.
+If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/slots/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. The end takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/slots/homes`, the end is the operation that writes the slot.
 
 Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
 
@@ -274,7 +274,7 @@ Three cases, by the closed type:
 
 A copy that a call gets for a reading input is not made if it is spare (`Facts.spare`): nothing changes the place before the call is over, so the call gets the object itself in case 3 as well.
 
-`emit/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A list has no copy. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
+`emit/adapters/helper` decides the case. The function for a type is `copy` of its fields in a new object literal, or a test of the arms that need one. The elements of an array that need a function are copied with `.map(copy)`. A list has no copy. A field that holds a loan for reading keeps it. A `Weak` is the same object, because nobody counts it.
 
 A union can have an arm without a copy, for example a class with a list, and the program can still copy it where a test has excluded this arm. The core operation has the type of the whole union. So the function for the union has a test for such an arm that calls `uncopied`, which throws: it never gives the object itself back. Whether a type has a copy is `copies` of `Program`, by the rule of the check. `layout/fixed` only says how the copy is made: an object that never changes can stay the same. A loan for reading in a field stays the same loan in the copy. The other functions for types have no such arms: every type can be released, and `memory` has only types that a worker can use.
 

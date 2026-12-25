@@ -8,8 +8,8 @@ The frame is a generator and not an `async` function, because a task has to be c
 
 | File | Owns | Excludes |
 | --- | --- | --- |
-| emit/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/scope` |
-| emit/closing | which handlers an error passes while the body is closed, and the variable for it | |
+| emit/control/suspend | the function around a body that can wait, `Start`, `Await`, `Yield` | what is released when it is closed: that is `emit/control/scope` |
+| emit/control/closing | which handlers an error passes while the body is closed, and the variable for it | |
 | runtime/task.mjs | a task: its steps, its result, its close | |
 | runtime/sequence.mjs | an async sequence, and `Item` | |
 | runtime/promise.mjs | a `Promise` as something a task waits for, and a task as a `Promise` | |

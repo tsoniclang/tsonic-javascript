@@ -212,6 +212,8 @@ Each test belongs in its subject folder, never directly in `test/`. The structur
 
 `test/cost/cost.test.mjs` runs the loops of [test/cost](../../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 
+`test/cost/compiler.mjs` asks the frontend comparison catalog for the backend project in the form of the compiler being timed. This includes the frontend and the same target sources for both. The bindings of 0.2.0 use its contract declarations. A sample checks, emits and writes the project, one process per sample. The compilers alternate first place by round.
+
 ## 7. Limits of a run
 
 - `npm test` runs two test files at a time.

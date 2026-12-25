@@ -28,9 +28,9 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 | command/reader.mjs, steps.mjs, support.mjs | [part 7](07-command.md#1-files) | |
 | selection/library, selection/conversion | the links and conversions as the backend stores them ([part 1](01-output.md#8-selection)) | reading types |
 | selection/native | the conversions of a native file, from the types of the program ([section 8](#values-of-a-native-file)) | what a conversion does |
-| emit/library | the function of a module for a function of a library: conversions, the call, the error ([section 7](#7-links-and-calls)) | which link a function has |
-| emit/convert | a value on its way into a library or out of it ([section 7](#7-links-and-calls)) | the call: `emit/library` |
-| emit/unknown | the operations of an `Unknown` ([section 7](#7-links-and-calls)) | |
+| emit/adapters/library | the function of a module for a function of a library: conversions, the call, the error ([section 7](#7-links-and-calls)) | which link a function has |
+| emit/adapters/convert | a value on its way into a library or out of it ([section 7](#7-links-and-calls)) | the call: `emit/adapters/library` |
+| emit/values/unknown | the operations of an `Unknown` ([section 7](#7-links-and-calls)) | |
 | runtime/library.mjs | a text and an error of a library, and the methods of `Unknown` | |
 
 `libraries` imports nothing from `src`, and `src` nothing from it. `command/reader.mjs` is the only file of the command that uses the reader. It loads it when a program has a name for npm, because loading TypeScript takes about 0.2 seconds.
@@ -286,7 +286,7 @@ The conversion of a type argument follows from the type that the program has the
 
 ### Values
 
-- A handle is the object itself. A copy of it is the same object, two handles are compared with `===`, and it never goes to another thread. In `layout/shape` it has a form of its own and not that of a class, because the program sees no field in it.
+- A handle is the object itself. A copy of it is the same object, two handles are compared with `===`, and it never goes to another thread. In `layout/model/shape` it has a form of its own and not that of a class, because the program sees no field in it.
 - Options and other plain data are a class of the category `value`. In the program such a value is an object with all fields of the class, like any other class. For the library it is a new object with the fields that are not `null` and with the fixed ones. A result of this kind is a handle, and its fields are read when the program asks.
 - An array that a library returns is copied into a list, because the library may keep it. The other direction is copied too ([section 5](#5-forms)). For bytes, the visible part is copied into a new plain `Uint8Array`. The `slice` of a `Buffer` would share the memory, and that of `Uint8Array` would give a `Buffer` again, so the list would have two kinds of storage.
 - A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library. An error that comes later is ignored then. A task that a library gets becomes a `Promise`.
@@ -415,7 +415,7 @@ A native file is ordinary JavaScript. It knows nothing of the runtime of the out
 
 **What is converted.** Four rows differ from what the program has: bytes, a task, an async sequence, and a function in whose inputs or result one of them is. They are converted where they stand by themselves, behind `| null`, as a member of another union, as an element of a list, a field of a record type, the result of a task or an item of a sequence. A place is never converted, because it is the storage itself. A slice for change is no place, also not in a function type: its elements can be written, but nothing puts another slice there ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)). The type decides everything, so the rules of a native file say nothing about it. A function without such a type is called directly, as before, and costs nothing.
 
-`selection/native` finds the types that change and makes the conversion of each one, in the form of [section 7](#7-links-and-calls). `emit/library` writes the function of the module with them, as for a described library. A record type with something to convert has one function of the module for each direction, like plain data, so it can contain itself. There are two differences from a described library:
+`selection/native` finds the types that change and makes the conversion of each one, in the form of [section 7](#7-links-and-calls). `emit/adapters/library` writes the function of the module with them, as for a described library. A record type with something to convert has one function of the module for each direction, like plain data, so it can contain itself. There are two differences from a described library:
 
 - **Errors.** What the function throws is not changed. The reason of a `Promise` becomes an error with a text, because it can be anything.
 - **Bytes are not copied.** The declared type says who owns them, which a `.d.ts` file does not:
@@ -510,7 +510,7 @@ The reader describes no loop. A list that a library returns is copied, so the lo
 - `Unknown` is the value itself. `undefined` becomes `null` where it comes in, because the language has one state for both and `void 0` marks empty storage here.
 - A union with `Unknown` always has tags, also after type arguments are put in. Absence of the union stays `null`, and an `Unknown` that holds nothing is `{ tag, value: null }`. An object of a library that itself has the fields `tag` and `value` is inside such an object and is never read as one.
 
-What comes back to a library is in [section 7](#7-links-and-calls). The operations of an `Unknown` are a test and a reading for each type (emit/unknown).
+What comes back to a library is in [section 7](#7-links-and-calls). The operations of an `Unknown` are a test and a reading for each type (emit/values/unknown).
 
 ## 11. Functions of the interface
 
