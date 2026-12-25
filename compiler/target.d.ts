@@ -14,10 +14,12 @@ export interface ExternalSite {
     readonly start: number;
     readonly name: string;
     readonly method: boolean;
+    readonly plain: boolean;
     readonly locations: boolean;
     readonly arity: number;
 }
-export interface JavaScriptFile { readonly path: string; readonly text: string }
+// `source` is the path of the source file as messages show it, and `mappings` the field of a source map with this one source.
+export interface JavaScriptFile { readonly path: string; readonly text: string; readonly source: string | null; readonly mappings: string }
 export interface JavaScriptExport {
     readonly module: string;
     readonly name: string;
@@ -37,16 +39,16 @@ export interface JavaScriptProject {
     readonly exports: readonly JavaScriptExport[];
     readonly bindings: readonly JavaScriptBinding[];
 }
-export interface JavaScriptDiagnostic {
+export interface Refusal {
     readonly code: TargetCode;
     readonly message: string;
     readonly site: { readonly instance: string; readonly source: string; readonly start: number } | null;
 }
 // A mistake in this repository. The diagnostic says what was written.
-export interface InternalError { readonly diagnostic: JavaScriptDiagnostic; readonly cause: Error }
+export interface InternalError { readonly diagnostic: Refusal; readonly cause: Error }
 export type JavaScriptEmission =
     | { readonly project: JavaScriptProject; readonly diagnostic: null; readonly internal: null }
-    | { readonly project: null; readonly diagnostic: JavaScriptDiagnostic; readonly internal: InternalError | null };
+    | { readonly project: null; readonly diagnostic: Refusal; readonly internal: InternalError | null };
 
 export function createOptions(worker: boolean): JavaScriptOptions;
 export function selectName(options: JavaScriptOptions, root: number, name: string): void;

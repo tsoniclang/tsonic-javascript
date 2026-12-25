@@ -9,8 +9,8 @@ import { built, project } from "./support/packages.mjs";
 
 test("a program uses functions of Node", () => {
     const output = built({}, `
-        import { existsSync, readFileSync, writeFileSync } from "node:fs";
-        import * as paths from "node:path";
+        import { existsSync, readFileSync, writeFileSync } from "fs";
+        import * as paths from "path";
         export function copy(folder: string, from: string, to: string): string {
             const path = paths.join(folder, from);
             const target = paths.join(folder, to);
@@ -57,9 +57,9 @@ const words = {
 
 test("options, objects, lists and bytes of Node", () => {
     const output = built({}, `
-        import { existsSync, lstatSync, MakeDirectoryOptions, mkdirSync, readdirSync, readFileSync, rmSync, RmOptions, Stats, statSync, writeFileSync } from "node:fs";
-        import { createHash, randomBytes } from "node:crypto";
-        import { argv } from "node:process";
+        import { existsSync, lstatSync, MakeDirectoryOptions, mkdirSync, readdirSync, readFileSync, rmSync, RmOptions, Stats, statSync, writeFileSync } from "fs";
+        import { createHash, randomBytes } from "crypto";
+        import { argv } from "process";
         export function make(path: string): boolean {
             let options = new MakeDirectoryOptions();
             options.recursive = true;

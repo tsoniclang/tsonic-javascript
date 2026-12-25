@@ -154,6 +154,13 @@ export class YieldValue implements ImplicitlyCopyable {
     constructor(value: Id<Expression> | null) { this.value = value; }
 }
 
+// The elements of an array as inputs of a call.
+export class Spread implements ImplicitlyCopyable {
+    readonly value: Id<Expression>;
+
+    constructor(value: Id<Expression>) { this.value = value; }
+}
+
 export type Expression = Reference | Intrinsic | Keyword | TextLiteral | TruthLiteral | IntegerLiteral | WideLiteral
     | FloatLiteral | PatternLiteral | Member | Element | Invoke | Create | Unary | Binary | Choice | Assign | Sequence | ArrayBuild
-    | ObjectBuild | Arrow | Anonymous | YieldValue;
+    | ObjectBuild | Arrow | Anonymous | YieldValue | Spread;

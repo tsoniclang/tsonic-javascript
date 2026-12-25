@@ -1,4 +1,5 @@
-// The command `tsonic-js` as one package that the command can build: the frontend, the command and this backend.
+// The command `tsonic-js` and the programming interface as one package that the command can build: the frontend, the command
+// and this backend.
 //   node scripts/command-package.mjs NEW_DIRECTORY
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
@@ -19,9 +20,21 @@ const placed = (path, text) => text.replace(/ from "@([a-z0-9/-]+)";$/gm, (whole
     return ` from "${target.startsWith(".") ? target : "./" + target}";`;
 });
 
+// The functions of the interface, as the declarations of a repository name them.
+const declared = async file => Array.from((await readFile(file, "utf8")).matchAll(/^export function (\w+)/gm), ([, name]) => name);
+
+// What JavaScript calls: the functions of each file.
+export async function commandExports() {
+    return {
+        "backend/command/main.ts": ["main"],
+        "frontend/index.ts": await declared(new URL("host.d.ts", import.meta.resolve("@tsonic/host/build"))),
+        "backend/src/index.ts": await declared(join(root, "compiler/target.d.ts")),
+    };
+}
+
 // The sources by their path: { text, rules, native }. `rules` is null for a module without functions without a body, and
-// `native` is the file with their code. `main` is the file with the function `main`.
-export async function commandSources(main = "command/main.ts") {
+// `native` is the file with their code. `further` has files that are not in `command`.
+export async function commandSources(further = []) {
     const frontend = await portable(), sources = new Map();
     const named = new Map(frontend.spec.modules.map(row => [row.source, row.rules]));
     const add = (path, bytes, rules = null, native = platform) => sources.set(path, { text: placed(path, bytes.toString()), rules, native });
@@ -31,7 +44,7 @@ export async function commandSources(main = "command/main.ts") {
         if (path.endsWith(".ts")) add("command/" + path, await readFile(join(shared, path)));
     }
     const own = (await readdir(join(root, "command"))).filter(path => path.endsWith(".ts")).map(path => "command/" + path);
-    for (const path of new Set([...own, main])) {
+    for (const path of [...own, ...further]) {
         const file = join(root, path), rules = file.replace(/ts$/, "rules.json");
         add("backend/" + path, await readFile(file), existsSync(rules) ? JSON.parse(await readFile(rules, "utf8")) : null, file.replace(/ts$/, "mjs"));
     }
@@ -52,7 +65,8 @@ export async function commandPackage(output) {
     }
     const { version, dependencies, devDependencies } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
     await write("package.json", JSON.stringify({ name: "tsonic-js", version, private: true, type: "module", dependencies, devDependencies }, null, 4) + "\n");
-    await write("tsonic.json", '{ "main": "src/backend/command/main.ts", "targets": ["js"] }\n');
+    const exports = Object.fromEntries(Object.entries(await commandExports()).map(([path, names]) => ["src/" + path, names]));
+    await write("tsonic.json", JSON.stringify({ targets: { js: { exports } } }, null, 4) + "\n");
     await symlink(join(root, "node_modules"), join(output, "node_modules"));
 }
 

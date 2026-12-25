@@ -19,7 +19,7 @@ class Code {
     node() { return client.site(this.project.rows, this.module, this.start += 1); }
     call(instance, ...constants) { this.take(constants); client.callsInstance(this.draft, this.node(), instance); }
     external(external, ...constants) { this.take(constants); client.callsExternal(this.draft, this.node(), external); }
-    // Creates or locks a value in shared memory.
+    // Creates or locks a mutex with a value of this type.
     lock(payload, creates = false) {
         const type = this.project.mutex(payload), from = this.local(creates ? payload : type);
         client.locks(this.draft, this.node(), creates, type, from);

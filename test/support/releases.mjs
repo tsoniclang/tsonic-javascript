@@ -1,7 +1,7 @@
 // Random programs that release nested values of which some fail, with the result that the order of release gives.
 
 // A class that notes its release and then closes a task that fails, if it is told to, and one that owns such a task.
-const base = `
+export const base = `
 class Log { n: Atomic<int32>; constructor() { this.n = new Atomic<int32>(0); } }
 function note(log: Shared<Log>, id: int32): void { log.value.n.store(log.value.n.load() * 31 + id); }
 async function none(): Task<void> { }
@@ -17,9 +17,9 @@ class Hook {
 class Wait { task: Task<void>; constructor(log: owned<Shared<Log>>, id: int32, bad: boolean) { this.task = wait(move(log), id, bad); } }
 `;
 
-const hash = order => order.reduce((sum, row) => Math.imul(sum, 31) + row.id | 0, 0);
+export const hash = order => order.reduce((sum, row) => Math.imul(sum, 31) + row.id | 0, 0);
 // The error that arrives is that of the last release that fails.
-const error = order => order.findLast(row => row.bad)?.id ?? null;
+export const error = order => order.findLast(row => row.bad)?.id ?? null;
 
 class Programs {
     constructor(seed) {

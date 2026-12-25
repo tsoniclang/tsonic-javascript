@@ -1,5 +1,6 @@
-// Turns the plain objects of generate.mjs into a Tree of the compiler and prints it.
-export function print(api, items) {
+// Turns the plain objects of generate.mjs into a Tree of the compiler and prints it. The answer has the text and the mappings.
+// An expression or a statement can have its place in the source as `mark: [line, column]`.
+export function printed(api, items) {
     const b = api.createBuilder();
     const bindings = new Map(), labels = new Map(), tails = new Map();
     const once = (map, key, make) => {
@@ -17,7 +18,20 @@ export function print(api, items) {
         return body;
     }
 
-    function expression(row) {
+    // Rows inside of others have marks of their own, so the one of this row counts again after them.
+    let current = 0;
+    function within(row, add) {
+        const before = current;
+        current = row.mark === undefined ? 0 : api.mark(b, ...row.mark);
+        api.from(b, current);
+        const id = add(row);
+        current = before;
+        api.from(b, current);
+        return id;
+    }
+    const expression = row => within(row, addExpression), statement = row => within(row, addStatement);
+
+    function addExpression(row) {
         switch (row.kind) {
             case "reference": return api.reference(b, name(row.binding));
             case "imul": return api.imul(b);
@@ -50,7 +64,7 @@ export function print(api, items) {
         }
     }
 
-    function statement(row) {
+    function addStatement(row) {
         switch (row.kind) {
             case "evaluate": return api.evaluate(b, expression(row.value));
             case "constant": return api.constant(b, name(row.binding), expression(row.value));
@@ -58,6 +72,7 @@ export function print(api, items) {
             case "return": return api.giveBack(b, maybe(row.value));
             case "raise": return api.raise(b, expression(row.value));
             case "if": return api.branch(b, expression(row.test), block(row.yes), row.no === null ? null : block(row.no));
+            case "do": return api.doWhile(b, label(row.label), block(row.body), expression(row.test));
             case "repeat": return api.repeat(b, label(row.label), maybe(row.test), maybe(row.step), block(row.body));
             case "break": return api.leave(b, label(row.label));
             case "continue": return api.proceed(b, label(row.label));
@@ -87,3 +102,5 @@ export function print(api, items) {
     }
     return api.print(b);
 }
+
+export function print(api, items) { return printed(api, items).text; }

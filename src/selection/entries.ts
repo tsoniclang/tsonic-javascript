@@ -3,6 +3,7 @@ import { Uint32Vector, zeros } from "@base/uint32-vector";
 import { rowAt, rowCount, type List } from "@platform/list";
 import { is, type mut, type uint32 } from "@platform/core";
 import type { Entry } from "@program/boundary";
+import { Refusal, siteOf } from "@program/refusal";
 import type { Program } from "@program/program";
 import { textOfType } from "@program/type-text";
 import { produces } from "@types/domains";
@@ -10,7 +11,7 @@ import type { TypeId, TypeRow } from "@types/type-rows";
 import type { Layout } from "../layout/layout.js";
 import { ArrayShape, FunctionShape, ListShape, MapShape, ObjectShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
 import { concat } from "../platform/format.js";
-import { codeEntry, JavaScriptDiagnostic, siteOf } from "./diagnostic.js";
+import { codeEntry } from "./diagnostic.js";
 
 // The types that a caller outside builds or reads by itself. An object of a class or a `Shared` is one that the program made, so
 // the caller only passes it on.
@@ -71,7 +72,7 @@ class Visible {
 }
 
 // Why code outside cannot call an exported function, or null.
-export function checkEntries(program: Program, layout: Layout, entries: List<Entry>): JavaScriptDiagnostic | null {
+export function checkEntries(program: Program, layout: Layout, entries: List<Entry>): Refusal | null {
     for (let position: uint32 = 0; position < rowCount(entries); position += 1) {
         const instance = program.rows.instances.at(rowAt(entries, position).instance);
         const signature = instance.signature;
@@ -83,7 +84,7 @@ export function checkEntries(program: Program, layout: Layout, entries: List<Ent
         const found = visible.marked(program, layout);
         if (found === null) continue;
         const text = concat("Code outside cannot tell the members of ", concat(textOfType(program, found), " apart"));
-        return new JavaScriptDiagnostic(codeEntry, text, siteOf(program, instance.origin));
+        return new Refusal(codeEntry, text, siteOf(program, instance.origin));
     }
     return null;
 }

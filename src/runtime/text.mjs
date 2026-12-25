@@ -49,6 +49,12 @@ export function splitText(text, separator, operation, site, start, end) {
     return text.split(separator);
 }
 
+// In a text for `replaceAll` a dollar sign has a meaning, and in the result of a function it has none.
+export function replaceText(text, separator, other, operation, site, start, end) {
+    if (separator === "") noSeparator(operation, site, start, end);
+    return text.replaceAll(separator, () => other);
+}
+
 const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 // A list of uint8 with the text in UTF-8.

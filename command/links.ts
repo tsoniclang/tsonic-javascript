@@ -104,7 +104,12 @@ function linkNative(sites: List<ExternalSite>, plan: Plan, folder: string, optio
             if (refused.add(reason)) output.refuseAt(site.instance, site.source, site.start, code, reason);
             continue;
         }
-        if (member !== null && site.method) {
+        if (member !== null && site.plain && has(files[path], `${wanted}#${member.name}`)) {
+            const reason = `The object of ${wanted}.${member.name} is plain data and has no methods. The native file ${shown(path)} needs static ${member.name}(${wanted.lower()}).`;
+            output.refuseAt(site.instance, site.source, site.start, code, reason);
+            continue;
+        }
+        if (member !== null && site.method && !site.plain) {
             linkFunction(options, site.id, "native", "", "object", member.name);
             continue;
         }

@@ -5,7 +5,7 @@ import { foreign, lent } from "./support/foreign.mjs";
 import { traced } from "./support/trace.mjs";
 
 // The elements of arrays, lists and maps at the edges: a release that fails, zeros in rows, and the named cases of
-// docs/design/values.md, section 9.
+// docs/design/lld/02-values.md, section 13.
 
 const tasks = `
     async function step(): Task<void> { }
@@ -48,6 +48,42 @@ test("each element is released if some releases fail, and the last error arrives
         assert.equal(api.mapped(true, false), 0); assert.deepEqual(log.splice(0).sort(), [1, 2, 8]);
         assert.equal(api.removed(false), 2); events(7, 2, 3, 1);
         fails(() => api.removed(true), "2"); events(7, 2, 3, 1);
+    `);
+});
+
+test("a part of a list literal copies its elements or moves them", () => {
+    traced(`
+        class Token { id: int32; constructor(id: int32) { this.id = id; } @drop close(this: mut<Token>): void { note(this.id); } }
+        export function moved(): uint32 {
+            const first = [new Token(1), new Token(2)];
+            const fixed: Token[2] = [new Token(3), new Token(4)];
+            const all: Token[] = [...move(first), new Token(5), ...move(fixed)];
+            note(9);
+            return all.count;
+        }
+        export function copied(): int32 {
+            const rows = [{ n: 1 }, { n: 2 }];
+            let all = [...rows.slice(1), ...rows];
+            all[0].n = 7;
+            return rows[1].n * 100 + all[0].n * 10 + all[2].n;
+        }
+        export function bytes(): string {
+            const row: uint8[3] = [1, 2, 3];
+            const more: uint8[] = [4, 5];
+            const all = [...row.slice(1), ...more, 6, ...move(more), ...row];
+            let text = "";
+            for (const value of all) text += \`\${value}\`;
+            return text;
+        }
+        export function inserted(at: uint32): uint32 { let list: Token[] = [new Token(1), new Token(2)]; list.insert(at, new Token(3)); note(9); return list.count; }
+        export function replaced(text: string, other: string): string { return text.replaceAll("a", other) + text.replaceAll("a", "$&") + text.replaceAll("a", "-"); }
+    `, ["moved", "copied", "bytes", "inserted", "replaced"], `
+        assert.equal(api.moved(), 5); events(9, 4, 3, 5, 2, 1);
+        assert.equal(api.copied(), 272);
+        assert.equal(api.bytes(), "2345645123");
+        assert.equal(api.inserted(1), 3); events(9, 2, 3, 1);
+        assert.throws(() => api.inserted(3), RangeError); events(3, 2, 1);
+        assert.equal(api.replaced("banana", "$1"), "b$1n$1n$1" + "b$&n$&n$&" + "b-n-n-");
     `);
 });
 
@@ -112,7 +148,7 @@ test("a list of bytes shows only what it contains, and a part of a part counts f
         export function change(): string { let list: int32[] = [1, 2, 3, 4, 5]; { let part: mut<Slice<int32>> = list.slice(1); let inner: mut<Slice<int32>> = part.slice(1, 3); inner[0] = 9; } return \`\${list[1]}\${list[2]}\${list[3]}\`; }
     `, ["reserved", "part", "change"], [{ declaration: "sum(bytes: Slice<uint8>): float64", rules: { inputs: [lent] } }], { native: `
         export const seen = [];
-        export function sum({ data, start, count }) { const bytes = data.subarray(start, start + count); seen.push(bytes.constructor.name, count); return bytes.reduce((sum, value) => sum + value, 0); }
+        export function sum(bytes) { seen.push(bytes.constructor.name, bytes.length); return bytes.reduce((sum, value) => sum + value, 0); }
     ` });
     exercise(output, `
         import { seen } from "./foreign.mjs";

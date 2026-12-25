@@ -28,6 +28,21 @@ export function removeByte(list, index) {
     return value;
 }
 
+// `index` is at most the count. If there is no memory, the list is as before.
+export function insertByte(list, index, value) {
+    if (list.count === list.data.length) grow(list, Math.max(16, list.count * 2));
+    list.data.copyWithin(index + 1, index, list.count);
+    list.data[index] = value;
+    list.count += 1;
+}
+
+export function appendBytes(list, data, start, count) {
+    const end = list.count + count;
+    if (end > list.data.length) grow(list, Math.max(end, list.count * 2));
+    list.data.set(data.subarray(start, start + count), list.count);
+    list.count = end;
+}
+
 export function clearBytes(list) { list.count = 0; }
 
 // Takes away the first bytes, or all if there are fewer.
@@ -45,6 +60,15 @@ export function resizeBytes(list, count, value) {
     if (count > list.count) list.data.fill(value, list.count, count);
     list.count = count;
 }
+
+// The same bytes as a plain Uint8Array, also if they are a Buffer or a part of a larger array. Nothing is copied.
+export function plainBytes(data) { return new Uint8Array(data.buffer, data.byteOffset, data.length); }
+
+// A list that takes over the bytes that a native file gives away.
+export function takeBytes(data) { return makeBytes(plainBytes(data)); }
+
+// The bytes from `start` to `end` for a native file, in the storage of the program.
+export function viewOf(data, start, end) { return start === 0 && end === data.length ? data : data.subarray(start, end); }
 
 // The bytes from `start` to `end` in memory of their own. A library can keep them, and its Buffer can be a part of a larger one.
 export function copyPart(data, start, end) { return new Uint8Array(data.subarray(start, end)); }

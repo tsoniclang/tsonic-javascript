@@ -441,12 +441,18 @@ $ node out/js/start.mjs
 -- node_modules/acme/tsonic.json
 { "name": "acme", "targets": ["js"] }
 -- node_modules/acme/src/index.ts
-export function make(): void {
-    const m = new Mutex<int32>(1);
-}
+import { watch } from "./watch";
+async function wait(): Task<void> {}
+export function make(): void { watch(wait()); }
+-- node_modules/acme/src/watch.ts
+export declare function watch(task: Task<void>): void;
+-- node_modules/acme/src/watch.rules.json
+{ "watch": { "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{ "escapes": "no" }] } }
+-- node_modules/acme/src/watch.mjs
+export const watch = () => {};
 -- src/index.ts
 import { make } from "acme";
 export function main(): void { make(); }
 $ check
-! node_modules/acme/src/index.ts:2:15 JS_PROVIDER Synchronous mutex operations require the Node worker profile
+! node_modules/acme/src/index.ts:3:32 JS_PROVIDER watch gets a task that it does not own
 = 1

@@ -4,21 +4,19 @@ import { BuiltInTarget, type Call, SlotTarget, type Target, ValueTarget } from "
 import type { ExternalKey, InstanceId, InstanceKey } from "@core/key";
 import type { OperationId } from "@core/operation";
 import type { Taken } from "@core/place";
-import { type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
+import { appends, type BuiltIn, builtAtomic, builtError, builtErrorText, builtLoad, builtLock, builtMap, builtMatch, builtMutex,
     builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/operations";
-import type { TypeId } from "@types/type-rows";
+import type { Types } from "@types/formation";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
-import { formBoolean, MapShape, NumberShape, ResourceShape } from "../layout/shape.js";
-import { runtimeCreateAtomic, runtimeCreateMutex, runtimeLock } from "../runtime/catalog.js";
+import { MapShape, replaceable } from "../layout/shape.js";
 import type { Expression } from "../tree/expression.js";
-import { intrinsicAtomicsLoad, intrinsicAtomicsStore, intrinsicError, intrinsicUint8Array } from "../tree/intrinsic.js";
-import { operatorNotEqual } from "../tree/operator.js";
-import { packed } from "./array.js";
-import { binary, create1, type ExpressionId, integer, invoke, member, reference } from "./expression.js";
+import { intrinsicError } from "../tree/intrinsic.js";
+import { create1, type ExpressionId, invoke, member, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
-import { listCall, reusesList } from "./list.js";
+import { append, listCall, reusesList } from "./list.js";
+import { createAtomic, createMutex, loadAtomic, lock, storeAtomic } from "./lock.js";
 import { mapCall, newMap } from "./map.js";
 import { patternCall } from "./pattern.js";
 import { replacedBy } from "../layout/loan-place.js";
@@ -26,7 +24,7 @@ import { takenType } from "../layout/place.js";
 import { Address, behind, handed, incoming, Stored } from "./place.js";
 import { assign, give } from "./result.js";
 import { share, upgrade } from "./shared.js";
-import { faultSite, type Source } from "./source.js";
+import type { Source } from "./source.js";
 import { reusesText, textCall } from "./text.js";
 import { unknownCall } from "./unknown.js";
 import { memberName, receiver } from "./view.js";
@@ -60,28 +58,31 @@ function inputNode(source: Source, operation: Call, position: uint32): uint32 | 
     return loans.member(takenType(source.program, source.code.body.rows, inputAt(source, operation, 0)), target.position, position);
 }
 
-// The node of the loan for change that a function of the program returns, or null.
+// The node of the place that a function of the program returns, or null.
 function instanceResult(source: Source, id: InstanceId): uint32 | null {
-    if (!source.program.rows.instances.at(id).signature.content.mutable()) return null;
+    const signature = source.program.rows.instances.at(id).signature;
+    if (!replaceable(source.program.types, signature.result, signature.content.mutable())) return null;
     return source.layout.loans.result(source.program, source.layout.bodies, source.layout.bodies.instance(id));
 }
 
-// The node of the loan for change that the call returns, or null.
+// The node of the place that the call returns, or null.
 function resultNode(source: Source, operation: Call): uint32 | null {
     const target = operation.target;
     if (is<Id<InstanceKey>>(target)) return instanceResult(source, target);
     if (is<Id<ExternalKey>>(target)) {
-        return source.program.rows.externals.at(target).signature.content.mutable() ? source.layout.loans.outside() : null;
+        const signature = source.program.rows.externals.at(target).signature;
+        return replaceable(source.program.types, signature.result, signature.content.mutable()) ? source.layout.loans.outside() : null;
     }
     if (is<ValueTarget>(target)) {
         const type = takenType(source.program, source.code.body.rows, target.callee);
-        if (!source.program.types.resultBinding(type).access.mutable()) return null;
+        const types: borrow<Types> = source.program.types;
+        if (!replaceable(types, types.resultType(type), types.resultBinding(type).access.mutable())) return null;
         return source.layout.loans.functionResult(source.program, type);
     }
     if (!is<SlotTarget>(target)) return null;
     const seen = takenType(source.program, source.code.body.rows, inputAt(source, operation, 0));
     const known = source.layout.views.function(source.program, seen, target.position);
-    if (known === null || !source.program.rows.instances.at(known).signature.content.mutable()) return null;
+    if (known === null || instanceResult(source, known) === null) return null;
     return source.layout.loans.member(seen, target.position, operation.inputs.count);
 }
 
@@ -141,57 +142,6 @@ function returned(frame: mut<Frame>, source: Source, operation: Call, value: Exp
     return handed(frame.link.tree, source.layout.loans, new Address(value, key, known), source.node(slot));
 }
 
-function payloadOf(source: Source, type: TypeId): TypeId {
-    const shape = source.layout.shapes.at(type);
-    const payload = is<ResourceShape>(shape) ? shape.payload : null;
-    if (payload === null) throw new Error("Expected a resource with a value");
-    return payload;
-}
-
-// createAtomic(Int32Array, value). A boolean is a byte.
-function createAtomic(frame: mut<Frame>, source: Source, type: TypeId, value: ExpressionId): ExpressionId {
-    const shape = source.layout.shapes.at(payloadOf(source, type));
-    let inputs = new IdList<Expression>();
-    inputs.append(frame.link.tree.expressions.add(is<NumberShape>(shape) ? packed(shape.domain) : intrinsicUint8Array));
-    inputs.append(value);
-    return frame.link.invoke(runtimeCreateAtomic, inputs);
-}
-
-function createMutex(frame: mut<Frame>, source: Source, type: TypeId, value: ExpressionId): ExpressionId {
-    const payload = payloadOf(source, type);
-    const store = frame.link.store(payload);
-    let inputs = new IdList<Expression>();
-    inputs.append(integer(frame.link.tree, source.layout.memory.size(payload)));
-    inputs.append(reference(frame.link.tree, store));
-    inputs.append(value);
-    return frame.link.invoke(runtimeCreateMutex, inputs);
-}
-
-// lock(mutex, load, "Lock", site, start, end)
-function lock(frame: mut<Frame>, source: Source, id: OperationId, type: TypeId, mutex: ExpressionId): ExpressionId {
-    const load = frame.link.load(payloadOf(source, type));
-    let inputs = new IdList<Expression>();
-    inputs.append(mutex);
-    inputs.append(reference(frame.link.tree, load));
-    frame.locate(inputs, faultSite(source, id, "Lock"));
-    return frame.link.invoke(runtimeLock, inputs);
-}
-
-// Atomics.load(cell, 0), or Atomics.store(cell, 0, value)
-function atomic(frame: mut<Frame>, source: Source, type: TypeId, inputs: mut<IdList<Expression>>): ExpressionId {
-    const loads = inputs.count() === 1;
-    const cell = inputs.at(0);
-    let all = new IdList<Expression>();
-    all.append(cell);
-    all.append(integer(frame.link.tree, 0));
-    if (!loads) all.append(inputs.at(1));
-    const target = frame.link.tree.expressions.add(loads ? intrinsicAtomicsLoad : intrinsicAtomicsStore);
-    const value = invoke(frame.link.tree, target, all);
-    if (!loads || !source.layout.shapes.form(payloadOf(source, type)).same(formBoolean)) return value;
-    const zero = integer(frame.link.tree, 0);
-    return binary(frame.link.tree, operatorNotEqual, value, zero);
-}
-
 // The call of an operation of the language, or null if nothing is left to do.
 function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: Call, target: BuiltInTarget): ExpressionId | null {
     const wanted: BuiltIn = target.operation;
@@ -203,16 +153,18 @@ function builtIn(frame: mut<Frame>, source: Source, id: OperationId, operation: 
     }
     const first = inputs.at(0);
     if (wanted.family.same(familyMap) || is<MapShape>(source.layout.shapes.at(target.type))) return mapCall(frame, source, operation, target, inputs);
+    if (appends(wanted)) return append(frame, source, target, inputs, takenType(source.program, source.code.body.rows, inputAt(source, operation, 2)));
     if (wanted.family.same(familyList)) return listCall(frame, source, id, target, inputs);
     if (wanted.family.same(familyText)) return textCall(frame, source, id, target, inputs);
     if (wanted.same(builtShared)) return share(frame.link, source.layout, target.type, first);
     if (wanted.same(builtUpgrade)) return upgrade(frame.link, source.layout, target.type, first);
-    if (wanted.same(builtAtomic)) return createAtomic(frame, source, target.type, first);
-    if (wanted.same(builtMutex)) return createMutex(frame, source, target.type, first);
+    if (wanted.same(builtAtomic)) return createAtomic(frame.link, source.layout, target.type, first);
+    if (wanted.same(builtMutex)) return createMutex(frame.link, source.layout, target.type, first);
     if (wanted.same(builtError)) return create1(frame.link.tree, intrinsicError, first);
     if (wanted.same(builtErrorText)) return member(frame.link.tree, first, "message");
     if (wanted.same(builtWeaken)) return first;
-    if (wanted.same(builtLoad) || wanted.same(builtStore)) return atomic(frame, source, target.type, inputs);
+    if (wanted.same(builtLoad)) return loadAtomic(frame.link, source.layout, target.type, first);
+    if (wanted.same(builtStore)) return storeAtomic(frame.link, source.layout, target.type, first, inputs.at(1));
     if (wanted.same(builtLock)) return lock(frame, source, id, target.type, first);
     return unknownCall(frame, source, target, first) ?? patternCall(frame, source, id, target, inputs);
 }

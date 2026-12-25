@@ -1,5 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { lock, unlock } from "../../src/runtime/mutex.mjs";
+import { lockAcross, unlockAcross } from "../../src/runtime/mutex-worker.mjs";
 import { leaveAcross, retainAcross, upgradeAcross } from "../../src/runtime/shared-worker.mjs";
 
 const load = (view, offset) => view.getFloat64(offset, true);
@@ -11,16 +11,16 @@ const failure = run => {
 const jobs = {
     count({ mutex, rounds }) {
         for (let round = 0; round < rounds; round += 1) {
-            const guard = lock(mutex, load, "Lock", site, 1, 2);
+            const guard = lockAcross(mutex, load, "Lock", site, 1, 2);
             guard.value += 1;
-            unlock(guard, store);
+            unlockAcross(guard, store);
         }
     },
     reenter({ mutex }) {
-        const guard = lock(mutex, load, "Lock", site, 3, 9);
-        const twice = failure(() => lock(mutex, load, "Lock", site, 3, 9));
-        unlock(guard, store);
-        const broken = failure(() => lock(mutex, () => { throw Error("Broken load"); }, "Lock", site, 3, 9));
+        const guard = lockAcross(mutex, load, "Lock", site, 3, 9);
+        const twice = failure(() => lockAcross(mutex, load, "Lock", site, 3, 9));
+        unlockAcross(guard, store);
+        const broken = failure(() => lockAcross(mutex, () => { throw Error("Broken load"); }, "Lock", site, 3, 9));
         return { twice, broken, owner: Atomics.load(mutex.owner, 0) };
     },
     owners({ handle, rounds }) {

@@ -446,7 +446,10 @@ export function operationFacts(draft: mut<Draft>, previous: uint32): void {
 export function plainFacts(facts: mut<Facts>, rows: BodyRows): void {
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
-    while (facts.operations.count() < rows.operations.count()) facts.operations.append(new OperationFacts(true, true, null, live, continuations));
+    while (facts.operations.count() < rows.operations.count()) {
+        facts.operations.append(new OperationFacts(true, true, null, live, continuations));
+        facts.spare.append(false);
+    }
     const exits = facts.pool.run(new IdList<ScopeExit>());
     while (facts.scopes.count() < rows.scopes.count()) facts.scopes.append(exits);
 }
@@ -469,6 +472,7 @@ export function finish(draft: owned<Draft>, result: uint32): Verified {
     for (let position: uint32 = 0; position < draft.previous.count(); position += 1) {
         const previous = listAt(draft.previous.at(position));
         facts.operations.append(new OperationFacts(true, true, previous, live, continuations));
+        facts.spare.append(false);
     }
     plainFacts(facts, body.rows);
     return new Verified(move(body), move(facts));

@@ -1,14 +1,35 @@
-import type { Program } from "@program/program";
-import { move } from "@platform/core";
+import { Id } from "@base/id";
+import { type Uint32Vector, zeros } from "@base/uint32-vector";
+import { type Library, libraryAtomic, libraryError, libraryMutex, libraryWeak } from "@names/standard";
+import { is, move, type uint32 } from "@platform/core";
 import { BodyList } from "@program/body-list";
+import type { Program } from "@program/program";
+import { Releasing } from "@program/releasing";
+import type { TypeRow } from "@types/type-rows";
 import { FixedTypes } from "./fixed.js";
 import { Loans } from "./loan.js";
 import { SharedMemory } from "./memory.js";
-import { Releasing } from "./release.js";
-import { Shapes } from "./shape.js";
-import { Threads } from "./thread.js";
+import { ResourceShape, Shapes } from "./shape.js";
+import { Threads } from "./counts.js";
 import { Tags } from "./union.js";
 import { Views } from "./view.js";
+
+// Whether a release does something for a value of the library itself. The garbage collector does the rest for the others.
+function counted(library: Library): boolean {
+    return !library.same(libraryWeak) && !library.same(libraryAtomic) && !library.same(libraryError) && !library.same(libraryMutex);
+}
+
+// By type: one if it is a type of the library that has something to release.
+function countedTypes(program: Program, shapes: Shapes): Uint32Vector {
+    let own = zeros(program.types.count());
+    for (let position: uint32 = 0; position < own.count(); position += 1) {
+        const type = new Id<TypeRow>(position);
+        if (!shapes.closed(type)) continue;
+        const shape = shapes.at(type);
+        if (is<ResourceShape>(shape) && counted(shape.library)) own.replace(position, 1);
+    }
+    return move(own);
+}
 
 // How a program is represented in JavaScript. It is computed once, before any body is emitted.
 export class Layout {
@@ -28,11 +49,12 @@ export class Layout {
         const shapes = new Shapes(program);
         this.tags = new Tags(program, shapes);
         this.fixed = new FixedTypes(program, shapes, bodies);
-        this.releasing = new Releasing(program, shapes, bodies);
+        const own = countedTypes(program, shapes);
+        this.releasing = new Releasing(program, bodies, own);
         this.loans = new Loans(program, shapes, bodies);
         this.views = new Views(program);
         this.memory = new SharedMemory(program, shapes);
-        this.threads = new Threads(program, shapes, worker);
+        this.threads = new Threads(program, shapes, this.memory, bodies, worker);
         this.bodies = move(bodies);
         this.shapes = move(shapes);
     }

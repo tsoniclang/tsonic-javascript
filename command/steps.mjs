@@ -1,7 +1,7 @@
 import { kindsOf } from "./support.mjs";
 
 // The facts of the reader are named like the functions of the frontend.
-const facts = { stateFact: "fact", stateWrites: "writes", stateRequires: "requires", stateThread: "thread", stateContains: "contains",
+const facts = { stateFact: "fact", stateWrites: "writes", stateRequires: "requires", stateThread: "thread",
     stateCalls: "calls", stateText: "allow", stateNumber: "allow", stateTruth: "allow" };
 
 function* omission({ id, owner, name, inputs, reason }) {
@@ -45,7 +45,7 @@ function partsOf({ kind, empty, of, inputs, rest, result }) {
     if (kind === "function") return [rest ? "rest" : kind, [...inputs, result]];
     // The library passes on what it got from the program.
     if (kind === "type") return ["same", []];
-    return [kind, ["list", "task", "promise"].includes(kind) ? [of] : []];
+    return [kind, ["list", "spread", "task", "promise"].includes(kind) ? [of] : []];
 }
 
 function* conversion(value) {

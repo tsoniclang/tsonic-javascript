@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { createAtomic } from "../src/runtime/atomic.mjs";
 import * as fault from "../src/runtime/fault.mjs";
-import { createMutex, lock } from "../src/runtime/mutex.mjs";
+import { spreadMap } from "../src/runtime/map.mjs";
+import { createMutex, lock, unlock } from "../src/runtime/mutex.mjs";
+import { createMutexAcross, lockAcross, unlockAcross } from "../src/runtime/mutex-worker.mjs";
+import { unwind } from "../src/runtime/release.mjs";
 import { round32 } from "../src/runtime/round.mjs";
 import { leaveAcross, keepLocal, shareAcross, upgradeAcross } from "../src/runtime/shared-worker.mjs";
 import { leave, retain, share, upgrade } from "../src/runtime/shared.mjs";
@@ -31,15 +32,15 @@ async function threads(...jobs) {
 
 test("the catalog lists every function and every import of the files", async () => {
     const catalog = await readFile(new URL("../src/runtime/catalog.ts", import.meta.url), "utf8");
-    const files = new Map(Array.from(catalog.matchAll(/const (\w+) = new RuntimeFile\("([^"]+)", (?:(\w+)\.name|null)\)/g),
-        ([, constant, name, needs]) => [constant, { name, needs, functions: [] }]));
+    const files = new Map(Array.from(catalog.matchAll(/const (\w+) = new RuntimeFile\("([^"]+)", (?:(\w+)\.name|null), (?:(\w+)\.name|null)\)/g),
+        ([, constant, name, ...needs]) => [constant, { name, needs: needs.filter(Boolean), functions: [] }]));
     for (const [, constant, name] of catalog.matchAll(/new RuntimeFunction\((\w+), "(\w+)"\)/g)) files.get(constant).functions.push(name);
     assert.deepEqual([...files.values()].map(file => file.name).sort(), (await readdir(folder)).filter(name => name.endsWith(".mjs")).sort());
     for (const { name, needs, functions } of files.values()) {
         const text = await readFile(new URL(name, folder), "utf8");
         const imports = Array.from(text.matchAll(/from "\.\/([^"]+)"/g), match => match[1]);
         // A file can also import what the one that it needs imports itself.
-        const near = needs === undefined ? [] : [files.get(needs)], known = near.concat(near.flatMap(file => file.needs === undefined ? [] : [files.get(file.needs)]));
+        const near = needs.map(row => files.get(row)), known = near.concat(near.flatMap(file => file.needs.map(row => files.get(row))));
         assert.ok(near.every(file => imports.includes(file.name)) && imports.every(row => known.some(file => file.name === row)), name);
         const internal = { "fault.mjs": ["group", "missing", "order", "reentry", "separator"], "reader.mjs": ["readMistake", "readPattern"] }[name] ?? [];
         assert.deepEqual([...functions, ...internal].sort(), Object.keys(await import(new URL(name, folder))).sort(), name);
@@ -59,6 +60,20 @@ test("a fault carries its category, operation and place, and the text of the lan
         });
     }
     assert.deepEqual(texts, await failureTexts());
+});
+
+test("pending work is released from the top, also after an error, and the last error arrives", () => {
+    const seen = [], step = ({ id, inside = [], bad = false }, work) => {
+        seen.push(id);
+        for (const one of inside) work.push(step, one);
+        if (bad) throw new Error("" + id);
+    };
+    const value = { id: 1, inside: [{ id: 5, bad: true }, { id: 2, bad: true, inside: [{ id: 4 }, { id: 3 }] }] };
+    assert.throws(() => unwind(step, value), { message: "5" });
+    assert.deepEqual(seen.splice(0), [1, 2, 3, 4, 5]);
+    const map = new Map([[1, { value: { id: 1 } }], [2, { value: { id: 2 } }]]);
+    unwind((given, work) => spreadMap(given, step, work), map);
+    assert.deepEqual([map.size, seen], [0, [2, 1]]);
 });
 
 test("a 64-bit integer is rounded once to float32, ties to even", () => {
@@ -188,20 +203,30 @@ test("an atomic holds its value in shared memory", () => {
 });
 
 test("a lock excludes the other threads", async () => {
-    const mutex = createMutex(8, store, 0);
+    const mutex = createMutexAcross(8, store, 0);
     const job = { job: "count", mutex, rounds: 20000 };
     await threads(job, job, job);
     assert.equal(mutex.data.getFloat64(0, true), 60000);
     assert.equal(Atomics.load(mutex.owner, 0), 0);
-    assert.throws(() => lock(mutex, () => 0, "Lock", null, 0, 0), /WorkerRequired/);
+    unlockAcross(lockAcross(mutex, view => view.getFloat64(0, true), "Lock", null, 0, 0), store);
+    assert.equal(mutex.data.getFloat64(0, true), 60000);
 });
 
 test("a second lock in one thread fails, and a failed load frees the lock", async () => {
-    const [{ twice, broken, owner }] = await threads({ job: "reenter", mutex: createMutex(8, store, 1) });
+    const [{ twice, broken, owner }] = await threads({ job: "reenter", mutex: createMutexAcross(8, store, 1) });
     assert.deepEqual(twice, { message: "The lock is already held", category: "LockReentry", operation: "Lock", packageInstance: "project",
         source: "main.ts", start: 3, end: 9 });
     assert.equal(broken.message, "Broken load");
     assert.equal(owner, 0);
+});
+
+test("a mutex of one thread gives its own value, and a second lock fails until the first one ends", () => {
+    const mutex = createMutex([1]), guard = lock(mutex, "Lock", null, 0, 0);
+    guard.value.push(2);
+    assert.throws(() => lock(mutex, "Lock", { packageInstance: "project", source: "main.ts" }, 3, 9), { category: "LockReentry", start: 3 });
+    unlock(guard);
+    assert.deepEqual(lock(mutex, "Lock", null, 0, 0).value, [1, 2]);
+    assert.throws(() => structuredClone(keepLocal(createMutex([1]))), { name: "DataCloneError" });
 });
 
 test("the last owner is the only one that is told so", () => {
@@ -229,14 +254,4 @@ test("a handle that belongs to one thread cannot be posted", () => {
     assert.throws(() => port1.postMessage(keepLocal(share({}))), { name: "DataCloneError" });
     port1.close();
     port2.close();
-});
-
-test("the launcher runs the program in a worker", async () => {
-    await mkdir(".temp", { recursive: true });
-    const directory = resolve(await mkdtemp(join(".temp", "launch-")));
-    await cp(folder, join(directory, "runtime"), { recursive: true, filter: path => !path.endsWith(".ts") });
-    await writeFile(join(directory, "start.mjs"), 'import { launch } from "./runtime/worker.mjs";\nlaunch();\n');
-    await writeFile(join(directory, "worker.mjs"), 'import { isMainThread } from "node:worker_threads";\nconsole.log("main thread:", isMainThread);\n');
-    const child = spawnSync(process.execPath, [join(directory, "start.mjs")], { encoding: "utf8" });
-    assert.deepEqual([child.status, child.stdout, child.stderr], [0, "main thread: false\n", ""]);
 });

@@ -40,8 +40,8 @@ test("strong copies, transfer, live upgrade and final release refer to a single 
         events(7);
         assert.equal(api.acquire(weak), null);
     `);
-    // Owners on one thread are counted by a number. Shared memory is only for the payload.
-    assert.deepEqual(output.runtime, ["atomic.mjs", "shared.mjs"]);
+    // One thread needs no shared memory.
+    assert.deepEqual(output.runtime, ["shared.mjs"]);
 });
 
 // Hold the final hook open in one round. The weak observer can then

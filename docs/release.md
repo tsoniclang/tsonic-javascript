@@ -38,7 +38,7 @@ The first command that builds downloads the published compiler that `tsonic` sta
 The two libraries are tested with the command that was built here:
 
 ```sh
-export TSONIC_JS="$PWD/dist/command/start.mjs"
+export TSONIC_JS="$PWD/dist/start.mjs"
 cd ../node-js && npm test
 cd ../globals-js && npm test
 cd ../tsonic-js
@@ -47,17 +47,17 @@ cd ../tsonic-js
 ## 3. Archives
 
 ```sh
-node scripts/release.mjs ../archives
+node scripts/release.mjs ../archives ../node-v22.18.0/bin/node ../node-v24.24.0/bin/node
 ```
 
-This writes the five archives into the new folder `../archives` and checks them. It publishes nothing. It ends with an error if
+This writes the five archives into the new folder `../archives` and checks them. It publishes nothing. The other words are the programs `node` of the other versions in `engines`, each with its npm beside it. It ends with an error if
 
 - a repository has a change without a commit;
 - `dist` was not built from the files that are there. `dist/build.json` has a hash of everything that the build reads: the sources and scripts of this repository, those of the frontend in `tsonic` with its licence, and the sources of `node-js`. `npm pack` checks this too;
 - `@tsonic/host` and `@tsonic/node-js` in `node_modules` are not the folders `tsonic` and `node-js` whose commits the script prints;
 - an archive has no licence or no README, or a file that is not needed to use the package;
 - the `package.json` in an archive is private, names a package in `dependencies` without an exact version, or has `optionalDependencies` or `peerDependencies`. What only the development needs is not part of this: `@tsonic/host` is `file:../tsonic` in the `devDependencies`, which npm does not install for a user;
-- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, `tsonic js` starts the same command, the program runs, the programming interface is loaded, a second program uses a library that is made there, and `tsumo` makes a small site.
+- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs` and `js:globals`, `tsonic js` starts the same command, the program runs, the programming interface is loaded, a second program uses a library that is made there, and `tsumo` makes a small site. The first part, up to the programming interface, runs again with each of the other versions of Node. It has two programs with an error: `check` names the file and the line, and so does the stack of an error of the running program.
 
 Packages of others, such as `typescript`, come from the registry that npm is set to. At the end the script prints the sizes and the commands for the next step.
 

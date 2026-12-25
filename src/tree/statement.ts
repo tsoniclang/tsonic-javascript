@@ -68,6 +68,19 @@ export class Repeat implements ImplicitlyCopyable {
     }
 }
 
+// The body runs before the first test, and `Continue` goes to the test.
+export class DoWhile implements ImplicitlyCopyable {
+    readonly label: Id<Label> | null;
+    readonly body: Block;
+    readonly test: Id<Expression>;
+
+    constructor(label: Id<Label> | null, body: Block, test: Id<Expression>) {
+        this.label = label;
+        this.body = body;
+        this.test = test;
+    }
+}
+
 export class Break implements ImplicitlyCopyable {
     readonly label: Id<Label> | null;
 
@@ -129,4 +142,4 @@ export class Tail implements ImplicitlyCopyable {
     }
 }
 
-export type Statement = Evaluate | Constant | Variable | Return | Raise | If | Repeat | Break | Continue | Protect | Group | Tail;
+export type Statement = Evaluate | Constant | Variable | Return | Raise | If | Repeat | DoWhile | Break | Continue | Protect | Group | Tail;

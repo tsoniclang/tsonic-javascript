@@ -21,10 +21,10 @@ export class Carrier {
         switch (form.kind) {
             case "nullable": return value === null ? (form.empty === "undefined" ? undefined : null) : inner(form.of, value);
             case "bytes": return copyPart(value.data, 0, value.count);
-            case "list": return value.map(item => inner(form.of, item));
+            case "list": case "spread": return value.map(item => inner(form.of, item));
             case "data": return this.#object(this.links.get(form.id).fields, value, types);
             case "function": return this.#between(form, value, (...row) => this.take(...row, types), inner);
-            case "promise": return promiseOf(value, result => inner(form.of, result));
+            case "promise": return promiseOf(() => value, result => inner(form.of, result), null);
             case "union": return inner(form.of.find(part => kinds[part.test](value)).form, value);
             case "type": return types[form.index] === undefined ? value : inner(types[form.index], value);
             default: return value;
@@ -75,7 +75,7 @@ export class Carrier {
         const found = items.find(item => item.text === text);
         if (found === undefined) throw new Error("There is no " + text + " in\n" + items.map(item => item.text).join("\n"));
         const { kind, access, name, inputs: forms, result } = this.links.get(found.id), member = ["method", "base"].includes(kind) || (access === null);
-        const [self, ...given] = member ? inputs : [null, ...inputs], values = given.map((value, index) => this.give(forms[index], value, types));
+        const [self, ...given] = member ? inputs : [null, ...inputs], values = given.flatMap((value, index) => forms[index].kind === "spread" ? this.give(forms[index], value, types) : [this.give(forms[index], value, types)]);
         if (given.length !== forms.length) throw new Error("The number of inputs of " + text);
         const [holder, key] = member ? [self, name] : await this.#target(access);
         const act = { function: () => holder[key](...values), method: () => holder[key](...values), static: () => holder[key][name](...values),

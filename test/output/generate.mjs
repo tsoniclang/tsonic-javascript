@@ -91,8 +91,9 @@ export function generate(seed) {
             case 2: case 3: return { kind: "if", test: value(), yes: inner(), no: r.chance(50) ? inner() : null };
             case 4: {
                 const own = r.chance(50) ? { label: label++ } : null;
-                return { kind: "repeat", label: own, test: r.chance(70) ? value() : null, step: r.chance(50) ? value() : null,
-                    body: inner({ loop: true, loops: own ? [...scope.loops, own] : scope.loops, blocks: own ? [...scope.blocks, own] : scope.blocks }) };
+                const body = inner({ loop: true, loops: own ? [...scope.loops, own] : scope.loops, blocks: own ? [...scope.blocks, own] : scope.blocks });
+                if (r.chance(30)) return { kind: "do", label: own, body, test: value() };
+                return { kind: "repeat", label: own, test: r.chance(70) ? value() : null, step: r.chance(50) ? value() : null, body };
             }
             case 5: {
                 if (scope.blocks.length && r.chance(50)) return { kind: "break", label: r.pick(scope.blocks) };

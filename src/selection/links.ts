@@ -45,6 +45,13 @@ class Home implements ImplicitlyCopyable {
 }
 
 function instanceAt(position: uint32): InstanceId { return new Id<InstanceKey>(position); }
+// A constant of a class has the name of the class in front: `Math_PI`.
+export function constantName(program: Program, id: ModuleConstantId): string {
+    const row = program.rows.moduleConstants.at(id);
+    const owner = row.owner;
+    return owner === null ? row.name : concat(concat(program.rows.nameOfDeclaration(owner), "_"), row.name);
+}
+
 function constantAt(position: uint32): ModuleConstantId { return new Id<ModuleConstantKey>(position); }
 
 // How the output modules refer to each other. All names are fixed before the first module is written.
@@ -105,7 +112,7 @@ export class Links {
             if (reach.linkedConstants.at(position) === 0) continue;
             const id = constantAt(position);
             const module = rowAt(this.constants, position).module;
-            const name = this.free(module, program.rows.moduleConstants.at(id).name);
+            const name = this.free(module, constantName(program, id));
             this.add(module, new ExportLink(id, name));
             replaceRow(this.constants, position, new Home(module, name));
         }

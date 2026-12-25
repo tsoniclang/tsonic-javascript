@@ -368,7 +368,7 @@ test("a loan in a field carries its address to the reader of the field", () => {
 });
 
 // The way in which each type is counted.
-function countings(worker) {
+function ways(worker, seen = true) {
     const { program, pixel, int32 } = start(), { text, truth } = program;
     const cell = program.atomic(int32), file = program.record("File", { cell }), action = program.callable([]), job = program.task(int32);
     const hook = program.code();
@@ -385,14 +385,42 @@ function countings(worker) {
         array: program.array(action, 2), nested: program.shared(holder), maybe: program.union(looks, program.absence),
         deep: program.record("Deeper", { node }),
     };
+    const handles = [across, local].map(types => Object.entries(types).map(([name, type]) => [name, program.shared(type)]));
+    if (seen) {
+        const code = program.code();
+        for (const [, type] of handles.flat()) code.input(type, "read");
+        code.done("take");
+    }
+    if (worker) program.forWorker();
     const layout = program.layout(worker);
-    return [across, local].map(types => Object.fromEntries(Object.entries(types).map(([name, type]) => [name, layout.counting(type)])));
+    return handles.map(types => Object.fromEntries(types.map(([name, type]) => [name, layout.way(type)])));
 }
 
-test("a shared value is counted across threads if a copy of it in another thread is the same", () => {
-    const all = (types, counting) => Object.fromEntries(Object.keys(types).map(name => [name, counting]));
-    const [across, local] = countings(true);
+test("a shared value is counted across threads if code outside can have it and a copy of it in another thread is the same", () => {
+    const all = (types, way) => Object.fromEntries(Object.keys(types).map(name => [name, way]));
+    const [across, local] = ways(true);
     assert.deepEqual(across, all(across, "across"));
     assert.deepEqual(local, all(local, "local"));
-    for (const types of countings(false)) assert.deepEqual(types, all(types, "simple"));
+    for (const types of [...ways(false), ...ways(true, false)]) assert.deepEqual(types, all(types, "simple"));
+});
+
+test("a mutex is in shared memory if code outside can have it and its value has a fixed size", () => {
+    const { program, pixel, int32 } = start(), { text, truth, absence } = program;
+    const node = program.reference("Node", { number: int32 }), held = program.record("Held", { inner: program.mutex(text) });
+    const across = [int32, truth, pixel, program.union(pixel, absence), program.array(pixel, 3)];
+    const local = [text, program.list(int32), node, program.callable([]), program.shared(int32), program.record("Named", { name: text })];
+    const code = program.code();
+    for (const type of [...across, ...local]) code.input(program.mutex(type), "read");
+    code.input(program.shared(held), "read");
+    code.input(program.atomic(int32), "read");
+    code.done("take");
+    const hidden = program.mutex(program.record("Hidden", { number: int32 })), alone = program.atomic(truth);
+    const pairs = types => types.map(type => [program.mutex(type), program.guard(type)]);
+    const [first, second] = [pairs(across), pairs(local)], holder = program.shared(held), cell = program.atomic(int32);
+    program.forWorker();
+    const layout = program.layout(true);
+    for (const pair of first) assert.deepEqual(pair.map(type => layout.way(type)), ["across", "across"]);
+    for (const pair of second) assert.deepEqual(pair.map(type => layout.way(type)), ["local", "local"]);
+    assert.deepEqual([layout.way(holder), layout.way(cell)], ["local", "across"]);
+    assert.deepEqual([layout.way(hidden), layout.way(alone)], ["simple", "simple"]);
 });

@@ -81,7 +81,7 @@ test("the links of Node's modules work on Node", async context => {
     await call("fs", "mkdirSync(path: string, options: mkdirSync_options): string | null;", join(at, "x/y"), {});
     await call("fs", "rmSync(path: string, options: RmOptions): void;", join(at, "x"), { recursive: true, force: null });
     assert.deepEqual(await call("fs", "readdirSync(path: string): string[];", at), ["a.txt"]);
-    assert.equal(await call("path", "join(paths0: string, paths1: string): string;", "a", "../b"), "b");
+    assert.equal(await call("path", "join(...paths: Slice<string>): string;", ["a", "../b"]), "b");
     assert.equal(await call("process", "cwd(): string;"), process.cwd());
     assert.equal((await call("process", "argv(): string[];")).length, process.argv.length);
     assert.equal(await call("crypto", "hash(algorithm: string, data: Slice<uint8>): string;", "md5", data), "49f68a5c8493ec2c0bf489821c21fc3b");

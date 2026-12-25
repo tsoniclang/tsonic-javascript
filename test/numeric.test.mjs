@@ -80,6 +80,68 @@ for (const width of [8, 16, 32, 64]) {
     }
 }
 
+// Exponents around each place where the calculation changes: none, one, the width, 64 and the largest.
+for (const width of [8, 16, 32, 64]) {
+    for (const signed of [true, false]) {
+        const type = (signed ? "int" : "uint") + width;
+        test("powers and >>> of " + type + " agree with exact integers", () => {
+            const output = compile({ "main.ts": `
+                export function power(a: ${type}, e: uint32): ${type} { return a ** e; }
+                export function exact(a: ${type}, e: uint32): ${type} { return checked(a ** e); }
+                export function fill(a: ${type}, k: uint32): ${type} { return a >>> k; }
+                export function assign(a: ${type}, e: uint32): ${type} { let b = a; b **= e; b >>>= 1; return b; }
+            ` }, { names: ["power", "exact", "fill", "assign"] });
+            exercise(output, `
+                const bits = ${width}, wrap = n => ${signed ? "BigInt.asIntN" : "BigInt.asUintN"}(bits, n);
+                const plain = n => ${width === 64 ? "n" : "Number(n)"};
+                const low = ${signed ? "-(1n << BigInt(bits - 1))" : "0n"}, high = ${signed ? "-low - 1n" : "(1n << BigInt(bits)) - 1n"};
+                const bases = [low, low + 1n, wrap(-3n), wrap(-2n), wrap(-1n), 0n, 1n, 2n, 3n, 5n, 7n, 10n, 15n, high / 2n, high - 1n, high];
+                const modular = (a, e) => {
+                    let result = 1n;
+                    for (let i = 0; i < e; i += 1) result = wrap(result * a);
+                    return result;
+                };
+                for (const a of bases) {
+                    for (const e of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 15, 16, 21, 31, 32, 33, 62, 63, 64, 65, 66, 127]) {
+                        const label = a + " ** " + e;
+                        const wrapped = modular(a, e), exact = a ** BigInt(e);
+                        assert.equal(api.power(plain(a), e), plain(wrapped), label);
+                        assert.equal(api.assign(plain(a), e), plain(wrap(BigInt.asUintN(bits, wrapped) >> 1n)), label);
+                        if (exact === wrapped) assert.ok(Object.is(api.exact(plain(a), e), plain(exact)), label);
+                        else assert.throws(() => api.exact(plain(a), e), { category: "Overflow", operation: "Power" }, label);
+                    }
+                    for (let k = 0; k < bits; k += 1) {
+                        assert.equal(api.fill(plain(a), k), plain(wrap(BigInt.asUintN(bits, a) >> BigInt(k))), a + " >>> " + k);
+                    }
+                    assert.throws(() => api.fill(plain(a), bits), { category: "ShiftRange" });
+                }
+                const last = 4294967295;
+                for (const [a, e, value] of [[0n, last, 0n], [1n, last, 1n]${signed ? ", [-1n, last, -1n], [-1n, last - 1, 1n]" : ""}]) {
+                    assert.equal(api.power(plain(a), e), plain(value));
+                    assert.equal(api.exact(plain(a), e), plain(value));
+                }
+                assert.equal(api.power(plain(2n), last), plain(0n));
+                assert.throws(() => api.exact(plain(2n), last), { category: "Overflow", operation: "Power" });
+            `);
+        });
+    }
+}
+
+test("the power of a float is that of JavaScript, rounded for float32", () => {
+    const output = compile({ "main.ts": `
+        export function double(a: float64, b: float64): float64 { return a ** b; }
+        export function single(a: float32, b: float32): float32 { return a ** b; }
+        export function sign(a: float64): float64 { return (-a) ** 2 + -(a ** 2) * (2 ** a) ** 2; }
+    ` }, { names: ["double", "single", "sign"] });
+    exercise(output, `
+        for (const a of [0, 0.5, 1, 2, 3, 10, -2, Infinity]) for (const b of [0, 0.5, -1, 2, 3, 31.5]) {
+            assert.ok(Object.is(api.double(a, b), a ** b));
+            assert.ok(Object.is(api.single(a, b), Math.fround(a ** b)));
+        }
+        assert.equal(api.sign(3), 9 - 9 * 64);
+    `);
+});
+
 test("checked narrowing and float conversion use the destination interval before conversion", () => {
     const output = compile({ "main.ts": `
         export function small(x: int64): int8 { return checked(int8(x)); }

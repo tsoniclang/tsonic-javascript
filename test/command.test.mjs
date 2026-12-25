@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, readdir, symlink, truncate, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, symlink, truncate, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import * as api from "@tsonic/javascript";
-import { firstCommand } from "../scripts/first-command.mjs";
+import { firstCommand, startText } from "../scripts/first-command.mjs";
 import { casesOf, execute, exercise } from "./command/cases.mjs";
 import { treeOf } from "./command/tree.mjs";
 
@@ -13,7 +14,8 @@ import { treeOf } from "./command/tree.mjs";
 const contract = fileURLToPath(new URL("../command/contract", import.meta.resolve("@tsonic/host/build")));
 await mkdir(".temp", { recursive: true });
 const folder = await mkdtemp(resolve(".temp/command-")), program = join(folder, "program/start.mjs");
-await firstCommand(api, join(folder, "program"), join(folder, "program"), "test/command/main.ts");
+const parts = { exports: { "backend/test/command/main.ts": ["main"] }, further: ["test/command/main.ts"] };
+await writeFile(program, startText(await firstCommand(api, join(folder, "program"), join(folder, "program"), parts), "."));
 
 for (const file of (await readdir(contract)).filter(name => name.endsWith(".txt")).sort()) {
     const cases = casesOf(await readFile(join(contract, file), "utf8"));
@@ -53,11 +55,15 @@ test("the first build names the files of its library as Node finds them", async 
         if (place === "copy") await cp(resolve(node), library, { recursive: true, dereference: true });
         // Above the last place there is the library of this repository.
         if (place === "none") await write(at, { [node + "/package.json"]: '{ "name": "@tsonic/node-js", "version": "0.0.0" }' });
-        await firstCommand(api, at + "/out", at + "/out", "test/command/main.ts", library);
+        await firstCommand(api, at + "/out", at + "/out", { ...parts, installed: library });
         const { bindings } = JSON.parse(await readFile(join(at, "out/manifest.json"), "utf8"));
         const names = bindings.map(row => row.specifier).filter(name => name.includes("node-js/"));
         assert.ok(names.length > 0);
-        for (const name of names) assert.equal(name.slice(0, name.lastIndexOf("/") + 1), from);
+        const { resolve: found } = createRequire(join(at, "out/main.js"));
+        for (const name of names) {
+            assert.ok(name.startsWith(from), name);
+            assert.equal(await realpath(found(name)), await realpath(join(library, "src", name.slice(from.length))));
+        }
     }
 });
 

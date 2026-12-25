@@ -31,6 +31,8 @@ export const convertData = new ConversionForm("data", 0, false);
 export const convertNull = new ConversionForm("null", 1, false);
 export const convertUndefined = new ConversionForm("undefined", 1, false);
 export const convertList = new ConversionForm("list", 1, false);
+// A list for the last input. The library gets its elements as inputs of their own.
+export const convertSpread = new ConversionForm("spread", 1, false);
 export const convertTask = new ConversionForm("task", 1, false);
 export const convertPromise = new ConversionForm("promise", 1, false);
 // The last part is the result.
@@ -38,6 +40,13 @@ export const convertFunction = new ConversionForm("function", 1, true);
 // A function whose last input is a list of all inputs that are left.
 export const convertRest = new ConversionForm("rest", 2, true);
 export const convertUnion = new ConversionForm("union", 1, true);
+// Only for a native file, where `selection/native` makes them. Bytes that nobody copies:
+export const convertView = new ConversionForm("view", 0, false);
+// A record. The conversions of its fields are those of their types.
+export const convertRecord = new ConversionForm("record", 0, false);
+export const convertSlice = new ConversionForm("slice", 1, false);
+export const convertSequence = new ConversionForm("sequence", 1, false);
+export const convertAsyncSequence = new ConversionForm("async sequence", 1, false);
 
 export function unknown(what: string, text: string): Error { return new Error(concat(concat("Unknown ", what), concat(": ", text))); }
 
@@ -51,6 +60,7 @@ function formNamed(text: string): ConversionForm {
     if (text === convertNull.label) return convertNull;
     if (text === convertUndefined.label) return convertUndefined;
     if (text === convertList.label) return convertList;
+    if (text === convertSpread.label) return convertSpread;
     if (text === convertTask.label) return convertTask;
     if (text === convertPromise.label) return convertPromise;
     if (text === convertFunction.label) return convertFunction;
@@ -86,6 +96,7 @@ export class Conversions {
         this.ends = new Uint32Vector(0xffff_ffff);
     }
 
+    count(): uint32 { return this.ends.count(); }
     at(position: uint32): Conversion { return rowAt(this.rows, position); }
 
     // The conversion after this one and its parts.
@@ -94,6 +105,18 @@ export class Conversions {
     add(this: mut<Conversions>, conversion: Conversion): void {
         appendRow(this.rows, conversion);
         this.ends.append(0);
+    }
+
+    // The next row, whose parts follow. `close` says that all of them are there.
+    open(this: mut<Conversions>, kind: ConversionForm, parts: uint32): uint32 {
+        const position = this.count();
+        this.add(new Conversion(kind, parts));
+        return position;
+    }
+
+    close(this: mut<Conversions>, position: uint32): void {
+        const end = this.count();
+        this.ends.replace(position, end);
     }
 
     // Whether the rows from `first` up to `last` are exactly the conversions of so many values. It finds the ends.

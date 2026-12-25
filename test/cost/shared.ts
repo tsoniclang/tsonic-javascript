@@ -1,3 +1,6 @@
+// Code outside can have it, so in output for a worker the count and the value are in shared memory.
+export function given(handle: Shared<Atomic<int32>>): void {}
+
 
 function closeCopy(s: owned<Shared<Atomic<int32>>>): int32 { return s.value.load(); }
 

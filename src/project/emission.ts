@@ -1,5 +1,6 @@
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/program";
+import { Refusal } from "@program/refusal";
 import { type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import { emitModule } from "../emit/module.js";
 import { libraryTask } from "@names/standard";
@@ -7,18 +8,18 @@ import { LibraryType } from "@types/type-rows";
 import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
-import { InternalError, JavaScriptDiagnostic } from "../selection/diagnostic.js";
+import { InternalError } from "../selection/diagnostic.js";
 import { checkEntries } from "../selection/entries.js";
 import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/library.js";
 import { Links } from "../selection/links.js";
-import { checkLocks } from "../selection/locks.js";
 import { OutputModules } from "../selection/modules.js";
+import { checkOwners } from "../selection/owners.js";
 import { type JavaScriptOptions, type Profile, profileWorker } from "../selection/options.js";
 import { Reach } from "@program/reach";
 import { JavaScriptFile } from "./files.js";
-import { addLauncher, launcherPath } from "./launcher.js";
 import { bindingRows, exportRows, type JavaScriptBinding, type JavaScriptExport } from "./manifest.js";
+import { startFile, startPath } from "./start.js";
 
 // The thread that the output is for, and the file that starts an application.
 export class Startup implements ImplicitlyCopyable {
@@ -54,17 +55,17 @@ export class JavaScriptProject {
 // Either the project or the diagnostic is null. `internal` is there if a mistake in this repository is the reason.
 export class JavaScriptEmission {
     readonly project: JavaScriptProject | null;
-    readonly diagnostic: JavaScriptDiagnostic | null;
+    readonly diagnostic: Refusal | null;
     readonly internal: InternalError | null;
 
-    constructor(project: owned<JavaScriptProject | null>, diagnostic: JavaScriptDiagnostic | null, internal: owned<InternalError | null>) {
+    constructor(project: owned<JavaScriptProject | null>, diagnostic: Refusal | null, internal: owned<InternalError | null>) {
         this.internal = move(internal);
         this.project = move(project);
         this.diagnostic = diagnostic;
     }
 }
 
-function refused(diagnostic: JavaScriptDiagnostic): JavaScriptEmission { return new JavaScriptEmission(null, diagnostic, null); }
+function refused(diagnostic: Refusal): JavaScriptEmission { return new JavaScriptEmission(null, diagnostic, null); }
 
 function runtimeNames(runtime: RuntimeFiles): List<string> {
     let names = createList<string>();
@@ -73,33 +74,35 @@ function runtimeNames(runtime: RuntimeFiles): List<string> {
 }
 
 // The output files, or the first problem.
-function translate(program: Program, layout: Layout, links: Links, runtime: mut<RuntimeFiles>): List<JavaScriptFile> | JavaScriptDiagnostic | InternalError {
+function translate(program: Program, layout: Layout, links: Links, runtime: mut<RuntimeFiles>): List<JavaScriptFile> | Refusal | InternalError {
     let files = createList<JavaScriptFile>();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
         const tree = emitModule(program, layout, links, file, runtime);
-        if (is<JavaScriptDiagnostic>(tree)) return tree;
+        if (is<Refusal>(tree)) return tree;
         if (is<InternalError>(tree)) return move(tree);
-        appendRow(files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
+        const printed = printModule(tree);
+        const module = program.rows.modules.at(links.modules.at(file).module);
+        appendRow(files, new JavaScriptFile(links.modules.at(file).path, printed.text, module.language() ? null : module.path, printed.mappings));
     }
     return move(files);
 }
 
 export function emitProject(program: Program, options: JavaScriptOptions): JavaScriptEmission {
     const publications = selectExports(program, options);
-    if (is<JavaScriptDiagnostic>(publications)) return refused(publications);
+    if (is<Refusal>(publications)) return refused(publications);
     const reach = new Reach(program, publications.rows);
-    const functions = selectLinks(program, reach.externals, reach.origins, options.links);
-    if (is<JavaScriptDiagnostic>(functions)) return refused(functions);
+    const layout = new Layout(program, options.profile.same(profileWorker));
+    const functions = selectLinks(program, layout.shapes, reach.externals, reach.origins, options.links);
+    if (is<Refusal>(functions)) return refused(functions);
+    const owner = checkOwners(program, layout);
+    if (owner !== null) return refused(owner);
     const modules = new OutputModules(program, publications.rows, reach);
     const links = new Links(program, publications.rows, reach, move(modules), move(functions));
-    const layout = new Layout(program, options.profile.same(profileWorker));
-    const lock = checkLocks(program, layout, reach, options.profile);
-    if (lock !== null) return refused(lock);
     const entry = checkEntries(program, layout, publications.rows);
     if (entry !== null) return refused(entry);
     let runtime = new RuntimeFiles();
     let files = translate(program, layout, links, runtime);
-    if (is<JavaScriptDiagnostic>(files)) return refused(files);
+    if (is<Refusal>(files)) return refused(files);
     if (is<InternalError>(files)) {
         const diagnostic = files.diagnostic;
         return new JavaScriptEmission(null, diagnostic, move(files));
@@ -111,9 +114,9 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
         // The body of an `async` function has no result itself, so the signature says it.
         const result = program.types.at(program.rows.instances.at(main.instance).signature.result).shape;
         const waits = is<LibraryType>(result) && result.family.same(libraryTask);
-        addLauncher(files, runtime, rowAt(exports, 0), waits, options.profile.same(profileWorker));
+        appendRow(files, startFile(runtime, rowAt(exports, 0), waits));
     }
-    const startup = new Startup(options.profile, application ? launcherPath : null);
+    const startup = new Startup(options.profile, application ? startPath : null);
     const bindings = bindingRows(program, reach.externals, links.functions.rows);
     return new JavaScriptEmission(new JavaScriptProject(move(files), runtimeNames(runtime), startup, move(exports), move(bindings)), null, null);
 }

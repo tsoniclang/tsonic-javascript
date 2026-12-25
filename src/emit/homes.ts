@@ -15,7 +15,7 @@ import { Inputs, partSlots, resultOf } from "@core/inputs";
 import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { replacedBy } from "../layout/loan-place.js";
 import { storageDepth } from "../layout/place.js";
-import type { Exits } from "./exits.js";
+import type { Exits } from "@program/exits";
 import type { Levels } from "./levels.js";
 import { same } from "./helper.js";
 import { finished, Literals } from "./literal.js";

@@ -21,8 +21,8 @@ export function freeName(name, taken) {
 
 // The places of the inputs of a signature. There are several lists if the type of `...rest` is a union. In a place: the
 // name, the type, whether it can be left out (`optional`), and whether any number of values can stand there (`rest`).
-// `list` is the type of all of them if they are the whole `...rest`, and `whole` the type of `...rest` as it is written. If the number of places is not known, the last one
-// has `open`.
+// `list` is the type of a list with all of them, and `whole` the type of `...rest` as it is written. If the number of
+// places is not known, the last one has `open`.
 export function placesOf(checker, signature) {
     const nodes = signature.declaration?.parameters?.filter(row => row.name.getText() !== "this"), places = [];
     for (const [index, symbol] of signature.parameters.entries()) {
@@ -42,7 +42,7 @@ function bounded(checker, signature, type) {
 
 function tails(checker, type, name) {
     if (type.isUnion()) return type.types.flatMap(part => tails(checker, part, name));
-    if (type.flags & Any) return [[{ name, type, optional: false, rest: true }]];
+    if (type.flags & Any) return [[{ name, type, optional: false, rest: true, list: checker.createArrayType(type) }]];
     if (checker.isArrayType(type)) return [[{ name, type: checker.getTypeArguments(type)[0], optional: false, rest: true, list: type }]];
     const open = { name, type, optional: false, rest: true, open: true };
     if (!checker.isTupleType(type)) return [[open]];
@@ -51,7 +51,7 @@ function tails(checker, type, name) {
         const label = labeledElementDeclarations?.[index]?.name?.getText(), rest = (flags & E.Rest) !== 0;
         // Behind an element that repeats, the number of a place says nothing.
         if (flags & E.Variadic || (rest && index + 1 < elementFlags.length)) return [[...places, open]];
-        places.push({ name: label !== undefined && isName(label) && !isReserved(label) ? label : rest ? name : name + index, type: types[index], optional: (flags & E.Optional) !== 0, rest });
+        places.push({ name: label !== undefined && isName(label) && !isReserved(label) ? label : rest ? name : name + index, type: types[index], optional: (flags & E.Optional) !== 0, rest, list: rest ? checker.createArrayType(types[index]) : undefined });
     }
     return [places];
 }

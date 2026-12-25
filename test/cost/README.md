@@ -9,10 +9,10 @@ Machine: Linux x64, AMD Ryzen 9 5900X, Node 26.13.1 with V8 14.6.202.34-node.40,
 Build this repository and the frontend beside it, as the [README](../../README.md) says. Then, in this repository:
 
 ```sh
-node test/cost/run.mjs dist/command/start.mjs
+node test/cost/run.mjs dist/start.mjs
 ```
 
-This compiles the loops, runs the scripts of their [recorded cases](../replay/README.md) and measures them. To measure the compiler, unpack the package `@tsonic/javascript` 0.2.0 into a folder, here `.temp/released`, and [rebuild the compiler](../../docs/rebuild.md) with itself into `.temp/first`:
+This compiles the loops and measures them. To measure the compiler, unpack the package `@tsonic/javascript` 0.2.0 into a folder, here `.temp/released`, and [rebuild the compiler](../../docs/rebuild.md) with itself into `.temp/first`:
 
 ```sh
 node test/cost/compiler.mjs .temp/released .temp/first
@@ -38,12 +38,14 @@ A third argument is the number of rounds; without it there are nine. [cost.test.
 | `walked` | 19.63 [19.44–20.14] | 39.00 [38.25–49.55] | 0.50× | 5,615,968 | 537,227,320 |
 | `thinned` | 29.49 [29.28–33.51] | 42.21 [41.27–44.68] | 0.70× | 24,709,928 | 549,499,032 |
 | `collected` | 32.96 [32.69–33.19] | 30.46 [30.29–30.70] | 1.08× | 1,518,192 | 1,551,456 |
-| `retain` | 1.73 [1.72–1.74] | 1.64 [1.64–1.70] | 1.05× | 123,168 | 125,728 |
-| `upgrade` | 1.81 [1.81–1.82] | 1.51 [1.51–1.64] | 1.19× | 43,768 | 45,992 |
-| `workerRetain` | 5.27 [5.26–5.36] | 4.85 [4.84–4.98] | 1.09× | 9,552,512 | 9,575,496 |
-| `workerUpgrade` | 7.83 [7.73–7.90] | 7.30 [7.23–7.37] | 1.07× | 22,185,504 | 22,157,080 |
-| `atomic` | 2.63 [2.61–2.65] | 2.64 [2.61–2.73] | 1.00× | 175,856 | 178,080 |
-| `locked` | 9.36 [9.32–9.43] | 8.04 [7.98–9.18] | 1.16× | 197,616 | 200,368 |
+| `retain` | 0.30 [0.30–0.40] | 0.10 [0.09–0.13] | 2.94× | 167,856 | 168,880 |
+| `upgrade` | 0.48 [0.44–0.83] | 0.09 [0.09–0.12] | 5.46× | 123,656 | 124,680 |
+| `workerRetain` | 6.92 [5.66–8.81] | 5.90 [5.31–8.37] | 1.17× | 9,568,592 | 9,556,976 |
+| `workerUpgrade` | 8.69 [8.51–11.27] | 8.30 [7.99–9.04] | 1.05× | 22,145,184 | 22,128,024 |
+| `atomic` | 2.87 [2.75–5.11] | 2.87 [2.75–3.74] | 1.00× | 138,992 | 141,216 |
+| `locked` | 9.54 [9.15–13.91] | 8.75 [8.56–9.46] | 1.09× | 184,456 | 187,208 |
+
+The last six rows were measured again after an `Atomic` of one thread became an ordinary field. One round of `retain` takes 1.5 ns and one of `upgrade` 2.5 ns, and by hand 0.5 ns: the engine sees that the count goes up and down in one function and leaves both out. In the output the count is changed by functions of the runtime, and the handle passes through a variable that can be `null`.
 
 The bytes contain what the measurement itself allocates. Differences of some thousand bytes have no meaning.
 
@@ -96,9 +98,21 @@ The times vary with the load. Two runs on the same day with the revision before 
 
 0.2.0 has no maps, so these loops are in [maps.ts](maps.ts) and have no recorded case. `counted` is faster than the control because a change of a number finds its key once. `walked` makes one cursor for a loop. The control makes an array for each entry, which is what `for (const [key, value] of map)` does. An entry of a map is an object, so a map that only grows needs more memory than a `Map` with bare numbers. That is not measured here.
 
+## A long chain
+
+[chain](chain) is a package that builds chains of nodes and releases them. Each node has a release of its own. `call.mjs` prints for each length how long the release takes for a node, against two forms written by hand. It also closes a chain of tasks.
+
+```sh
+cd test/cost/chain
+node ../../../dist/start.mjs build
+node call.mjs 1000 100000 1000000
+```
+
+The results are in the [measurements](../../docs/design/measurements.md#2-results), J15 to J17.
+
 ## Known costs
 
-- **A call through an interface.** `dispatch` takes twice as long as methods of two classes written by hand. The call passes the object inside the interface value as an input. With eight classes at one call, a call takes about 23 ns; with four it takes 4. The likely reason is that V8 no longer inlines the functions. Classes written by hand lose the same there ([layout](../../docs/design/layout-and-emit.md)).
+- **A call through an interface.** `dispatch` takes twice as long as methods of two classes written by hand. The call passes the object inside the interface value as an input. With eight classes at one call, a call takes about 23 ns; with four it takes 4. The likely reason is that V8 no longer inlines the functions. Classes written by hand lose the same there ([functions](../../docs/design/lld/04-functions.md#7-interface-values)).
 - **Unsigned counters.** An increment of a `uint32` wraps with `>>> 0`, and a conversion to `int32` is `| 0`. `scalar` and `location` do both in each step and take 1.45 and 2.4 times as long as the control. `guarded` also tests a conversion that the control leaves out, and takes 1.4 times as long. The measurement does not separate the two operations.
 - **The check of the compiler** takes longer than in 0.2.0, as the table shows.
 - **Memory of the compiler.** One sample of `compiler.mjs` with the revision before had a peak of 856 MB, and 428 MB for 0.2.0.

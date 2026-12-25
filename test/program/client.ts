@@ -3,9 +3,10 @@ import { Table } from "@base/table";
 import type { InstanceKey } from "@core/key";
 import { hidden, resource } from "@core/layout";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
-import { Site } from "@program/boundary";
+import { Entry, Site } from "@program/boundary";
+import { Refusal } from "@program/refusal";
 import { Program, ProgramRows } from "@program/program";
-import type { Lines } from "@source/position";
+import { Lines } from "@source/position";
 import type { ModuleKey } from "@source/project";
 import type { Node } from "@syntax/node";
 import { insideAt, type Kind, kindShared, kindWeak } from "@types/domains";
@@ -17,7 +18,7 @@ import { Layout } from "../../src/layout/layout.js";
 import { concat, decimal } from "../../src/platform/format.js";
 import { printModule } from "../../src/printer/module.js";
 import { SuppliedLinks } from "../../src/selection/library.js";
-import { InternalError, JavaScriptDiagnostic } from "../../src/selection/diagnostic.js";
+import { InternalError } from "../../src/selection/diagnostic.js";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
 import { connect } from "./links.js";
@@ -36,9 +37,18 @@ export function program(builder: owned<Builder>): Program {
         const type = new Id<TypeRow>(position);
         if (rows.layoutCopies(type) === null) rows.addCopy(type, copied(types.kind(type)));
     }
+    // Code outside of a program for a worker has its functions, so it can bring their values into another thread.
+    for (let position: uint32 = 0; builder.worker && position < rows.instances.count(); position += 1) {
+        const id = new Id<InstanceKey>(position);
+        const instance = rows.instances.at(id);
+        rows.entries.add(new Entry(instance.module, instance.name, id));
+    }
     let sites = new Table<Node, Site>();
     sites.append(new Site(new Id<ModuleKey>(0), 3, 7));
-    return new Program(move(types), move(rows), move(sites), createList<Lines>(), null);
+    // Each module has one line.
+    let lines = createList<Lines>();
+    for (let position: uint32 = 0; position < rows.modules.count(); position += 1) appendRow(lines, new Lines());
+    return new Program(move(types), move(rows), move(sites), move(lines), null);
 }
 
 // A class of a test has a copy unless the test says that it has none.
@@ -50,7 +60,7 @@ function copied(kind: Kind): boolean {
 export class Output {
     files: List<JavaScriptFile>;
     runtime: RuntimeFiles;
-    diagnostic: JavaScriptDiagnostic | null;
+    diagnostic: Refusal | null;
     // The tests read its text.
     internal: InternalError | null;
 
@@ -74,7 +84,7 @@ export function print(builder: owned<Builder>): Output {
     let output = new Output();
     for (let file: uint32 = 0; file < links.modules.count(); file += 1) {
         const tree = emitModule(whole, layout, links, file, output.runtime);
-        if (is<JavaScriptDiagnostic>(tree)) {
+        if (is<Refusal>(tree)) {
             output.diagnostic = tree;
             return move(output);
         }
@@ -83,7 +93,7 @@ export function print(builder: owned<Builder>): Output {
             output.internal = move(tree);
             return move(output);
         }
-        appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree)));
+        appendRow(output.files, new JavaScriptFile(links.modules.at(file).path, printModule(tree).text, null, ""));
     }
     return move(output);
 }
@@ -109,7 +119,7 @@ export function literals(program: Program, instance: uint32): uint32 {
 
 // Answers of layout.
 export function layout(program: Program, worker: boolean): Layout { return new Layout(program, worker); }
-export function counting(layout: Layout, payload: uint32): string { return layout.threads.counting(typeAt(payload)).label; }
+export function way(layout: Layout, handle: uint32): string { return layout.threads.at(typeAt(handle)).label; }
 export function tagged(layout: Layout, type: uint32): boolean { return layout.shapes.tagged(typeAt(type)); }
 export function tag(layout: Layout, type: uint32): uint32 { return layout.tags.at(typeAt(type)); }
 export function fixed(layout: Layout, type: uint32): boolean { return layout.fixed.fixed(typeAt(type)); }

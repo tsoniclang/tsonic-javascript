@@ -77,5 +77,5 @@ export function add(link: mut<Link>, name: string, operation: string, from: stri
 
 export function print(link: mut<Link>): string {
     link.finish();
-    return printModule(link.tree);
+    return printModule(link.tree).text;
 }

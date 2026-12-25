@@ -7,7 +7,7 @@ import type { Field } from "@core/layout";
 import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
 import type { Loans } from "../layout/loan.js";
 import { fieldAt, stepAt, storageDepth, typeAfter } from "../layout/place.js";
-import { ListShape, MapShape, ObjectShape, SliceShape } from "../layout/shape.js";
+import { ListShape, MapShape, ObjectShape, replaceable, SliceShape } from "../layout/shape.js";
 import { concat, decimal } from "../platform/format.js";
 import { Element, Reference } from "../tree/expression.js";
 import { operatorAdd } from "../tree/operator.js";
@@ -73,7 +73,8 @@ function fieldNode(source: Source, type: TypeId, position: uint32): uint32 {
 // Whether a field has a second one for the key of its loan.
 export function fieldKeyed(source: Source, type: TypeId, position: uint32): boolean {
     const node = fieldNode(source, type, position);
-    return fieldRow(source, type, position).content.mutable() && source.layout.loans.addressed(node) && source.layout.loans.key(node) === null;
+    const field = fieldRow(source, type, position);
+    return replaceable(source.program.types, field.type, field.content.mutable()) && source.layout.loans.addressed(node) && source.layout.loans.key(node) === null;
 }
 
 // The name of the second field of a loan with an address.
@@ -223,7 +224,8 @@ function heldAddress(frame: mut<Frame>, source: Source, place: Place, position: 
     if (!is<FieldStep>(step)) throw new Error("Only a slot or a field holds a loan");
     const type = typeBefore(source, place, position - 1);
     const node = fieldNode(source, type, step.position);
-    if (!fieldRow(source, type, step.position).content.mutable() || !source.layout.loans.addressed(node)) return null;
+    const field = fieldRow(source, type, step.position);
+    if (!replaceable(source.program.types, field.type, field.content.mutable()) || !source.layout.loans.addressed(node)) return null;
     const known = source.layout.loans.key(node);
     if (known !== null) return new Address(reached.value, null, known);
     return new Address(reached.value, member(frame.link.tree, reached.holder, keyField(source, type, step.position)), null);

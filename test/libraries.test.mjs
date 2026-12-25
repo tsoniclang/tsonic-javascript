@@ -12,11 +12,11 @@ const reasons = answer => answer.omitted.map(row => [row.name, row.inputs?.lengt
 
 test("a name that is not installed, or has no types, says so", context => {
     const at = outside(context);
-    for (const [name, own] of [["other", "other"], ["other/part", "other"], ["@a/b/c", "@a/b"], ["js:globals", "js:"], ["js:noSuchModule", "js:"], ["acme:net/http", "acme:"], ["@a/b:net", "@a/b:"], ["acme/part:tool", "acme/part:"]]) {
+    for (const [name, own] of [["other", "other"], ["other/part", "other"], ["@a/b/c", "@a/b"], ["js:globals", "js:"], ["node:fs", "node:"], ["acme:net/http", "acme:"], ["@a/b:net", "@a/b:"], ["acme/part:tool", "acme/part:"]]) {
         assert.deepEqual(find(name, at), { found: false, reason: `No installed package provides the name ${name}. ` +
             `A package does with the name ${own} in its package.json, or in its tsonic.json if it is written in Tsonic.` });
     }
-    assert.match(find("node:fs", at).reason, /@types\/node/);
+    assert.match(find("fs", at).reason, /@types\/node/);
 });
 
 test("two packages with one name are two libraries, also with one version", context => {
@@ -36,9 +36,32 @@ test("two packages with one name are two libraries, also with one version", cont
 
 test("inputs that can be left out, and any number of inputs", context => {
     const answer = sample(context, "export declare function f(a: string, b?: number): void; export declare function g(...all: string[]): string;", ["f", "g"]);
-    assert.deepEqual(short(answer).slice(0, 5), ["function f(a: string): void;", "function f(a: string, b: float64): void;",
-        "function g(): string;", "function g(all0: string): string;", "function g(all0: string, all1: string): string;"]);
-    assert.equal(answer.items.length, 2 + 9);
+    assert.deepEqual(short(answer), ["function f(a: string): void;", "function f(a: string, b: float64): void;", "function g(...all: Slice<string>): string;"]);
+});
+
+test("one input for any number of values, beside other signatures", context => {
+    const answer = sample(context, `
+        export declare class Left { left(): void } export declare class Right { right(): void }
+        export declare function mixed(...all: (string | number | null)[]): void;
+        export declare function run(first: string, ...calls: ((text: string) => void)[]): void;
+        export declare function first<T>(...all: T[]): T;
+        export declare function two(...all: string[]): string; export declare function two(...all: number[]): number;
+        export declare function short(a: number): string; export declare function short(...all: number[]): number;
+        export declare function long(...all: string[]): string; export declare function long(a: string, b: string): number; export declare function long(a: number): number;
+        export declare function word(a: "end"): [number]; export declare function word(...all: string[]): string;
+        export declare function sides(...all: (Left | Right)[]): void;
+        export declare function none(a: string, ...all: symbol[]): void;`, ["mixed", "run", "first", "two", "short", "long", "word", "sides", "none", "Left", "Right"], ["left", "right"]), all = short(answer);
+    const of = name => all.filter(text => new RegExp("^function " + name + "\\W").test(text)).map(text => text.slice(9));
+    assert.deepEqual(of("mixed"), ["mixed(...all: Slice<(string | float64) | null>): void;"]);
+    assert.deepEqual(of("run"), ["run(first: string, ...calls: owned<((text: string) => void)[]>): void;"]);
+    assert.deepEqual(of("first"), ["first(): Unknown;", "first<T>(...all: Slice<T>): T;"]);
+    assert.deepEqual(of("two"), ["two(): string;", "two(...all: Slice<string>): string;", "two(...all: Slice<float64>): float64;"]);
+    assert.deepEqual(of("short"), ["short(a: float64): string;", "short(...all: Slice<float64>): float64;"]);
+    assert.deepEqual(of("long"), ["long(...all: Slice<string>): string;", "long(a: float64): float64;"]);
+    assert.deepEqual(of("word"), ["word(...all: Slice<string>): string;"]);
+    assert.deepEqual([of("sides").length, of("sides")[1]], [127, "sides(all0: Left): void;"]);
+    assert.deepEqual(of("none"), ["none(a: string): void;"]);
+    assert.deepEqual(reasons(answer).filter(([name]) => name === "word"), [["word", 1, "the result is a tuple"]]);
 });
 
 test("a rest with a tuple has the places of the tuple", context => {
@@ -54,10 +77,10 @@ test("a rest with a tuple has the places of the tuple", context => {
     assert.deepEqual(of("join"), ["function join(parts0: string, parts1: string): string;"]);
     assert.deepEqual(of("named"), ["function named(a: float64, first: string): void;", "function named(a: float64, first: string, second: boolean): void;"]);
     assert.deepEqual(of("both"), ["function both(x0: string): void;", "function both(x0: float64, x1: string): void;"]);
-    assert.deepEqual([of("tail").length, ...of("tail").slice(0, 2)], [8, "function tail(x0: boolean): void;", "function tail(x0: boolean, x1: string): void;"]);
+    assert.deepEqual(of("tail"), ["function tail(x0: boolean, ...x: Slice<string>): void;"]);
     assert.deepEqual(of("late"), ["function late(a: string | null, x0: float64): void;"]);
-    assert.equal(of("same")[1], "function same(a1: string, a1_2: string): void;");
-    assert.deepEqual([of("any").length, of("any")[1]], [9, "function any(x0: Unknown): void;"]);
+    assert.deepEqual(of("same"), ["function same(a1: string, ...a: Slice<string>): void;"]);
+    assert.deepEqual(of("any"), ["function any(...x: Slice<Unknown>): void;"]);
     assert.deepEqual(answer.omitted, []);
 });
 
@@ -278,7 +301,7 @@ test("options are plain data, and only the fields that are set are passed", cont
 test("Node's modules offer every function of node-js", () => {
     const answer = wanted(host, Object.entries(needed).map(([name, calls]) => [name, Object.keys(calls)]), members);
     for (const [name, calls] of Object.entries(needed)) {
-        const row = answer.find(row => row.module === name);
+        const row = answer.find(row => row.module === "node:" + name);
         for (const [called, all] of Object.entries(calls)) for (const inputs of all) {
             assert.ok(row.items.some(item => item.text.startsWith("export declare function " + called + "(" + inputs + ")")), name + " " + called + "(" + inputs + ")");
         }
@@ -303,10 +326,11 @@ function taken(at, uses, members) {
         const target = access.how === "named" ? `(await import(${JSON.stringify(access.module)}))[${JSON.stringify(access.name)}]`
             : `(await import(${JSON.stringify(access.module)})).default${access.how === "member" ? `[${JSON.stringify(access.name)}]` : ""}`;
         // One call with everything that each input can be, one for each part of it, and one with a written text.
-        const types = link.types.map(list => list.map(type => type.replace(/import\("(\/[^"]+)"/g, 'import("$1.js"'))), whole = types.map(list => `null! as (${list.join(" | ")})`);
-        const single = type => type === "null" || type === "undefined" ? type : `null! as (${type})`;
+        const types = link.types.map(list => list.map(type => type.replace(/import\("(\/[^"]+)"/g, 'import("$1.js"'))), spread = index => link.inputs[index].kind === "spread";
+        const value = (type, index) => spread(index) ? `...null! as (${type})` : `null! as (${type})`, whole = types.map((list, index) => value(list.join(" | "), index));
+        const single = (type, index) => type === "null" || type === "undefined" ? type : value(type, index);
         const written = types.map((list, index) => list.includes("string") ? '"some text"' : whole[index]);
-        for (const values of new Set([whole, written, ...types.flatMap((list, index) => list.map(type => whole.with(index, single(type))))].map(row => row.join(", ")))) {
+        for (const values of new Set([whole, written, ...types.flatMap((list, index) => list.map(type => whole.with(index, single(type, index))))].map(row => row.join(", ")))) {
             lines.push(`void ${target}(${values});`);
             expected.push([item.text + " with " + values, link.signature]);
         }
@@ -326,9 +350,9 @@ function taken(at, uses, members) {
 }
 
 test("TypeScript takes the same signatures of Node's modules", () => {
-    const more = { "node:fs": ["openSync", "closeSync", "accessSync", "chmodSync", "readlinkSync", "truncateSync", "watch", "readFile", "stat"], "node:crypto": ["getHashes", "createHmac", "scryptSync"],
-        "node:child_process": ["execFileSync", "spawn"] };
-    const uses = Object.entries(needed).filter(([name]) => name !== "node:process").map(([name, calls]) => [name, [...Object.keys(calls), ...more[name] ?? []]]);
+    const more = { fs: ["openSync", "closeSync", "accessSync", "chmodSync", "readlinkSync", "truncateSync", "watch", "readFile", "stat"], crypto: ["getHashes", "createHmac", "scryptSync"],
+        child_process: ["execFileSync", "spawn"] };
+    const uses = Object.entries(needed).filter(([name]) => name !== "process").map(([name, calls]) => [name, [...Object.keys(calls), ...more[name] ?? []]]);
     assert.ok(taken(host, uses, members) > 150);
 });
 

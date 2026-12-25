@@ -1,5 +1,5 @@
-import { is, type mut, type uint32 } from "@platform/core";
-import { ConstantItem, Export, FunctionItem, Import, Reexport, type ModuleItem, type StartItem } from "../tree/module.js";
+import { type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import { ConstantItem, Export, FunctionItem, Import, Reexport, type ModuleItem } from "../tree/module.js";
 import type { Tree } from "../tree/tree.js";
 import { Code } from "./code.js";
 import { memberName, quote } from "./words.js";
@@ -24,7 +24,19 @@ function source(out: mut<Writer>, specifier: string): void {
     out.text(";");
 }
 
+// A module as text, and the field `mappings` of its source map.
+export class PrintedModule implements ImplicitlyCopyable {
+    readonly text: string;
+    readonly mappings: string;
+
+    constructor(text: string, mappings: string) {
+        this.text = text;
+        this.mappings = mappings;
+    }
+}
+
 function printItem(code: mut<Code>, item: ModuleItem): void {
+    code.out.mark(0, null);
     if (is<FunctionItem>(item)) {
         code.out.text(item.form.star ? "function* " : "function ");
         code.name(item.binding);
@@ -46,12 +58,7 @@ function printItem(code: mut<Code>, item: ModuleItem): void {
         renamed(code.out, item.name, item.exported);
         return source(code.out, item.specifier);
     }
-    startItem(code, item);
-}
-
-function startItem(code: mut<Code>, item: StartItem): void {
-    if (item.waits) code.wait(item.value);
-    else code.evaluate(item.value);
+    code.evaluate(item.value);
 }
 
 function declareItem(code: mut<Code>, item: ModuleItem): void {
@@ -60,15 +67,17 @@ function declareItem(code: mut<Code>, item: ModuleItem): void {
     else if (is<Import>(item)) code.declare(item.binding);
 }
 
-export function printModule(tree: Tree): string {
+export function printModule(tree: Tree): PrintedModule {
     let code = new Code(tree);
     const count = tree.items.count();
     for (let position: uint32 = 0; position < count; position += 1) declareItem(code, tree.items.row(position));
     for (let position: uint32 = 0; position < count; position += 1) {
         const item = tree.items.row(position);
-        if (position !== 0 && is<FunctionItem>(item)) code.out.text("\n");
+        if (position !== 0 && is<FunctionItem>(item)) code.out.line();
         printItem(code, item);
-        code.out.text("\n");
+        code.out.line();
     }
-    return code.out.finish();
+    const text = code.out.finish();
+    const mappings = code.out.mappings();
+    return new PrintedModule(text, mappings);
 }

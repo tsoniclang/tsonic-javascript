@@ -8,6 +8,7 @@ import type { Origin } from "@core/origin";
 import { appendRow, createList, type List, popRow, rowAt, rowCount } from "@platform/list";
 import type { PatternText } from "@patterns/pattern";
 import type { Module } from "@program/boundary";
+import { Refusal, siteOf } from "@program/refusal";
 import type { Program } from "@program/program";
 import type { ModuleId } from "@source/project";
 import type { TypeId, TypeRow } from "@types/type-rows";
@@ -15,12 +16,13 @@ import { type borrow, Error, type ImplicitlyCopyable, type mut, type uint32 } fr
 import { concat } from "../platform/format.js";
 import type { RuntimeFile, RuntimeFunction } from "../runtime/catalog.js";
 import { type RuntimeFiles, runtimeSpecifier } from "../runtime/files.js";
-import { codeLimit, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
+import { codeLimit } from "../selection/diagnostic.js";
 import { accessNamed, type LibraryExport } from "../selection/library.js";
-import { ImportLink, type Links } from "../selection/links.js";
+import { constantName, ImportLink, type Links } from "../selection/links.js";
 import { Binding } from "../tree/binding.js";
 import { type Expression, FieldValue, ObjectBuild, Reference } from "../tree/expression.js";
 import { PatternLiteral, TextLiteral } from "../tree/literal.js";
+import { Mark } from "../tree/mark.js";
 import { ConstantItem, Import, type ModuleItem } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
 import { invoke, reference } from "./expression.js";
@@ -102,9 +104,13 @@ export class Link {
     private externals: Known;
     // By class of plain data.
     private objects: Known;
+    // By type: what a native file gets for a record, and what the program gets for one of a native file.
+    private given: Known;
+    private received: Known;
     // What only this module uses: functions for a type, constructors of interface values, constants with parts.
     private copies: Known;
     private releases: Known;
+    private steps: Known;
     private loads: Known;
     private stores: Known;
     private views: Known;
@@ -137,8 +143,11 @@ export class Link {
         this.constants = new Known();
         this.externals = new Known();
         this.objects = new Known();
+        this.given = new Known();
+        this.received = new Known();
         this.copies = new Known();
         this.releases = new Known();
+        this.steps = new Known();
         this.loads = new Known();
         this.stores = new Known();
         this.views = new Known();
@@ -170,7 +179,19 @@ export class Link {
     }
 
     // A function or a constant of the program is written next.
-    begin(this: mut<Link>, origin: Origin): void { this.work = new Work(origin, 0); }
+    begin(this: mut<Link>, program: Program, origin: Origin): void {
+        this.work = new Work(origin, 0);
+        this.from(program, origin);
+    }
+
+    // What is added to the tree from now on comes from this place. An operation can come from another module, and then the place stays.
+    from(this: mut<Link>, program: Program, origin: Origin): void {
+        const site = program.site(origin);
+        if (!site.module.same(this.id)) return;
+        const position = program.position(site.module, site.start);
+        const number = this.tree.mark(new Mark(position.line, position.column));
+        this.tree.from(number);
+    }
 
     // The function or the constant that is written now, or that asked for what is written now.
     cause(): Origin | null { return this.work.origin; }
@@ -182,11 +203,11 @@ export class Link {
         this.problemAt = this.work.origin;
     }
 
-    refusal(program: Program): JavaScriptDiagnostic | null {
+    refusal(program: Program): Refusal | null {
         const message = this.problem;
         const origin = this.problemAt;
         if (message === null) return null;
-        return new JavaScriptDiagnostic(codeLimit, message, origin === null ? null : siteOf(program, origin));
+        return new Refusal(codeLimit, message, origin === null ? null : siteOf(program, origin));
     }
 
     private use(this: mut<Link>, name: string, link: ImportLink | null): Id<Binding> {
@@ -277,7 +298,7 @@ export class Link {
         if (known !== null) return known;
         const link = this.links.functions.at(id);
         const name = link.constructs() ? link.target.name : program.rows.externals.at(id).name;
-        if (link.direct()) {
+        if (this.links.functions.direct(program, id)) {
             const imported = this.library(link.target, name);
             this.externals.add(id.position, imported);
             return imported;
@@ -291,7 +312,7 @@ export class Link {
         const known = this.constants.at(id.position);
         if (known !== null) return known;
         const link = this.links.constant(this.id, id);
-        const binding = this.use(program.rows.moduleConstants.at(id).name, link);
+        const binding = this.use(constantName(program, id), link);
         this.constants.add(id.position, binding);
         return binding;
     }
@@ -317,6 +338,15 @@ export class Link {
         if (known !== null) return known;
         const binding = this.declare("release");
         this.releases.request(type.position, binding, this.work);
+        return binding;
+    }
+
+    // The function that releases a value of the type and leaves what comes back to its group in the list of pending work.
+    step(this: mut<Link>, type: TypeId): Id<Binding> {
+        const known = this.steps.at(type.position);
+        if (known !== null) return known;
+        const binding = this.declare("step");
+        this.steps.request(type.position, binding, this.work);
         return binding;
     }
 
@@ -355,6 +385,16 @@ export class Link {
         return binding;
     }
 
+    // The function that converts a record on its way to a native file, or from one.
+    record(this: mut<Link>, type: TypeId, taking: boolean): Id<Binding> {
+        const known = taking ? this.received.at(type.position) : this.given.at(type.position);
+        if (known !== null) return known;
+        const binding = this.declare(taking ? "receive" : "give");
+        if (taking) this.received.request(type.position, binding, this.work);
+        else this.given.request(type.position, binding, this.work);
+        return binding;
+    }
+
     // An object that all uses of a constant share.
     value(this: mut<Link>, id: ConstantId): Id<Binding> {
         const known = this.values.at(id.position);
@@ -368,6 +408,7 @@ export class Link {
     private start<Row>(this: mut<Link>, request: Request | null): Id<Row> | null {
         if (request === null) return null;
         this.work = request.work;
+        this.tree.from(0);
         this.subject = null;
         if (request.work.depth > deepest) this.refuse("Types are nested too deep");
         return new Id<Row>(request.row);
@@ -382,6 +423,10 @@ export class Link {
     // What has to be written next, or null.
     nextRelease(this: mut<Link>): TypeId | null {
         const next = this.releases.next();
+        return this.startType(next);
+    }
+    nextStep(this: mut<Link>): TypeId | null {
+        const next = this.steps.next();
         return this.startType(next);
     }
     nextCopy(this: mut<Link>): TypeId | null {
@@ -402,6 +447,10 @@ export class Link {
     }
     nextObject(this: mut<Link>): TypeId | null {
         const next = this.objects.next();
+        return this.startType(next);
+    }
+    nextRecord(this: mut<Link>, taking: boolean): TypeId | null {
+        const next = taking ? this.received.next() : this.given.next();
         return this.startType(next);
     }
     nextView(this: mut<Link>): DeliveryId | null {

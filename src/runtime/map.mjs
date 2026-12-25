@@ -69,6 +69,12 @@ export function clearMap(map, release) {
     if (failed) throw last;
 }
 
+// Empties the map and leaves its values in `work`, the last one on top.
+export function spreadMap(map, step, work) {
+    for (const entry of map.values()) work.push(step, entry.value);
+    map.clear();
+}
+
 // The place of a loop in a map or a set that does not change. `value` is an entry of a map, or a key of a set.
 class Cursor {
     constructor(rest) {

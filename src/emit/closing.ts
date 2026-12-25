@@ -11,11 +11,11 @@ import { Binding } from "../tree/binding.js";
 import { Assign, YieldValue } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
 import { Caught, Evaluate, If, Protect as Guarded, Raise, type Statement, Variable } from "../tree/statement.js";
-import type { Exits } from "./exits.js";
+import type { Exits } from "@program/exits";
 import { type ExpressionId, reference } from "./expression.js";
 import type { Frame } from "./frame.js";
 import type { Outline } from "@program/outline";
-import type { Releases } from "./releases.js";
+import type { Releases } from "@program/releases";
 import type { Source } from "./source.js";
 
 // Closing a generator runs its `finally` blocks. An error in one of them would be caught by a `catch` further out, but

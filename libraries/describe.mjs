@@ -181,9 +181,9 @@ class Description {
     #operation(row, owner, name, call, kind, access) {
         const { result } = call, { texts, text: own, origin, owned } = given(call.inputs, result, call.open);
         const self = owned && (kind === "method" || kind === "read") && owner !== null ? ["this: owned<" + owner.type + ">"] : [];
-        const text = "(" + [...self, ...call.inputs.map((item, index) => item.name + ": " + texts[index])].join(", ") + ")";
+        const text = "(" + [...self, ...call.inputs.map((item, index) => (item.rest ? "..." : "") + item.name + ": " + texts[index])].join(", ") + ")";
         this.#need(text + own);
-        const id = digest(row.home.key, owner?.id ?? null, name, kind, call.signature, call.inputs.map(item => unmark(item.text, key => key)));
+        const id = digest(row.home.key, owner?.id ?? null, name, kind, call.signature, call.inputs.map(item => (item.rest ? "..." : "") + unmark(item.text, key => key)));
         const open = call.open.length === 0 ? "" : "<" + call.open.join(", ") + ">";
         const head = kind === "new" && owner !== null ? "constructor" : (kind === "static" ? "static " : owner === null ? "export declare function " : "") + name + open;
         this.#add(row, owner, { id, name, native: name, open: call.open, result: { text: result.text }, text: head + text + (kind === "new" && owner !== null ? "" : ": " + own) + ";",
@@ -264,7 +264,6 @@ class Description {
         const { checker } = this, at = { home: type.home, name: type.name, depth: 0, generics: type.generics }, access = null;
         const own = { key: type.key, id: type.id, name: type.name, item: type.item, type: mark(type) };
         row.facts.push(["stateFact", type.key, "whole", 0, "category", "handle"]);
-        row.facts.push(["stateContains", type.key, "nothing", null, null]);
         const leave = (name, reason) => this.#omit(row, type, name, null, reason);
         const hidden = item => (ts.getCombinedModifierFlags(item.valueDeclaration ?? item.declarations?.[0] ?? {}) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !== 0;
         const value = this.#constructors.get(type.key);

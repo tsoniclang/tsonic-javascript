@@ -38,6 +38,11 @@ export function leaveOut(list, positions) {
 }
 
 // `copy` gives one more value of its own for each new element. `copy` and `release` are null if there is nothing to do.
+// Puts `count` elements of `data`, from `start` on, behind the last one.
+export function appendAll(list, data, start, count, copy) {
+    for (let index = start; index < start + count; index += 1) list.push(copy === null ? data[index] : copy(data[index]));
+}
+
 export function resizeList(list, count, value, copy, release) {
     while (list.length < count) list.push(copy === null ? value : copy(value));
     if (release !== null) cutList(list, count, release);

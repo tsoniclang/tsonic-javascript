@@ -7,7 +7,7 @@ import { Label } from "../tree/binding.js";
 import { Binary, Choice, type Expression, Sequence, Unary } from "../tree/expression.js";
 import { TruthLiteral } from "../tree/literal.js";
 import { operatorAnd, operatorEqual, operatorNot, operatorNotEqual, operatorOr } from "../tree/operator.js";
-import { Break, Continue, Evaluate, Group, If, Repeat, type Statement } from "../tree/statement.js";
+import { Break, Continue, DoWhile, Evaluate, Group, If, Repeat, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { binary, type ExpressionId, unary } from "./expression.js";
 import type { Frame } from "./frame.js";
@@ -108,7 +108,7 @@ export function stepValue(tree: mut<Tree>, step: IdList<Statement>): ExpressionI
     return tree.expressions.add(new Sequence(run));
 }
 
-// The test of a body that begins with leaving the loop.
+// The test of a block that begins with leaving the loop.
 export function headTest(tree: mut<Tree>, body: IdList<Statement>): ExpressionId | null {
     if (body.count() === 0) return null;
     const row = tree.statementAt(body.at(0));
@@ -128,6 +128,11 @@ export function afterTest(body: IdList<Statement>): IdList<Statement> {
 export function repeat(frame: mut<Frame>, label: Id<Label> | null, test: ExpressionId | null, step: ExpressionId | null, body: IdList<Statement>): void {
     const block = frame.link.tree.block(body);
     frame.statement(new Repeat(label, test, step, block));
+}
+
+export function doWhile(frame: mut<Frame>, label: Id<Label> | null, body: IdList<Statement>, test: ExpressionId): void {
+    const block = frame.link.tree.block(body);
+    frame.statement(new DoWhile(label, block, test));
 }
 
 // The body under its label, and the step after it.

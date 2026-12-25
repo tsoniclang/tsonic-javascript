@@ -1,20 +1,22 @@
 import { IdList } from "@base/id-list";
 import type { TypeId } from "@types/type-rows";
 import { type borrow, Error, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
-import { ObjectShape, formNull, formString, FunctionShape, HandleShape, ListShape, PlainShape, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
-import { runtimeAwaitPromise, runtimeBytesFrom, runtimeBytesOfNumbers, runtimeCopyNumbers, runtimeCopyPart, runtimeErrorFrom, runtimePromiseOf, runtimeTextFrom } from "../runtime/catalog.js";
-import { type ConversionForm, convertBytes, convertData, convertError, convertFunction, convertList, convertNull, convertPromise, convertRest,
-    type Conversions, convertSame, convertTask, convertText, convertUndefined, convertUnion, convertUnknown } from "../selection/conversion.js";
+import { ArrayShape, ObjectShape, formNull, formString, FunctionShape, HandleShape, ListShape, PlainShape, replaceable, ResourceShape, type Shape, SliceShape, UnionShape } from "../layout/shape.js";
+import { type RuntimeFunction, runtimeAwaitPromise, runtimeBytesFrom, runtimeBytesOfNumbers, runtimeCopyNumbers, runtimeCopyPart, runtimeElementsOf, runtimeErrorFrom, runtimeItemsOf, runtimeKeepRelease,
+    runtimePartOf, runtimePlainBytes, runtimePromiseOf, runtimeSequenceFrom, runtimeSequenceTo, runtimeTakeBytes, runtimeTextFrom, runtimeViewOf } from "../runtime/catalog.js";
+import { type ConversionForm, convertAsyncSequence, convertBytes, convertData, convertError, convertFunction, convertList, convertNull, convertPromise, convertRecord,
+    convertRest, type Conversions, convertSame, convertSequence, convertSlice, convertSpread, convertTask, convertText, convertUndefined, convertUnion, convertUnknown,
+    convertView } from "../selection/conversion.js";
 import { Binding } from "../tree/binding.js";
 import type { Block } from "../tree/block.js";
-import { Arrow, Choice, type Expression } from "../tree/expression.js";
+import { Arrow, Choice, type Expression, Spread } from "../tree/expression.js";
 import { intrinsicError, intrinsicIsArray, intrinsicUint8Array } from "../tree/intrinsic.js";
 import { keywordEmpty, keywordNull } from "../tree/literal.js";
 import { operatorAdd, operatorCoalesce, operatorEqual, operatorInstance, operatorTypeof } from "../tree/operator.js";
 import { Routine } from "../tree/routine.js";
 import { Caught, Constant, Protect, Raise, Return, type Statement } from "../tree/statement.js";
 import type { Closed } from "./closed.js";
-import { binary, type ExpressionId, integer, intrinsic1, invoke, invoke1, member, nothing, reference, text, unary } from "./expression.js";
+import { binary, type ExpressionId, integer, intrinsic1, invoke, invoke1, member, nothing, reference, returning, text, unary } from "./expression.js";
 import type { Link } from "./link.js";
 import { inUnion } from "./union.js";
 
@@ -63,10 +65,12 @@ function packed(shape: Shape): boolean {
 
 function belongs(shape: Shape, kind: ConversionForm): boolean {
     if (is<PlainShape>(shape)) return kind.same(convertText) && shape.form.same(formString);
-    if (is<ListShape>(shape)) return kind.same(convertList) || (shape.packed && kind.same(convertBytes));
+    if (is<ListShape>(shape)) return kind.same(convertList) || (shape.packed && (kind.same(convertBytes) || kind.same(convertView)));
+    if (is<ArrayShape>(shape)) return kind.same(convertList) || kind.same(convertView);
+    if (is<SliceShape>(shape)) return kind.same(convertSlice) || kind.same(convertView);
     if (is<FunctionShape>(shape)) return kind.same(convertFunction) || kind.same(convertRest);
-    if (is<ObjectShape>(shape)) return kind.same(convertData);
-    return is<ResourceShape>(shape) && kind.same(convertError);
+    if (is<ObjectShape>(shape)) return kind.same(convertData) || kind.same(convertRecord);
+    return is<ResourceShape>(shape) && (kind.same(convertError) || kind.same(convertTask) || kind.same(convertSequence) || kind.same(convertAsyncSequence));
 }
 
 // The part of a union for one of its types.
@@ -114,6 +118,9 @@ function changes(link: Link, types: Closed, way: Passage): boolean {
     if (kind.same(convertText) || kind.same(convertError) || kind.same(convertUnknown)) return way.taking;
     if (kind.same(convertNull)) return way.taking || enclosed(types, way.type) || changes(link, types, inner(link, types, way));
     if (kind.same(convertUnion)) return unionChanges(link, types, way);
+    // The bytes of a fixed array are the storage itself.
+    if (kind.same(convertView)) return way.taking || !is<ArrayShape>(types.layout.shapes.at(way.type));
+    if (kind.same(convertAsyncSequence)) return way.taking || changes(link, types, inner(link, types, way));
     return !kind.same(convertFunction) || functionChanges(link, types, way);
 }
 
@@ -123,7 +130,8 @@ function single(link: Link, types: Closed, way: Passage): boolean {
     const kind = kindOf(link, way);
     if (kind.same(convertNull) || kind.same(convertUndefined)) return !enclosed(types, way.type) && !changes(link, types, inner(link, types, way));
     const shape = types.layout.shapes.at(way.type);
-    if (kind.same(convertBytes) || (kind.same(convertList) && packed(shape))) return way.taking;
+    if (kind.same(convertBytes) || kind.same(convertView) || (kind.same(convertList) && packed(shape))) return way.taking;
+    if (kind.same(convertSlice)) return false;
     if (kind.same(convertList)) return !is<SliceShape>(shape);
     return !kind.same(convertUnion) && !kind.same(convertFunction) && !kind.same(convertRest);
 }
@@ -155,6 +163,22 @@ function bounds(link: mut<Link>, value: ExpressionId, sliced: boolean): IdList<E
     return move(result);
 }
 
+// viewOf(value.data, 0, value.count), or takeBytes(value)
+function view(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
+    const shape = types.layout.shapes.at(way.type);
+    if (!way.taking) {
+        const ends = bounds(link, value, is<SliceShape>(shape));
+        let inputs = new IdList<Expression>();
+        inputs.append(member(link.tree, value, "data"));
+        inputs.append(ends.at(0));
+        inputs.append(ends.at(1));
+        return link.invoke(runtimeViewOf, inputs);
+    }
+    if (is<ListShape>(shape)) return link.invoke1(runtimeTakeBytes, value);
+    const plain = link.invoke1(runtimePlainBytes, value);
+    return is<SliceShape>(shape) ? link.invoke1(runtimePartOf, plain) : plain;
+}
+
 // value.slice(), value.map(item => …), or the same for a part
 function listed(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
     const item = inner(link, types, way);
@@ -173,6 +197,18 @@ function listed(link: mut<Link>, types: Closed, way: Passage, value: ExpressionI
     return invoke1(link.tree, made, call);
 }
 
+// ...elementsOf(value), or ...elementsOf(value).map(item => …)
+function spread(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
+    const item = inner(link, types, way);
+    let source = is<SliceShape>(types.layout.shapes.at(way.type)) ? link.invoke1(runtimeElementsOf, value) : value;
+    if (changes(link, types, item)) {
+        const made = member(link.tree, source, "map");
+        const call = converter(link, types, item);
+        source = invoke1(link.tree, made, call);
+    }
+    return link.tree.expressions.add(new Spread(source));
+}
+
 function bytes(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
     const plain = kindOf(link, way).same(convertBytes);
     if (way.taking) return link.invoke1(plain ? runtimeBytesFrom : runtimeBytesOfNumbers, value);
@@ -184,14 +220,42 @@ function bytes(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId
     return link.invoke(plain ? runtimeCopyPart : runtimeCopyNumbers, inputs);
 }
 
-// A promise as something to wait for, or a task as a promise.
+// A promise as something to wait for, or a task as a promise. The task is made inside of the promise, so an error of its
+// function rejects it.
 function later(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
+    let given = value;
+    if (!way.taking) {
+        const body = returning(link.tree, value);
+        const none = link.tree.bindings.run(new IdList<Binding>());
+        given = link.tree.expressions.add(new Arrow(new Routine(none, body), false));
+    }
+    return way.taking ? arriving(link, types, way, given, runtimeAwaitPromise) : withItems(link, types, way, given, runtimePromiseOf);
+}
+
+// The value and the function that converts what is in it.
+function carried(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): IdList<Expression> {
     let inputs = new IdList<Expression>();
     inputs.append(value);
     const inside = inner(link, types, way);
     const call = converter(link, types, inside);
     inputs.append(call);
-    return link.invoke(way.taking ? runtimeAwaitPromise : runtimePromiseOf, inputs);
+    return move(inputs);
+}
+
+function withItems(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId, target: RuntimeFunction): ExpressionId {
+    const inputs = carried(link, types, way, value);
+    return link.invoke(target, inputs);
+}
+
+// The same for something that arrives later. If nobody gets it then, it is released.
+function arriving(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId, target: RuntimeFunction): ExpressionId {
+    const type = inner(link, types, way).type;
+    let inputs = carried(link, types, way, value);
+    if (types.layout.releasing.has(type)) {
+        const release = link.release(type);
+        inputs.append(reference(link.tree, release));
+    } else inputs.append(nothing(link.tree));
+    return link.invoke(target, inputs);
 }
 
 // Whether a value of a library belongs to this type of a union. An object of the library is what nothing else is.
@@ -253,7 +317,8 @@ function chosen(link: mut<Link>, types: Closed, way: Passage, value: ExpressionI
         if (types.layout.shapes.form(arm).same(formNull) || (last !== null && last.same(arm))) continue;
         const part = partOf(link, types, way, arm);
         if (last === null && !changes(link, types, part)) continue;
-        const test = way.taking ? recognized(link, types, part, value) : selected(link, types, way.type, arm, value);
+        // `typeof` tells the types of a union without tags apart.
+        const test = way.taking && tagged ? recognized(link, types, part, value) : selected(link, types, way.type, arm, value);
         const yes = carried(link, types, part, way.type, payload);
         result = link.tree.expressions.add(new Choice(test, yes, result));
     }
@@ -294,6 +359,9 @@ function optional(link: mut<Link>, types: Closed, way: Passage, value: Expressio
     return link.tree.expressions.add(new Choice(test, empty, there));
 }
 
+// Whether a place has two inputs of the function: the base and the key.
+function keyed(types: Closed, node: uint32): boolean { return types.layout.loans.addressed(node) && types.layout.loans.key(node) === null; }
+
 // A function that converts what it gets in one direction and what it gives in the other.
 function between(link: mut<Link>, types: Closed, way: Passage, value: ExpressionId): ExpressionId {
     const rest = kindOf(link, way).same(convertRest);
@@ -305,17 +373,39 @@ function between(link: mut<Link>, types: Closed, way: Passage, value: Expression
         const binding = link.tree.bindings.add(new Binding(null));
         parameters.append(binding);
         const input = reference(link.tree, binding);
-        const passage = new Passage(part, types.program.types.parameterType(way.type, position), !way.taking);
+        const type = types.program.types.parameterType(way.type, position);
+        const place = replaceable(types.program.types, type, types.program.types.parameterAccess(way.type, position).mutable());
+        if (place && keyed(types, types.layout.loans.functionInput(way.type, position))) {
+            const key = link.tree.bindings.add(new Binding(null));
+            parameters.append(key);
+            inputs.append(input);
+            inputs.append(reference(link.tree, key));
+            part = link.links.functions.conversions.after(part);
+            continue;
+        }
+        const passage = new Passage(part, type, !way.taking);
         // The array of the rest is new already.
         const own = rest && position + 1 === count && !changes(link, types, inner(link, types, passage));
         inputs.append(own ? input : converted(link, types, passage, input));
         part = link.links.functions.conversions.after(part);
     }
+    const given = types.program.types.resultType(way.type);
+    if (replaceable(types.program.types, given, types.program.types.resultBinding(way.type).access.mutable()) && keyed(types, types.layout.loans.functionResult(types.program, way.type))) {
+        const keys = link.tree.bindings.add(new Binding(null));
+        parameters.append(keys);
+        inputs.append(reference(link.tree, keys));
+    }
     const call = invoke(link.tree, value, inputs);
-    const result = new Passage(part, types.program.types.resultType(way.type), way.taking);
+    const result = new Passage(part, given, way.taking);
     const body = way.taking ? guarded(link, types, result, call) : answered(link, types, result, call);
     const run = link.tree.bindings.run(parameters);
-    return link.tree.expressions.add(new Arrow(new Routine(run, body), rest));
+    const made = link.tree.expressions.add(new Arrow(new Routine(run, body), rest));
+    if (way.taking || !types.layout.releasing.has(way.type)) return made;
+    // Whoever gets the function can release what it owns, as without the conversion.
+    let both = new IdList<Expression>();
+    both.append(made);
+    both.append(value);
+    return link.invoke(runtimeKeepRelease, both);
 }
 
 // The value after its conversion. It is a reference, or a member of one, if the conversion is not `single`.
@@ -326,11 +416,24 @@ export function converted(link: mut<Link>, types: Closed, way: Passage, value: E
     if (kind.same(convertUnion)) return chosen(link, types, way, value);
     if (kind.same(convertNull) || kind.same(convertUndefined)) return optional(link, types, way, value);
     if (kind.same(convertBytes) || (kind.same(convertList) && packed(types.layout.shapes.at(way.type)))) return bytes(link, types, way, value);
+    if (kind.same(convertView)) return view(link, types, way, value);
     if (kind.same(convertList)) return listed(link, types, way, value);
+    if (kind.same(convertSpread)) return spread(link, types, way, value);
+    if (kind.same(convertSlice)) {
+        const items = listed(link, types, way, value);
+        return link.invoke1(runtimePartOf, items);
+    }
+    if (kind.same(convertSequence)) return withItems(link, types, way, value, runtimeItemsOf);
+    if (kind.same(convertAsyncSequence)) return way.taking ? arriving(link, types, way, value, runtimeSequenceFrom) : withItems(link, types, way, value, runtimeSequenceTo);
     if (kind.same(convertTask) || kind.same(convertPromise)) return later(link, types, way, value);
     if (kind.same(convertUnknown)) {
         const empty = nothing(link.tree);
         return binary(link.tree, operatorCoalesce, value, empty);
+    }
+    if (kind.same(convertRecord)) {
+        const own = link.record(way.type, way.taking);
+        const callee = reference(link.tree, own);
+        return invoke1(link.tree, callee, value);
     }
     if (!kind.same(convertData)) return link.invoke1(kind.same(convertText) ? runtimeTextFrom : runtimeErrorFrom, value);
     const target = link.object(way.type);

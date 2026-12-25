@@ -24,12 +24,11 @@ function stateRules(api, project, instance, module, { text, rules }) {
     const idOf = name => instance + "/" + module + "#" + name;
     api.nameItems(project, instance, module, text);
     for (const name of Object.keys(rules)) api.nameItem(project, name, idOf(name));
-    for (const [name, { thread, requires, receiver, inputs = [], result = [], contains = [], ...facts }] of Object.entries(rules)) {
+    for (const [name, { thread, requires, receiver, inputs = [], result = [], ...facts }] of Object.entries(rules)) {
         const id = idOf(name);
         for (const [fact, value] of Object.entries(facts)) api.stateFact(project, id, "whole", 0, fact, word(value));
         if (requires !== undefined) condition(api, project, [id, "whole", 0], requires);
         if (thread !== undefined) api.stateThread(project, id, ...typeof thread === "string" ? [thread, 0] : ["input", thread.input]);
-        for (const [part, name = null, access = null] of contains) api.stateContains(project, id, part, name, access);
         if (receiver !== undefined) stateInput(api, project, [id, "receiver", 0], receiver);
         for (const [position, row] of inputs.entries()) stateInput(api, project, [id, "input", position], row);
         for (const [position, row] of result.entries()) stateInput(api, project, [id, "result", position], row);

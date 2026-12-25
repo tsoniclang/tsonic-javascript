@@ -130,7 +130,8 @@ test("rules that do not fit their file are refused", () => {
 
 test("a class of a native file is made there, and its members are called on its object", () => {
     const rules = { fails: true, reenters: false, thread: "any", requires: "nothing" }, input = {};
-    const output = compile({ "main.ts": `import { Box, open, Point, far } from "./native";
+    const output = compile({ "main.ts": `import { Box, open, Pair, Point, far } from "./native";
+            export function pair(): int32 { return new Pair(7).sum() * 100 + new Pair("abc", 2).sum() + Pair.of(1) + Pair.of("four"); }
             export function handle(): int32 { const box = new Box(3); const other = Box.of(4); box.grow(2); const same = box; return box.size() * 10 + other.size() + (same === box ? 100 : 0); }
             export function names(): string { const box = open("a"); if (box === null) return "none"; let list = box.names(["x", "y"]); list.add("z"); return list.join("+"); }
             export function point(): float64 { let point = new Point(1, 2); const copy = point; point.x = 5; return far(copy) * 100 + far(point) + point.sum(); }
@@ -139,17 +140,21 @@ test("a class of a native file is made there, and its members are called on its 
                 constructor(size: int32); static of(size: int32): Box; size(): int32; grow(by: int32): void; names(more: Slice<string>): string[];
             }
             export declare class Point implements ImplicitlyCopyable { x: float64; readonly y: float64; constructor(x: float64, y: float64); sum(): float64; }
+            export declare class Pair implements ImplicitlyCopyable { constructor(size: int32); constructor(text: string, size: int32); sum(): int32; static of(size: int32): int32; static of(text: string): int32; }
             export declare function open(path: string): Box | null; export declare function far(point: Point): float64;`,
-        "native.rules.json": JSON.stringify({ Box: { category: "handle", identity: true, contains: [["nothing"]] }, "Box.constructor": { ...rules, inputs: [input] }, "Box.of": { ...rules, inputs: [input] },
+        "native.rules.json": JSON.stringify({ Box: { category: "handle", identity: true }, "Box.constructor": { ...rules, inputs: [input] }, "Box.of": { ...rules, inputs: [input] },
             "Box.size": { ...rules, receiver: input }, "Box.grow": { ...rules, receiver: input, inputs: [input] }, "Box.names": { ...rules, receiver: input, inputs: [lent] },
+            Pair: { category: "handle", identity: true }, "Pair.constructor(int32)": { ...rules, inputs: [input] }, "Pair.constructor(string, int32)": { ...rules, inputs: [input, input] },
+            "Pair.sum": { ...rules, receiver: input }, "Pair.of(int32)": { ...rules, inputs: [input] }, "Pair.of(string)": { ...rules, inputs: [input] },
             Point: { category: "value" }, "Point.constructor": { ...rules, inputs: [input, input] }, "Point.sum": { ...rules, receiver: input }, open: { ...rules, inputs: [input] }, far: { ...rules, inputs: [input] } }),
         "native.mjs": `export const error = new RangeError("too small");
             export class Box { static of(size) { return new Box(size); } #size; constructor(size) { if (size < 0) throw error; this.#size = size; } size() { return this.#size; } grow(by) { this.#size += by; }
                 names({ data, start, count }) { return data.slice(start, start + count).reverse(); } }
-            export class Point { constructor(x, y) { this.x = x; this.y = y; } sum() { return this.x + this.y; } }
+            export class Pair { constructor(first, second = 0) { this.total = (typeof first === "string" ? first.length : first) + second; } sum() { return this.total; } static of(value) { return typeof value === "string" ? value.length : value; } }
+            export class Point { constructor(x, y) { this.x = x; this.y = y; } static sum({ x, y }) { return x + y; } }
             export const open = path => path === "" ? null : new Box(1), far = ({ x, y }) => x * y;`,
-    }, { names: ["handle", "names", "point", "fails"] });
-    exercise(output, `import { error } from "./native.mjs"; assert.equal(api.handle(), 154); assert.equal(api.names(), "y+x+z"); assert.equal(api.point(), 217);
+    }, { names: ["handle", "names", "point", "fails", "pair"] });
+    exercise(output, `import { error } from "./native.mjs"; assert.equal(api.handle(), 154); assert.equal(api.names(), "y+x+z"); assert.equal(api.point(), 217); assert.equal(api.pair(), 710);
         assert.throws(api.fails, found => found === error);`);
     assert.deepEqual(new Set(output.manifest.bindings.map(row => row.specifier)), new Set(["../native.mjs"]));
 });
@@ -160,11 +165,56 @@ test("the rules of a class are read, and its file has to export it", () => {
         "native.ts": "export declare class Box implements ImplicitlyCopyable {\n    constructor(size: int32);\n    size(): int32;\n}\n",
         "native.rules.json": JSON.stringify({ Box: type, "Box.constructor": rules, "Box.size": { ...rules, receiver: { escapes: "no" } } }),
         "native.mjs": "export class Other {} export const size = 1;" }, { reject });
-    const box = { category: "handle", identity: true, contains: [["nothing"]] };
+    const box = { category: "handle", identity: true };
     make(box, /^native\.ts:2:5 JS_PROVIDER The native file native\.mjs does not export Box\.\n$/);
     make({ ...box, category: "object" }, /^native\.rules\.json:1:\d+ SET03 .*category/);
-    make({ ...box, contains: [["loan", "a", "write"]] }, /^native\.rules\.json:1:\d+ SET03 A part is/);
-    make({ ...box, contains: [] }, /^native\.ts:1:\d+ EXTERNAL02 /);
+    make({ category: "owner" }, /^native\.ts:1:\d+ EXTERNAL02 /);
+});
+
+test("a method of a class of plain data is a static function of the file", () => {
+    const input = { escapes: "no" }, rules = { fails: false, reenters: false, thread: "any", requires: "nothing", inputs: [input], receiver: input };
+    const make = (body, options) => compile({ "main.ts": 'import { Point } from "./native"; export function run(): float64 { let point = new Point(1, 2); const copy = point; point.x = 5; return copy.times(10) + point.times(100); }',
+        "native.ts": "export declare class Point implements ImplicitlyCopyable {\n    x: float64; y: float64; constructor(x: float64, y: float64);\n    times(by: float64): float64;\n}\n",
+        "native.rules.json": JSON.stringify({ Point: { category: "value" }, "Point.constructor": { ...rules, receiver: undefined, inputs: [input, input] }, "Point.times": rules }),
+        "native.mjs": `export class Point { constructor(x, y) { this.x = x; this.y = y; } ${body} }` }, options);
+    make("times(by) { return this.x * by; }", { names: ["run"], reject: /^native\.ts:3:5 JS_PROVIDER The object of Point\.times is plain data and has no methods\. The native file native\.mjs needs static times\(point\)\.\n$/ });
+    const output = make("times(by) { return 0; } static times(point, by) { return (point.x + point.y) * by; }", { names: ["run"] });
+    exercise(output, "assert.equal(api.run(), 730);");
+});
+
+test("an owner of a native file holds values of the program, moves, and supplies an interface", () => {
+    const rules = { fails: false, reenters: false, thread: "any", requires: "nothing" }, kept = { ...rules, receiver: { escapes: "no", writes: ["contents", "none"] } };
+    const make = (main, head, options = {}) => compile({
+        "main.ts": `import { Deque, type Source } from "./deque";
+            class Camera { readonly n: int32; constructor(n: int32) { this.n = n; } }
+            class File { n: int32; constructor(n: int32) { this.n = n; } @drop close(this: mut<File>): void { this.n = 0; } }
+            ${main}`,
+        "deque.ts": `export interface Source<T> { next(this: mut<this>): T | null; }
+            export declare class Deque<${head.includes("Copyable") ? "T extends Copyable" : "T"}> implements ${head} {
+                private items: T[];
+                constructor();
+                push(this: mut<Deque<T>>, item: owned<T>): void;
+                next(this: mut<Deque<T>>): T | null;
+                close(this: owned<Deque<T>>): uint32;
+            }`,
+        "deque.rules.json": JSON.stringify({ Deque: { category: "owner", release: options.release ?? "platform", types: [{ takes: "any" }] }, "Deque.constructor": rules,
+            "Deque.push": { ...kept, inputs: [{ keeps: true }] }, "Deque.next": { ...kept, receiver: { ...kept.receiver, escapes: "result" } }, "Deque.close": rules }),
+        "deque.mjs": "export class Deque { #items = []; push(item) { this.#items.push(item); } next() { return this.#items.shift() ?? null; } close() { return this.#items.length; } }",
+    }, options);
+    const views = `function first(source: mut<Source<Camera>>): int32 { const camera = source.next(); return camera === null ? 0 : camera.n; }
+        export function run(): int32 {
+            let deque = new Deque<Camera>();
+            deque.push(new Camera(4));
+            deque.push(new Camera(5));
+            const camera = deque.next();
+            let source: Source<Camera> = move(deque);
+            return (camera === null ? 0 : camera.n) * 10 + first(source);
+        }`;
+    exercise(make(views, "Source<T>", { names: ["run"] }), "assert.equal(api.run(), 45);");
+    const finished = "export function run(): uint32 { let deque = new Deque<Camera>(); deque.push(new Camera(1)); return move(deque).close(); }";
+    exercise(make(finished, "Source<T>", { names: ["run"], release: "finish" }), "assert.equal(api.run(), 1);");
+    make("export function main(): void { let deque = new Deque<File>(); deque.push(new File(1)); }", "Source<T>", { reject: /^deque\.ts:2:\d+ JS_PROVIDER Deque holds a value with a release/ });
+    make("export function main(): void { let deque = new Deque<int32>(); deque.push(1); }", "Source<T>, Copyable", { reject: /^deque\.ts:2:\d+ JS_PROVIDER Deque cannot be Copyable/ });
 });
 
 test("a native file can have a place of its own, with any characters in its path", () => {

@@ -304,29 +304,28 @@ test("two links are refused at the first use, also if it is a constant", () => {
     assert.equal(project.refused(), "JS_PROVIDER print has two links at main.ts@201");
 });
 
-const largest = 2 ** 29 - 1;
-for (const [name, type, message] of [
-    ["a text", project => project.words, "JS_PROVIDER Worker mutex has no transferable layout for String"],
-    ["a function", project => project.arrow, "JS_PROVIDER Worker mutex has no transferable layout for Callable"],
-    ["an interface", project => project.holder(project.face()), "JS_PROVIDER Worker mutex has no transferable layout for Interface"],
-    ["a resource", project => project.shared(project.number), "JS_PROVIDER Worker mutex has no transferable layout for Shared"],
-    ["a loan", project => project.holder(project.number, true), "JS_PROVIDER Worker mutex cannot transfer a loan or an unresolved field"],
-    ["a class that contains itself", project => project.endless(), "JS_PROVIDER Worker mutex needs finite inline storage"],
-    ["too many numbers", project => project.numbers(largest + 1), "JS_LIMIT Worker mutex payload exceeds the supported buffer size"],
-    ["too many bytes together", project => project.holder(project.holder(project.numbers(largest + 1))), "JS_LIMIT Worker mutex payload exceeds the supported buffer size"],
-    ["the largest array", project => project.numbers(largest), null],
-    ["a number", project => project.holder(project.number), null],
-]) test("a mutex with " + name + (message === null ? " is emitted" : " is refused") + " for a worker", () => {
-    const start = () => {
-        const { project, main } = library(), plain = project.number, mutex = type(project);
-        // Nothing reaches the first function, so its place does not count.
-        project.function(main, "unused", code => code.lock(mutex));
-        project.publish(main, "run", project.function(main, "run", code => { code.lock(plain, true); code.lock(mutex); code.lock(mutex); }));
+const largest = 2 ** 29 - 1, own = ["mutex.mjs", "fault.mjs", "shared-worker.mjs"], across = ["mutex-worker.mjs", "fault.mjs"];
+for (const [name, type, runtime] of [
+    ["a text", project => project.words, own],
+    ["a function", project => project.arrow, own],
+    ["an interface", project => project.holder(project.face()), own],
+    ["a resource", project => project.shared(project.number), own],
+    ["a loan", project => project.holder(project.number, true), own],
+    ["a class that contains itself", project => project.endless(), own],
+    ["too many numbers", project => project.numbers(largest + 1), own],
+    ["too many bytes together", project => project.holder(project.holder(project.numbers(largest + 1))), own],
+    ["the largest array", project => project.numbers(largest), across],
+    ["a number", project => project.holder(project.number), across],
+]) test("a mutex with " + name + " is " + (runtime === own ? "an object of its thread" : "in shared memory") + " for a worker", () => {
+    const start = seen => {
+        const { project, main } = library(), payload = type(project), mutex = project.mutex(payload);
+        project.publish(main, "run", project.function(main, "run", code => { if (seen) code.input(mutex); code.lock(payload, true); code.lock(payload); }));
         return project;
     };
-    if (message === null) assert.equal(start().done(true).profile, "NodeWorker");
-    else assert.equal(start().refused(true), message + " at main.ts@202");
-    assert.equal(start().refused(false), "JS_PROVIDER Synchronous mutex operations require the Node worker profile at main.ts@201");
+    assert.deepEqual(start(true).done(true).runtime, runtime);
+    // No code outside can have it, or there is one thread.
+    assert.deepEqual(start(false).done(true).runtime, ["mutex.mjs", "fault.mjs"]);
+    assert.deepEqual(start(true).done(false).runtime, ["mutex.mjs", "fault.mjs"]);
 });
 
 test("the manifest says which parameters are addresses", () => {
@@ -359,7 +358,7 @@ test("a diagnostic of emit ends the emission", () => {
     assert.equal(project.refused(), "JS_LIMIT Types are nested too deep at main.ts@200");
 });
 
-for (const worker of [false, true]) test("an application runs" + (worker ? " in a worker" : "") + " with the runtime files it uses", async () => {
+for (const worker of [false, true]) test("an application runs" + (worker ? " with worker" : "") + ", with the runtime files it uses", async () => {
     const { project, main } = library(), print = project.external(project.module("native.ts"), "print");
     const report = project.function(main, "report", code => { code.double(code.input(project.number)); code.external(print); });
     project.main(project.function(main, "main", code => {
@@ -368,11 +367,11 @@ for (const worker of [false, true]) test("an application runs" + (worker ? " in 
     }));
     project.link("print");
     const output = project.done(worker);
-    assert.deepEqual(output.runtime, ["fault.mjs", ...worker ? ["mutex.mjs", "worker.mjs"] : []]);
-    assert.deepEqual(output.files.map(file => file.path), ["module0.mjs", "start.mjs", ...worker ? ["worker.mjs"] : []]);
+    assert.deepEqual(output.runtime, ["fault.mjs", ...worker ? ["mutex.mjs"] : []]);
+    assert.deepEqual(output.files.map(file => file.path), ["module0.mjs", "start.mjs"]);
     const at = await store(output, { "provider.mjs":
         'import { isMainThread } from "node:worker_threads";\nexport function run() { console.log(isMainThread ? "main" : "worker"); }\n' });
-    assert.equal(execFileSync(process.execPath, [fileURLToPath(at("start.mjs"))], { encoding: "utf8", timeout: 15000 }), worker ? "worker\n" : "main\n");
+    assert.equal(execFileSync(process.execPath, [fileURLToPath(at("start.mjs"))], { encoding: "utf8", timeout: 15000 }), "main\n");
 });
 
 test("the output is the same for the same program", () => {

@@ -5,7 +5,7 @@ import { fewest, placesOf, unfit } from "./inputs.mjs";
 import { withoutNames } from "./origins.mjs";
 import { never } from "./types.mjs";
 
-// The most inputs that are described for `...rest`, and the most forms of one number of inputs.
+// The most inputs that are described for a `...rest` that is no input of its own, and the most forms of one number of inputs.
 const most = 8, limit = 64;
 
 function* choices(lists) {
@@ -121,18 +121,29 @@ function beyond(first, inputs) {
 export function calls(forms, signatures, at, receiver) {
     const { checker } = forms, made = new Map(), omitted = new Map();
     const rows = ordered(checker, signatures).flatMap(row => placesOf(checker, row.signature).map(places => ({ ...row, places })));
+    const repeats = ({ places }) => places.at(-1)?.rest === true, longest = Math.max(0, ...rows.filter(row => !repeats(row)).map(row => row.places.length));
+    const several = rows.filter(repeats).length > 1;
     const parametersOf = ({ signature }) => [...at.generics.rows.keys(), ...signature.typeParameters ?? []];
     const inner = name => ({ ...at, name: at.name + "_" + name });
     for (const [number, { signature, order, places: row }] of rows.entries()) {
         const leave = (reason, list) => omitted.set(JSON.stringify([reason, list]), { inputs: list, reason });
-        const needed = fewest(row), rest = row.at(-1)?.rest === true, last = rest ? Math.max(most, row.length) : row.length;
+        const needed = fewest(row), rest = repeats({ places: row }), single = row.length - (rest ? 1 : 0);
         const object = unfit(checker, signature, receiver);
         if (row.at(-1)?.open) { leave("the number of inputs in " + row.at(-1).name + " is not known", null); continue; }
+        const every = at.generics.ofSignature(checker, signature, row.flatMap(item => [item.type, item.whole ?? item.type]));
+        const more = rest ? forms.remaining(every.settle(checker, row.at(-1).type, false), every.settle(checker, row.at(-1).list, false), { ...inner(row.at(-1).name), generics: every }) : null;
+        // One declaration takes any number of them. The other numbers are only compared with the other signatures, and the
+        // last one stands for all that are longer than every signature with a fixed number.
+        const last = more !== null ? Math.max(single, longest) + 1 : rest ? Math.max(most, row.length) : row.length;
+        // A call without any of them can fit two such declarations, and it does not say what a type parameter is.
+        const empty = several || (signature.typeParameters ?? []).some(item => rest && mentions(checker, row.at(-1).type, item));
         for (let count = needed; count <= last; count += 1) {
             const used = Array.from({ length: count }, (_, index) => place(row, index));
             const final = !rows.slice(number + 1).some(other => takes(other.places, count));
             const generics = at.generics.ofSignature(checker, signature, used.flatMap(item => [item.type, item.whole ?? item.type]));
+            const covered = more !== null && count < last && count >= single + (empty ? 1 : 0);
             const given = used.map((item, index) => {
+                if (more !== null && index >= single) return { forms: [more.one], others: [], empty: null };
                 const made = forms.give(generics.settle(checker, item.type, false), { ...inner(item.name), generics }), row = { ...made, others: apart(made, final) };
                 return index < needed ? withNull(required(row)) : row.empty === "undefined" && row.others.length > 0 ? row : withNull(row);
             });
@@ -150,7 +161,7 @@ export function calls(forms, signatures, at, receiver) {
             if (given.some(item => item.forms.length === 0)) continue;
             if (given.reduce((size, item) => size * item.forms.length, 1) > limit) { leave("too many forms", all); continue; }
             // A part of a union that is not chosen can be the only one with a type parameter.
-            for (const choice of choices(given.map(item => item.forms))) add(choice, result, open.filter(name => names(name, [...choice.map(item => item.text), result.text])));
+            for (const choice of choices(given.map(item => item.forms))) add(choice, covered, result, open.filter(name => names(name, [...choice.map(item => item.text), result.text])));
         }
         // What is known of a part without a form, without the kinds that an earlier signature always takes.
         function later(other, index, given) {
@@ -160,7 +171,7 @@ export function calls(forms, signatures, at, receiver) {
             return other.kinds === undefined ? other : { ...other, kinds: other.kinds.filter(kind => !taken(kind)) };
         }
         function before(choice) { return rows.slice(0, number).filter(other => takes(other.places, choice.length)); }
-        function add(choice, result, open) {
+        function add(choice, covered, result, open) {
             const reserved = [];
             let left = choice, unsure = false;
             for (const other of before(choice)) {
@@ -175,7 +186,7 @@ export function calls(forms, signatures, at, receiver) {
             }
             const bare = left.findIndex(item => item.types.length === 0);
             if (bare !== -1) { leave("the input " + place(row, bare).name + " can be null", left.map(item => [known(item)])); return; }
-            const key = left.map(item => withoutNames(item.text)).join(", "), first = made.get(key), others = first === undefined ? left.map(item => [known(item)]) : beyond(first.inputs, left);
+            const longer = more !== null && left.length === last, key = (longer ? "..." : "") + left.map(item => withoutNames(item.text)).join(", "), first = made.get(key), others = first === undefined ? left.map(item => [known(item)]) : beyond(first.given, left);
             if (others === null) return;
             if (result.text === null) { leave("the result is " + result.reason, others); return; }
             if (first !== undefined) { leave("another signature has the same inputs in Tsonic", others); return; }
@@ -184,15 +195,16 @@ export function calls(forms, signatures, at, receiver) {
                 const list = left.map((item, index) => [values[index].length === 0 ? known(item) : { ...known(item), values: values[index] }]), wanted = JSON.stringify(list);
                 if (![...omitted.values()].some(item => JSON.stringify(item.inputs) === wanted)) leave("an earlier signature takes these values", list);
             }
-            const single = row.length - (rest ? 1 : 0), names = new Set();
+            if (covered) { made.set(key, { given: left, inputs: null }); return; }
+            const names = new Set(), inputs = longer ? [...left.slice(0, single), more.all] : left;
             const named = index => {
-                const wanted = place(row, index).name + (index < single ? "" : index);
+                const wanted = place(row, index).name + (index < single || longer ? "" : index);
                 let name = wanted;
                 for (let next = 2; names.has(name); next += 1) name = wanted + "_" + next;
                 names.add(name);
                 return name;
             };
-            made.set(key, { signature: order, open, result, inputs: left.map((item, index) => ({ name: named(index), ...item })) });
+            made.set(key, { signature: order, open, result, given: left, inputs: inputs.map((item, index) => ({ name: named(index), ...item })) });
         }
         // Takes away `null` and the values of a fixed list that an earlier signature receives, if all other inputs fit there too.
         function narrow(item, index, all, earlier) {
@@ -205,7 +217,7 @@ export function calls(forms, signatures, at, receiver) {
             return { ...left, types: kept.map(pair => pair[0]), values: kept.map(pair => pair[1]) };
         }
     }
-    return { calls: [...made.values()], omitted: [...omitted.values()] };
+    return { calls: [...made.values()].filter(item => item.inputs !== null), omitted: [...omitted.values()] };
 }
 
 // What is known of an input that can be null and has no form to which this could be added.

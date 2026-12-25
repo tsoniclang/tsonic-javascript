@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { moduleOf } from "./support/foreign.mjs";
 import { compile, execute, exercise, write } from "./support/project.mjs";
 
 const locks = `
@@ -51,7 +52,8 @@ test("a contending worker reaches the wait, wakes after publication and retains 
         import assert from "node:assert/strict";
         import * as api from "${api}";
         const mutex = api.create(40), gate = api.flag();
-        assert.throws(() => api.update(mutex, 1), /WorkerRequired/);
+        assert.equal(api.update(mutex, 1), 41);
+        assert.throws(() => api.pair(mutex, mutex), { category: "LockReentry" });
         const launch = first => {
             const job = new Worker(new URL("./entrant.mjs", import.meta.url), {workerData:{mutex,gate,first}});
             return {job, exit:once(job, "exit")};
@@ -60,7 +62,7 @@ test("a contending worker reaches the wait, wakes after publication and retains 
         const [[tag, id]] = await once(a.job, "message");
         assert.equal(tag, "owner");
         const deadline = Date.now() + 5000;
-        while (Atomics.load(mutex.owner, 0) !== id) {
+        while (Atomics.load(mutex.owner, 0) !== id + 1) {
             assert.ok(Date.now() < deadline);
             await new Promise(setImmediate);
         }
@@ -71,15 +73,50 @@ test("a contending worker reaches the wait, wakes after publication and retains 
             assert.ok(Date.now() < deadline);
             await new Promise(setImmediate);
         }
-        assert.equal(Atomics.load(mutex.owner, 0), id);
+        assert.equal(Atomics.load(mutex.owner, 0), id + 1);
         const replies = Promise.all([once(a.job, "message"), once(b.job, "message")]);
         assert.equal(api.observe(gate), 0);
         api.mark(gate, 1);
-        assert.deepEqual(await replies, [[["done", 41]], [["done", 42, 44]]]);
+        assert.deepEqual(await replies, [[["done", 42]], [["done", 43, 45]]]);
         assert.deepEqual(await Promise.all([a.exit,b.exit]), [[0],[0]]);
         assert.equal(Atomics.load(mutex.owner, 0), 0);
     `);
     assert.equal(result.stdout, "");
+});
+
+// The output of a worker goes through the main thread, and here that one waits.
+test("the main thread waits for a lock that a worker keeps while it starts and writes to the console", () => {
+    const { cwd, manifest } = compile({ "main.ts": `
+        import { say } from "./events.js";
+        export function create(): Mutex<int32> { return new Mutex<int32>(1); }
+        export function flag(): Atomic<int32> { return new Atomic<int32>(0); }
+        export function observe(a: Atomic<int32>): int32 { return a.load(); }
+        export function speak(m: Mutex<int32>, held: Atomic<int32>): void {
+            using guard = m.lock();
+            held.store(1);
+            say(guard.value);
+            guard.value += 1;
+            say(guard.value);
+        }
+        export function take(m: Mutex<int32>): int32 { using guard = m.lock(); return guard.value; }
+    `, ...moduleOf("events", [{ declaration: "say(n: int32): void", rules: { inputs: [{ escapes: "no" }] } }]),
+    "events.mjs": "export function say(n) { console.log(n); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); }\n" },
+    { names: ["create", "flag", "observe", "speak", "take"], worker: true });
+    const api = "./out/" + manifest.entries[0].module;
+    write(cwd, "speaker.mjs", `
+        import { workerData } from "node:worker_threads";
+        import { speak } from "${api}";
+        speak(workerData.mutex, workerData.held);
+    `);
+    const { stdout } = execute(cwd, `
+        import { Worker } from "node:worker_threads";
+        import * as api from "${api}";
+        const mutex = api.create(), held = api.flag();
+        new Worker(new URL("./speaker.mjs", import.meta.url), { workerData: { mutex, held } });
+        while (api.observe(held) === 0) {}
+        if (api.take(mutex) !== 2) throw new Error("The main thread did not wait");
+    `);
+    assert.equal(stdout, "1\n2\n");
 });
 
 test("the worker path packs records and every active arm, including absence", () => {
@@ -103,8 +140,27 @@ test("the worker path packs records and every active arm, including absence", ()
     `);
 });
 
-test("nonworker locking and unsupported worker storage stop before publication", () => {
-    compile({ "main.ts": locks }, { names, reject: /JS_PROVIDER.*worker profile/ });
-    const text = 'export function build():Mutex<string> { return new Mutex<string>("name"); }';
-    compile({ "main.ts": text }, { names:["build"], worker:true, reject:/JS_PROVIDER.*layout.*String/ });
+test("a posted mutex with a number is the same one in both threads, and one with a list cannot be posted", () => {
+    const { cwd, manifest } = compile({ "main.ts": locks + `
+        export function names(): Mutex<string[]> { return new Mutex<string[]>(["a"]); }
+        export function name(m: Mutex<string[]>, text: string): uint32 { using guard = m.lock(); guard.value.add(text); return guard.value.count; }
+    ` }, { names: [...names, "names", "name"], worker: true });
+    const api = "./out/" + manifest.entries[0].module;
+    write(cwd, "other.mjs", `
+        import { parentPort, workerData } from "node:worker_threads";
+        import * as api from "${api}";
+        parentPort.postMessage(api.update(workerData, 1));
+    `);
+    execute(cwd, `
+        import { Worker } from "node:worker_threads";
+        import { once } from "node:events";
+        import assert from "node:assert/strict";
+        import * as api from "${api}";
+        const list = api.names(), number = api.create(1);
+        assert.equal(api.name(list, "b"), 2);
+        assert.throws(() => new Worker(new URL("./other.mjs", import.meta.url), { workerData: list }), { name: "DataCloneError" });
+        assert.throws(() => structuredClone({ inside: [list] }), { name: "DataCloneError" });
+        assert.deepEqual(await once(new Worker(new URL("./other.mjs", import.meta.url), { workerData: number }), "message"), [2]);
+        assert.equal(api.update(number, 1), 3);
+    `, true);
 });

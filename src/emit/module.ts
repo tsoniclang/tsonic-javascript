@@ -4,13 +4,14 @@ import type { Verified } from "@core/verified";
 import type { Origin } from "@core/origin";
 import { type List, rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/program";
+import { Refusal, siteOf } from "@program/refusal";
 import { textOfInstance, textOfType } from "@program/type-text";
 import { type borrow, type Error, is, move, type mut, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
 import { concat } from "../platform/format.js";
 import type { RuntimeFiles } from "../runtime/files.js";
-import { codeInternal, codeLimit, InternalError, JavaScriptDiagnostic, siteOf } from "../selection/diagnostic.js";
-import type { ExportLink, Links } from "../selection/links.js";
+import { codeInternal, codeLimit, InternalError } from "../selection/diagnostic.js";
+import { constantName, type ExportLink, type Links } from "../selection/links.js";
 import type { OutputModule } from "../selection/modules.js";
 import { ConstantItem, Export, FunctionItem, Reexport } from "../tree/module.js";
 import { Tree } from "../tree/tree.js";
@@ -23,17 +24,17 @@ import { Link } from "./link.js";
 import { Plan } from "./plan.js";
 import { Source } from "./source.js";
 
-function limited(program: Program, layout: Layout, module: OutputModule): JavaScriptDiagnostic | null {
+function limited(program: Program, layout: Layout, module: OutputModule): Refusal | null {
     for (let position: uint32 = 0; position < module.functions.count(); position += 1) {
         const origin = tooDeep(program, layout.bodies, module.functions.at(position));
-        if (origin !== null) return new JavaScriptDiagnostic(codeLimit, "Statements are nested too deep", siteOf(program, origin));
+        if (origin !== null) return new Refusal(codeLimit, "Statements are nested too deep", siteOf(program, origin));
     }
     return null;
 }
 
 function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: InstanceId): void {
     const code: borrow<Verified> = program.rows.instances.at(id).code;
-    link.begin(program.rows.instances.at(id).origin);
+    link.begin(program, program.rows.instances.at(id).origin);
     const source = new Source(program, layout, code, layout.bodies.instance(id), program.rows.instances.at(id).form);
     const plan = new Plan(source);
     let frame = new Frame(link, code.body.rows.slots.count());
@@ -44,7 +45,7 @@ function writeFunction(link: mut<Link>, program: Program, layout: Layout, id: In
 
 function writeGlobal(link: mut<Link>, program: Program, layout: Layout, id: ModuleConstantId): void {
     const row = program.rows.moduleConstants.at(id);
-    link.begin(row.origin);
+    link.begin(program, row.origin);
     const value = newConstant(link, program, layout, row.value);
     const binding = link.constantBinding(program, id);
     link.item(new ConstantItem(binding, value));
@@ -86,8 +87,8 @@ function nameAt(program: Program, module: OutputModule, origin: Origin): string 
         if (program.rows.instances.at(id).origin.node.same(origin.node)) return textOfInstance(program, id);
     }
     for (let position: uint32 = 0; position < module.constants.count(); position += 1) {
-        const row = program.rows.moduleConstants.at(module.constants.at(position));
-        if (row.origin.node.same(origin.node)) return row.name;
+        const id = module.constants.at(position);
+        if (program.rows.moduleConstants.at(id).origin.node.same(origin.node)) return constantName(program, id);
     }
     return "a module";
 }
@@ -99,11 +100,11 @@ function failed(program: Program, module: OutputModule, link: Link, cause: owned
     const name = origin === null ? "a module" : nameAt(program, module, origin);
     const whole = type === null ? name : concat(concat(name, ", for the type "), textOfType(program, type));
     const text = concat("Internal error in the output of ", whole);
-    return new InternalError(new JavaScriptDiagnostic(codeInternal, text, origin === null ? null : siteOf(program, origin)), move(cause));
+    return new InternalError(new Refusal(codeInternal, text, origin === null ? null : siteOf(program, origin)), move(cause));
 }
 
 // Writes the output module at this position of `links.modules`, and adds the runtime files that it uses.
-export function emitModule(program: Program, layout: Layout, links: Links, file: uint32, runtime: mut<RuntimeFiles>): Tree | JavaScriptDiagnostic | InternalError {
+export function emitModule(program: Program, layout: Layout, links: Links, file: uint32, runtime: mut<RuntimeFiles>): Tree | Refusal | InternalError {
     const module: borrow<OutputModule> = links.modules.at(file);
     const deep = limited(program, layout, module);
     if (deep !== null) return deep;

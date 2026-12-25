@@ -2,14 +2,15 @@ import type { IdList } from "@base/id-list";
 import type { Convert } from "@core/compute";
 import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, type NumericDomain } from "@names/standard";
 import { type NumericOperator, opAdd, opBitAnd, opBitOr, opBitXor, opComplement, opDivide, opMultiply, opNegate, opPositive,
-    opRemainder, opShiftRight, opSubtract, shift } from "@syntax/operators";
+    opPower, opRemainder, opShiftRight, opShiftRightUnsigned, opSubtract, shift } from "@syntax/operators";
 import { floating } from "@types/domains";
 import { within } from "@types/numbers";
 import { modeChecked, type NumericOperation, type Relation, relationEqual, relationGreater, relationGreaterEqual,
     relationLess, relationLessEqual } from "@types/operators";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import { wide, width } from "../layout/shape.js";
-import { runtimeConversion, runtimeDivisor, runtimeOverflow, runtimeRound32, runtimeShift } from "../runtime/catalog.js";
+import { runtimeConversion, runtimeDivisor, runtimeExactPower, runtimeExactPowerWide, runtimeOverflow, runtimePower,
+    runtimePowerWide, runtimeRound32, runtimeShift } from "../runtime/catalog.js";
 import { intrinsicAsIntN, intrinsicAsUintN, intrinsicBigInt, intrinsicFround, intrinsicImul, intrinsicNumber,
     intrinsicTrunc } from "../tree/intrinsic.js";
 import type { Expression } from "../tree/expression.js";
@@ -19,7 +20,7 @@ import { type BinaryOperator, operatorAdd, operatorAnd, operatorBitAnd, operator
     operatorNotEqual, operatorPower, operatorRemainder, operatorShiftLeft, operatorShiftRight, operatorShiftUnsigned,
     operatorSubtract } from "../tree/operator.js";
 import type { Tree } from "../tree/tree.js";
-import { binary, type ExpressionId, integer, intrinsic1, intrinsic2, invoke1, reference, unary } from "./expression.js";
+import { binary, type ExpressionId, integer, intrinsic1, intrinsic2, invoke1, invoke2, reference, unary } from "./expression.js";
 import type { FaultSite, Frame } from "./frame.js";
 
 export function signed(domain: NumericDomain): boolean {
@@ -46,6 +47,7 @@ function symbol(operator: NumericOperator): BinaryOperator {
     if (operator.same(opMultiply)) return operatorMultiply;
     if (operator.same(opDivide)) return operatorDivide;
     if (operator.same(opRemainder)) return operatorRemainder;
+    if (operator.same(opPower)) return operatorPower;
     if (operator.same(opBitAnd)) return operatorBitAnd;
     if (operator.same(opBitOr)) return operatorBitOr;
     if (operator.same(opBitXor)) return operatorBitXor;
@@ -132,6 +134,18 @@ function zeroSign(tree: mut<Tree>, value: ExpressionId): ExpressionId {
     return binary(tree, operatorAdd, value, zero);
 }
 
+// The bits of a signed integer as a number that `>>>` can shift, which takes 32 bits itself. A `bigint` has no `>>>`.
+function unsignedBits(tree: mut<Tree>, domain: NumericDomain, value: ExpressionId): ExpressionId {
+    const bits = width(domain);
+    if (bits === 32) return value;
+    if (bits === 64) {
+        const count = integer(tree, bits);
+        return intrinsic2(tree, intrinsicAsUintN, count, value);
+    }
+    const mask = integer(tree, bits === 8 ? 0xff : 0xffff);
+    return binary(tree, operatorBitAnd, value, mask);
+}
+
 function shifted(frame: mut<Frame>, operation: NumericOperation, first: ExpressionId, second: ExpressionId, site: FaultSite | null): ExpressionId {
     const domain = operation.domain;
     const left = frame.keep(first, null);
@@ -141,6 +155,11 @@ function shifted(frame: mut<Frame>, operation: NumericOperation, first: Expressi
     const amount = large ? intrinsic1(frame.link.tree, intrinsicBigInt, right) : right;
     if (operation.operator.same(opShiftRight)) {
         return binary(frame.link.tree, large || signed(domain) ? operatorShiftRight : operatorShiftUnsigned, left, amount);
+    }
+    if (operation.operator.same(opShiftRightUnsigned)) {
+        const bits = unsignedBits(frame.link.tree, domain, left);
+        const value = binary(frame.link.tree, large ? operatorShiftRight : operatorShiftUnsigned, bits, amount);
+        return wrap(frame.link.tree, domain, value);
     }
     const checked = operation.policy.same(modeChecked);
     if (!checked || large) {
@@ -168,6 +187,20 @@ function multiply(frame: mut<Frame>, operation: NumericOperation, left: Expressi
     return check(frame, domain, exact, site);
 }
 
+function raised(frame: mut<Frame>, operation: NumericOperation, base: ExpressionId, exponent: ExpressionId,
+    site: FaultSite | null): ExpressionId {
+    const domain = operation.domain;
+    const large = wide(domain);
+    const checked = operation.policy.same(modeChecked);
+    const exact = large ? runtimeExactPowerWide : runtimeExactPower;
+    const low = large ? runtimePowerWide : runtimePower;
+    const name = frame.link.runtime(checked ? exact : low);
+    const callee = reference(frame.link.tree, name);
+    const value = invoke2(frame.link.tree, callee, base, exponent);
+    if (checked) return check(frame, domain, value, site);
+    return domain.same(domainInt32) ? value : wrap(frame.link.tree, domain, value);
+}
+
 function bitwise(operator: NumericOperator): boolean {
     return operator.same(opBitAnd) || operator.same(opBitOr) || operator.same(opBitXor);
 }
@@ -182,6 +215,7 @@ export function arithmetic(frame: mut<Frame>, operation: NumericOperation, left:
     }
     if (shift(operator)) return shifted(frame, operation, left, right, site);
     if (operator.same(opDivide) || operator.same(opRemainder)) return divide(frame, operation, left, right, site);
+    if (operator.same(opPower)) return raised(frame, operation, left, right, site);
     if (operator.same(opMultiply)) return multiply(frame, operation, left, right, site);
     const value = binary(frame.link.tree, symbol(operator), left, right);
     if (bitwise(operator)) {

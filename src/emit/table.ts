@@ -3,7 +3,7 @@ import type { DeliveryId } from "@core/key";
 import type { Program } from "@program/program";
 import type { mut, uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
-import { keyName, releaseName, valueName } from "../layout/view.js";
+import { keyName, releaseName, stepName, valueName } from "../layout/view.js";
 import { Binding } from "../tree/binding.js";
 import { Assign, FieldValue } from "../tree/expression.js";
 import { keywordThis } from "../tree/literal.js";
@@ -11,9 +11,11 @@ import { FunctionItem, StartItem } from "../tree/module.js";
 import { plainRoutine, Routine } from "../tree/routine.js";
 import { Evaluate, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
+import { Closed } from "./closed.js";
 import { type ExpressionId, member, object, reference } from "./expression.js";
 import type { Link } from "./link.js";
 import { releaser } from "./release.js";
+import { returns, stepOf } from "./unwind.js";
 import { keyed, memberName, viewName } from "./view.js";
 
 // The functions of the class, and its release.
@@ -25,8 +27,11 @@ function table(link: mut<Link>, program: Program, layout: Layout, id: DeliveryId
         const callee = reference(link.tree, binding);
         fields.append(link.tree.fields.add(new FieldValue(memberName(layout, row.seen, position), callee)));
     }
-    const release = releaser(link, program, layout, row.concrete);
-    fields.append(link.tree.fields.add(new FieldValue(releaseName, release)));
+    const types = new Closed(program, layout);
+    // A class that no value of the interface comes back to has its release as the step. It ignores the list.
+    const release = returns(types, row.seen, row.concrete) && layout.releasing.has(row.concrete) ? stepOf(link, row.concrete)
+        : releaser(link, program, layout, row.concrete);
+    fields.append(link.tree.fields.add(new FieldValue(layout.releasing.group(row.seen) === null ? releaseName : stepName, release)));
     return object(link.tree, fields);
 }
 
@@ -55,5 +60,5 @@ export function writeView(link: mut<Link>, program: Program, layout: Layout, id:
     const prototype = member(link.tree, callee, "prototype");
     const functions = table(link, program, layout, id);
     const assign: ExpressionId = link.tree.expressions.add(new Assign(prototype, functions));
-    link.item(new StartItem(assign, false));
+    link.item(new StartItem(assign));
 }

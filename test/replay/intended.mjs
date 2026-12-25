@@ -1,7 +1,7 @@
-// Intended differences from 0.2.0. `reason` names the entry of a list: section 8 of docs/design/output.md by its number,
+// Intended differences from 0.2.0. `reason` names the entry of a list: the appendix of docs/design/lld/08-tests.md by its number,
 // or section 11 of spec/current/HLD.md in tsonic by its first words. `expected` makes the outcome of the new compiler
 // from the recorded one.
-const target = entry => ({ document: "docs/design/output.md", entry });
+const target = entry => ({ document: "docs/design/lld/08-tests.md", entry });
 const frontend = entry => ({ document: "tsonic/spec/current/HLD.md", entry });
 const output = (...lines) => ({ runs: [{ status: 0, output: lines.join("\n") + "\n", error: null }] });
 const refused = (code, ...places) => () => ({ result: "refused", diagnostics: places.map(place => ({ code, place })) });
@@ -14,8 +14,22 @@ const accepted = (profile, launcher, entries, source, names) => () => ({ result:
 const events = profile => accepted(profile, "start.mjs", [["main"]], "events", ["observe", "closed"]);
 const foreign = accepted("Node", null, [["amend", "Direct", "Direct"], ["locate", "Direct"], ["now", "Direct"], ["later", "Direct"]],
     "foreign", ["write", "address", "call", "register"]);
+const locks = [["create", "Direct"], ["flag"], ["mark", "Direct", "Direct"], ["observe", "Direct"], ["hold", "Direct", "Direct"], ["update", "Direct", "Direct"],
+    ["pair", "Direct", "Direct"]];
 
 export const intended = [
+    { name: "worker-locks/nonworker-locking-and-unsupported-worker", reason: target(9), expected: accepted("Node", null, locks, "", []) },
+    { name: "worker-locks/nonworker-locking-and-unsupported-worker-2", reason: target(9), expected: accepted("NodeWorker", null, [["build"]], "", []) },
+    {
+        // It expects the main thread to refuse the lock.
+        name: "worker-locks/a-contending-worker-reaches-the-wait-wakes", reason: target(9),
+        expected: recorded => ({ ...recorded, runs: [{ status: 1, output: "", error: "AssertionError [ERR_ASSERTION]: Missing expected exception." }] }),
+    },
+    // Their native file refuses the main thread.
+    ...[["f03/f03-worker-cleans-up-before-propagating-the", 1], ["f03/f03-worker-loads-silently-and-runs-once", 2]].map(([name, last]) => ({
+        name, reason: target(9),
+        expected: recorded => ({ ...recorded, runs: recorded.runs.with(last, { status: 1, output: "", error: "Error: worker only" }) }),
+    })),
     {
         name: "closing/a-finalizer-of-a-sequence-fails-inside-a-handler", reason: target(1),
         expected: recorded => ({ ...recorded, ...output(

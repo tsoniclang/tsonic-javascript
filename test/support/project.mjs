@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The command of the package, as it was built.
-export const command = fileURLToPath(new URL("command/start.mjs", import.meta.resolve("@tsonic/javascript")));
+export const command = fileURLToPath(new URL("start.mjs", import.meta.resolve("@tsonic/javascript")));
 
 export function sandbox(files = {}) {
     const parent = resolve(process.env.TMPDIR || ".temp");
@@ -83,9 +83,9 @@ export function compile(files, options = {}) {
     assert.equal(manifest.launcher, names ? null : "start.mjs");
     const modules = readdirSync(out).filter(file => /^module\d+\.mjs$/.test(file));
     assert.ok(modules.length > 0);
-    const launchers = names ? [] : worker ? ["start.mjs", "worker.mjs"] : ["start.mjs"];
+    const launchers = names ? [] : ["start.mjs"];
     const runtime = existsSync(join(out, "runtime")) ? readdirSync(join(out, "runtime")).sort() : [];
-    const top = [".tsonic", ...modules, ...launchers, "manifest.json", ...(runtime.length > 0 ? ["runtime"] : [])];
+    const top = [".tsonic", ...modules, ...modules.map(module => module + ".map"), ...launchers, "manifest.json", ...(runtime.length > 0 ? ["runtime"] : [])];
     assert.deepEqual(readdirSync(out).sort(), top.sort());
     const used = [...imported(out, [...modules, ...launchers])].filter(file => file.startsWith("runtime"));
     assert.deepEqual(used.map(file => basename(file)).sort(), runtime);

@@ -3,20 +3,23 @@ import { IdList } from "@base/id-list";
 import type { ClosureBuild } from "@core/build";
 import { type PlaceId, TargetStep } from "@core/place";
 import { CaptureSlot, type Slot, type SlotId } from "@core/slot";
+import type { TypeId } from "@types/type-rows";
 import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
 import { type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { stepAt, storageDepth } from "../layout/place.js";
+import { releaseName, stepName } from "../layout/view.js";
+import { runtimeUnwindClosure } from "../runtime/catalog.js";
 import { Binding } from "../tree/binding.js";
 import { Arrow, Element, type Expression, Member } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
-import { Evaluate } from "../tree/statement.js";
-import { type ExpressionId, integer, member } from "./expression.js";
+import { type ExpressionId, integer, member, reference } from "./expression.js";
+import { Closed } from "./closed.js";
 import type { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
 import { incoming, Stored } from "./place.js";
-import { Chain, released } from "./release.js";
 import { assign, boxed, keyName, variable } from "./result.js";
 import type { Source } from "./source.js";
+import { Parts } from "./unwind.js";
 
 // The place with constants for its base and its indexes, so that it means the same later.
 function pinned(frame: mut<Frame>, value: ExpressionId): ExpressionId {
@@ -134,32 +137,34 @@ export function install(frame: mut<Frame>, captures: List<Captured>): void {
     }
 }
 
-// The function that releases the captures, the last one first. Null if there is nothing to release.
-function releaseArrow(frame: mut<Frame>, inside: Source, captures: List<Captured>): ExpressionId | null {
-    let chain = new Chain();
-    let found = false;
-    for (let position = rowCount(captures); position > 0; position -= 1) {
-        const row = rowAt(captures, position - 1);
-        if (!row.released) continue;
-        found = true;
-        const type = inside.slot(row.slot).type;
-        const call = released(frame.link, inside.program, inside.layout, type, row.home);
-        chain.add(frame.link.tree, new Evaluate(call), inside.layout.releasing.throws(type));
-    }
-    if (!found) return null;
-    const statements = chain.finish(frame.link.tree);
-    const body = frame.link.tree.block(statements);
-    const parameters = frame.link.tree.bindings.run(new IdList<Binding>());
-    return frame.link.tree.expressions.add(new Arrow(new Routine(parameters, body), false));
+// Whether the closure has something to release.
+export function owns(captures: List<Captured>): boolean {
+    for (let position: uint32 = 0; position < rowCount(captures); position += 1) if (rowAt(captures, position).released) return true;
+    return false;
 }
 
-// The closure as a value: the arrow, and its release if it has one.
-export function closureValue(frame: mut<Frame>, inside: Source, captures: List<Captured>, routine: Routine, name: string | null): ExpressionId {
-    const arrow = frame.link.tree.expressions.add(new Arrow(routine, false));
-    const release = releaseArrow(frame, inside, captures);
-    if (release === null) return arrow;
-    const value = frame.keep(arrow, name);
-    const target = member(frame.link.tree, value, "release");
+// Gives the closure the function that releases its captures, the last one first. If a value of its type can own another one
+// of this type, that function is the step, and `release` starts the loop.
+export function setRelease(frame: mut<Frame>, inside: Source, captures: List<Captured>, type: TypeId, closure: ExpressionId): void {
+    const types = new Closed(inside.program, inside.layout);
+    let parts = new Parts(types, type);
+    for (let position = rowCount(captures); position > 0; position -= 1) {
+        const row = rowAt(captures, position - 1);
+        if (row.released) parts.add(frame.link, inside.slot(row.slot).type, row.home);
+    }
+    const grouped = inside.layout.releasing.group(type) !== null;
+    let inputs = new IdList<Binding>();
+    if (grouped) inputs.append(frame.link.tree.bindings.add(new Binding("work")));
+    const work = grouped ? reference(frame.link.tree, inputs.at(0)) : null;
+    const statements = parts.finish(frame.link, work);
+    const body = frame.link.tree.block(statements);
+    const parameters = frame.link.tree.bindings.run(inputs);
+    const release: ExpressionId = frame.link.tree.expressions.add(new Arrow(new Routine(parameters, body), false));
+    const target = member(frame.link.tree, closure, grouped ? stepName : releaseName);
     assign(frame, target, release);
-    return value;
+    if (!grouped) return;
+    const binding = frame.link.runtime(runtimeUnwindClosure);
+    const loop = reference(frame.link.tree, binding);
+    const start = member(frame.link.tree, closure, releaseName);
+    assign(frame, start, loop);
 }

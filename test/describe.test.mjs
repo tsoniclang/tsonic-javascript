@@ -40,7 +40,7 @@ const left = standin => [...standin.omitted.values()].map(({ name, inputs, reaso
 const texts = standin => [...standin.declared.values()].map(row => row.text);
 
 const uses = [["texts", ["Store", "Token", "Settings", "count", "version", "increase", "map", "longest", "later", "split", "show", "read", "sum", "compile", "rule", "check", "none"]],
-    ["page", ["Page"]], ["tree", ["grow", "walk", "same", "Node", "Walker"]], ["node:fs", ["readFileSync", "statSync", "existsSync", "readdirSync", "writeFileSync"]]];
+    ["page", ["Page"]], ["tree", ["grow", "walk", "same", "Node", "Walker"]], ["fs", ["readFileSync", "statSync", "existsSync", "readdirSync", "writeFileSync"]]];
 const members = ["set", "get", "size", "label", "each", "text", "at", "limit", "accept", "render", "parse", "use", "value", "children", "enter", "isFile", "encoding", "recursive"];
 const packages = read(installed(), uses, members);
 
@@ -69,7 +69,7 @@ test("everything in an answer is declared or omitted, with either support", () =
     const full = given(packages, everything);
     assert.deepEqual(left(full).filter(([, , reason]) => reason.startsWith("not supported yet")), []);
     assert.ok(full.declared.size > 60);
-    assert.ok(["member", "contains", "refer"].every(word => full.steps.some(([name]) => name === word)));
+    assert.ok(["member", "refer"].every(word => full.steps.some(([name]) => name === word)));
 });
 
 test("what the compiler cannot take is omitted with what is missing", () => {
@@ -167,7 +167,7 @@ test("the backend gets members, plain data and its fixed fields", () => {
     assert.deepEqual(rows("of"), [["function", "sample", "named", "Box", "static of", "list 1", "same 0", "same 0"]]);
     assert.deepEqual(rows("size"), [["read", "", "object", "size", "same 0"], ["write", "", "object", "size", "same 0", "same 0"]]);
     assert.deepEqual(rows("wait"), [["function", "", "object", "wait", "task 1", "bytes 0"]]);
-    assert.deepEqual(rows("use")[0], ["function", "sample", "named", "use", "data 0", "same 0", "same 0"]);
+    assert.deepEqual(rows("use")[0], ["function", "sample", "named", "use", "data 0", "same 0", "spread 1", "same 0", "same 0"]);
     assert.deepEqual(rows("run"), [["function", "sample", "named", "run", "rest 2", "list 1", "text 0", "same 0", "same 0"]]);
     const at = calls.findIndex(([word]) => word === "object");
     assert.deepEqual(calls.slice(at + 1), [["field", "name", false, "same 0"], ["field", "more", true, "same 0"], ["fixed", "one", 1], ["fixed", "yes", true], ["fixed", "text", "t"], ["fixed", "none", null]]);

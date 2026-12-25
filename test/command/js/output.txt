@@ -24,7 +24,7 @@ export declare class Bell implements ImplicitlyCopyable {
 export declare function now(): float64;
 -- src/clock/bell.rules.json
 {
-    "Bell": { "category": "handle", "identity": true, "sendable": false, "shareable": false, "contains": [["nothing"]] },
+    "Bell": { "category": "handle", "identity": true, "sendable": false, "shareable": false },
     "Bell.constructor": { "fails": false, "thread": "any", "requires": "nothing", "inputs": [{ "escapes": "no" }] },
     "Bell.ring": { "fails": false, "thread": "any", "requires": "nothing", "inputs": [] },
     "Bell.all": { "fails": false, "thread": "any", "requires": "nothing", "inputs": [{}] },

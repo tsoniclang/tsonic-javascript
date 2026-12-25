@@ -9,7 +9,7 @@ import { support, supported } from "./support.mjs";
 
 const root = new URL("../", import.meta.url), load = createRequire(import.meta.url);
 
-export function input({ data, count }) { return data.subarray(0, count); }
+export function input(content) { return content; }
 
 export function program() { return "tsonic-js " + JSON.parse(readFileSync(new URL("package.json", root), "utf8")).version; }
 
@@ -38,6 +38,13 @@ export function installed(folder, application, own) {
     return [...found].flat();
 }
 
+// The methods of a class without a static function of the same name.
+function ordinary(ts, { members }) {
+    const names = fixed => members.filter(row => (row.modifiers?.some(mark => mark.kind === ts.SyntaxKind.StaticKeyword) ?? false) === fixed).map(row => row.name?.text);
+    const fixed = names(true);
+    return names(false).filter(name => name !== undefined && !fixed.includes(name));
+}
+
 export function exported(path) {
     const ts = load("typescript");
     const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS), names = new Set();
@@ -47,6 +54,7 @@ export function exported(path) {
     };
     const marked = (statement, kind) => statement.modifiers?.some(row => row.kind === kind) ?? false;
     for (const statement of file.statements) {
+        if (ts.isClassDeclaration(statement) && statement.name !== undefined) for (const name of ordinary(ts, statement)) names.add(`${statement.name.text}#${name}`);
         if (ts.isExportDeclaration(statement)) {
             const clause = statement.exportClause;
             if (clause === undefined) names.add("*");

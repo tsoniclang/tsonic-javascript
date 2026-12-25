@@ -17,16 +17,16 @@ import type { List } from "@platform/list";
 import { Inputs } from "@core/inputs";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { Binding, type Label } from "../tree/binding.js";
-import { Element } from "../tree/expression.js";
+import { Arrow, Element } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
 import { Caught, Finalized, If, Protect as Guarded, Raise, Return, type Statement } from "../tree/statement.js";
 import { build, finish, reusesValue } from "./build.js";
 import { call, reusesInput } from "./call.js";
 import { Closing } from "./closing.js";
-import { type Captured, captured, closureValue, install } from "./closure.js";
+import { type Captured, captured, install, owns, setRelease } from "./closure.js";
 import { compute } from "./compute.js";
-import { afterTest, headTest, Loops, repeat, separated, stepValue } from "./control.js";
-import type { Exits } from "./exits.js";
+import { afterTest, doWhile, headTest, Loops, repeat, separated, stepValue } from "./control.js";
+import type { Exits } from "@program/exits";
 import { type ExpressionId, integer, member, reference } from "./expression.js";
 import { Frame } from "./frame.js";
 import type { Homes } from "./homes.js";
@@ -34,7 +34,7 @@ import type { Outline } from "@program/outline";
 import { takeApart } from "./parts.js";
 import { operand, Stored, taken } from "./place.js";
 import { Plan } from "./plan.js";
-import { finallyForm } from "./regions.js";
+import { finallyForm } from "@program/regions";
 import { assign, give, hold, keyName } from "./result.js";
 import { Scopes } from "./scope.js";
 import { Source } from "./source.js";
@@ -128,12 +128,17 @@ class Writer {
     block(this: mut<Writer>, block: Block): void { this.range(block, 0, block.count); }
 
     private range(this: mut<Writer>, block: Block, first: uint32, end: uint32): void {
+        const mark = this.frame.link.tree.current;
         for (let position = first; position < end; position += 1) {
-            if (position !== 0 && this.ends(block, position - 1) && !this.frame.gave) return this.drop();
+            if (position !== 0 && this.ends(block, position - 1) && !this.frame.gave) {
+                this.drop();
+                break;
+            }
             const id = this.source.code.body.rows.operation(block, position);
             this.declarations.before(this.frame, this.source, id);
             this.operation(id);
         }
+        this.frame.link.tree.from(mark);
     }
 
     // Whether nothing after this operation of the block is reached. A side of a branch that is not reached can be without a value.
@@ -169,6 +174,7 @@ class Writer {
 
     private operation(this: mut<Writer>, id: OperationId): void {
         if (this.source.spared(id)) return;
+        this.frame.link.from(this.source.program, this.source.code.body.rows.operations.at(id).origin);
         if (!this.structured(id)) {
             this.scopes.before(this.frame, id);
             this.simple(id);
@@ -237,7 +243,9 @@ class Writer {
         const plan = new Plan(inside);
         const captures = captured(this.frame, source, inside, plan.homes, operation);
         const written = arrow(this.frame, inside, plan, captures);
-        const value = closureValue(this.frame, inside, captures, written.routine, source.name(operation.result));
+        const made = this.frame.link.tree.expressions.add(new Arrow(written.routine, false));
+        const value = owns(captures) ? this.frame.keep(made, source.name(operation.result)) : made;
+        if (owns(captures)) setRelease(this.frame, inside, captures, source.slot(operation.result).type, value);
         give(this.frame, source, this.homes, operation.result, new Stored(value, null));
     }
 
@@ -332,16 +340,20 @@ class Writer {
         this.block(loop.step);
         const step = this.frame.leave();
         const value = stepValue(this.frame.link.tree, step);
-        const separate = value === null && step.count() !== 0;
+        // A step that is only the test: `do … while`.
+        const late = step.count() === 1 ? headTest(this.frame.link.tree, step) : null;
+        const separate = value === null && late === null && step.count() !== 0;
         const inner: Id<Label> | null = separate ? this.loops.separate(this.frame.link.tree, loop.mark) : null;
         this.scopes.meet(id, before);
         const whole = this.statements(loop.body);
         this.scopes.meet(id, before);
-        const test = headTest(this.frame.link.tree, whole);
+        const test = late === null ? headTest(this.frame.link.tree, whole) : null;
         const body = test === null ? move(whole) : afterTest(whole);
         this.loops.leave();
         const label = this.loops.label(loop.mark);
-        if (inner === null) {
+        if (late !== null) {
+            doWhile(this.frame, label, body, late);
+        } else if (inner === null) {
             repeat(this.frame, label, test, value, body);
         } else {
             const both = separated(this.frame.link.tree, inner, body, step);

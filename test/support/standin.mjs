@@ -62,7 +62,6 @@ export class StandIn {
             assert.ok(["never", "during", "later", "repeated", "foreign", "overlapping"].includes(how), how);
             this.#state(id, "calls", subject, position, how);
         },
-        contains: (id, ...part) => { this.#state(id, "contains", ...part); },
         allow: (id, position, value) => { this.#state(id, "allow", position, value); },
     };
 

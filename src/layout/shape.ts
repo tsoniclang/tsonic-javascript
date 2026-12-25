@@ -6,7 +6,7 @@ import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, doma
 import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { ClassForm, Field } from "@core/layout";
 import type { Run } from "@core/run";
-import { categoryHandle } from "@source/facts";
+import { categoryValue } from "@source/facts";
 import type { Program } from "@program/program";
 import { type Kind, kindAbsence, kindBoolean, kindEntry, kindString } from "@types/domains";
 import type { Types } from "@types/formation";
@@ -204,6 +204,13 @@ function bytes(types: Types, element: TypeId): boolean {
     return is<NumericDomain>(subject) && subject.same(domainUInt8);
 }
 
+// Whether a loan refers to a place that can be replaced, so that it can need an address. That is each loan for change
+// except the one of a slice: its elements can be written, and nothing puts another slice in its place.
+export function replaceable(types: Types, type: TypeId, change: boolean): boolean {
+    const shape = types.at(type).shape;
+    return change && !(is<LibraryType>(shape) && shape.family.same(librarySlice));
+}
+
 function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     if (library.same(libraryIndex)) return new PlainShape(formNumber, library.name);
     if (library.same(libraryPosition) || library.same(libraryRegExp) || library.same(libraryMatch)) return new PlainShape(formObject, library.name);
@@ -247,7 +254,13 @@ function shapeOf(program: Program, type: TypeId): Shape | null {
     const layout = program.rows.classLayout(type);
     if (layout === null) return null;
     const category = layout.form.category;
-    return category !== null && category.same(categoryHandle) ? new HandleShape() : new ObjectShape(layout.fields, layout.form);
+    return category === null || category.same(categoryValue) ? new ObjectShape(layout.fields, layout.form) : new HandleShape();
+}
+
+// Whether a value of the type is an object with fields that the program reads itself.
+export function plain(program: Program, type: TypeId): boolean {
+    const shape = shapeOf(program, type);
+    return shape !== null && is<ObjectShape>(shape);
 }
 
 // The JavaScript form of each closed type of a program.

@@ -7,8 +7,8 @@ import { build, run, sandbox } from "./support/project.mjs";
 // section 2, of the low-level design of the compiler.
 const native = `
     export function note(code) { console.log(code); }
-    export function later(n) { return { take(receive) { setTimeout(() => receive({ ok: true, value: n }), 5); }, close() {} }; }
-    export function never() { return { take() {}, close() {} }; }
+    export function later(n) { return new Promise(done => setTimeout(done, 5, n)); }
+    export function never() { return new Promise(() => {}); }
 `;
 const declared = moduleOf("events", [{ declaration: "note(code: int32): void", rules: { inputs: [{ escapes: "no" }] } },
     { declaration: "later(n: int32): Task<int32>", rules: { inputs: [{ escapes: "no" }] } }, { declaration: "never(): Task<int32>", rules: { inputs: [] } }]);
@@ -16,7 +16,7 @@ const common = `import { note, later, never } from "./events.js";
 class Token { id: int32; constructor(n: int32) { this.id = n; } @drop dispose(this: mut<Token>): void { note(this.id); } }
 `;
 
-// Builds the program and starts it, on the main thread or in a worker.
+// Builds the program and starts it. The start of a program with `worker` is the same.
 function started(main, status, worker) {
     const at = sandbox({ ...declared, "events.mjs": native, "main.ts": common + main });
     build(at, { worker });
@@ -24,7 +24,7 @@ function started(main, status, worker) {
 }
 
 for (const worker of [false, true]) {
-    const where = worker ? " in a worker" : "";
+    const where = worker ? " with worker" : "";
 
     test("a main that gives a task ends when the task ends" + where, () => {
         const { stdout } = started(`export async function main(): Task<void> { const held = new Token(1); note(await later(2)); note(await later(3)); }`, 0, worker);

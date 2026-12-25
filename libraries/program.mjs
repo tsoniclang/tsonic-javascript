@@ -42,7 +42,7 @@ export function open(libraries) {
 // that a package finds, else those of the project.
 function nodeTypes(libraries) {
     const used = libraries.find(row => row.native.startsWith("node:"));
-    return used ?? [...libraries.map(row => row.folder), ...libraries.map(row => row.from)].map(folder => find("node:fs", folder)).find(row => row.found);
+    return used ?? [...libraries.map(row => row.folder), ...libraries.map(row => row.from)].map(folder => find("fs", folder)).find(row => row.found);
 }
 
 export const plainSymbol = (checker, symbol) => symbol.flags & S.Alias ? checker.getAliasedSymbol(symbol) : symbol;

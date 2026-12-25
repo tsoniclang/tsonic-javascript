@@ -7,6 +7,7 @@ import { appendRow, createList, type List, rowCount } from "@platform/list";
 import type { Entry, External, Module } from "@program/boundary";
 import type { Program } from "@program/program";
 import type { ModuleKey } from "@source/project";
+import { plain } from "./layout/shape.js";
 import { emitProject, type JavaScriptEmission } from "./project/emission.js";
 import { conversionOf } from "./selection/conversion.js";
 import { accessOf, formOf, LibraryExport, places } from "./selection/library.js";
@@ -30,7 +31,7 @@ export function selectName(options: mut<JavaScriptOptions>, root: uint32, name: 
 export function selectEntry(options: mut<JavaScriptOptions>, entry: uint32): void { options.select(new Id<Entry>(position(entry))); }
 
 // A function without a body: its id, its package, its module, the offset there, its name, whether its first input is its
-// object, and how a native file gets its inputs.
+// object, whether that is plain data, and how a native file gets its inputs.
 export class ExternalSite implements ImplicitlyCopyable {
     readonly id: string;
     readonly instance: string;
@@ -38,20 +39,23 @@ export class ExternalSite implements ImplicitlyCopyable {
     readonly start: uint32;
     readonly name: string;
     readonly method: boolean;
+    readonly plain: boolean;
     readonly locations: boolean;
     readonly arity: uint32;
 
     constructor(program: Program, external: External) {
         const module: Module = program.rows.modules.at(external.module);
         const loans = places(program, external);
+        const inputs = external.signature.inputs;
         this.id = external.rules.id;
         this.instance = module.packageInstance;
         this.source = module.name;
         this.start = program.site(external.origin).start;
         this.name = external.name;
         this.method = external.signature.receiver;
+        this.plain = this.method && plain(program, program.rows.inputs.at(program.rows.pool.at(inputs, 0)).type);
         this.locations = loans !== 0;
-        this.arity = external.signature.inputs.count + loans;
+        this.arity = inputs.count + loans;
     }
 }
 

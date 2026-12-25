@@ -43,3 +43,9 @@ export function readFloat(value, single) {
     }
     return typeof value === "number" && (!single || Object.is(Math.fround(value), value)) ? value : null;
 }
+
+// The function `made` stands for `value`, and with it for what `value` owns.
+export function keepRelease(made, value) {
+    if (value.release !== void 0) made.release = () => value.release();
+    return made;
+}

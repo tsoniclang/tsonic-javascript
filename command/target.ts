@@ -5,7 +5,7 @@ import type { Program } from "@program/program";
 import { programModules } from "@index";
 import type { ModuleRow } from "@public/program";
 import { Output } from "@command/output/output";
-import { shown } from "@command/package/sources";
+import { realFolder, shown } from "@command/package/sources";
 import { Answer } from "@command/project/answer";
 import { Plan } from "@command/project/plan";
 import { Question } from "@command/project/question";
@@ -20,7 +20,8 @@ import { created } from "./create";
 import { describe } from "./describe";
 import { link } from "./links";
 import { manifestText } from "./manifest";
-import { Reader, input, installed, program, runtime } from "./reader";
+import { mapComment, mapPath, mapText } from "./maps";
+import { Reader, input, installed, pathTo, program, runtime } from "./reader";
 import { configure } from "./settings";
 
 export class JavaScript implements Target {
@@ -65,16 +66,23 @@ export class JavaScript implements Target {
             else output.refuseAt(site.instance, site.source, site.start, refused.code, message);
         }
         const project: borrow<JavaScriptProject | null> = emission.project;
-        if (project !== null) write(project, output, shown(plan.output));
+        if (project !== null) write(project, output, plan.output);
     }
 
     created(folder: string, library: boolean): NewFile[] { return created(); }
 }
 
 function write(project: JavaScriptProject, output: mut<Output>, folder: string): void {
+    const real = realFolder(folder);
     for (let position: uint32 = 0; position < rowCount(project.files); position += 1) {
         const file = rowAt(project.files, position);
-        output.text(file.path, file.text);
+        const source = file.source;
+        if (source === null) {
+            output.text(file.path, file.text);
+            continue;
+        }
+        output.text(file.path, file.text + mapComment(file.path));
+        output.text(mapPath(file.path), mapText(pathTo(real, source), file.mappings));
     }
     for (let position: uint32 = 0; position < rowCount(project.runtime); position += 1) {
         const name = rowAt(project.runtime, position);
@@ -82,7 +90,7 @@ function write(project: JavaScriptProject, output: mut<Output>, folder: string):
     }
     output.text("manifest.json", manifestText(project));
     const launcher = project.launcher;
-    if (launcher !== null) output.next(`Start it with: node ${folder}/${launcher}`);
+    if (launcher !== null) output.next(`Start it with: node ${shown(folder)}/${launcher}`);
 }
 
 // The position in the program of a module of the package itself.

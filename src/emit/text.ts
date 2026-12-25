@@ -9,14 +9,15 @@ import { domainFloat32 } from "@names/standard";
 import { floating } from "@types/domains";
 import { type BuiltIn, builtAfter, builtAt16, builtByteCount, builtCharacterCount, builtCode, builtCodeAt, builtCompare, builtContains,
     builtEnd, builtEndsWith, builtFind, builtFindLast, builtFromBytes, builtFromCode, builtIsEmpty, builtJoin, builtLower, builtNext,
-    builtOffset16, builtParse, builtPrevious, builtSlice, builtSplit, builtStart, builtStartsWith, builtToBytes, builtTrim, builtUnits,
+    builtOffset16, builtParse, builtPrevious, builtReplaceAll, builtSlice, builtSplit, builtStart, builtStartsWith, builtToBytes, builtTrim, builtUnits,
     builtUpper, builtWidth } from "@types/operations";
 import type { TypeId } from "@types/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
+import { scalarAt, unitLength } from "@platform/strings";
 import { formString, NumberShape, SliceShape, wide } from "../layout/shape.js";
 import { type RuntimeFunction, runtimeAfterText, runtimeCodeAt, runtimeCompareText, runtimeCountBytes, runtimeCountCharacters,
     runtimeDecodeText, runtimeEncodeText, runtimeEndOf, runtimeFindLast, runtimeFindText, runtimeJoinPart, runtimeLowerText, runtimeNextPlace, runtimePlaceAt, runtimePlaceIn,
-    runtimePreviousPlace, runtimeReadDouble, runtimeReadInteger, runtimeReadSingle, runtimeReadWide, runtimeShowDouble, runtimeShowSingle,
+    runtimePreviousPlace, runtimeReadDouble, runtimeReadInteger, runtimeReadSingle, runtimeReadWide, runtimeReplaceText, runtimeShowDouble, runtimeShowSingle,
     runtimeSliceText, runtimeSplitText, runtimeStartOf, runtimeTextOfCode, runtimeTrimText, runtimeUpperText } from "../runtime/catalog.js";
 import { Choice, type Expression } from "../tree/expression.js";
 import { TextLiteral } from "../tree/literal.js";
@@ -78,14 +79,41 @@ export function placeIn(frame: mut<Frame>, value: ExpressionId, position: Expres
     return frame.link.invoke(runtimePlaceIn, inputs);
 }
 
+// Whether it is a text that is known and not empty.
+function separates(tree: Tree, value: ExpressionId): boolean {
+    const row = tree.expressions.at(value);
+    return is<TextLiteral>(row) && row.value !== "";
+}
+
 function split(frame: mut<Frame>, inputs: IdList<Expression>, site: FaultSite): ExpressionId {
-    const separator = frame.link.tree.expressions.at(inputs.at(1));
-    if (is<TextLiteral>(separator) && separator.value !== "") return method(frame.link.tree, "split", inputs);
+    if (separates(frame.link.tree, inputs.at(1))) return method(frame.link.tree, "split", inputs);
     let all = new IdList<Expression>();
     all.append(inputs.at(0));
     all.append(inputs.at(1));
     frame.locate(all, site);
     return frame.link.invoke(runtimeSplitText, all);
+}
+
+// Whether `replaceAll` puts the text in as it is. A dollar sign has a meaning there.
+function literal(value: string): boolean {
+    for (let position: uint32 = 0; position < unitLength(value); position += 1) {
+        const scalar = scalarAt(value, position);
+        if (scalar !== null && scalar === 0x24) return false;
+    }
+    return true;
+}
+
+function replaced(frame: mut<Frame>, inputs: IdList<Expression>, site: FaultSite): ExpressionId {
+    const other = frame.link.tree.expressions.at(inputs.at(2));
+    if (separates(frame.link.tree, inputs.at(1)) && is<TextLiteral>(other) && literal(other.value)) {
+        return method(frame.link.tree, "replaceAll", inputs);
+    }
+    let all = new IdList<Expression>();
+    all.append(inputs.at(0));
+    all.append(inputs.at(1));
+    all.append(inputs.at(2));
+    frame.locate(all, site);
+    return frame.link.invoke(runtimeReplaceText, all);
 }
 
 function find(frame: mut<Frame>, inputs: IdList<Expression>, site: FaultSite): ExpressionId {
@@ -152,6 +180,7 @@ export function textCall(frame: mut<Frame>, source: Source, id: OperationId, tar
         return binary(frame.link.tree, operatorEqual, first, empty);
     }
     if (operation.same(builtSplit)) return split(frame, inputs, faultSite(source, id, "Split"));
+    if (operation.same(builtReplaceAll)) return replaced(frame, inputs, faultSite(source, id, "Replace"));
     if (operation.same(builtFind)) return find(frame, inputs, faultSite(source, id, "Find"));
     if (operation.same(builtSlice)) return slice(frame, inputs, faultSite(source, id, "Slice"));
     if (!operation.same(builtOffset16)) throw new Error("Unknown operation of a text");

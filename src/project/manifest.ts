@@ -5,6 +5,7 @@ import type { Entry } from "@program/boundary";
 import type { Program } from "@program/program";
 import { type ImplicitlyCopyable, move, type owned, type uint32 } from "@platform/core";
 import type { Layout } from "../layout/layout.js";
+import { replaceable } from "../layout/shape.js";
 import type { FunctionLink } from "../selection/library.js";
 import type { Links } from "../selection/links.js";
 
@@ -38,9 +39,9 @@ export class JavaScriptBinding implements ImplicitlyCopyable {
     }
 }
 
-// A caller outside the program passes base and key for a loan with an address.
-function passing(layout: Layout, node: uint32, loan: boolean): string {
-    return loan && layout.loans.addressed(node) ? "Location" : "Direct";
+// A caller outside the program passes base and key for a place with an address.
+function passing(layout: Layout, node: uint32, place: boolean): string {
+    return place && layout.loans.addressed(node) ? "Location" : "Direct";
 }
 
 function describe(program: Program, layout: Layout, links: Links, row: Entry): JavaScriptExport {
@@ -51,10 +52,12 @@ function describe(program: Program, layout: Layout, links: Links, row: Entry): J
     for (let position: uint32 = 0; position < count; position += 1) {
         const input = program.rows.inputs.at(program.rows.pool.at(instance.signature.inputs, position));
         const slot = instance.code.body.rows.pool.at(instance.code.body.inputs, position);
-        appendRow(parameters, passing(layout, layout.loans.slot(body, slot), input.content.mutable()));
+        const place = replaceable(program.types, input.type, input.content.mutable());
+        appendRow(parameters, passing(layout, layout.loans.slot(body, slot), place));
     }
     const given = layout.loans.result(program, layout.bodies, body);
-    const result = passing(layout, given, instance.signature.content.mutable());
+    const place = replaceable(program.types, instance.signature.result, instance.signature.content.mutable());
+    const result = passing(layout, given, place);
     return new JavaScriptExport(links.modules.path(row.root), row.name, move(parameters), result);
 }
 

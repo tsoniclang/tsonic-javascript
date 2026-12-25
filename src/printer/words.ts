@@ -1,5 +1,5 @@
 import { scalarAt, sliceUnits, unitLength } from "@platform/strings";
-import { unicodeContinue, unicodeStart } from "@platform/unicode";
+import { identifierPart, identifierStart } from "@patterns/characters";
 import { Error, type mut, type uint32 } from "@platform/core";
 import type { Writer } from "./writer.js";
 
@@ -17,25 +17,17 @@ function reserved(text: string): boolean {
         || text === "while" || text === "with" || text === "yield";
 }
 
-function starts(scalar: uint32): boolean {
-    return scalar === 0x24 || scalar === 0x5f || unicodeStart(scalar);
-}
-
-function continues(scalar: uint32): boolean {
-    return scalar === 0x24 || scalar === 0x5f || scalar === 0x200c || scalar === 0x200d || unicodeContinue(scalar);
-}
-
 function units(scalar: uint32): uint32 { return scalar > 0xffff ? 2 : 1; }
 
 // An IdentifierName of ECMAScript.
 export function memberName(text: string): boolean {
     const first = scalarAt(text, 0);
-    if (first === null || !starts(first)) return false;
+    if (first === null || !identifierStart(first)) return false;
     const length = unitLength(text);
     let offset = units(first);
     while (offset < length) {
         const scalar = scalarAt(text, offset);
-        if (scalar === null || !continues(scalar)) return false;
+        if (scalar === null || !identifierPart(scalar)) return false;
         offset += units(scalar);
     }
     return true;

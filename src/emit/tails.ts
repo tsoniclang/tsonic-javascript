@@ -35,6 +35,9 @@ export class Tails {
             }
             pending.append(rest);
         }
+        // Several exits share the rows, so they come from none.
+        const mark = frame.link.tree.current;
+        frame.link.tree.from(0);
         while (pending.count() !== 0) {
             const next = pending.pop();
             const step = source.releases.first(next);
@@ -45,6 +48,7 @@ export class Tails {
             result = this.rows.count();
             this.known.insert(next, after, result);
         }
+        frame.link.tree.from(mark);
         return result;
     }
 }

@@ -108,11 +108,11 @@ export function locked(n) {
 }
 
 function closeCopy(h) {
-    try { return Atomics.load(h.value, 0); }
+    try { return h.value.value; }
     finally { h.owners -= 1; }
 }
 export function retain(n) {
-    const h = {owners: 1, value: cell(1)};
+    const h = {owners: 1, value: {value: 1}};
     let sum = 0;
     try {
         for (let i = 0; i < n; i++) {
@@ -123,7 +123,7 @@ export function retain(n) {
     } finally { h.owners -= 1; }
 }
 export function upgrade(n) {
-    const h = {owners: 1, value: cell(1)};
+    const h = {owners: 1, value: {value: 1}};
     let sum = 0;
     try {
         for (let i = 0; i < n; i++) {

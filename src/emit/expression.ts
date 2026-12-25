@@ -70,12 +70,16 @@ export function intrinsic1(tree: mut<Tree>, callee: Intrinsic, input: Expression
     return invoke1(tree, target, input);
 }
 
-export function intrinsic2(tree: mut<Tree>, callee: Intrinsic, first: ExpressionId, second: ExpressionId): ExpressionId {
-    const target = tree.expressions.add(callee);
+export function invoke2(tree: mut<Tree>, callee: ExpressionId, first: ExpressionId, second: ExpressionId): ExpressionId {
     let inputs = new IdList<Expression>();
     inputs.append(first);
     inputs.append(second);
-    return invoke(tree, target, inputs);
+    return invoke(tree, callee, inputs);
+}
+
+export function intrinsic2(tree: mut<Tree>, callee: Intrinsic, first: ExpressionId, second: ExpressionId): ExpressionId {
+    const target = tree.expressions.add(callee);
+    return invoke2(tree, target, first, second);
 }
 
 // The block of a function that only gives a value.
