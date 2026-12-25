@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
+import { posix } from "node:path";
 import { test } from "node:test";
+import ts from "typescript";
 
 // The rules are those of the frontend. The installed `@tsonic/host` is a link to its checkout.
 const shared = name => import(new URL("../test/architecture/" + name, import.meta.resolve("@tsonic/host/build")));
@@ -42,56 +44,166 @@ test("the rules refuse a later folder and a stage of the frontend that a program
     }
 });
 
-test("no written file has more than 600 lines", async () => {
-    for (const folder of ["src", "command", "compiler", "examples", "libraries", "runtime", "scripts", "test"]) {
-        for (const path of await readdir(folder, { recursive: true })) {
-            if (!/\.(ts|js|mjs|mts)$/.test(path) || /(^|\/)(node_modules|out)\//.test(path)) continue;
-            checkLength(folder + "/" + path, await readFile(folder + "/" + path, "utf8"));
-        }
-    }
-    for (const ending of ["", "\n"]) {
-        const lines = count => Array.from({ length: count }, () => "// one").join("\n") + ending;
-        checkLength("a.ts", lines(600));
-        assert.throws(() => checkLength("a.ts", lines(601)), /601 lines/);
-    }
-});
-
-// The files of the list in section 1. A folder without files there is open: it can contain any.
-function listing(design) {
-    const written = [], planned = [], folders = [], path = [];
-    for (const line of design.slice(design.indexOf("    src/\n")).split("\n\n")[0].split("\n")) {
-        const [, space, name] = line.match(/^( +)(\S+)/);
-        path.length = (space.length - 4) / 2;
-        const full = path.join("") + name;
-        if (name.endsWith("/")) { path.push(name); folders.push(full); }
-        else (line.endsWith("(not written yet)") ? planned : written).push(full);
-    }
-    return { written, planned, open: folders.filter(folder => !written.concat(planned).some(file => file.startsWith(folder))) };
-}
+const layers = ["src", "command", "compiler", "examples", "libraries", "runtime", "scripts"];
+const design = "docs/design/lld/";
+const names = text => [...text.matchAll(/`([^`]+)`/g)].map(match => match[1]);
 
 async function filesOf(folder) {
     const rows = await readdir(folder, { recursive: true, withFileTypes: true });
     return rows.filter(row => row.isFile()).map(row => (row.parentPath + "/" + row.name).replaceAll("\\", "/"));
 }
 
-test("the files are the ones in the design", async () => {
-    const { written, planned, open } = listing(await readFile("docs/design/lld/01-output.md", "utf8"));
-    const files = (await Promise.all(["src", "command", "compiler", "examples", "libraries", "runtime", "scripts", "test"].map(filesOf))).flat();
-    assert.deepEqual(files.filter(file => !written.includes(file) && !open.some(folder => file.startsWith(folder))), [], "not in the design, or still marked as not written");
-    assert.deepEqual(written.filter(file => !files.includes(file)), [], "in the design, but there is no such file");
-    assert.equal(new Set([...written, ...planned]).size, written.length + planned.length);
-    assert.deepEqual(open, ["examples/", "test/"]);
+function checkFolders(files) {
+    const units = new Map();
+    for (const file of files) {
+        const folder = posix.dirname(file);
+        assert.notEqual(folder, "test", file + " has no test subject");
+        for (const part of folder.split("/")) {
+            assert.ok(!["internal", "misc", "common", "helpers"].includes(part), "Missing subject in " + folder);
+            if (part === "support") assert.equal(folder, "test/support");
+        }
+        const name = posix.basename(file).replace(/(?:\.(?:test|rules|tsonic|d))?\.[^.]+$/, "");
+        if (!units.has(folder)) units.set(folder, new Set());
+        units.get(folder).add(name);
+    }
+    for (const [folder, entries] of units) {
+        assert.ok(entries.size <= 20, folder + " has " + entries.size + " units, limit 20");
+        const words = new Map();
+        for (const name of entries) {
+            const word = name.split("-")[0];
+            words.set(word, (words.get(word) ?? 0) + 1);
+            assert.ok(words.get(word) < 3, folder + " needs a folder for " + word);
+        }
+    }
+}
+
+test("no written file has more than 600 lines and each folder has one subject", async () => {
+    const files = (await Promise.all([...layers, "test"].map(filesOf))).flat();
+    checkFolders(files);
+    for (const file of files) {
+        if (/\.(ts|js|mjs|mts)$|^test\/replay\/corpus\/.*\.json$/.test(file)) checkLength(file, await readFile(file, "utf8"));
+    }
+    for (const ending of ["", "\n"]) {
+        const lines = count => Array.from({ length: count }, () => "// one").join("\n") + ending;
+        checkLength("a.ts", lines(600));
+        assert.throws(() => checkLength("a.ts", lines(601)), /601 lines/);
+    }
+    const twenty = Array.from({ length: 20 }, (_, i) => "src/a/value" + i + ".ts");
+    checkFolders([...twenty, "src/a/value0.mjs", "src/a/value0.rules.json", "src/a/value0.out"]);
+    assert.throws(() => checkFolders([...twenty, "src/a/extra.ts"]), /src\/a has 21 units, limit 20/);
+    assert.throws(() => checkFolders(["test/a.test.mjs"]), /test subject/);
+    assert.throws(() => checkFolders(["src/helpers/a.ts"]), /Missing subject/);
+    assert.throws(() => checkFolders(["a", "b", "c"].map(x => "test/model/loan-" + x + ".ts")), /folder for loan/);
 });
 
-test("the design of the tests names their files, and no page names a test that is gone", async () => {
-    const own = await readFile("docs/design/lld/08-tests.md", "utf8");
-    const text = (await Promise.all((await filesOf("docs/design")).map(page => readFile(page, "utf8")))).join("\n");
-    const names = page => new Set(page.match(/[a-z0-9-]+(?:\.[a-z0-9]+)*\.(?:mjs|ts|json|c)\b/g)), named = names(own), files = [];
-    for (const folder of ["test", "test/support"]) {
-        for (const entry of await readdir(folder, { withFileTypes: true })) if (entry.isFile()) files.push(entry.name);
+function table(page, start) {
+    const at = page.indexOf(start);
+    assert.ok(at >= 0, "Missing table " + start);
+    return page.slice(at).split("\n\n")[0].split("\n").slice(2).map(line => line.split(" | ").map(names));
+}
+
+function inventory(page) {
+    return table(page, "| Module folder | Files in this folder |").flatMap(([[folder], files]) => {
+        for (const file of files) assert.equal(posix.dirname(file), folder, file);
+        return files;
+    });
+}
+
+function layer(folder) {
+    return folder.startsWith("src/") ? folder.split("/").slice(0, 2).join("/") : folder.split("/")[0];
+}
+
+function modulesOf(page, files, testFolders) {
+    const modules = new Map();
+    for (const [[folder], , allow, published, , [tests]] of table(page, "| Module folder | Owns |")) {
+        assert.ok(!modules.has(folder), "Repeated module " + folder);
+        assert.ok(testFolders.has(tests), folder + " names missing " + tests);
+        for (const name of published) assert.ok(files.has(folder + "/" + name), folder + " publishes missing " + name);
+        modules.set(folder, { allow, published });
     }
-    assert.deepEqual(files.filter(file => !named.has(file)), [], "not in the design");
-    const planned = [...own.matchAll(/([a-z0-9-]+\.test\.mjs) \(not written yet\)/g)].map(match => match[1]);
-    assert.deepEqual(planned.filter(file => files.includes(file)), [], "still marked as not written");
-    assert.deepEqual([...names(text)].filter(file => file.endsWith(".test.mjs") && !files.includes(file) && !planned.includes(file)), [], "in a design, but there is no such file");
+    assert.deepEqual(new Set([...files].map(file => posix.dirname(file))), new Set(modules.keys()));
+    for (const [folder, { allow }] of modules) {
+        for (const target of allow) {
+            assert.ok(modules.has(target) && layer(target) === layer(folder), folder + " names invalid dependency " + target);
+        }
+    }
+    return modules;
+}
+
+function acyclic(edges) {
+    const active = new Set(), complete = new Set();
+    function visit(file) {
+        assert.ok(!active.has(file), "Import cycle through " + file);
+        if (complete.has(file)) return;
+        active.add(file);
+        for (const to of edges.get(file) ?? []) visit(to);
+        active.delete(file);
+        complete.add(file);
+    }
+    for (const file of edges.keys()) visit(file);
+}
+
+function specifiers(file, text) {
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest), found = [];
+    function visit(node) {
+        if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+            if (node.moduleSpecifier) found.push(node.moduleSpecifier.text);
+        }
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+            node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) found.push(node.arguments[0].text);
+        ts.forEachChild(node, visit);
+    }
+    visit(tree);
+    return found.filter(name => name.startsWith("."));
+}
+
+async function checkMap(files, modules) {
+    const edges = new Map(), runtime = new Map();
+    for (const file of files) if (file.startsWith("src/runtime/") && file.endsWith(".mjs")) {
+        assert.ok(!runtime.has(posix.basename(file)), "Duplicate runtime file " + file);
+        runtime.set(posix.basename(file), file);
+    }
+    const order = [...backend.folders.map(name => "src/" + name), "src", "libraries", "command", "scripts"];
+    for (const file of files) {
+        if (!/\.(?:ts|mjs)$/.test(file)) continue;
+        const source = posix.dirname(file), row = modules.get(source), imports = new Set();
+        for (const name of specifiers(file, await readFile(file, "utf8"))) {
+            const path = posix.join(source, name);
+            if (path === "src/platform/format.js" || path === "src/runtime/text/reader.mjs") continue;
+            const target = runtime.has(posix.basename(file)) && file.startsWith("src/runtime/") ?
+                runtime.get(name.slice(2)) : [path, path.replace(/\.js$/, ".ts"), path + ".ts"].find(item => files.has(item));
+            assert.ok(target, file + " imports absent " + name);
+            imports.add(target);
+            const other = posix.dirname(target);
+            if (source === other) continue;
+            assert.ok(modules.get(other).published.includes(posix.basename(target)), file + " imports private " + target);
+            if (layer(source) === layer(other)) assert.ok(row.allow.includes(other), file + " imports " + other);
+            else {
+                const before = order.indexOf(layer(other)), here = order.indexOf(layer(source));
+                assert.ok(before >= 0 && before < here && source !== "libraries", file + " imports " + other);
+            }
+        }
+        edges.set(file, imports);
+    }
+    acyclic(edges);
+    acyclic(new Map([...modules].map(([folder, row]) => [folder, row.allow])));
+}
+
+test("the files and the module boundaries are the ones in the design", async () => {
+    const page = await readFile(design + "01-output.md", "utf8");
+    const files = (await Promise.all(layers.map(filesOf))).flat();
+    assert.deepEqual(inventory(page).sort(), files.sort());
+    const tests = new Set((await filesOf("test")).map(file => posix.dirname(file))), source = new Set(files);
+    await checkMap(source, modulesOf(page, source, tests));
+    assert.throws(() => acyclic(new Map([["first", ["second"]], ["second", ["first"]]])), /Import cycle/);
+});
+
+test("the design names every test file and no page names a test that is gone", async () => {
+    const files = await filesOf("test");
+    assert.deepEqual(inventory(await readFile(design + "08-tests.md", "utf8")).sort(), files.sort());
+    const seen = new Set(files);
+    for (const page of await filesOf("docs/design")) {
+        const text = await readFile(page, "utf8");
+        for (const [path] of text.matchAll(/\btest\/[\w/-]+\.test\.mjs\b/g)) assert.ok(seen.has(path), page + " names " + path);
+    }
 });
