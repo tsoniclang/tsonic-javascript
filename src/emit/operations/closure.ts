@@ -1,4 +1,3 @@
-import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { ClosureBuild } from "@core/operations/build";
 import { type PlaceId, TargetStep } from "@core/storage/place";
@@ -107,7 +106,7 @@ export function captured(frame: mut<Frame>, source: Source, inside: Source, home
         const slot = inside.code.body.rows.pool.at<Slot>(inside.code.body.captures, position);
         const row = inside.slot(slot);
         const given = incoming(frame, source, from, inside.node(slot));
-        const releases = is<Id<Slot>>(from) && row.content.owned() && inside.layout.releasing.has(row.type);
+        const releases = row.content.owned() && inside.layout.releasing.has(row.type);
         if (inside.boxed(slot)) {
             const box = boxed(frame, inside.name(slot), given.value);
             const zero = integer(frame.link.tree, 0);

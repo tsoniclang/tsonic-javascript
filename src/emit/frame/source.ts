@@ -86,7 +86,7 @@ export class Source {
         for (let position: uint32 = 0; position < build.captures.count; position += 1) {
             const capture = rows.captures.at(rows.pool.at(build.captures, position));
             const value = capture.value;
-            if (!is<Id<Slot>>(value) || !temporary(rows, value) || rows.slots.at(value).content.owned()) continue;
+            if (!temporary(rows, value) || rows.slots.at(value).content.owned()) continue;
             this.captured.replace(value.position, 1);
             this.keep(rows, capture.source);
         }

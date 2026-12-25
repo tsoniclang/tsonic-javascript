@@ -1,11 +1,9 @@
-import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { InterfaceBuild } from "@core/operations/build";
 import type { DeliveryId } from "@core/storage/key";
-import type { Slot } from "@core/storage/slot";
 import type { Program } from "@program/rows/program";
 import type { TypeId } from "@types/rows/type-rows";
-import { Error, is, type mut, type uint32 } from "@platform/core";
+import { Error, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
 import { valueName } from "../../layout/model/view.js";
 import { concat, decimal } from "../../platform/format.js";
@@ -13,7 +11,7 @@ import type { Expression } from "../../tree/expression.js";
 import type { Tree } from "../../tree/tree.js";
 import { create, type ExpressionId, list, member, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import { Address, content, handed, Stored, taken } from "./place.js";
+import { Address, content, handed, slotValue, Stored } from "./place.js";
 import type { Source } from "../frame/source.js";
 
 // Whether the functions behind the interface need an address of the value inside.
@@ -58,10 +56,10 @@ export function viewName(program: Program, id: DeliveryId): string {
 export function buildView(frame: mut<Frame>, source: Source, operation: InterfaceBuild): ExpressionId {
     const seen = source.slot(operation.result).type;
     const from = operation.value;
-    if (operation.access.mutable() || source.addressed(operation.result) || (is<Id<Slot>>(from) && source.slot(from).content.mutable())) {
+    if (operation.access.mutable() || source.addressed(operation.result) || source.slot(from).content.mutable()) {
         throw new Error("A loan of a class cannot be replaced through an interface");
     }
-    const value = taken(frame, source, from);
+    const value = slotValue(frame, source, from);
     const target = frame.link.view(operation.delivery, viewName(source.program, operation.delivery));
     const callee = reference(frame.link.tree, target);
     let inputs = new IdList<Expression>();

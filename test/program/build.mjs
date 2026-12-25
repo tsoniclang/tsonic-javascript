@@ -217,7 +217,7 @@ class Code {
         client.closes(this.draft, result, body);
         return result;
     }
-    show(result, delivery, from, content) { this.take([from]); client.shows(this.draft, result, delivery, mode[content]); return result; }
+    show(result, delivery, from, content) { client.shows(this.draft, result, delivery, from, mode[content]); return result; }
     // Borrow an interface variable whose object holds the loan in its first field.
     through(seen, holder, delivery, loan) {
         const made = this.begin(this.temporary(holder));

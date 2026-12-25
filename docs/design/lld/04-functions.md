@@ -133,7 +133,7 @@ An arrow is emitted where it is built and uses the variables around it. There is
 | copy of a value that neither side changes | the original variable |
 | other copy, or a moved value | a variable of its own beside the closure. In a loop every round has its own. |
 
-`emit/body` writes the body of the closure with a frame of its own in the same module. `emit/operations/closure` puts the expression for each capture into the storage of that frame.
+`emit/body` writes the body of the closure with a frame of its own in the same module. `emit/operations/closure` puts the expression from the slot of each capture into the storage of that frame. The source place of the capture tells which place to keep when the slot holds a loan.
 
 **A loan.** The compiler makes a temporary with `Borrow` for a captured place. A core body can also move a loan from a variable into the temporary. In that case the closure keeps the base and key of the loan at the move, even if the variable later holds another loan. A capture by value owns its copy or moved value and has no key. A constant with the value of the place would be wrong, because the closure can assign the place. So this temporary gets no variable. The operation that makes the loan writes only the constants that the place needs, and the storage of the temporary is the place.
 
@@ -160,7 +160,7 @@ If a release can throw, the others are in a `finally` ([part 3](03-loans-and-rel
 
 ## 7. Interface values
 
-**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `step`, `value`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
+**Interface values.** The object comes from the slot of the `InterfaceBuild` operand. If it began as a constant, the operation that filled the slot already made the loan or the owned value. The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `step`, `value`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
 
     function Circle_view(value) { this.value = value; }
     Circle_view.prototype = { draw: draw, release: close };
