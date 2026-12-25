@@ -345,5 +345,5 @@ The engine is that of JavaScript. The rules are in [part 19](https://github.com/
 2. **Order.** The random bodies of the nesting test are emitted and run. The trace must be the one of the core interpreter. The bodies must contain calls: without an effect in between, a wrong order of open expressions cannot be noticed. If `flush` in `emit/frame` leaves the expressions open, this test has to fail.
 3. **Numbers.** Every operation, type and policy with limits and random bits, compared with exact arithmetic on `bigint`.
 4. **The interpreter of the frontend.** `test/evaluate.test.mjs` writes random bodies with every operation that the compiler can compute, and with scopes, owners, loops, handlers and finalizers. Each runs in `@evaluate/*` and, emitted, in Node. Events, values and faults must be equal. The test prints its seeds. `test/program/writer.mjs` writes the control and the owners, also for the test of the releases.
-5. **Interface values.** `test/interfaces.test.mjs`: calls and changes through an interface, a generic class behind one, and the release of what is behind one.
+5. **Interface values.** `interfaces/through-values` of the shared corpus: calls and changes through an interface, a generic class behind one, and the release of what is behind one.
 6. **Patterns.** `test/runtime.test.mjs` and the shared cases of `patterns`.

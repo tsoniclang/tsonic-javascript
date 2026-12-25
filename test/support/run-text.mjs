@@ -1,28 +1,26 @@
 import { join } from "node:path";
-import * as api from "@tsonic/javascript";
-import { write } from "../../scripts/project.mjs";
+import { pathToFileURL } from "node:url";
+import { engine } from "./generated.mjs";
 
-// Compiles the text of one module and calls its function `run`: `{ gives }`, `{ refused }` or `{ failed }`.
+// The program that a target also examines for its output, native calls or object identity.
 const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"));
-const load = name => import(new URL(name, cases));
-const [{ build, outcomeOf }, { callAll, caseFolder }, { limits }] = await Promise.all(["current.mjs", "emitted.mjs", "read.mjs"].map(load));
+const { readFileOfCases, projectOf } = await import(new URL("read.mjs", cases));
 
-// A task gives its result to a receiver.
-function outcome(value) {
-    if (typeof value?.take !== "function") return value;
-    return new Promise((resolve, reject) => value.take(({ ok, value: result }) => ok ? resolve(result) : reject(result)));
+export async function examples(file) {
+    const rows = await readFileOfCases(new URL("corpus/", cases), file);
+    return Object.fromEntries(rows.map(({ content }) => {
+        const project = projectOf(content), { modules } = project;
+        return [content.name, { project, source: modules[0].text, other: modules[1]?.text, calls: content.calls }];
+    }));
 }
 
-export async function runText(text) {
-    const module = { instance: "p", module: "entry.ts", logical: "entry.ts", path: "entry.ts", bytes: Buffer.from(text), text };
-    const checked = api.checkSource(build(api, { modules: [module], roots: [["p", "entry.ts"]], library: true, maps: [], limits }));
-    const { accepted, refused, ...rest } = outcomeOf(api, checked);
-    if (accepted === undefined) return { refused, ...rest };
-    const options = api.createOptions(false);
-    api.selectName(options, 0, "run");
-    const { project, diagnostic } = api.emitJavaScript(checked.program, options);
-    if (diagnostic !== null) return { failed: diagnostic.code + " " + diagnostic.message };
-    const folder = join(await caseFolder(), "out");
-    await write(folder, project, { runtime: "dist/runtime" });
-    return (await callAll({ folder, exports: project.exports, outcome }, [{ call: "run" }])).calls[0];
+// Inspect the actual native function, including exceptions, host objects and the worker protocol.
+export async function native({ project }, names) {
+    const { program, outcome } = engine.prepare(project);
+    if (!program) throw new Error(JSON.stringify(outcome));
+    const built = await engine.emit(project, names.map(call => ({ call })), program);
+    if (built.failed !== undefined) throw new Error(built.failed);
+    const functions = {};
+    for (const { name, module } of built.exports) functions[name] = (await import(pathToFileURL(join(built.folder, module))))[name];
+    return functions;
 }

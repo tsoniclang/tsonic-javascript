@@ -23,7 +23,7 @@ The complete list of the files in `test` and `test/support`. `test/structure.tes
 | cleanup.test.mjs, closure.test.mjs, closure-release.test.mjs, loans.test.mjs | releases on every way out, closures and what they own, random functions on loans | |
 | views.test.mjs, selection.test.mjs, unions.test.mjs, parts.test.mjs, records.test.mjs, records-in-programs.test.mjs | tests and tags of unions, fields that several members have, records | |
 | elements.test.mjs, values.test.mjs, slices.test.mjs, letters.test.mjs | arrays, lists, maps, texts, slices, upper and lower case | |
-| dispatch.test.mjs, interfaces.test.mjs, specialization.test.mjs | interface values, one body for each closed type | |
+| dispatch.test.mjs, specialization.test.mjs | interface values, one body for each closed type | |
 | suspension.test.mjs, waiting.test.mjs, async.test.mjs, start.test.mjs | tasks and sequences, and the start of a program | |
 | shared.test.mjs, thread.test.mjs, mutex.test.mjs, worker-locks.test.mjs | `Shared`, threads, `Mutex` in one thread and in several | |
 | module.test.mjs, exports.test.mjs, loading.test.mjs | the modules of the output, what they export, loading them | |

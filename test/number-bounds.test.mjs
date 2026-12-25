@@ -1,11 +1,7 @@
 import { test } from "node:test";
-import * as api from "@tsonic/javascript";
-import { emit } from "./support/adapter.mjs";
+import { engine, generated } from "./support/generated.mjs";
 
-const cases = new URL("../test/cases/", import.meta.resolve("@tsonic/host/build"));
-const { compiler } = await import(new URL("current.mjs", cases));
-const { numberBounds } = await import(new URL("generated/number-bounds.mjs", cases));
-const engine = compiler(api, emit);
+const { numberBounds } = await generated("number-bounds");
 
 test("operations and bodies with numeric bounds agree with the types written out", async context => {
     const sample = { every: Number(process.env.EVERY ?? 9), from: Number(process.env.FROM ?? 0), count: Number(process.env.COUNT ?? 60) };
