@@ -4,7 +4,7 @@ Which tests exist, what each proves, and how the output is compared with that of
 
 ## 1. Files
 
-The complete list of the files in `test`, `test/support` and `test/support/forms`. `test/structure.test.mjs` compares the names with the disk. The other folders belong to the test with their name.
+The complete list of the files in `test` and `test/support`. `test/structure.test.mjs` compares the names with the disk. The other folders belong to the test with their name.
 
 | File | Owns | Excludes |
 | --- | --- | --- |
@@ -75,10 +75,6 @@ The complete list of the files in `test`, `test/support` and `test/support/forms
         standin.mjs           takes the steps of the reader in place of the command
         trace.mjs             a program that notes events
         written.mjs           a generic function, and the same with its types written into the body
-        forms/                random functions, each in four forms
-          bodies.mjs          the bodies
-          programs.mjs        the forms
-          values.mjs          the classes and the types
 
 ## 2. Groups
 
@@ -114,7 +110,7 @@ The tests of whole programs include these observations in the same files as thei
 
 `test/nested-releases.test.mjs` runs random programs with fixed seeds: values up to three levels inside of others, some of which fail when they are released, in a function that clears, removes, replaces or drops them. `test/support/releases.mjs` also gives the expected order of the releases and the errors that arrive. If several releases fail, the last error arrives, and all values are released once.
 
-`test/generic-forms.test.mjs` runs random functions with loops, errors, tasks, sequences and closures, also with fixed seeds. Each program has four forms: generic, and written out for each of its types, both with and without a test in each function that could throw. All four give the same result, and all values are released once. `programs.mjs` in `test/support/forms` makes the forms, `bodies.mjs` the bodies, and `values.mjs` has the classes and the types. `test/support/run-text.mjs` compiles and runs such a text.
+`test/generic-forms.test.mjs` runs seeds 1 through 37 of the [four forms](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). Each accepted form runs in its own emitted module. This includes 144 calls, with four additional programs checked for the expected refusal.
 
 ## 3. Shared cases
 
