@@ -215,6 +215,25 @@ Each test belongs in its subject folder, never directly in `test/`. The structur
 
 `test/cost/compiler.mjs` asks the frontend comparison catalog for the backend project in the form of the compiler being timed. This includes the frontend and the same target sources for both. The bindings of 0.2.0 use its contract declarations. A sample checks, emits and writes the project, one process per sample. The compilers alternate first place by round.
 
+### Compiler baseline for 0.3.0
+
+Linux x64, Node 26.13.1. Each pair uses the same combined compiler sources, tsonic `ae56dc4bb` and tsonic-js `f6e3375`. Each time is the median in milliseconds. Peak is the high-water resident set of the process through emission in MiB. The load on this machine changed between series. Compare times within each pair of rows.
+
+| Series | Compiler | Check | Emit | Process | Peak |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 5 pairs | 0.2.0 | 7,852 | 5,948 | 14,865 | 644 |
+| | Initial 0.3.0 | 23,377 | 7,083 | 32,311 | 1,861 |
+| 3 pairs | Initial 0.3.0 | 15,704 | 5,435 | 22,725 | 1,796 |
+| | Shared facts and one traversal of fills | 14,564 | 4,416 | 20,188 | 1,602 |
+| 3 pairs | 0.2.0 | 5,199 | 3,459 | 9,390 | 638 |
+| | Shared runs and a slot for the returned key | 12,277 | 3,455 | 16,898 | 1,686 |
+
+The initial compiler was built from the input revisions. The first change used tsonic `f832e573c` and the same backend. The second used tsonic `345bd7674` and tsonic-js `e5994e1`. Each compiler rebuilt itself twice with identical output between generations. For the unchanged input the first change preserved all bytes. The second changed only 97 initializers for returned keys, from `[]` to `[null]`.
+
+The last pair gives 2.36 times the checking time and 2.64 times the peak of 0.2.0. The release accepts these ratios. In separate allocation profiles the three stages of 0.3.0 allocated about 9,156, 9,267 and 7,994 MiB during checking. The live JavaScript heap after collection was 547, 498 and 499 MiB respectively, against 263 MiB for 0.2.0. Verification still accounts for 4,137 MiB of allocation, including 2,124 for checking loans. It also checks ownership and determines releases on each exit. The rest is spread over other stages. The targets need the lowered bodies, types and published facts. Any further change to their structure needs to preserve the complete answers, including the order of evaluation, failures and releases.
+
+**A question for the next measurement.** Three platform functions accounted for about 2.48 seconds in a sampled check of 12.99 seconds. In the two repositories at tsonic `c1e9007fd` and tsonic-js `e5994e1`, the `src` and `command` folders contain 2,172 calls in the source, 725 of `rowAt`, 687 of `appendRow` and 760 of `rowCount`. Measure whether the compiler can use the lists of the language there. The target already writes indexing and `push` for such lists. A move must keep checked indices, growth limits, ownership and the bootstrap working. The profile includes the operations themselves, so the full time of the three functions is no estimate of the saving.
+
 ## 7. Limits of a run
 
 - `npm test` runs two test files at a time.
