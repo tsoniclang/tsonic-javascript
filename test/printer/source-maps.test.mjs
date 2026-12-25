@@ -183,7 +183,7 @@ test("the modules of an installed library have lines in its folder, and a librar
     const lines = ["index.ts:2", "main.ts:3"];
     const program = stackOf({}, { cwd });
     assert.deepEqual(program.stack.map(row => row.split(" ")[1]).filter(row => row.includes(".ts")), [...lines, "main.ts:6"], program.stderr);
-    write(cwd, "caller.mjs", 'const { run } = await import("../out/" + process.argv[2]);\nrun();\n');
+    write(cwd, "caller.mjs", 'const { run } = await import("./out/" + process.argv[2]);\nrun();\n');
     const { manifest } = compile({}, { cwd, names: ["run"] });
     const { stderr } = run(cwd, ["--enable-source-maps", "caller.mjs", manifest.entries[0].module], { status: 1 });
     assert.deepEqual(frames(stderr).map(row => row.split(" ")[1]).filter(row => row.includes(".ts")), lines, stderr);

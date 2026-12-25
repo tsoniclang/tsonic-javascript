@@ -145,7 +145,7 @@ test("a chain of 100,000 operators needs no deep stack", () => {
 
 test("a program starts with main, and one that gives a task ends with it", () => {
     const first = '#!/usr/bin/env node\nimport { setSourceMapsSupport } from "node:module";\n', maps = "setSourceMapsSupport(true, { nodeModules: true });\n";
-    const load = 'const { main } = await import("../module0.mjs");\n';
+    const load = 'const { main } = await import("./module0.mjs");\n';
     const plain = api.start("module0.mjs", "main", false);
     assert.deepEqual([api.filePath(plain, 0), api.fileText(plain, 0), api.runtimeCount(plain)],
         ["start.mjs", first + maps + load + "main();\n", 0]);

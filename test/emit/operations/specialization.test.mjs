@@ -39,8 +39,8 @@ test("C05 each sample demand shares code by width and reads again every time", (
         "fixtures.ts": "export class Microphone" + microphone,
         "samples.ts": fixture("samples.ts"),
         "main.ts": `
-            import { Microphone } from "../../fixtures.js";
-            import { readSamples } from "../../samples.js";
+            import { Microphone } from "./fixtures.js";
+            import { readSamples } from "./samples.js";
             class Samples {
                 first: float32; second: float32; third: float32;
                 constructor(a: float32, b: float32, c: float32) {
@@ -96,7 +96,7 @@ test("C06–08 required loops and recursion agree with live code at two downstre
             }
         `,
         "main.ts": `
-            import { recurse, sum, width } from "../../library.js";
+            import { recurse, sum, width } from "./library.js";
             export function early(): int32 { return comptime(sum(6)) + comptime(recurse(6)); }
             export function live(n: int32): int32 { return sum(n) + recurse(n); }
             export function small(): uint32 { return width<4>(); }

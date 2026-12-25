@@ -143,7 +143,7 @@ test("a value that the program changes itself is copied although outside code se
 // The native file keeps what it has returned.
 const native = "export const kept = [];\nexport function make(n) { const p = { x: n, y: n }; kept.push(p); return p; }";
 const made = `
-    import { make } from "../../foreign.js";
+    import { make } from "./foreign.js";
     export function both(n: int32): Point[2] { const p = make(n); return [p, p]; }
     export function next(n: int32): int32 { const p = make(n); const q = p; const after = make(n + 1); return q.y * 10 + after.y; }
 `;
@@ -152,7 +152,7 @@ const returned = readonly => foreign(point(readonly) + made, ["both", "next"], [
 
 test("an object that an external function returns is shared if nobody may change it", () => {
     exercise(returned(true), `
-        import { kept } from "../../foreign.mjs";
+        import { kept } from "./foreign.mjs";
         const both = api.both(3);
         assert.equal(both[0], kept[0]); assert.equal(both[1], kept[0]);
         assert.equal(api.next(4), 45);
@@ -161,7 +161,7 @@ test("an object that an external function returns is shared if nobody may change
 
 test("an object that an external function returns is copied for each owner if it can change", () => {
     exercise(returned(false), `
-        import { kept } from "../../foreign.mjs";
+        import { kept } from "./foreign.mjs";
         const both = api.both(3);
         both[0].y = 5; kept[0].y = 7;
         assert.deepEqual([both[0].y, both[1].y], [5, 3]);

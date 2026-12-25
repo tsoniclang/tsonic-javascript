@@ -55,7 +55,7 @@ test("a contending worker reaches the wait, wakes after publication and retains 
         assert.equal(api.update(mutex, 1), 41);
         assert.throws(() => api.pair(mutex, mutex), { category: "LockReentry" });
         const launch = first => {
-            const job = new Worker(new URL("../../entrant.mjs", import.meta.url), {workerData:{mutex,gate,first}});
+            const job = new Worker(new URL("./entrant.mjs", import.meta.url), {workerData:{mutex,gate,first}});
             return {job, exit:once(job, "exit")};
         };
         const a = launch(true);
@@ -87,7 +87,7 @@ test("a contending worker reaches the wait, wakes after publication and retains 
 // The output of a worker goes through the main thread, and here that one waits.
 test("the main thread waits for a lock that a worker keeps while it starts and writes to the console", () => {
     const { cwd, manifest } = compile({ "main.ts": `
-        import { say } from "../../events.js";
+        import { say } from "./events.js";
         export function create(): Mutex<int32> { return new Mutex<int32>(1); }
         export function flag(): Atomic<int32> { return new Atomic<int32>(0); }
         export function observe(a: Atomic<int32>): int32 { return a.load(); }
@@ -112,7 +112,7 @@ test("the main thread waits for a lock that a worker keeps while it starts and w
         import { Worker } from "node:worker_threads";
         import * as api from "${api}";
         const mutex = api.create(), held = api.flag();
-        new Worker(new URL("../../speaker.mjs", import.meta.url), { workerData: { mutex, held } });
+        new Worker(new URL("./speaker.mjs", import.meta.url), { workerData: { mutex, held } });
         while (api.observe(held) === 0) {}
         if (api.take(mutex) !== 2) throw new Error("The main thread did not wait");
     `);
@@ -158,9 +158,9 @@ test("a posted mutex with a number is the same one in both threads, and one with
         import * as api from "${api}";
         const list = api.names(), number = api.create(1);
         assert.equal(api.name(list, "b"), 2);
-        assert.throws(() => new Worker(new URL("../../other.mjs", import.meta.url), { workerData: list }), { name: "DataCloneError" });
+        assert.throws(() => new Worker(new URL("./other.mjs", import.meta.url), { workerData: list }), { name: "DataCloneError" });
         assert.throws(() => structuredClone({ inside: [list] }), { name: "DataCloneError" });
-        assert.deepEqual(await once(new Worker(new URL("../../other.mjs", import.meta.url), { workerData: number }), "message"), [2]);
+        assert.deepEqual(await once(new Worker(new URL("./other.mjs", import.meta.url), { workerData: number }), "message"), [2]);
         assert.equal(api.update(number, 1), 3);
     `, true);
 });

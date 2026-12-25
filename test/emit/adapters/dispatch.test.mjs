@@ -7,7 +7,7 @@ test("an owned interface value invokes the actual supplier's drop exactly once",
     const files = {
         ...moduleOf("events", [{ declaration: "tile(): void" }, { declaration: "unit(): void" }]),
         "main.ts": `
-            import { tile, unit } from "../../events.js";
+            import { tile, unit } from "./events.js";
             interface Shape { area(): int32; }
             class Tile implements Shape {
                 area(): int32 { return 4; }

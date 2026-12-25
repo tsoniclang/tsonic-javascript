@@ -38,8 +38,8 @@ for (const worker of [false, true]) {
         const output = application(sources(), { worker });
         const result = execute(output.cwd, `
             import assert from "node:assert/strict";
-            import { failure, events } from "../events.mjs";
-            await assert.rejects(import("../out/start.mjs"), error => error === failure);
+            import { failure, events } from "./events.mjs";
+            await assert.rejects(import("./out/start.mjs"), error => error === failure);
             assert.deepEqual(events, ${JSON.stringify(trace)});
         `, worker, { env: failure });
         assert.deepEqual(events(result.stdout), trace);
@@ -101,7 +101,7 @@ test("C03 executes the operator through the two-module cycle and leaves both ope
         "matrix.ts": fixture("matrix.ts"),
         "product.ts": fixture("product.ts"),
         "main.ts": `
-            import { Matrix } from "../matrix.js";
+            import { Matrix } from "./matrix.js";
             export function multiply(left: Matrix<2, 3>, right: Matrix<3, 4>): Matrix<2, 4> {
                 return left * right;
             }`,
@@ -124,7 +124,7 @@ test("reached effects of a native file cannot be evaluated or replaced with runt
         const files = {
             "events.ts": sources()["events.ts"],
             "main.ts": `
-                import { observe } from "../events.js";
+                import { observe } from "./events.js";
                 function invoke(): int32 { observe(1, 0, 0, 0); return 42; }
                 function forward(): int32 { return invoke(); }
                 export function main(): void { comptime(${direct ? "invoke" : "forward"}()); }

@@ -115,7 +115,7 @@ test("a constant of a class has the name of the class in front", () => {
             export class Box<T> { static readonly size: int32 = 8; static readonly names: string[2] = ["a", "b"]; value: T; constructor(value: owned<T>) { this.value = move(value); } }
         `,
         "main.ts": `
-            import { Box, Packet } from "../../sizes.ts";
+            import { Box, Packet } from "./sizes.ts";
             const size: int32 = 1;
             class Limits { static readonly names: string[2] = ["c", "d"]; }
             export function sum(): int32 { return size + Packet.size + Packet.middle() + Box.size; }

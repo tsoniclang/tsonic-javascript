@@ -66,8 +66,8 @@ function counter(factor) {
 
 const label = 'a "quoted" line\nλ🌍\\end';
 const root = `
-    import { read as low } from "../low.js";
-    import { read as high } from "../high.js";
+    import { read as low } from "./low.js";
+    import { read as high } from "./high.js";
     export function pair(n: int32): int32 { return high(n) * 100 + low(n); }
     export function text(): string { return ${JSON.stringify(label)}; }
     export { pair as other };

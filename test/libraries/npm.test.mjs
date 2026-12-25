@@ -416,5 +416,5 @@ test("the output has to load the package that was described", () => {
     const { stderr } = build(cwd, { output: "inner/out" }, 1);
     assert.match(stderr, /^tsonic\.json JS_PROVIDER version of \S+ is in a copy of words that the output cannot load\.\n$/);
     build(cwd, { output: "outer/deep/out" });
-    assert.equal(execute(cwd, 'await import("../outer/deep/out/start.mjs");').stdout, "");
+    assert.equal(execute(cwd, 'await import("./outer/deep/out/start.mjs");').stdout, "");
 });

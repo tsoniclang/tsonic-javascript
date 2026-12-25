@@ -10,7 +10,7 @@ const outcome = 'const outcome = task => new Promise(done => task.take(({ ok, va
 
 test("a task is a promise on the side of a native file, in both directions", () => {
     const output = foreign(`
-        import { load, refuse, plain, use, name } from "../../foreign.js";
+        import { load, refuse, plain, use, name } from "./foreign.js";
         export async function sum(): Task<int32> { return await load(3) + await plain(); }
         export async function refused(): Task<int32> { return await refuse(); }
         async function twice(value: owned<int32>): Task<int32> { return value * 2 + await load(value); }
@@ -44,8 +44,8 @@ test("a task is a promise on the side of a native file, in both directions", () 
 
 test("bytes are a Uint8Array that nobody copies", () => {
     const output = foreign(`
-        import { read, store, view, parts, maybe, join, page, fill, count } from "../../foreign.js";
-        import type { Page } from "../../foreign.js";
+        import { read, store, view, parts, maybe, join, page, fill, count } from "./foreign.js";
+        import type { Page } from "./foreign.js";
         export function length(): int32 { const bytes = read(); return int32(bytes.count) * 1000 + int32(bytes[0]); }
         export function stored(): void { let bytes: uint8[] = [1, 2]; bytes.add(3); view(bytes); view(bytes.slice(1, 3)); store(move(bytes)); }
         export function listed(): int32 { let sum = 0; for (const part of parts([[1], [2, 3]])) sum += int32(part.count); return sum; }
@@ -86,7 +86,7 @@ test("bytes are a Uint8Array that nobody copies", () => {
         export const page = ({ path, content }) => ({ path, content: Buffer.concat([content, content]) });
     ` });
     exercise(output, `
-        import { seen, source } from "../../foreign.mjs";
+        import { seen, source } from "./foreign.mjs";
         assert.equal(api.length(), 3097);
         api.stored();
         assert.deepEqual(seen.slice(0, 2), [[true, 1, 2, 3], [true, 2, 3]]);
@@ -101,7 +101,7 @@ test("bytes are a Uint8Array that nobody copies", () => {
 
 test("an async sequence is an async iterable, and leaving the loop ends it", () => {
     const output = foreign(`
-        import { opened, pieces, stream, failing, total } from "../../foreign.js";
+        import { opened, pieces, stream, failing, total } from "./foreign.js";
         export async function all(): Task<int32> { let sum = 0; for await (const piece of pieces()) sum += int32(piece.count); return sum; }
         export async function first(): Task<int32> { for await (const piece of stream()) return int32(piece.count); return 0; }
         export async function broken(): Task<int32> { let count = 0; for await (const piece of failing()) count += 1; return count; }
@@ -149,8 +149,8 @@ test("an async sequence is an async iterable, and leaving the loop ends it", () 
 
 test("closing a task stops the work through a value that its body owns, also while the answer is read", () => {
     const output = foreign(`
-        import { Stop, get, pieces } from "../../foreign.js";
-        import type { Head } from "../../foreign.js";
+        import { Stop, get, pieces } from "./foreign.js";
+        import type { Head } from "./foreign.js";
         class Open {
             private readonly stop: Stop;
             constructor(stop: Stop) { this.stop = stop; }
@@ -216,7 +216,7 @@ test("closing a task stops the work through a value that its body owns, also whi
 
 test("a function without such a type is used directly, and one that owns something can still be released", () => {
     const output = foreign(`
-        import { add, keep } from "../../foreign.js";
+        import { add, keep } from "./foreign.js";
         class Held { @drop end(this: mut<Held>): void { add(1); } }
         export function sum(): int32 { return add(2); }
         export function hold(): void { const held = new Held(); keep(move(() => { const own: borrow<Held> = held; return [1, 2]; })); }
@@ -226,7 +226,7 @@ test("a function without such a type is used directly, and one that owns somethi
     ], { native: "export let sum = 0, kept; export const add = value => sum += value; export const keep = make => { kept = make; };" });
     assert.doesNotMatch(text(output, output.manifest.entries[0].module), /function add/);
     exercise(output, `
-        import { sum, kept } from "../../foreign.mjs";
+        import { sum, kept } from "./foreign.mjs";
         assert.equal(api.sum(), 2);
         api.hold();
         assert.deepEqual([...kept()], [1, 2]);
@@ -238,7 +238,7 @@ test("a function without such a type is used directly, and one that owns somethi
 
 test("a closure that a native file keeps is released with everything that its nodes own", () => {
     const output = foreign(`
-        import { add, keep } from "../../foreign.js";
+        import { add, keep } from "./foreign.js";
         class Held { @drop end(this: mut<Held>): void { add(1); } }
         @reference class Node { next: (() => int32) | null; held: Held; constructor(next: owned<(() => int32) | null>) { this.next = move(next); this.held = new Held(); } }
         function closure(node: owned<Node>): () => int32 { return move(() => { const own: borrow<Node> = node; return own.next === null ? 1 : 2; }); }
@@ -253,7 +253,7 @@ test("a closure that a native file keeps is released with everything that its no
         { declaration: "keep(make: owned<() => int32>): void", rules: { inputs: [{ ...lent, ...keeps, calls: ["later", "repeated"], accepts: "native" }] } },
     ], { native: "export let sum = 0, kept; export const add = value => sum += value; export const keep = make => { kept = make; };" });
     exercise(output, `
-        import { sum, kept } from "../../foreign.mjs";
+        import { sum, kept } from "./foreign.mjs";
         api.hold(100000);
         assert.deepEqual([kept(), sum], [2, 0]);
         kept.release();
@@ -270,7 +270,7 @@ test("a native file cannot get a task that somebody else owns", () => {
 test("the methods of a class get bytes in the same way, also for a part from the middle of a list", () => {
     const rules = { ...quiet, ...fails, receiver: {} }, handle = { category: "handle", identity: true };
     const output = foreign(`
-        import { Encoder, Decoder } from "../../foreign.js";
+        import { Encoder, Decoder } from "./foreign.js";
         export function written(): string {
             let bytes: uint8[] = [0];
             const encoder = new Encoder();

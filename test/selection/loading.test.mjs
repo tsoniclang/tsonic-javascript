@@ -25,8 +25,8 @@ for (const worker of [false, true]) {
             "leaf.ts": 'import { finish } from "./main.js";' +
                 'export function then(): int32 { return finish(40); }',
             "main.ts": `
-                import { then } from "../leaf.js";
-                export { then as later } from "../leaf.js";
+                import { then } from "./leaf.js";
+                export { then as later } from "./leaf.js";
                 export function finish(n: int32): int32 { return n + 2; }
                 export function call(): int32 { return then(); }
                 export function unrelated(): int32 { return 8; }

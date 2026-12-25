@@ -9,7 +9,7 @@ import { compile, execute, exercise, inert, sandbox, text, write } from "../supp
 test("signed minimum is guarded before C abs and the acknowledged call has no runtime closure", () => {
     const functions = [{ declaration: "abs(x: int32): int32", rules: { inputs: [{ escapes: "no", requires: "minimum" }] } }];
     const program = `
-        import { abs } from "../foreign.js";
+        import { abs } from "./foreign.js";
         export function magnitude(x: int32): int32 | null {
             if (x === -2147483648) return null;
             return unsafe(() => abs(x));
@@ -30,7 +30,7 @@ test("signed minimum is guarded before C abs and the acknowledged call has no ru
     inert(output);
     assert.doesNotMatch(text(output, output.manifest.entries[0].module), /unsafe|=>|function\s*\(/);
     exercise(output, `
-        import { calls } from "../foreign.mjs";
+        import { calls } from "./foreign.mjs";
         assert.equal(api.magnitude(-2147483648), null);
         assert.equal(calls, 0);
         assert.equal(api.magnitude(-42), 42);
@@ -47,7 +47,7 @@ const functions = [
     { declaration: "register(cb: owned<() => int32>): void", rules: { inputs: [{ ...lent, keeps: true, calls: ["later", "repeated"], accepts: "native" }] } },
 ];
 const program = `
-    import { write, address, call, register } from "../foreign.js";
+    import { write, address, call, register } from "./foreign.js";
     class Pair {
         a: int32; b: int32;
         constructor() { this.a = 0; this.b = 0; }
@@ -73,7 +73,7 @@ test("a native file gets the actual location, keeps an owned function, and its e
     assert.deepEqual(output.manifest.bindings, names.map((_, i) => ["write", "address", "call", "register"][i])
         .map(name => ({ id: "project/foreign.ts#" + name, name, specifier: "../foreign.mjs" })));
     exercise(output, `
-        import { saved, error } from "../foreign.mjs";
+        import { saved, error } from "./foreign.mjs";
         const pair = { a: 40, b: 4 };
         api.amend(pair, false); assert.deepEqual(pair, { a: 41, b: 4 });
         assert.throws(() => api.amend(pair, true), e => e === error);
@@ -103,10 +103,10 @@ test("every form of an export is found without running the file", () => {
     const output = foreign(`import { ${list.join(", ")} } from "./foreign.js"; export function sum(): int32 { return ${used}; }`, ["sum"], functions, {
         native: `export const a = () => 1, { b, inner: [c] } = { b: () => 2, inner: [() => 3] };
             const local = () => 4; export { local as d }; export { e } from "./more.mjs"; export async function other() {} export class f { }
-            export * from "../more.mjs"; console.log("loaded");`.replace("export class f { }", ""),
+            export * from "./more.mjs"; console.log("loaded");`.replace("export class f { }", ""),
         prepare: cwd => write(cwd, "more.mjs", "export const e = () => 5, f = () => 6, g = () => 7;"),
     });
-    assert.equal(execute(output.cwd, `const { sum } = await import("../out/${output.manifest.entries[0].module}"); console.log(sum());`).stdout, "loaded\n28\n");
+    assert.equal(execute(output.cwd, `const { sum } = await import("./out/${output.manifest.entries[0].module}"); console.log(sum());`).stdout, "loaded\n28\n");
 });
 
 test("overloads share one export, and their rules have the types of the inputs", () => {
@@ -221,12 +221,12 @@ test("a native file can have a place of its own, with any characters in its path
     const files = moduleOf("a b#%", [{ declaration: "seven(): int32" }]), cwd = sandbox({ ...files, "main.ts": 'import { seven } from "./a b#%"; export function main(): void { if (seven() !== 7) throw new Error("not seven"); }', "a b#%.js.mjs": "export const seven = () => 7;" });
     const { manifest } = compile({}, { cwd, settings: { native: "{path}.{target}" } });
     assert.deepEqual(manifest.bindings.map(row => row.specifier), ["../a%20b%23%25.js.mjs"]);
-    assert.equal(execute(cwd, 'await import("../out/start.mjs");').stdout, "");
+    assert.equal(execute(cwd, 'await import("./out/start.mjs");').stdout, "");
 });
 
 test("a native file is loaded when the output is loaded, and works when a function is called", () => {
     const text = `
-        import { init } from "../foreign.js";
+        import { init } from "./foreign.js";
         export function run(): void { init(); }
         export function plain(): int32 { return 42; }
     `;

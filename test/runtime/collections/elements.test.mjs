@@ -13,7 +13,7 @@ test("an invalid insertion throws a native Error with the Bounds category", asyn
 
 test("a list of bytes shows only what it contains, and a part of a part counts from its own start", () => {
     const output = foreign(`
-        import { sum } from "../../foreign.js";
+        import { sum } from "./foreign.js";
         export function reserved(): float64 { let list: uint8[] = [1, 2, 3]; list.reserve(8); list.add(4); list.pop(); return sum(list); }
         export function part(from: uint32, to: uint32): float64 { const list: uint8[] = [1, 2, 4, 8, 16, 32]; return sum(list.slice(1, 5).slice(from, to)); }
         export function change(): string { let list: int32[] = [1, 2, 3, 4, 5]; { let part: mut<Slice<int32>> = list.slice(1); let inner: mut<Slice<int32>> = part.slice(1, 3); inner[0] = 9; } return \`\${list[1]}\${list[2]}\${list[3]}\`; }
@@ -22,7 +22,7 @@ test("a list of bytes shows only what it contains, and a part of a part counts f
         export function sum(bytes) { seen.push(bytes.constructor.name, bytes.length); return bytes.reduce((sum, value) => sum + value, 0); }
     ` });
     exercise(output, `
-        import { seen } from "../../foreign.mjs";
+        import { seen } from "./foreign.mjs";
         assert.equal(api.reserved(), 6);
         assert.deepEqual(seen.splice(0), ["Uint8Array", 3]);
         assert.deepEqual([api.part(0, 4), api.part(1, 3), api.part(2, 2), api.change()], [30, 12, 0, "294"]);
