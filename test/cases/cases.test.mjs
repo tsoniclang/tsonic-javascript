@@ -49,3 +49,16 @@ test("every function of the accepted cases has an output that can be parsed", as
     assert.deepEqual(wrong, []);
     assert.ok(emitted > 0);
 });
+
+test("awaiting a completed task waits for a later turn", async () => {
+    const source = [
+        'import { record, notes } from "./boundary";',
+        'async function step(): Task<int32> { return 9; }',
+        'async function body(): Task<void> { try { record(await step()); } finally { record(7); } }',
+        'export function cancel(): void { const pending = body(); record(8); }',
+        'export function events(): int32[] { return notes(); }',
+    ];
+    const calls = [{ call: "cancel" }, { call: "events", gives: [8, 7] }];
+    const row = { name: "completed task", content: { source, calls, boundary: true, library: true, accepted: true } };
+    await agrees(compiler(api, emit), [row]);
+});
