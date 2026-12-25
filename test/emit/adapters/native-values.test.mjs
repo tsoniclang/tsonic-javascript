@@ -505,3 +505,41 @@ test("a native file passes a union of two object types back for the program to i
     });
     exercise(output, "assert.equal(api.run(), 34);");
 });
+
+test("a native result keeps the bounds of a borrowed slice of converted elements", () => {
+    const output = foreign(`
+        import { middle } from "./foreign.js";
+        export function run(): int32 {
+            const data: uint8[][] = [[1], [2], [3], [4]];
+            const part = middle(data);
+            return int32(part.count) * 100 + int32(part[0][0]) * 10 + int32(part[1][0]);
+        }
+    `, ["run"], [{
+        declaration: "middle(data: Slice<uint8[]>): borrow<Slice<uint8[]>, data>",
+        rules: { inputs: [{ escapes: "result" }] },
+    }], { native: `
+        let called = false;
+        export function middle({ data, start, count }) {
+            if (called) throw new Error("repeated call");
+            called = true;
+            return { data, start: start + 1, count: count - 2 };
+        }
+    ` });
+    exercise(output, "assert.equal(api.run(), 223);");
+});
+
+test("mutable access boxes a local after either branch gives it a value", () => {
+    const output = foreign(`
+        import { step } from "./foreign.js";
+        export function run(flag: boolean): int32 {
+            let value: int32;
+            if (flag) value = 1; else value = 4;
+            step(value);
+            return value;
+        }
+    `, ["run"], [{
+        declaration: "step(value: mut<int32>): void",
+        rules: { inputs: [{ ...lent, writes: ["replace", "none"] }] },
+    }], { native: "export function step(base, key) { base[key] += 1; }" });
+    exercise(output, "assert.deepEqual([api.run(true), api.run(false)], [2, 5]);");
+});

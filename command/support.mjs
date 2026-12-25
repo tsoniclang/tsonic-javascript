@@ -77,7 +77,7 @@ function met(item, items) {
     if (item.inputs === null) return [item];
     const inputs = item.inputs.map(list => list.filter(one => one.text !== undefined || one.kinds.length > 0));
     if (inputs.every(list => list.length > 0)) return [{ ...item, inputs }];
-    const around = item.owner === null ? items : items.find(one => one.id === item.owner)?.members ?? [];
+    const around = item.owner === null ? items : items.find(one => one.id === item.owner).members;
     return around.some(one => one.name === item.name) ? [] : [{ ...item, inputs: null }];
 }
 
@@ -119,15 +119,34 @@ function reduced(row, given, { kept, needed }, ids) {
         links: row.links.map(link => link.kind === "data" ? { ...link, fields: link.fields.filter(field => field.fixed !== undefined || fields.has(link.id + "." + field.name)) } : link) };
 }
 
+// A class can be declared in another module. A function with a reserved name is here,
+// and a later overload can still provide it when its first declaration is left out.
+function aliases(row, ids, needed) {
+    const passes = [], omitted = [...row.omitted];
+    for (const item of row.passes) {
+        if (ids.has(item.id)) {
+            passes.push(item);
+            continue;
+        }
+        const { name } = item, id = JSON.stringify([item.id, row.instance, row.module, name]);
+        if (needed.has(item.id)) {
+            omitted.push(without(needed.get(item.id), id, null, name, null));
+            continue;
+        }
+        const other = row.items.find(one => one.native === name);
+        if (other !== undefined) passes.push({ name, id: other.id });
+        else omitted.push({ ...row.omitted.find(one => one.id === item.id), id, name });
+    }
+    return { passes, omitted };
+}
+
 // An answer of the reader, in which everything that the compiler cannot take is an omission with its reason.
 export function supported(modules, given) {
     const ids = new Set(), classes = classesOf(modules, given);
     const rows = modules.map(row => reduced(row, given, classes, ids));
     return rows.map(row => ({
         ...row,
-        passes: row.passes.filter(item => ids.has(item.id)),
-        omitted: [...row.omitted, ...row.passes.filter(item => !ids.has(item.id))
-            .map(item => without(classes.needed.get(item.id) ?? ["classes"], JSON.stringify([item.id, row.instance, row.module, item.name]), null, item.name, null))],
+        ...aliases(row, ids, classes.needed),
         facts: row.facts.filter(fact => ids.has(fact[1])),
         links: row.links.filter(link => ids.has(link.id)),
     }));

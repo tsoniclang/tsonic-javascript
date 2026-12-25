@@ -437,3 +437,43 @@ test("a package result distinguishes errors, arrays and bytes", () => {
     `, ["run"]);
     exercise(output, 'assert.deepEqual([api.run(1), api.run(2), api.run(3)], ["fail", "array", "view"]);');
 });
+
+test("a reserved export keeps the surviving overload or the reason for its omission", () => {
+    for (const name of ["erase", "delete"]) {
+        const packages = other => ({ detail: {
+            types: `export interface Need { list: string[] }
+                declare function erase(opts: Need): void;
+                ${other}
+                export { erase as ${name} };`,
+            code: `function erase(value) { if (value !== "ok") throw new Error("wrong value"); } export { erase as ${name} };`,
+        } });
+        const source = value => `import { ${name} as remove } from "detail"; export function run(): void { remove(${value}); }`;
+        built(packages(""), source("null"), null, { reject: /LINK10.*not supported yet: Need/ });
+        const output = built(packages("declare function erase(opts: string): void;"), source('"ok"'), ["run"]);
+        exercise(output, "api.run();");
+    }
+});
+
+test("a package sees the actual alternatives inside a list and returns a callable or text", () => {
+    const nested = {
+        types: "export declare function choose(rows: (string[] | Uint8Array)[]): string | (() => string);",
+        code: `export function choose(rows) {
+            if (rows.length === 0) return "empty";
+            const [text, bytes] = rows;
+            if (!Array.isArray(text) || !(bytes instanceof Uint8Array)) throw new Error("wrong form");
+            return () => text[0] + bytes[0];
+        }`,
+    };
+    const output = built({ nested }, `
+        import { choose } from "nested";
+        export function run(full: boolean): string {
+            const words: string[] = ["ok"];
+            const bytes: uint8[] = [4];
+            const rows: (string[] | uint8[])[] = [move(words), move(bytes)];
+            const answer = choose(rows.slice(0, full ? 2 : 0));
+            if (is<string>(answer)) return answer;
+            return answer();
+        }
+    `, ["run"]);
+    exercise(output, 'assert.deepEqual([api.run(false), api.run(true)], ["empty", "ok4"]);');
+});
