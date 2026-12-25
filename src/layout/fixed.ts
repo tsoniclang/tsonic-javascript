@@ -133,9 +133,7 @@ export class FixedTypes {
 
     // The halves are loans of the elements.
     private split(this: mut<FixedTypes>, body: Body, split: Split): void {
-        const source = split.source;
-        if (!is<Id<Slot>>(source)) return;
-        const row = body.rows.slots.at(source);
+        const row = body.rows.slots.at(split.source);
         if (row.content.mutable()) this.changed.replace(row.type.position, 1);
     }
 

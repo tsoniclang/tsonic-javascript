@@ -1,4 +1,3 @@
-import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import type { NamedElement, Parts, UnpackList } from "@core/operations/parts";
 import { partsOf, Unpack } from "@core/operations/parts";
@@ -15,7 +14,7 @@ import { operatorLess } from "../../tree/operator.js";
 import { binary, type ExpressionId, integer, invoke, list, member, nothing } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Homes } from "../slots/homes.js";
-import { behind, fieldRow, operand, Stored, taken } from "../values/place.js";
+import { behind, fieldRow, operand, slotValue, Stored } from "../values/place.js";
 import { give } from "../slots/result.js";
 import { Whole } from "../values/slice.js";
 import { faultSite, type Source } from "../frame/source.js";
@@ -24,7 +23,7 @@ import { orNothing } from "../values/unknown.js";
 // const one = make(); const a = one.a; const b = one.b;
 function fields(frame: mut<Frame>, source: Source, homes: Homes, value: SlotId, parts: Run<Slot>): void {
     const type = source.slot(value).type;
-    let object = taken(frame, source, value);
+    let object = slotValue(frame, source, value);
     let used: uint32 = 0;
     for (let position: uint32 = 0; position < parts.count; position += 1) {
         if (homes.read(source.code.body.rows.pool.at(parts, position))) used += 1;
@@ -146,7 +145,7 @@ function others(frame: mut<Frame>, source: Source, homes: Homes, row: UnpackList
 }
 
 function elements(frame: mut<Frame>, source: Source, homes: Homes, value: SlotId, row: UnpackList): void {
-    const object = taken(frame, source, value);
+    const object = slotValue(frame, source, value);
     const known = new Elements(source, frame.keep(object, null), source.slot(value).type);
     const count = row.count;
     if (count !== null && homes.read(count)) {
@@ -165,7 +164,6 @@ function elements(frame: mut<Frame>, source: Source, homes: Homes, value: SlotId
 // checkPart(xs.length, 0, at, …); const low = { data: xs, start: 0, count: at }; const high = { … };
 function halves(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Split): void {
     const loan = operation.source;
-    if (!is<Id<Slot>>(loan)) throw new Error("A constant is split");
     const value = behind(frame, source, loan);
     const at = operand(frame, source, operation.at);
     const whole = new Whole(frame, source, source.slot(loan).type, value);
@@ -189,7 +187,6 @@ export function takeApart(frame: mut<Frame>, source: Source, homes: Homes, id: O
         return;
     }
     const value = partsOf(operation);
-    if (!is<Id<Slot>>(value)) throw new Error("A constant is taken apart");
     if (is<Unpack>(operation)) fields(frame, source, homes, value, operation.parts);
     else elements(frame, source, homes, value, operation);
 }
