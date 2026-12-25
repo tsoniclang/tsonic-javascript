@@ -374,7 +374,7 @@ A static function has a second name behind the access: the class is reached as a
 | `rest` | inputs + 1 | the same, and the last input is a list with all inputs that are left |
 | `union` | any | one of several. The type of the program says which part belongs to which of its types, so two parts of one kind are only possible if they are `same`. |
 
-A conversion is followed by its parts, so a list of rows is enough and no row refers to another one. `selection/library` follows the rows once for each link that is used. The conversions of a field are followed when it is added, and a wrong number of them is an error of the caller, because no place of the program belongs to it. What they do in the output is in [part 6](06-libraries.md#7-links-and-calls).
+A conversion is followed by its parts, so a list of rows is enough and no row refers to another one. `selection/library` follows the rows once for each link that is used. At emission each class id must occur once. A field must have one complete conversion, or none if its value is fixed. Violations throw as errors of the caller because no place of the program belongs to them. What they do in the output is in [part 6](06-libraries.md#7-links-and-calls).
 
 The first function in the order of use that fails is reported at that use.
 
@@ -436,7 +436,7 @@ The type functions of `emit/adapters/helper` are not exported. Each module has i
 
 ### The interface of the package
 
-`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes. A position that is not an unsigned number of 32 bits is a `RangeError` in the call that gets it, and nothing after `src/index.ts` checks that again. A position without a row gives a diagnostic. A text that is none of those listed here is an error of the caller and throws.
+`src/index.ts` exports functions only. They take and return numbers, texts, truth values, and objects that an earlier function returned. The caller is JavaScript and knows nothing about ids or classes. A position that is not an unsigned number of 32 bits is a `RangeError` in the call that gets it, and nothing after `src/index.ts` checks that again. A position without a row gives a diagnostic. A text that is none of those listed here is an error of the caller and throws. A static member needs a preceding function link and a field needs a preceding class. The call that lacks one throws.
 
 | Function | Does |
 | --- | --- |

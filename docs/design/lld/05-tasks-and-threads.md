@@ -109,7 +109,7 @@ What may change its thread is decided by the shared compiler. A task stays on it
 
 ## 12. Tests
 
-1. `test/emit/control/suspension.test.mjs`, `test/runtime/async/waiting.test.mjs` and `test/runtime/async/async.test.mjs` close tasks, sequences and async sequences at each point where they wait.
+1. `test/emit/control/suspension.test.mjs`, `test/runtime/async/waiting.test.mjs` and `test/runtime/async/async.test.mjs` close tasks, sequences and async sequences at each point where they wait. A direct runtime test takes the same request twice before delivery and again after delivery. Only the first receiver gets the item. Another test closes a generator whose cleanup tries to yield. The runtime reports the suspension and releases the pending item once.
 2. `test/project/start.test.mjs` runs programs with each form of `main`.
 3. `test/runtime/sharing/worker-locks.test.mjs` and `test/runtime/sharing/shared.test.mjs` use several threads. `test/runtime/sharing/mutex.test.mjs` has several owners of a list, a map and functions in one thread, with and without `worker`.
 4. 100,000 items and tasks that are ready do not grow the stack.
