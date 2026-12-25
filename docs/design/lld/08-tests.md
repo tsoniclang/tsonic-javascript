@@ -163,6 +163,8 @@ The corpus and generated tests of [part 12](https://github.com/tsoniclang/tsonic
 
 ### Random programs
 
+Hand-built programs for the target follow the storage rules of lowering. A read of a module constant borrows its place. A constant converted for reading to an interface goes through a read slot. For a call that changes an object in the caller, an interface can own an object with a mutable loan in a field. Borrow the interface variable for the call. Compare changes at both constant and variable keys, including replacement of a whole receiver, against the caller's storage or the independent interpreter.
+
 `test/emit/releases/nested-releases.test.mjs` takes the first 80 seeds of the [shared release comparisons](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). `test/emit/releases/chains.test.mjs` runs all 18 long chains in both success and failure and the first 24 seeds of the trees. The output tree tests use the same sequence of random choices as the shared release trees.
 
 

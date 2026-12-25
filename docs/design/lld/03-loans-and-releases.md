@@ -80,7 +80,7 @@ This is computed backward along the edges until nothing changes. So a function g
 
 **Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward along the edges that count: no key yet, one constant, or different ones. A key begins where a loan of a place with a storage of its own begins. Typical is `"value"` or one field name.
 
-An interface value is a node of its own, one for each interface, because the function gets the loan inside the value and not a loan of the value. The node passes its loan on to the receivers of the functions. A call through an interface therefore makes no edge from its first input. If a value of the interface has the object itself (`owned` of `LoanFlow`) or a loan for reading, the key `0` reaches the node: such a value is put into an array if the functions need an address.
+An interface value is a node of its own, one for each interface, because the function gets the loan inside the value and not a loan of the value. The node passes its loan on to the receivers of the functions. A call through an interface therefore makes no edge from its first input. The only origins of a new interface value are the object itself (`owned` of `LoanFlow`) and a loan for reading. Both give the node the constant key `0` when the functions need an address. A loan in a field of this object keeps its own key.
 
 **Passing a loan on.** The storage that takes a loan can need less than the one that gives it. The three cases are the same for a store, a move, an input and a result:
 

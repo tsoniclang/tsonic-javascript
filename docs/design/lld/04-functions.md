@@ -160,7 +160,7 @@ If a release can throw, the others are in a `finally` ([part 3](03-loans-and-rel
 
 ## 7. Interface values
 
-**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `step`, `value`, `key`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
+**Interface values.** The names in a table are those of the functions of the first class in `Program` that is seen through the interface. `release`, `step`, `value`, or a name that the interface has twice, gets a number: `draw_1`. A call finds the function by the same name:
 
     function Circle_view(value) { this.value = value; }
     Circle_view.prototype = { draw: draw, release: close };
@@ -168,7 +168,7 @@ If a release can throw, the others are in a `finally` ([part 3](03-loans-and-rel
     const shape = new Circle_view(circle);
     shape.draw(shape.value, 3);
 
-`value` is the object of the class. There is one exception: if a function behind the interface replaces its receiver as a whole, it needs an address. Then `value` is the base in every value of this interface, and the key is a second field `key`, unless the loan graph knows it. A value that is not a loan for change is put into an array with one element and has the key 0. The object is then `shape.value[shape.key]`.
+`value` is the object of the class. There is one exception: if a function behind the interface replaces its receiver as a whole, it needs an address. Then `value` holds a one-element array and the object is `shape.value[0]`. A new interface value takes an owned object or a loan for reading. It cannot take a loan for change of a class (frontend part 5). A caller that needs a loan for change borrows existing interface storage. Even when another caller of the method passes a variable key, the interface call supplies the known key zero. The view has no key field. A mutable conversion is an internal error.
 
 An object with a constructor is the ordinary form of JavaScript, and Node recognises the class of a value by it. So a call that sees a few classes can still be compiled into their functions. Two other forms have the same meaning and were measured as slower in Node 26.13.1 (J9): a literal with `__proto__` takes about ten times as long to create, and a table in a field makes a call that sees two to four classes two to four times slower. With eight classes at one call Node looks the function up each time. Such a call takes about 1.2 times as long as with handwritten classes, and there a table in a field would be faster, by a factor of 2.5. There is one form for all values, and it is the one that is fast for few classes.
 
