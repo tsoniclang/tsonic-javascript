@@ -529,6 +529,8 @@ The words of [section 3](#3-reading) are the calls of `Answer`, and `command/des
 
 Three proofs: TypeScript takes for each described call the signature that its link names. The described calls give on Node what a direct call gives. The text of each module has no error of syntax, and each name in it is declared there or comes from `refers`.
 
+Call a function from a native file and let the file call one from the program. Check that changing a place uses the original base and the right key, including a returned place, and that a loan for reading receives the value. Include a function inside another value and one that receives a function. Convert bytes in the same call to check the position of the next argument.
+
 The stand-in in `describe.test.mjs` keeps the rules of part 11 that the reader can break: an id is used once and declared before a fact names it, no kind comes twice, a member follows its class, every operation has `requires` and `thread`. It runs with these limits and with everything switched on.
 
 The files are in [part 8](08-tests.md#1-files).

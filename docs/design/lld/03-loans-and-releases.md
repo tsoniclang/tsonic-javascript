@@ -78,6 +78,8 @@ A function that a caller outside the program can use passes the key as well if i
 
 This is computed backward along the edges until nothing changes. So a function gets an address only if it, or something it calls, replaces the value.
 
+A function value that can cross the boundary in either direction has the same convention for places as a native function. The frontend joins its type to `outside`, including through a container or another function. A place then needs the base and a varying key even when every internal call uses the same field. A loan for reading is still the value. A function type that stays inside the program can still omit a constant key or use a direct loan.
+
 **Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward along the edges that count: no key yet, one constant, or different ones. A key begins where a loan of a place with a storage of its own begins. Typical is `"value"` or one field name.
 
 An interface value is a node of its own, one for each interface, because the function gets the loan inside the value and not a loan of the value. The node passes its loan on to the receivers of the functions. A call through an interface therefore makes no edge from its first input. The only origins of a new interface value are the object itself (`owned` of `LoanFlow`) and a loan for reading. Both give the node the constant key `0` when the functions need an address. A loan in a field of this object keeps its own key.
