@@ -3,6 +3,10 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import * as api from "@tsonic/javascript";
+import { accepted, collect, emitted, position, write } from "../../../scripts/project.mjs";
+import { exercise, sandbox } from "../../support/project.mjs";
+import { lent, quiet } from "../../support/foreign.mjs";
 import { startTask } from "../../../dist/runtime/task.mjs";
 import { Carrier } from "../../libraries/carry.mjs";
 import { fields, folder, host, installed, members, needed, packages, wanted } from "../../libraries/projects.mjs";
@@ -90,4 +94,50 @@ test("the links of Node's modules work on Node", async context => {
     const run = await call("child_process", "spawnSync(command: string, args: Slice<string>, options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns_string_Object;",
         process.execPath, ["-p", "1 + 1"], { encoding: "utf8" });
     assert.deepEqual([await carrier.call("node:child_process", "SpawnSyncReturns_string_Object.stdout(): string;", [run]), await carrier.call("node:child_process", "SpawnSyncReturns_string_Object.status(): float64 | null;", [run])], ["2\n", 0]);
+});
+
+// A TypeScript reader can simplify a union with unknown before the link is made. Supply the two links explicitly.
+test("the link distinguishes absence from a present Unknown holding null", async () => {
+    const types = ["Unknown", "string[]"];
+    const text = types.flatMap((type, i) => ["wide", "thin"].flatMap(name => [
+        `export declare function ${name}${i}(take: boolean): ${type} | null;`,
+        `export declare function see${name}${i}(v: ${type} | null): string;`,
+    ])).join("\n");
+    const names = [...text.matchAll(/function (\w+)\(/g)].map(match => match[1]);
+    const rules = Object.fromEntries(names.map(name => [name, { ...quiet, inputs: [lent] }]));
+    const source = `import { ${names.join(", ")} } from "./foreign.js";` + types.map((_, i) => `
+        export function run${i}(take: boolean): string {
+            return seewide${i}(wide${i}(take)) + "/" + seethin${i}(thin${i}(take));
+        }`).join("\n");
+    const main = { instance: "app", module: "main.ts", bytes: Buffer.from(source), named: null };
+    const program = accepted(api, await collect(api, false, [main], {
+        source: (instance, module) => ({ instance, module, bytes: Buffer.from(text), named: { text, rules } }),
+    }));
+    const options = api.createOptions(false);
+    for (const { id } of api.externals(program)) {
+        const name = id.split("#")[1], send = name.startsWith("see");
+        api.linkFunction(options, id, "function", "./values.mjs", "named", name);
+        if (!send) api.linkValue(options, "same", 0);
+        api.linkValue(options, name.includes("wide") ? "undefined" : "null", 1);
+        if (name.endsWith("1")) api.linkValue(options, "list", 1);
+        api.linkValue(options, name.endsWith("1") ? "text" : "unknown", 0);
+        if (send) api.linkValue(options, "text", 0);
+    }
+    for (const name of ["run0", "run1"]) api.selectName(options, position(api, program, "app", "main.ts"), name);
+    const native = `
+        export const wide0 = take => take ? null : undefined;
+        export const thin0 = take => take ? "x" : null;
+        export const wide1 = take => take ? ["x"] : undefined;
+        export const thin1 = take => take ? ["y"] : null;
+        function classify(v) { return v === undefined ? "undefined" : v === null ? "null" : Array.isArray(v) ? v.join("") : typeof v; }
+        export { classify as seewide0, classify as seethin0, classify as seewide1, classify as seethin1 };
+    `;
+    const cwd = sandbox(), output = emitted(api, program, options);
+    await write(join(cwd, "out"), output, { runtime: "dist/runtime", extra: new Map([["values.mjs", native]]) });
+    exercise({ cwd, manifest: { entries: output.exports } }, `
+        assert.equal(api.run0(false), "undefined/null");
+        assert.equal(api.run0(true), "null/string");
+        assert.equal(api.run1(false), "undefined/null");
+        assert.equal(api.run1(true), "x/y");
+    `);
 });

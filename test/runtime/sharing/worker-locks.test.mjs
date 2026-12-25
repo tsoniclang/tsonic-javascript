@@ -190,3 +190,35 @@ test("a posted mutex with a number is the same one in both threads, and one with
         assert.equal(api.update(number, 1), 3);
     `, true);
 });
+
+test("a worker mutex writes every element back and preserves an index above 65535", () => {
+    const output = compile({ "main.ts": `
+        export function create(n: uint64): Mutex<uint64[3]> { return new Mutex<uint64[3]>([0, n, 3]); }
+        export function swap(m: Mutex<uint64[3]>, n: uint64): uint64 {
+            using guard = m.lock();
+            const before = guard.value[1];
+            guard.value[1] = n;
+            return before + guard.value[2];
+        }
+        export function empty(): Mutex<uint8[0]> { return new Mutex<uint8[0]>(new uint8[0]()); }
+        export function reset(m: Mutex<uint8[0]>): void { using guard = m.lock(); guard.value = new uint8[0](); }
+        export function index(n: Index<70000>): Mutex<Index<70000>> { return new Mutex<Index<70000>>(n); }
+        export function read(m: Mutex<Index<70000>>): Index<70000> { using guard = m.lock(); return guard.value; }
+    ` }, { names: ["create", "swap", "empty", "reset", "index", "read"], worker: true });
+    exercise(output, `
+        const m = api.create(1n << 63n);
+        assert.ok(m.data.buffer instanceof SharedArrayBuffer);
+        assert.equal(m.data.byteLength, 24);
+        assert.equal(api.swap(m, 81n), (1n << 63n) + 3n);
+        assert.deepEqual([0, 8, 16].map(offset => m.data.getBigUint64(offset, true)), [0n, 81n, 3n]);
+        assert.equal(api.swap(m, 2n), 84n);
+        const empty = api.empty();
+        assert.equal(empty.data.byteLength, 0);
+        api.reset(empty);
+        assert.equal(Atomics.load(empty.owner, 0), 0);
+        const index = api.index(65537);
+        assert.equal(index.data.byteLength, 4);
+        assert.equal(index.data.getUint32(0, true), 65537);
+        assert.equal(api.read(index), 65537);
+    `);
+});

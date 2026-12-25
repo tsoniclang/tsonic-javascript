@@ -418,3 +418,22 @@ test("the output has to load the package that was described", () => {
     build(cwd, { output: "outer/deep/out" });
     assert.equal(execute(cwd, 'await import("./outer/deep/out/start.mjs");').stdout, "");
 });
+
+test("a package result distinguishes errors, arrays and bytes", () => {
+    const packet = {
+        types: `export declare function read(mode: number): Error | string[] | Uint8Array;
+            export declare function pass(value: string[] | Uint8Array): string;`,
+        code: `export const read = n => n === 1 ? new Error("fail") : n === 2 ? ["ok"] : Uint8Array.of(12);
+            export const pass = v => Array.isArray(v) ? "array" : "view";`,
+    };
+    const output = built({ packet }, `
+        import { read, pass } from "packet";
+        export function run(n: float64): string {
+            const x = read(n);
+            if (is<Error>(x)) return x.message;
+            if (is<string[]>(x)) return pass(x);
+            return pass(x);
+        }
+    `, ["run"]);
+    exercise(output, 'assert.deepEqual([api.run(1), api.run(2), api.run(3)], ["fail", "array", "view"]);');
+});

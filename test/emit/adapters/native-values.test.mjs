@@ -393,3 +393,74 @@ test("a returned function takes a callback with its own input and result places"
     ` });
     exercise(output, "assert.equal(api.run(), 13);");
 });
+
+test("a native sequence supplies byte lists that a slice passes back to a native file", () => {
+    const output = foreign(`
+        import { rows, sum } from "./foreign.js";
+        export function run(): int32 {
+            let values: uint8[][] = [[99]];
+            for (const row of rows()) values.add(move(row));
+            return sum(values.slice(1, 3));
+        }
+    `, ["run"], [
+        { declaration: "rows(): Sequence<uint8[]>" },
+        { declaration: "sum(x: Slice<uint8[]>): int32", rules: { inputs: [lent] } },
+    ], { native: `
+        import assert from "node:assert/strict";
+        export function* rows() { yield Uint8Array.of(1, 2); yield Uint8Array.of(3, 4); }
+        export function sum({ data, start, count }) {
+            assert.equal(count, 2);
+            assert.deepEqual(data.slice(start, start + count), [Uint8Array.of(1, 2), Uint8Array.of(3, 4)]);
+            return data[start][0] + data[start + 1][1];
+        }
+    ` });
+    exercise(output, "assert.equal(api.run(), 5);");
+});
+
+test("a callback reads a byte slice, an offset slice of byte lists and a fixed byte array", () => {
+    const output = foreign(`
+        import { run } from "./foreign.js";
+        function count(a: Slice<uint8>, b: Slice<uint8[]>, c: uint8[2]): int32 {
+            return int32(a[1]) + int32(b[0][1]) + int32(c[1]);
+        }
+        export function total(): int32 { return run(count); }
+    `, ["total"], [{
+        declaration: "run(f: (a: Slice<uint8>, b: Slice<uint8[]>, c: uint8[2]) => int32): int32",
+        rules: { ...fails, reenters: true, inputs: [{ ...lent, calls: ["during", "repeated"], accepts: "passes" }] },
+    }], { native: `
+        export function run(f) {
+            const part = { data: [Uint8Array.of(7), Uint8Array.of(33, 44)], start: 1, count: 1 };
+            return f(Uint8Array.of(10, 11), part, Uint8Array.of(90, 91));
+        }
+    ` });
+    exercise(output, "assert.equal(api.total(), 146);");
+});
+
+test("native unions carry bytes as a fixed array, a function result and a record field", () => {
+    const output = foreign(`
+        import { fixed, make, data, kind } from "./foreign.js";
+        export function run(ok: boolean): string {
+            const a = fixed(ok);
+            const b = make();
+            const c = data(ok);
+            const text = is<string>(a) ? a : \`\${a[1]}\`;
+            const called = is<string>(b) ? b : kind(b());
+            const item = is<string>(c) ? c : kind(c.bytes);
+            return \`\${text} \${called} \${item} \${kind("end")}\`;
+        }
+    `, ["run"], [
+        { declaration: "fixed(flag: boolean): uint8[2] | string", rules: { inputs: [lent] } },
+        { declaration: "make(): (() => uint8[]) | string" },
+        { declaration: "data(flag: boolean): { bytes: uint8[] } | string", rules: { inputs: [lent] } },
+        { declaration: "kind(value: uint8[] | string): string", rules: { inputs: [lent] } },
+    ], { native: `
+        export const fixed = ok => ok ? Uint8Array.of(3, 5) : "none";
+        export const make = () => () => Uint8Array.of(11, 12);
+        export const data = ok => ok ? { bytes: Uint8Array.of(17, 21) } : "none";
+        export const kind = v => typeof v === "string" ? v : v instanceof Uint8Array ? String(v[1]) : "wrong";
+    ` });
+    exercise(output, `
+        assert.equal(api.run(true), "5 12 21 end");
+        assert.equal(api.run(false), "none 12 none end");
+    `);
+});

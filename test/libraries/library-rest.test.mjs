@@ -67,3 +67,15 @@ test("any number of values for a function, a constructor and a method of a packa
         assert.deepEqual([api.calls(), api.one(), api.given(), api.bag()], ["abcz", "x", "none0a0a2", "a b c d4d"]);
     `);
 });
+
+test("a package gives a rest callback one fresh list on each call", () => {
+    const packet = {
+        types: "export declare function apply(f: (...values: number[]) => number): number;",
+        code: "export const apply = f => f(1, 2, 5) + f(4, 10, 20);",
+    };
+    const output = built({ packet }, `
+        import { apply } from "packet";
+        export function rest(): float64 { return apply(list => list[1] + list[2]); }
+    `, ["rest"]);
+    exercise(output, "assert.equal(api.rest(), 37);");
+});
