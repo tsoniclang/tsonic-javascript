@@ -69,7 +69,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 
 ## 3. Classes and records
 
-An object is an object literal with all fields, always in the same order, so the engine gives all objects of a type one shape. A `@reference` class has the same form: JavaScript passes every object by reference.
+An object is an object literal with all fields, always in the same order, so the engine gives all objects of a type one shape. A `@reference` class has the same form: JavaScript passes every object by reference. Every `Begin` builds a class or a record. Layout checks that the type has an object shape and gives the same field list to the literal check and to the writer, including the empty list.
 
 **One literal.** The construction of an object ends with its `Complete`, or for the object of a constructor with a `Leave` that returns. `Begin`, the writes to its fields and the end become one object literal if
 - the object has a field, and every field is written once, in the order of the class;
@@ -79,7 +79,7 @@ An object is an object literal with all fields, always in the same order, so the
 
 If two objects are built at the same time and their operations are mixed, only one becomes a literal, because the open expressions are a stack. `emit/slots/literal` finds these operations. Then `Begin` writes nothing. A `Write` adds its value to the open expressions, for a loan with a passed key also the key. So the values are computed in the order of the operations, and a statement in between gives them names. The end takes as many open expressions as the class has fields and keys, and gives the literal to the slot. For `emit/slots/homes`, the end is the operation that writes the slot.
 
-Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base.
+Otherwise the object starts with all fields as `void 0`, and gets them one by one. Both have the same shape for the engine. A field for a key follows the field of its base. In a constructor that writes a later field first, the empty object already has both the base and the key of a loan that needs them.
 
 ## 4. Absence and unions
 

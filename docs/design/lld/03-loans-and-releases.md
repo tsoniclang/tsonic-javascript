@@ -80,7 +80,7 @@ This is computed backward along the edges until nothing changes. So a function g
 
 A function value that can cross the boundary in either direction has the same convention for places as a native function. The frontend joins its type to `outside`, including through a container or another function. A place then needs the base and a varying key even when every internal call uses the same field. A loan for reading is still the value. A function type that stays inside the program can still omit a constant key or use a direct loan.
 
-**Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward along the edges that count: no key yet, one constant, or different ones. A key begins where a loan of a place with a storage of its own begins. Typical is `"value"` or one field name.
+**Keys.** If all loans that reach a node have the same constant key, the key is not passed. This is computed forward along the edges that count: no key yet, one constant, or different ones. A key begins where a loan of a place with a storage of its own begins. Typical is `"value"` or one field name. Only a constant key or a varying key enters the work list. A node that has learned nothing yet sends nothing to its successors.
 
 An interface value is a node of its own, one for each interface, because the function gets the loan inside the value and not a loan of the value. The node passes its loan on to the receivers of the functions. A call through an interface therefore makes no edge from its first input. The only origins of a new interface value are the object itself (`owned` of `LoanFlow`) and a loan for reading. Both give the node the constant key `0` when the functions need an address. A loan in a field of this object keeps its own key.
 
@@ -138,7 +138,7 @@ The last access to a place that a loan names can be later in the output than in 
 
 ## 6. Moves, stores and exchange
 
-**A move** is the value of the place. Nothing is written into the place, because the facts say which owners are left. A `Move`, `Copy` or `Write` of a storage that holds a loan with a key moves both values.
+**A move** is the value of the place. Nothing is written into the place, because the facts say which owners are left. A `Move`, `Copy` or `Write` of a storage that holds a loan with a key moves both values. A read or a loan for reading can start at a module constant. A write, the place of a loan for change, a capture and the storage of a release start at a slot. The place layout checks this requirement and identifies a write of the whole slot by its empty path.
 
 **A store.** The new value is computed first, then the previous one is released, and then the new one is stored. If the computation fails, the old value is still there. If the release can throw, the store is in a `finally`, because after an error the place holds the new value.
 
@@ -241,7 +241,7 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 
 ## 8. Releases that fail
 
-**A known function.** `Releases.fails(step)` of the [shared compiler](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#the-releases-of-a-body) decides whether later releases need protection. A function with a known nonthrowing release still runs its cleanup. A different function of that type that can throw changes nothing at this step.
+**A known function.** `Releases.fails(step)` of the [shared compiler](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#the-releases-of-a-body) decides whether later releases need protection. A function with a known nonthrowing release still runs its cleanup. A different function of that type that can throw changes nothing at this step. The writer records a statement and whether it needs protection together. The last group of a handler already protects its own releases and has no later group to protect.
 
 **A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `fails` of its body says so. `Releasing` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
