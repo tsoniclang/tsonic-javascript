@@ -4,6 +4,10 @@ import { random } from "./run.mjs";
 
 export class Left { constructor(kind, mark) { this.kind = kind; this.mark = mark; } }
 export class Failure extends Error {}
+
+// The generated bodies can fail in a supplied task or in the checked addition of a switch.
+export const expectedFailure = error => error instanceof Failure ||
+    (error.constructor === Error && error.category === "Overflow" && error.operation === "Add");
 // The body is closed at the operation that waits.
 export class Closed {}
 
@@ -415,7 +419,7 @@ export function outcome(trace, action, closing = () => false) {
     try { action(); } catch (error) {
         if (!(error instanceof Left) && !(error instanceof Closed)) {
             // Anything else is a defect of the output, for example a release of something that is not there.
-            if (!(error instanceof Failure) && !(error instanceof RangeError)) return trace.join(" ") + " " + error;
+            if (!expectedFailure(error)) return trace.join(" ") + " " + error;
             end = error.message.startsWith("closing") ? error.message : "failure";
         }
     }

@@ -18,7 +18,7 @@ const { halves, shortestText } = await import(new URL("../test/cases/shortest.mj
 
 const site = { packageInstance: "project", source: "main.ts" }, at = ["Operation", site, 1, 2];
 const numbers = seed => { const source = random(seed); return count => source.below(count); };
-const fails = (category, call) => assert.throws(call, error => error instanceof RangeError && error.category === category && error.operation === "Operation" && error.end === 2);
+const fails = (category, call) => assert.throws(call, error => error.constructor === Error && error.category === category && error.operation === "Operation" && error.end === 2);
 const settle = task => new Promise(resolve => task.take(resolve)), turn = () => new Promise(setImmediate);
 
 test("a list of bytes does what an array of numbers does", () => {

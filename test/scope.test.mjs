@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { field, Program, target } from "./program/build.mjs";
 import { run } from "./program/run.mjs";
-import { Failure, outcome, Writer } from "./program/writer.mjs";
+import { expectedFailure, Failure, outcome, Writer } from "./program/writer.mjs";
 
 // A log whose text is assigned to report something, and a part that reports its number when it is released.
 function parts(program) {
@@ -52,7 +52,7 @@ async function drive(form, body, switches, broken, last, start) {
     const finish = action => {
         try { const end = action(); return trace.join(" ") + " " + end; } catch (error) {
             if (error.message === "SuspendingClose") return trace.join(" ") + " suspending";
-            if (!(error instanceof Failure) && !(error instanceof RangeError)) throw error;
+            if (!expectedFailure(error)) throw error;
             return trace.join(" ") + " " + (error.message.startsWith("closing") ? error.message : "failure");
         }
     };

@@ -83,7 +83,7 @@ test("short circuit skips a failing expression and the taken path reports its so
     assert.equal(run(false), "ok");
     const start = conditional.indexOf("1 / 0");
     assert.throws(() => run(true), {
-        name: "RangeError", category: "ZeroDivisor", packageInstance: "app", source: "entry.ts", start, end: start + 5,
+        name: "Error", category: "ZeroDivisor", packageInstance: "app", source: "entry.ts", start, end: start + 5,
     });
 });
 
