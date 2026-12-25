@@ -16,7 +16,7 @@ The site generator `tsumo` 0.1.0 uses the same compiler and libraries.
 
 ## Packages
 
-Six packages belong to a release. They are published in this order, because a package names exact versions of others before it. The last one is optional.
+Five packages belong to this release. Dependencies come before the packages that need them. The launcher is optional.
 
 | Package | Repository | Needs |
 | --- | --- | --- |
@@ -24,14 +24,13 @@ Six packages belong to a release. They are published in this order, because a pa
 | `@tsonic/globals-js` | `globals-js` | |
 | `@tsonic/json` | `libs/json` | |
 | `@tsonic/javascript` | this one, with the frontend from `tsonic` | `@tsonic/node-js`, `typescript` |
-| `tsumo` | `tsumo` | `@tsonic/node-js`, `@tsonic/globals-js` |
 | `tsonic`, optional | the folder `launcher` of `tsonic` | |
 
-`tsumo` is built by the `@tsonic/javascript` of the same release. `tsonic` starts the command of a target: `tsonic js build` is `tsonic-js build`. Nothing refers to it, so it can be published at any time after `@tsonic/javascript`, or not at all. On npm the name has the version 0.0.84, which contains something else. Once 0.3.0 is there, `npm install tsonic` gives the new package.
+The `tsonic` launcher forwards `tsonic js build` to `tsonic-js build`. Nothing refers to it, so it can be published at any time after `@tsonic/javascript`, or not at all. On npm the name has the version 0.0.84, which contains something else. Once 0.3.0 is there, `npm install tsonic` gives the new package.
 
 ## 1. Versions
 
-The version of each package is in its `package.json`. A package that has changed gets a new one, and so do the lines in the other packages that name it: `dependencies` here and in `tsumo`, and `devDependencies` in `tsumo`. After a change here, `npm install --package-lock-only --ignore-scripts` writes the lock file.
+The version of each package is in its `package.json`. When a package changes, update its version and every dependency that names it. Include the dependencies and development dependencies of the private test project `tsumo`. After a change here, `npm install --package-lock-only --ignore-scripts` writes the lock file.
 
 During development `node-js` is the folder beside this one. `package.json` has the version, as npm gets it, and `package-lock.json` has the place: `node_modules/@tsonic/node-js` is a link to `../node-js`. `npm ci` makes this link if the version of the folder is the one in `package.json`. The lock file is not in the archive.
 
@@ -68,14 +67,16 @@ cd ../../tsonic-js
 node scripts/release.mjs ../archives
 ```
 
-This writes the six archives into the new folder `../archives` and checks them. It publishes nothing. The folder is its only argument. It ends with an error if
+This writes the five archives into the new folder `../archives` and checks them. It publishes nothing. The folder is its only argument. It ends with an error if
 
 - a repository has a change without a commit;
 - `dist` was not built from the files that are there. `dist/build.json` has a hash of everything that the build reads: the sources and scripts of this repository, those of the frontend in `tsonic` with its licence, and the sources of `node-js`. `npm pack` checks this too;
 - `@tsonic/host` and `@tsonic/node-js` in `node_modules` are not the folders `tsonic` and `node-js` whose commits the script prints;
 - an archive has no licence or no README, or a file that is not needed to use the package;
 - the `package.json` in an archive is private, names a package in `dependencies` without an exact version, or has `optionalDependencies` or `peerDependencies`. What only the development needs is not part of this: `@tsonic/host` is `file:../tsonic` in the `devDependencies`, which npm does not install for a user;
-- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs`, `js:globals` and `@tsonic/json` that reads and writes an integer above the exact range of JavaScript numbers, `tsonic js` starts the same command, the program runs, the programming interface is loaded, a second program uses a library that is made there, and `tsumo` makes a small site. Two programs check errors: `check` names the file and the line, and so does the stack of an error of the running program.
+- the archives do not work together. The script serves them as a registry for npm on this computer, and installs them by their names in an empty folder outside of the repositories. So each package gets the others by the versions that stand in it. There the command makes, checks and builds a program with `node:fs`, `js:globals` and `@tsonic/json` that reads and writes an integer above the exact range of JavaScript numbers, `tsonic js` starts the same command, the program runs, the programming interface is loaded, and a second program uses a library that is made there. Two programs check errors: `check` names the file and the line, and so does the stack of an error of the running program.
+
+Tsumo tests the release as a consumer. Its `package.json` must set `"private": true`. The script checks its clean commit, extracts that commit into the temporary work folder, installs the compiler and libraries from the local registry and runs `npm run build`. The resulting `out/js/start.mjs` creates and builds a small site. The check reads the home page and the rendered post. Both the program and site stay in the temporary folder. Only the five packages in the table go through `npm pack` and appear in the publish commands.
 
 Packages of others, such as `typescript`, come from the registry that npm is set to. At the end the script prints the sizes and the commands for the next step.
 
