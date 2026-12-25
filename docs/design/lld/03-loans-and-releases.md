@@ -239,6 +239,8 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 
 ## 8. Releases that fail
 
+**A known function.** `Releases.fails(step)` of the [shared compiler](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#the-releases-of-a-body) decides whether later releases need protection. A function with a known nonthrowing release still runs its cleanup. A different function of that type that can throw changes nothing at this step.
+
 **A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `fails` of its body says so. `Releasing` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
 
     try { task.close(); } finally { close(file); }
