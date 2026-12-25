@@ -6,7 +6,7 @@ Tsonic is a language with the syntax of TypeScript, fixed-width numbers and owne
 
 ## Compile a function
 
-Node 26 is supported from 26.13.1. Each later LTS line, starting with Node 28, is added after it passes the tests.
+Version 0.3.0 supports only Node 26, starting with 26.13.1. Node 22 and 24 are no longer supported.
 
 ```sh
 npm install --save-dev @tsonic/javascript

@@ -1,5 +1,21 @@
 # Publishing on npm
 
+## Release notes for 0.3.0
+
+Version 0.3.0 supports only Node 26, starting with 26.13.1. Node 22 and 24 are no longer supported.
+
+The compiler `@tsonic/javascript` and the optional launcher `tsonic` are
+version 0.3.0. The launcher forwards `tsonic js` to `tsonic-js`.
+The [installation guide](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md)
+covers the command changes since 0.2.0.
+
+The compiler uses `@tsonic/node-js` 0.1.0 for imports starting with
+`node:`. Install `@tsonic/globals-js` 0.1.0 for `js:globals` and `js:intl`.
+Typed JSON parsing and writing are in `@tsonic/json` 0.1.0.
+The site generator `tsumo` 0.1.0 uses the same compiler and libraries.
+
+## Packages
+
 Six packages belong to a release. They are published in this order, because a package names exact versions of others before it. The last one is optional.
 
 | Package | Repository | Needs |
@@ -21,7 +37,7 @@ During development `node-js` is the folder beside this one. `package.json` has t
 
 ## 2. Build and test
 
-Put `tsonic`, `tsonic-js`, `node-js`, `globals-js`, `libs` and `tsumo` beside each other, each at the commit of the release. Linux x64 and Node 26.13.1 are needed for the build. Node 26 is supported from 26.13.1. Each later LTS line, starting with Node 28, is added after it passes the tests.
+Put `tsonic`, `tsonic-js`, `node-js`, `globals-js`, `libs` and `tsumo` beside each other, each at the commit of the release. Linux x64 and Node 26.13.1 are needed for the build. The supported Node versions are listed in the release notes above.
 
 ```sh
 cd tsonic
