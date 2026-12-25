@@ -7,13 +7,13 @@ import type { Program } from "@program/rows/program";
 import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
-import { keyName, valueName } from "../../layout/model/view.js";
+import { valueName } from "../../layout/model/view.js";
 import { concat, decimal } from "../../platform/format.js";
 import type { Expression } from "../../tree/expression.js";
 import type { Tree } from "../../tree/tree.js";
-import { create, type ExpressionId, integer, list, member, reference } from "../frame/expression.js";
+import { create, type ExpressionId, list, member, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
-import { Address, content, handed, incoming, Stored } from "./place.js";
+import { Address, content, handed, Stored, taken } from "./place.js";
 import type { Source } from "../frame/source.js";
 
 // Whether the functions behind the interface need an address of the value inside.
@@ -28,7 +28,8 @@ function inside(tree: mut<Tree>, layout: Layout, seen: TypeId, view: ExpressionI
     if (node === null) throw new Error("No class is seen through the interface");
     const base = member(tree, view, valueName);
     const known = layout.loans.key(node);
-    return new Address(base, known === null ? member(tree, view, keyName) : null, known);
+    if (known === null) throw new Error("Missing key of the receiver inside an interface");
+    return new Address(base, null, known);
 }
 
 // The object of the class in an interface value.
@@ -54,33 +55,20 @@ export function viewName(program: Program, id: DeliveryId): string {
     return shown === null ? "view" : concat(shown.name, "_view");
 }
 
-// Whether every value of the interface has a key.
-export function keyed(layout: Layout, seen: TypeId): boolean {
-    const node = layout.loans.view(seen);
-    return node !== null && layout.loans.addressed(node) && layout.loans.key(node) === null;
-}
-
 export function buildView(frame: mut<Frame>, source: Source, operation: InterfaceBuild): ExpressionId {
     const seen = source.slot(operation.result).type;
-    const node = source.layout.loans.view(seen);
-    const value = incoming(frame, source, operation.value, node);
     const from = operation.value;
-    const loan = is<Id<Slot>>(from) && source.slot(from).content.mutable();
-    if (source.addressed(operation.result)) throw new Error("A loan of a class cannot be replaced through an interface");
+    if (operation.access.mutable() || source.addressed(operation.result) || (is<Id<Slot>>(from) && source.slot(from).content.mutable())) {
+        throw new Error("A loan of a class cannot be replaced through an interface");
+    }
+    const value = taken(frame, source, from);
     const target = frame.link.view(operation.delivery, viewName(source.program, operation.delivery));
     const callee = reference(frame.link.tree, target);
     let inputs = new IdList<Expression>();
-    if (!loan && based(source.layout, seen)) {
+    if (based(source.layout, seen)) {
         let items = new IdList<Expression>();
-        items.append(value.value);
-        const box = list(frame.link.tree, items);
-        inputs.append(box);
-        const zero = keyed(source.layout, seen) ? integer(frame.link.tree, 0) : null;
-        if (zero !== null) inputs.append(zero);
-    } else {
-        inputs.append(value.value);
-        const key = value.key;
-        if (key !== null) inputs.append(key);
-    }
+        items.append(value);
+        inputs.append(list(frame.link.tree, items));
+    } else inputs.append(value);
     return create(frame.link.tree, callee, inputs);
 }

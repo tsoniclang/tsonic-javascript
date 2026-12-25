@@ -8,10 +8,9 @@ import type { TypeId } from "@types/rows/type-rows";
 import type { mut, uint32 } from "@platform/core";
 import { concat, decimal } from "../../platform/format.js";
 
-// The names in every interface value: the object or the base of its address, the key, and the function that releases it. The
+// The names in every interface value: the object or the base of its address and the function that releases it. The
 // value of an interface whose values can own each other has a step instead, and so has a closure of such a type beside its release.
 export const valueName = "value";
-export const keyName = "key";
 export const releaseName = "release";
 export const stepName = "step";
 
@@ -47,7 +46,7 @@ export class Views {
     }
 
     private taken(start: uint32, name: string): boolean {
-        if (name === releaseName || name === valueName || name === keyName || name === stepName) return true;
+        if (name === releaseName || name === valueName || name === stepName) return true;
         for (let position = start; position < rowCount(this.names); position += 1) if (rowAt(this.names, position) === name) return true;
         return false;
     }

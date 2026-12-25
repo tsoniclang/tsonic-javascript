@@ -3,7 +3,7 @@ import type { DeliveryId } from "@core/storage/key";
 import type { Program } from "@program/rows/program";
 import type { mut, uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
-import { keyName, releaseName, stepName, valueName } from "../../layout/model/view.js";
+import { releaseName, stepName, valueName } from "../../layout/model/view.js";
 import { Binding } from "../../tree/binding.js";
 import { Assign, FieldValue } from "../../tree/expression.js";
 import { keywordThis } from "../../tree/literal.js";
@@ -16,7 +16,7 @@ import { type ExpressionId, member, object, reference } from "../frame/expressio
 import type { Link } from "../frame/link.js";
 import { releaser } from "../releases/release.js";
 import { returns, stepOf } from "../releases/unwind.js";
-import { keyed, memberName, viewName } from "../values/view.js";
+import { memberName, viewName } from "../values/view.js";
 
 // The functions of the class, and its release.
 function table(link: mut<Link>, program: Program, layout: Layout, id: DeliveryId): ExpressionId {
@@ -52,7 +52,6 @@ export function writeView(link: mut<Link>, program: Program, layout: Layout, id:
     let inputs = new IdList<Binding>();
     let statements = new IdList<Statement>();
     stored(link.tree, valueName, inputs, statements);
-    if (keyed(layout, program.rows.deliveries.at(id).seen)) stored(link.tree, keyName, inputs, statements);
     const parameters = link.tree.bindings.run(inputs);
     const body = link.tree.block(statements);
     link.item(new FunctionItem(binding, plainRoutine, new Routine(parameters, body)));
