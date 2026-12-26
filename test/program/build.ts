@@ -5,7 +5,7 @@ import type { ExternalKey, InstanceKey } from "@core/storage/key";
 import { Origin, roleWritten } from "@core/storage/origin";
 import { Run } from "@core/storage/run";
 import type { Declaration } from "@names/declarations/declaration";
-import { domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
+import { domainFloat16, domainBFloat16, domainFloat32, domainFloat64, domainInt16, domainInt32, domainInt64, domainInt8, domainUInt16, domainUInt32, domainUInt64,
     domainUInt8, type NumericDomain } from "@names/declarations/standard";
 import { createList } from "@platform/list";
 import { Delivery } from "@core/storage/delivery";
@@ -106,6 +106,8 @@ export function domain(name: string): NumericDomain {
     if (name === "uint16") return domainUInt16;
     if (name === "uint32") return domainUInt32;
     if (name === "uint64") return domainUInt64;
+    if (name === "float16") return domainFloat16;
+    if (name === "bfloat16") return domainBFloat16;
     if (name === "float32") return domainFloat32;
     if (name === "float64") return domainFloat64;
     throw new Error("Unknown type");

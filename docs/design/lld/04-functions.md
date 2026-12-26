@@ -296,6 +296,8 @@ How releases run beside handlers is in [part 3](03-loans-and-releases.md#8-relea
 | --- | --- | --- |
 | 8 to 32 bits | `a + b \| 0`, `>>> 0`, shifts for narrow types, `Math.imul` | the result is compared with its wrapped value. This is right for a product of 32 bits too: a product that is rounded is at least 2^53, and no wrapped value is that large. |
 | 64 bits | `BigInt.asIntN(64, …)`, `BigInt.asUintN(64, …)` | the exact result is compared with its wrapped value |
+| `float16` | `Math.f16round(…)` for each operation | |
+| `bfloat16` | `roundBFloat(…)` for each operation | |
 | `float32` | `Math.fround(…)` for each operation | |
 | `float64` | plain | |
 
@@ -307,7 +309,9 @@ A conversion from a float to an integer up to 32 bits uses the same comparison, 
 
 `Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (part 8 of the specification, section 2). If they cannot, there is no test, and the exact result needs no comparison. Nothing is written for such a `Bound`. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
 
-`-0` as a text and the text of a `float32` are in [part 2](02-values.md#7-text-and-positions).
+The compiler widens both 16-bit encodings exactly for the literal printer. Conversions from an existing number round directly. For `bfloat16` the binary64 exponent gives the spacing, at least 2^-133. Divide by that power of two, take the nearest integer with ties to even, and restore the scale. The runtime rounds a `bigint` directly to eight significant bits for `bfloat16`. An integer too large to fit exactly in a JavaScript number is already beyond the finite range of `float16`.
+
+`-0` as a text and the shortest digits of floating values are in [part 2](02-values.md#7-text-and-positions).
 
 ## 13. Regular expressions
 

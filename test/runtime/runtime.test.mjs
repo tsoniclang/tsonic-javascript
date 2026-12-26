@@ -9,7 +9,7 @@ import { spreadMap } from "../../dist/runtime/map.mjs";
 import { createMutex, lock, unlock } from "../../dist/runtime/mutex.mjs";
 import { createMutexAcross, lockAcross, unlockAcross } from "../../dist/runtime/mutex-worker.mjs";
 import { unwind } from "../../dist/runtime/release.mjs";
-import { round32 } from "../../dist/runtime/round.mjs";
+import { packBFloat, expandBFloat, roundBFloat, round32 } from "../../dist/runtime/round.mjs";
 import { leaveAcross, keepLocal, shareAcross, upgradeAcross } from "../../dist/runtime/shared-worker.mjs";
 import { leave, retain, share, upgrade } from "../../dist/runtime/shared.mjs";
 import { random } from "../output/generate.mjs";
@@ -166,4 +166,16 @@ test("a handle that belongs to one thread cannot be posted", () => {
     assert.throws(() => port1.postMessage(keepLocal(share({}))), { name: "DataCloneError" });
     port1.close();
     port2.close();
+});
+
+test("bfloat16 uses the original integer or binary64 bits, including a low bit past a midpoint", () => {
+    assert.equal(roundBFloat(2n ** 63n + 2n ** 55n + 1n), 2 ** 63 + 2 ** 56);
+    assert.equal(roundBFloat(-(2n ** 63n + 2n ** 55n)), -(2 ** 63));
+    assert.equal(roundBFloat(1.0039062500000002), 1.0078125);
+    assert.equal(roundBFloat(1.00390625), 1);
+    assert.equal(roundBFloat(-(2 ** -134)), -0);
+    assert.equal(roundBFloat(2 ** -134 + 2 ** -186), 2 ** -133);
+    assert.equal(roundBFloat(2 ** 128 - 2 ** 119), Infinity);
+    assert.equal(roundBFloat(NaN), NaN);
+    for (const word of [0, 1, 0x7f7f, 0x7f80, 0x8000, 0x80a1, 0xff80]) assert.equal(packBFloat(expandBFloat(word)), word);
 });

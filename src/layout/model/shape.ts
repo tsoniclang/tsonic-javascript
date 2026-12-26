@@ -1,6 +1,7 @@
 import { Id } from "@base/identity/id";
 import { ClassType, InterfaceType, LibraryType, Primitive, RecordType, Signature, type Type, type TypeId, type TypeRow, UnionType } from "@types/rows/type-rows";
-import { domainFloat64, domainInt16, domainInt64, domainInt8, domainUInt16, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryMap,
+import { widthOf } from "@types/domains/numbers";
+import { domainInt64, domainUInt64, domainUInt8, type Library, libraryArray, libraryIndex, libraryList, libraryMap,
     libraryMatch, libraryPosition, libraryRegExp, librarySet, librarySlice,
     libraryUnknown, NumericDomain } from "@names/declarations/standard";
 import { appendRow, createList, type List, rowAt } from "@platform/list";
@@ -8,7 +9,7 @@ import type { ClassForm, Field } from "@core/storage/layout";
 import type { Run } from "@core/storage/run";
 import { categoryValue } from "@source/facts";
 import type { Program } from "@program/rows/program";
-import { type Kind, kindAbsence, kindBoolean, kindEntry, kindString } from "@types/domains/domains";
+import { type Kind, kindAbsence, kindBoolean, kindEntry, kindFloat16, kindString } from "@types/domains/domains";
 import type { Types } from "@types/formation/formation";
 import { type borrow, Error, type ImplicitlyCopyable, is, type uint32 } from "@platform/core";
 
@@ -75,9 +76,12 @@ export class ArrayShape implements ImplicitlyCopyable {
     // Whether it is a `Uint8Array`.
     readonly packed: boolean;
 
-    constructor(element: TypeId, length: uint32, packed: boolean) {
+    readonly half: boolean;
+
+    constructor(element: TypeId, length: uint32, packed: boolean, half: boolean) {
         this.element = element;
         this.length = length;
+        this.half = half;
         this.packed = packed;
     }
 }
@@ -174,9 +178,7 @@ export function wide(domain: NumericDomain): boolean { return domain.same(domain
 
 // The number of bits.
 export function width(domain: NumericDomain): uint32 {
-    if (domain.same(domainInt8) || domain.same(domainUInt8)) return 8;
-    if (domain.same(domainInt16) || domain.same(domainUInt16)) return 16;
-    return wide(domain) || domain.same(domainFloat64) ? 64 : 32;
+    return widthOf(domain);
 }
 
 function nullable(types: Types, union: TypeId): boolean {
@@ -224,7 +226,7 @@ function libraryShape(types: Types, type: TypeId, library: Library): Shape {
     if (!library.same(libraryArray)) return new ResourceShape(library, payload);
     const length = types.size(types.extent(type));
     if (length === null) throw new Error("Open array length");
-    return new ArrayShape(payload, length, bytes(types, payload));
+    return new ArrayShape(payload, length, bytes(types, payload), types.kind(payload).same(kindFloat16));
 }
 
 function plainShape(kind: Kind): Shape | null {

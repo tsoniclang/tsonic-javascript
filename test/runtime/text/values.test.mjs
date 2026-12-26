@@ -7,6 +7,7 @@ import * as patterns from "../../../dist/runtime/pattern.mjs";
 import { createPattern } from "../../../dist/runtime/pattern-text.mjs";
 import * as place from "../../../dist/runtime/position.mjs";
 import { checkPart, joinPart } from "../../../dist/runtime/slice.mjs";
+import { expandBFloat, roundBFloat } from "../../../dist/runtime/round.mjs";
 import * as text from "../../../dist/runtime/text.mjs";
 import { random } from "../../output/generate.mjs";
 
@@ -261,6 +262,22 @@ test("values of a library are checked where they come in", () => {
     assert.deepEqual([0, 255, 255n].map(byte), [0, 255, 255]);
     for (const value of [-0, 256, 1.5, NaN, Infinity, "1", null, true, {}, 2n ** 70n]) { assert.equal(byte(value), null); if (value !== 256) assert.equal(wide(value), null); }
     assert.deepEqual([5, 2n ** 63n - 1n, -(2 ** 63), 2 ** 63].map(wide), [5n, 2n ** 63n - 1n, -(2n ** 63n), null]);
-    assert.deepEqual([0.1, -0, 2n ** 53n + 1n, 2n ** 53n].map(value => library.readFloat(value, false)), [0.1, -0, null, 2 ** 53]);
-    assert.deepEqual([0.1, 0.5, NaN, 2n ** 24n + 1n, 2n ** 24n, "1"].map(value => library.readFloat(value, true)), [null, 0.5, NaN, null, 2 ** 24, null]);
+    assert.deepEqual([0.1, -0, 2n ** 53n + 1n, 2n ** 53n].map(value => library.readFloat(value, Number)), [0.1, -0, null, 2 ** 53]);
+    assert.deepEqual([0.1, 0.5, NaN, 2n ** 24n + 1n, 2n ** 24n, "1"].map(value => library.readFloat(value, Math.fround)), [null, 0.5, NaN, null, 2 ** 24, null]);
+});
+
+test("the shortest decimal of each finite 16-bit value selects its original bits", () => {
+    const view = new DataView(new ArrayBuffer(2));
+    for (let word = 0; word < 65536; word++) {
+        view.setUint16(0, word);
+        const a = view.getFloat16(0), b = expandBFloat(word);
+        if (Number.isFinite(a)) assert.equal(text.readHalf(text.showHalf(a)), a);
+        if (Number.isFinite(b)) assert.equal(text.readBFloat(text.showBFloat(b)), b);
+    }
+    assert.equal(text.readHalf("1.00048828125000000001"), 1.0009765625);
+    assert.equal(text.readBFloat("1.00390625000000000001"), 1.0078125);
+    assert.equal(text.readHalf("65520"), null);
+    assert.equal(text.readBFloat("1e39"), null);
+    assert.equal(library.readFloat(1.00390625, roundBFloat), null);
+    assert.equal(library.readFloat(-0, Math.f16round), -0);
 });

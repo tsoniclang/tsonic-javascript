@@ -36,12 +36,12 @@ export function readWideWhole(value, low, high) {
     return wide >= low && wide <= high ? wide : null;
 }
 
-export function readFloat(value, single) {
+export function readFloat(value, round) {
     if (typeof value === "bigint") {
-        const near = single ? Math.fround(Number(value)) : Number(value);
+        const near = round(Number(value));
         return Number.isFinite(near) && BigInt(near) === value ? near : null;
     }
-    return typeof value === "number" && (!single || Object.is(Math.fround(value), value)) ? value : null;
+    return typeof value === "number" && Object.is(round(value), value) ? value : null;
 }
 
 // The function `made` stands for `value`, and with it for what `value` owns.

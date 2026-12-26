@@ -32,7 +32,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | runtime/array.mjs | `change` for a constant, `cutList`, `appendAll`, `resizeList`, `gaps`, `leaveOut` | |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | |
-| runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | |
+| runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float16`, `bfloat16` and `float32`, reading numbers, UTF-8 | |
 | runtime/position.mjs | `Position` | |
 | runtime/map.mjs | entries, the cursor of a loop, and the operations of section 8 | |
 | runtime/shared.mjs, shared-worker.mjs, atomic.mjs, mutex.mjs, mutex-worker.mjs | section 9 | |
@@ -49,6 +49,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | record type | the same, with the fields in the order of the type. Both are an `ObjectShape` in layout/model/shape. | an object literal |
 | handle of a library | the object of the library itself ([part 6](06-libraries.md#7-links-and-calls)) | the same |
 | array of `uint8` | `Uint8Array` | the same |
+| array of `float16` | `Float16Array` | the same |
 | other array | array | array, or a typed array for many numbers |
 | list of `uint8` | an object `{ data, count }` of the runtime | the same, or an array |
 | other list | array | the same |
@@ -94,9 +95,12 @@ Otherwise the object starts with all fields as `void 0`, and gets them one by on
 | Element | `T[N]` | `T[]` |
 | --- | --- | --- |
 | `uint8` | `Uint8Array` | an object `{ data, count }` with a `Uint8Array` that grows by doubling |
+| `float16` | `Float16Array` | an array |
 | every other type | an array | an array |
 
-One form for each type of element, so that a function with a `Slice<T>` sees only one kind of storage. A function that got both kinds took 1.0 ms where one kind took 0.5 to 0.6 ms (J2).
+A `Slice<float16>` can refer to either form without copying. A list taken from a fixed array by destructuring uses `Array.from` on the view, so it can grow. JavaScript has no `BFloat16Array`. Both forms of `bfloat16` use ordinary arrays of already rounded numbers.
+
+For the other elements each `Slice<T>` sees one form of storage. A function that got both kinds took 1.0 ms where one kind took 0.5 to 0.6 ms (J2).
 
 Measured with Node 26.13.1, each case in a process of its own and the middle one of three runs (J1). Some of these arrays may not have been made at all, because Node saw that nobody keeps them. What has to be measured again is in the [measurements](../measurements.md#3-not-measured).
 
@@ -114,6 +118,7 @@ Measured with Node 26.13.1, each case in a process of its own and the middle one
 - `int64` in large arrays is the one case where the array is clearly slower. Open: whether that matters in a program.
 - The form is the same everywhere, also for an external function, for the value of a `Mutex` and for a constant.
 - `new int32[4096]()` is `new Array(4096).fill(0)`, so the array has no holes. For `int64` and `uint64` the value is `0n`, for `float64` it is `0`. For `new int32[2][3]()` each row is an array of its own, never the same one twice: `new Array(3).fill(null).map(() => new Array(2).fill(0))`.
+- In shared storage, `float16` uses `DataView.getFloat16` and `setFloat16`. A `bfloat16` is a `Uint16` word with the high 16 bits of the exact `float32` representation. Numeric access in an `Unknown` gives the original number only if rounding to the requested format gives back that number, including the sign of zero.
 - An `Atomic` and a `Mutex` in shared memory keep their typed arrays and their layout. The form of a value that is loaded from it does not change them.
 
 Use the closed extent in the program as the numeric length of the array. No helper call or expression for the size remains at run time. Check the generated source for this property. The shared cases cover evaluation, fitting and diagnostics. For an extent from a class constant, read the number on the specialized field or signature. No table of constants indexed by class arguments is needed in the output.
@@ -181,7 +186,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 - An operation with a position of another text fails. The check compares the two texts with `!==`, which is quick for the same object. A comparison of two positions checks this too and then compares the numbers. It can be left out where the program says that the position belongs to the text; the frontend does not say it yet.
 - Open: a local position whose text is known could be the number alone. That is done only if a whole program shows a difference.
 - `join` on a list and `+=` in a loop took the same time for 200,000 parts (J6), so `+=` needs no other form.
-- **Joining.** Core joins all parts at once (`Join`). The output is `a + b + c`. If neither of the first two parts is a text, it begins with `""`, because `+` would add two numbers. A truth value, a whole number and a text are written as they are. A `float64` is `showDouble(x)` and a `float32` is `showSingle(x)`.
+- **Joining.** Core joins all parts at once (`Join`). The output is `a + b + c`. If neither of the first two parts is a text, it begins with `""`, because `+` would add two numbers. A truth value, a whole number and a text are written as they are. The four floating types use `showDouble(x)`, `showSingle(x)`, `showHalf(x)` or `showBFloat(x)` for the digits of that precision.
 
 | Operation | Output |
 | --- | --- |
@@ -202,7 +207,7 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 | in a loop over characters | `x.length`, `x.codePointAt(i)`, `code > 0xffff ? 2 : 1` |
 
 `…` stands for `operation, site, start, end`. The texts of a `slice` are both checked before the order of the positions.
-- Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before `float32`, which needs the shortest digits for its own width, from a runtime file. `toExponential` finds them. In the middle between two texts it takes the larger one, and the rule of the language is the even one, so the runtime decides this case itself. Constants from the compiler have the same text.
+- Numbers as text: `String(x)` for whole numbers and `float64`, with a test before it for `-0`, which JavaScript writes as `0`. The same test comes before the three narrower formats. Each needs the shortest digits that read back to the same value. For `float16` and `bfloat16` the reader tests consecutive 16-bit patterns. At an exact midpoint in binary64 the original decimal digits decide which neighbor to use. `toExponential` finds them. In the middle between two texts it takes the larger one, and the rule of the language is the even one, so the runtime decides this case itself. Constants from the compiler have the same text.
 - Measured for the runtime file, 200,000 texts (J7): `String(x)` 100 ns for each, the text of a `float32` 230 ns, reading a `float32` 125 ns and `Number(text)` 45 ns. The order by characters takes 27 ns for a text of 10 characters, and `<` 12 ns.
 
 ## 8. Maps and sets
@@ -294,7 +299,7 @@ A union can have an arm without a copy, for example a class with a list, and the
 
 ## 13. Tests
 
-Named cases: `-0` in both widths, in a template and as a constant; an element used after `pop` is released once, after that use; a list of 3 bytes with room for 8; a part of a part; a map entry that is missing and one with an empty `Unknown`; a `Buffer` that shows a part of a larger one; an external function that expects a typed array.
+Named cases: `-0` in all four floating formats, in a template and as a constant; an element used after `pop` is released once, after that use; a list of 3 bytes with room for 8; a part of a part; a map entry that is missing and one with an empty `Unknown`; a `Buffer` that shows a part of a larger one; an external function that expects a typed array.
 
 1. Every operation in the comparison with the interpreter of the frontend, with random programs.
 2. Loans of elements, parts, halves and entries, in the test of the loans (every loan is an address there).
