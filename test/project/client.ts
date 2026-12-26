@@ -25,7 +25,7 @@ import { Lines } from "@source/position";
 import { Run } from "@core/storage/run";
 import { CallSignature, Definition, Input } from "@core/storage/signature";
 import { type EntryRow, entryRows, type ModuleRow, moduleRows } from "@public/program";
-import { ExternalRules, InputRules, OperationRule, type ParameterRule, type PlaceRule } from "@source/external";
+import { ExternalRules, InputRules, OperationRule, OperationSupport, type ParameterRule, type PlaceRule } from "@source/external";
 import type { Declaration } from "@names/declarations/declaration";
 import type { ModuleKey } from "@source/project";
 import type { Node } from "@syntax/nodes/node";
@@ -327,7 +327,7 @@ export function external(project: mut<Project>, definition: Definition, id: stri
     const type = numeric(project.builder, "int32");
     if (change) input(draft, type, true);
     const header = signature(project, draft, 0);
-    const rules = new ExternalRules(id, false, new OperationRule(false, true, true, null, null, null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
+    const rules = new ExternalRules(id, false, new OperationRule(false, true, true, new OperationSupport(null, null), null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
     const position = project.builder.rows.externals.count();
     project.builder.rows.externals.append(new External(definition, new Application(null, new Run<TypeRow>(0, 0)), header, move(rules)));
     return position;
