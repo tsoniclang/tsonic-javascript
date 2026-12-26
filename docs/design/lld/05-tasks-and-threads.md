@@ -4,6 +4,8 @@ The language fixes ownership, suspension safety and the background transfer in [
 
 ## 1. Files
 
+The shared verifier supplies `reached` separately from `completes`. No JS_ASYNC01, JS_ASYNC02 or JS_ASYNC03, observer or background work comes from an operation the verifier never enters. A reached call without a return still runs.
+
 Paths begin at `src`. One place makes each decision.
 
 | Files | Responsibility |
