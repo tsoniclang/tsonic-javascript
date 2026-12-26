@@ -133,6 +133,7 @@ if (native) test("the native host needs Node only for JavaScript and identifies 
     const toolchain = { ...env, HOME: at, TEST_NODE: process.execPath, TEST_TOOLCHAIN: "active" };
     const installed = await launch(native, [], at, ["build"], { env: toolchain });
     assert.equal(installed.code, 0, installed.errors);
+    assert.deepEqual(await execute("out/js/start.mjs", [], at), { code: 0, output: "1\n", errors: "" });
 });
 
 test("a checked kernel supplies no JavaScript callable, while a shared helper still runs on the host", async () => {

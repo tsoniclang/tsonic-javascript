@@ -1,6 +1,16 @@
 # The process belongs to the native state of this command. Its two ends are connected by one Unix socket pair.
 from std.ffi import external_call, get_errno
+from std.sys import CompilationTarget
 from .installation import directory, versionof
+
+comptime _AF_UNIX = Int32(1)
+comptime _SOCK_STREAM = Int32(1)
+comptime _F_SETFD = Int32(2)
+comptime _FD_CLOEXEC = Int32(1)
+comptime _SOCK_CLOEXEC = Int32(0x80000 if CompilationTarget.is_linux() else 0)
+comptime _MSG_NOSIGNAL = Int32(0x4000 if CompilationTarget.is_linux() else 0)
+comptime _DARWIN_SOL_SOCKET = Int32(0xffff)
+comptime _DARWIN_SO_NOSIGPIPE = Int32(0x1022)
 
 
 def program() raises -> String:
@@ -20,7 +30,11 @@ def launch(descriptor: Int32, file: String) raises -> Int32:
     var script = directory("tsonic-js", "command/reader-process.mjs") + "\0"
     var channel = String(descriptor, "\0")
     # Node may be a toolchain launcher. Give it the command's current environment.
-    var symbol = external_call["dlsym", Int](Int(0), "environ\0".as_bytes().unsafe_ptr())
+    var symbol: Int
+    comptime if CompilationTarget.is_linux():
+        symbol = external_call["dlsym", Int](Int(0), "environ\0".as_bytes().unsafe_ptr())
+    else:
+        symbol = external_call["_NSGetEnviron", Int]()
     if not symbol:
         raise Error(file, ": cannot read the environment for node")
     var environment = Pointer[Int, ImmUnsafeAnyOrigin](unsafe_from_address=symbol)[]
@@ -48,16 +62,27 @@ struct Process(Defaultable, Movable):
         if self.pid >= 0:
             return
         var pair = Array[Int32, 2](fill=-1)
-        # SOCK_CLOEXEC keeps the command's end out of Node. Pass just the other end to the reader.
-        if external_call["socketpair", Int32](Int32(1), Int32(0x80001), Int32(0), Pointer(to=pair)) != 0:
+        if external_call["socketpair", Int32](_AF_UNIX, _SOCK_STREAM | _SOCK_CLOEXEC, Int32(0), Pointer(to=pair)) != 0:
             raise Error(file, ": cannot open the JavaScript reader channel")
-        self.fd = pair[0]
         try:
-            if external_call["fcntl", Int32, num_fixed_args=2](pair[1], Int32(2), Int32(0)) < 0:
+            # Darwin has no SOCK_CLOEXEC. No other thread starts processes in this command.
+            comptime if not CompilationTarget.is_linux():
+                for fd in pair:
+                    if external_call["fcntl", Int32, num_fixed_args=2](fd, _F_SETFD, _FD_CLOEXEC) < 0:
+                        raise Error(file, ": cannot set close-on-exec on the JavaScript reader channel")
+                var one = Int32(1)
+                if external_call["setsockopt", Int32](
+                    pair[0], _DARWIN_SOL_SOCKET, _DARWIN_SO_NOSIGPIPE, Pointer(to=one), UInt32(4)
+                ) != 0:
+                    raise Error(file, ": cannot suppress SIGPIPE on the JavaScript reader channel")
+            if external_call["fcntl", Int32, num_fixed_args=2](pair[1], _F_SETFD, Int32(0)) < 0:
                 raise Error(file, ": cannot pass the JavaScript reader channel to node")
             self.pid = launch(pair[1], file)
+            self.fd = pair[0]
         finally:
             _ = external_call["close", Int32](pair[1])
+            if self.pid < 0:
+                _ = external_call["close", Int32](pair[0])
 
     def __deinit__(deinit self):
         if self.fd >= 0:
@@ -73,8 +98,8 @@ def sendline(fd: Int32, text: String, file: String) raises:
     var at = 0
     var bytes = text.as_bytes()
     while at < len(bytes):
-        # MSG_NOSIGNAL makes a closed reader an error of this request.
-        var sent = external_call["send", Int](fd, bytes.unsafe_ptr().unsafe_offset(at), UInt64(len(bytes) - at), Int32(0x4000))
+        # Linux suppresses SIGPIPE per send. Darwin does so on the socket.
+        var sent = external_call["send", Int](fd, bytes.unsafe_ptr().unsafe_offset(at), UInt64(len(bytes) - at), _MSG_NOSIGNAL)
         if sent < 0 and interrupted():
             continue
         if sent <= 0:
