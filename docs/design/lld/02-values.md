@@ -147,7 +147,7 @@ Use the closed extent in the program as the numeric length of the array. No help
 | `resize(n, v)` | `resizeList(x, n, v, copy, release)` | `resizeBytes(x, n, v)` |
 
 - `x.pop()` gives `undefined` only for an empty list, because an element is never `undefined`. An element that can be `null` has no `pop` in the language.
-- `copy` and `release` are the functions of the element type, or `null` if a copy is the value or nothing has to be released. Each new element is a copy of its own.
+- `copy` and `release` are the functions of the element type, or `null` if a copy is the value or nothing has to be released. When growing a list without a copy function, set its length once and fill the new range with one native `fill`. Otherwise call the copy function once for each new element. A failing copy leaves only completed copies in the list.
 - **Release.** An array or a list is released from its last element to the first. The element is taken out first: `while (value.length !== 0) release(value.pop());`. If the release of an element can throw, `cutList(value, 0, release)` of the runtime does the same, goes on after an error and throws the last one at the end. So an array that is released is empty afterwards, and nobody can release an element twice. `resizeList` ends with the same function.
 - `clear` and `resize` can end with such an error. The operation then has an edge `released`, as a `Write` has for the value before it.
 

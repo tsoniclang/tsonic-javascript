@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { resizeList } from "../../../dist/runtime/array.mjs";
 import { compile, exercise, text } from "../../support/project.mjs";
 import { foreign, lent } from "../../support/foreign.mjs";
 import { examples, native } from "../../support/run-text.mjs";
@@ -34,4 +35,23 @@ test("an entry that is missing is not one with an empty value", () => {
     const output = compile({ "main.ts": cases["map-missing-entry"].source }, { names: ["found"] });
     exercise(output, 'assert.deepEqual(["empty", "text", "none"].map(api.found), ["empty", "a", "missing"]);');
     assert.doesNotMatch(text(output, output.manifest.exports[0].module), /undefined/);
+});
+
+test("resize fills just the added range, keeps completed copies and releases from the end", () => {
+    const list = [];
+    resizeList(list, 3, 0, null, null);
+    assert.deepEqual(list, [0, 0, 0]);
+    resizeList(list, 5, 7, null, null);
+    resizeList(list, 5, 9, null, null);
+    assert.deepEqual(list, [0, 0, 0, 7, 7]);
+    let copies = 0;
+    assert.throws(() => resizeList(list, 8, 10, value => {
+        if (++copies === 3) throw new Error("copy");
+        return value + copies;
+    }, null), /copy/);
+    assert.deepEqual(list, [0, 0, 0, 7, 7, 11, 12]);
+    const released = [];
+    resizeList(list, 4, null, null, value => released.push(value));
+    assert.deepEqual(released, [12, 11, 7]);
+    assert.deepEqual(list, [0, 0, 0, 7]);
 });
