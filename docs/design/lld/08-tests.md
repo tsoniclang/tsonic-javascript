@@ -139,7 +139,7 @@ Each test lives with its subject. The observations below describe the test entri
 | whole programs | results, errors, order of releases, messages | the command, and its output in Node |
 | models | programs of the shared compiler whose releases a model of the language predicts | below |
 | cases | the results of the shared cases | section 3 |
-| waiting | tasks and sequences that are closed at each point where they wait | [part 5](05-tasks-and-threads.md#12-tests) |
+| waiting | task completion and late failure, synchronous sequences closed at each yield | [part 5](05-tasks-and-threads.md#12-tests) |
 | libraries | descriptions, links, native files | [part 6](06-libraries.md#12-tests) |
 | command | what the command writes and says, packages from npm | [part 7](07-command.md#7-tests) |
 | replay | the behaviour of 0.2.0, except for the intended differences | [appendix](#appendix-comparison-with-020) |
@@ -166,7 +166,7 @@ The corpus and generated tests of [part 12](https://github.com/tsoniclang/tsonic
 
 Hand-built programs for the target follow the storage rules of lowering. A read of a module constant borrows its place. A constant converted for reading to an interface goes through a read slot. For a call that changes an object in the caller, an interface can own an object with a mutable loan in a field. Borrow the interface variable for the call. Compare changes at both constant and variable keys, including replacement of a whole receiver, against the caller's storage or the independent interpreter.
 
-`test/emit/releases/nested-releases.test.mjs` takes the first 80 seeds of the [shared release comparisons](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). `test/emit/releases/chains.test.mjs` runs all 18 long chains in both success and failure and the first 24 seeds of the trees. The output tree tests use the same sequence of random choices as the shared release trees.
+`test/emit/releases/nested-releases.test.mjs` takes the first 80 seeds of the [shared release comparisons](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). `test/emit/releases/chains.test.mjs` runs all 18 long chains in both success and failure and the first 24 seeds of the trees. The boundary operation `started` reads one item and returns the same iterator. Its `return()` runs the failing finalizer when the owner releases it. The output tree tests use the same sequence of random choices as the shared release trees.
 
 
 `test/cases/generic-forms.test.mjs` runs seeds 1 through 37 of the [four forms](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#programs-generated-sets-and-commands). Each accepted form runs in its own emitted module. This includes 144 calls, with four additional programs checked for the expected refusal.

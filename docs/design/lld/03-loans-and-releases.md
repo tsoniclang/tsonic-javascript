@@ -322,8 +322,8 @@ The garbage collector frees all memory, so most releases of `Program` are plain 
 
 ## 11. Tests
 
-1. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, tasks that are closed at each suspension, and written `finally`.
-   Releases that throw are part of it: the others still run, and the last error arrives. If the body fails with E and then the releases A and B fail, the error is that of B. A test has this case for an ordinary function, for one with releases inside of each other, and for a task that is closed.
+1. **Releases.** Random bodies with owners, and a function that fails at a chosen call. For every way out, each owner is released once and in the order of the table. This runs with ordinary functions, synchronous sequences closed at each yield, and written `finally`.
+   Releases that throw are part of it: the others still run, and the last error arrives. If the body fails with E and then the releases A and B fail, the error is that of B. A test has this case for an ordinary function, for one with releases inside of each other, and for a synchronous sequence that is closed.
 2. **Loans.** Section 5.
 3. **Long chains.** `test/emit/releases/chains.test.mjs`: 1,000,000 nodes of a class, 200,000 nodes through a union, a list, an array, a map, a `Shared`, a `Mutex`, a closure and an interface, each with the hook before and after the rest of the chain, and with two releases in the middle that fail: every hook runs once, in the order of the plan, and the last error arrives. Random values of a class with several such fields are compared with the order of the plan and its last error.
 4. `test/emit/releases/nested-releases.test.mjs`, `test/emit/control/pairs.test.mjs`, `test/emit/releases/given-away.test.mjs`, `test/emit/frame/bodies.test.mjs` and `test/emit/control/conditions.test.mjs` compare programs with releases with a model of the language ([part 8](08-tests.md#2-groups)).
