@@ -215,7 +215,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Return` | value or null |
 | `Raise` | value |
 | `If` | test, yes, no or null |
-| `ForAwait` | label or null, item, sequence, body |
+| `ForOf` | label or null, item, sequence, body, whether to await |
 | `Repeat` | label or null, test or null, step or null, body |
 | `DoWhile` | label or null, body, test |
 | `Break`, `Continue` | label or null |

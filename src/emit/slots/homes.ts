@@ -196,6 +196,8 @@ export class Homes {
     done(id: OperationId): boolean { return this.passed.at(id.position) !== 0; }
 
     // Whether the operation is a part of an object that is written as one literal.
+    reordered(end: OperationId): boolean { return this.literals.reordered(end); }
+    priorWrite(id: OperationId): OperationId { return this.literals.previous(id); }
     literal(id: OperationId): boolean { return this.literals.has(id); }
 
     // Whether something uses the value after it was written.

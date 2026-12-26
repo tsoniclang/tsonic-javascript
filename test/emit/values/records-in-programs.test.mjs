@@ -59,3 +59,30 @@ test("a part goes directly to its name, and a part without a name is not read", 
         assert.equal(api.changed({ x: 1, y: 2, label: "" }), 6);
     `);
 });
+
+test("record keys keep layout order and a list traversal uses the bound element", () => {
+    const program = compile({ "main.ts": `
+        type Row = { key: int32, amount: int32 };
+        export function sum(count: int32): int32 {
+            let rows: Row[] = [];
+            for (let i: int32 = 0; i < count; i += 1) rows.add({ key: i & 31, amount: i & 127 });
+            rows.add({ amount: 0, key: 2 });
+            let total: int32 = 0;
+            for (const row of rows) {
+                if (row.key === 2) continue;
+                if (row.key === 5) break;
+                total += row.amount;
+            }
+            return total;
+        }
+    ` }, { names: ["sum"] });
+    const text = readFileSync(join(program.cwd, "out", program.manifest.exports[0].module), "utf8");
+    assert.equal(text.match(/\{ amount: [^,]+, key: [^}]+ \}/g)?.length, 2);
+    assert.doesNotMatch(text, /(?:key|amount): void 0/);
+    assert.match(text, /for \(const row of /);
+    exercise(program, `
+        assert.equal(api.sum(0), 0);
+        assert.equal(api.sum(3), 1);
+        assert.equal(api.sum(7), 8);
+    `);
+});

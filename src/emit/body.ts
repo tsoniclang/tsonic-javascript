@@ -21,13 +21,13 @@ import { inputNote } from "./attributes.js";
 import { Binding, type Label } from "../tree/binding.js";
 import { Arrow, Element, type FieldValue } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
-import { Caught, Constant, Finalized, ForAwait, If, Protect as Guarded, Raise, Return, type Statement } from "../tree/statement.js";
+import { Caught, Constant, Finalized, ForOf, If, Protect as Guarded, Raise, Return, type Statement } from "../tree/statement.js";
 import { build, finish, reusesValue } from "./operations/build.js";
 import { call, reusesInput } from "./operations/call.js";
 import { Closing } from "./control/closing.js";
 import { type Captured, captured, install, owns, setRelease } from "./operations/closure.js";
 import { compute } from "./operations/compute.js";
-import { afterTest, doWhile, headTest, Loops, repeat, separated, stepValue } from "./control/control.js";
+import { afterTest, doWhile, headTest, Loops, Walks, repeat, separated, stepValue } from "./control/control.js";
 import type { Exits } from "@program/targets/exits";
 import { type ExpressionId, integer, member, object, reference } from "./frame/expression.js";
 import { Frame } from "./frame/frame.js";
@@ -57,6 +57,7 @@ class Writer {
     private readonly declarations: Declarations;
     private inputs: Inputs;
     private loops: Loops;
+    private readonly walks: Walks;
     // The item and iterable of the current loop, supplied by its Advance.
     private iteration: Constant | null;
     // Where a returned loan puts its key.
@@ -73,6 +74,7 @@ class Writer {
         this.closing = new Closing(source, plan.outline, plan.exits);
         this.inputs = new Inputs();
         this.iteration = null;
+        this.walks = new Walks(source, plan.homes);
         this.loops = new Loops(source.code.body.rows.loops.count());
         this.out = null;
     }
@@ -141,6 +143,7 @@ class Writer {
                 this.drop();
                 break;
             }
+            if (this.walks.omitted(id)) continue;
             this.declarations.before(this.frame, this.source, id);
             this.operation(id);
         }
@@ -357,7 +360,8 @@ class Writer {
         this.scopes.meet(id, before);
         this.frame.enter();
         this.closing.beforeStep(this.frame, loop.mark);
-        this.block(loop.step);
+        const direct = this.walks.begin(this.frame, this.source, loop.mark);
+        if (direct === null) this.block(loop.step);
         const step = this.frame.leave();
         const value = stepValue(this.frame.link.tree, step);
         // A step that is only the test: `do … while`.
@@ -366,7 +370,7 @@ class Writer {
         const inner: Id<Label> | null = separate ? this.loops.separate(this.frame.link.tree, loop.mark) : null;
         this.scopes.meet(id, before);
         const outer = this.iteration;
-        this.iteration = null;
+        this.iteration = direct;
         this.frame.enter();
         this.block(loop.body);
         if (this.completes(loop.body)) this.scopes.again(this.frame, loop.mark);
@@ -380,7 +384,7 @@ class Writer {
         const label = this.loops.label(loop.mark);
         if (iteration !== null) {
             const block = this.frame.link.tree.block(body);
-            this.frame.statement(new ForAwait(label, iteration.binding, iteration.value, block));
+            this.frame.statement(new ForOf(label, iteration.binding, iteration.value, block, direct === null));
         } else if (late !== null) {
             doWhile(this.frame, label, body, late);
         } else if (inner === null) {
@@ -461,7 +465,7 @@ class Writer {
             if (!end) this.frame.statement(new Return(null));
             return;
         }
-        if (this.homes.literal(id)) finish(this.frame, this.source, this.homes, result);
+        if (this.homes.literal(id)) finish(this.frame, this.source, this.homes, id, result);
         const direct = this.homes.returned(result);
         const out = this.out;
         let key: ExpressionId | null = null;

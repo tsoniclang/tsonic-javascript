@@ -54,13 +54,16 @@ export class If implements ImplicitlyCopyable {
     }
 }
 
-export class ForAwait implements ImplicitlyCopyable {
+export class ForOf implements ImplicitlyCopyable {
     readonly label: Id<Label> | null;
     readonly item: Id<Binding>;
     readonly sequence: Id<Expression>;
     readonly body: Block;
 
-    constructor(label: Id<Label> | null, item: Id<Binding>, sequence: Id<Expression>, body: Block) {
+    readonly waits: boolean;
+
+    constructor(label: Id<Label> | null, item: Id<Binding>, sequence: Id<Expression>, body: Block, waits: boolean) {
+        this.waits = waits;
         this.label = label;
         this.item = item;
         this.sequence = sequence;
@@ -156,4 +159,4 @@ export class Tail implements ImplicitlyCopyable {
     }
 }
 
-export type Statement = Evaluate | Constant | Variable | Return | Raise | If | ForAwait | Repeat | DoWhile | Break | Continue | Protect | Group | Tail;
+export type Statement = Evaluate | Constant | Variable | Return | Raise | If | ForOf | Repeat | DoWhile | Break | Continue | Protect | Group | Tail;
