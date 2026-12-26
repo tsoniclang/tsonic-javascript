@@ -1,5 +1,6 @@
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
+import { Result } from "@core/bodies/body";
 import { AbsentConstant, AggregateConstant, CallableConstant, ChangedElement, type Constant, FilledConstant, ScalarConstant, TextConstant } from "@core/storage/constant";
 import type { ExternalKey, InstanceKey } from "@core/storage/key";
 import { Origin, roleWritten } from "@core/storage/origin";
@@ -238,14 +239,16 @@ export function cleanup(builder: mut<Builder>, type: uint32, hook: uint32): void
 }
 
 // Functions. `result` is one more than the position of a slot, or zero.
-function signature(builder: mut<Builder>, draft: Draft, type: uint32, mode: uint32): CallSignature {
+export function functionResult(type: uint32, mode: uint32): Result { return new Result(typeAt(type), passing(mode)); }
+
+function signature(builder: mut<Builder>, draft: Draft, output: Result): CallSignature {
     let inputs = new IdList<Input>();
     for (let position: uint32 = 0; position < draft.inputSlots.count(); position += 1) {
         const slot = draft.code.slots.at(draft.inputSlots.at(position));
         inputs.append(builder.rows.inputs.add(new Input(slot.type, slot.content)));
     }
     const run = builder.rows.pool.run(inputs);
-    return new CallSignature(run, false, typeAt(type), passing(mode), builder.types.ownedBinding());
+    return new CallSignature(run, false, output.type, output.content, builder.types.ownedBinding());
 }
 
 function bodyForm(number: uint32): BodyForm {
@@ -253,9 +256,9 @@ function bodyForm(number: uint32): BodyForm {
     return number === 1 ? taskForm : sequenceForm;
 }
 
-export function instance(builder: mut<Builder>, draft: owned<Draft>, name: string, result: uint32, type: uint32, mode: uint32): uint32 {
+export function instance(builder: mut<Builder>, draft: owned<Draft>, name: string, result: uint32, output: Result): uint32 {
     const form = bodyForm(draft.form);
-    const header = signature(builder, draft, type, mode);
+    const header = signature(builder, draft, output);
     const position = builder.rows.instances.count();
     const named = definition(builder, name);
     builder.rows.instances.append(new Instance(named, new Application(null, new Run<TypeRow>(0, 0)), form, header, finish(move(draft), result)));
@@ -264,7 +267,7 @@ export function instance(builder: mut<Builder>, draft: owned<Draft>, name: strin
 
 export function closure(builder: mut<Builder>, draft: owned<Draft>, result: uint32, type: uint32, mode: uint32): uint32 {
     const form = bodyForm(draft.form);
-    const header = signature(builder, draft, type, mode);
+    const header = signature(builder, draft, functionResult(type, mode));
     const position = builder.rows.closures.count();
     builder.rows.closures.append(new Closure(new Id<InstanceKey>(0), origin(), form, header, finish(move(draft), result)));
     return position;
@@ -334,8 +337,8 @@ export function module(builder: mut<Builder>, name: string): void {
 }
 
 // A function that a module of the platform supplies. The inputs of the draft are its inputs.
-export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, type: uint32, mode: uint32): uint32 {
-    const header = signature(builder, draft, type, mode);
+export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, output: Result): uint32 {
+    const header = signature(builder, draft, output);
     const rules = new ExternalRules(name, false, new OperationRule(false, true, true, new OperationSupport(null, null), null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
     const position = builder.rows.externals.count();
     const named = definition(builder, name);

@@ -82,7 +82,7 @@ class Code {
         }
     }
     // `mode` is checked, wrapping, or sure for a checked operation that cannot fail.
-    compute(result, name, left, right, type = "int32", mode = "checked") {
+    compute(result, name, left, right, { type = "int32", mode = "checked" } = {}) {
         this.reads(left, right);
         client.computes(this.draft, result, name, type, mode);
         return result;
@@ -228,7 +228,7 @@ class Code {
     }
 
     done(name, result = -1, type = this.program.nothing, content = "value") {
-        return client.instance(this.program.builder, this.draft, name, result + 1, result < 0 ? type : this.types[result], mode[content]);
+        return client.instance(this.program.builder, this.draft, name, result + 1, client.functionResult(result < 0 ? type : this.types[result], mode[content]));
     }
     doneClosure(result = -1, content = "value") {
         return client.closure(this.program.builder, this.draft, result + 1, result < 0 ? this.program.nothing : this.types[result], mode[content]);
@@ -344,7 +344,7 @@ export class Program {
     external(name, specifier, inputs, result = this.nothing, content = "value") {
         const draft = client.createDraft();
         for (const input of inputs) { const [type, content] = [input, "value"].flat(); client.input(draft, type, mode[content]); }
-        return client.external(this.builder, draft, name, specifier, result, mode[content]);
+        return client.external(this.builder, draft, name, specifier, client.functionResult(result, mode[content]));
     }
     forWorker() { client.forWorker(this.builder); }
     layout(worker = false) {

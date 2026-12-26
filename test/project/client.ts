@@ -160,9 +160,8 @@ export function optional(project: mut<Project>, type: uint32): uint32 {
     typeItem(project.builder, type);
     return union(project.builder);
 }
-export function moduleConstant(project: mut<Project>, module: uint32, name: string, type: uint32, value: uint32, node: uint32): uint32 {
+export function moduleConstant(project: mut<Project>, definition: Definition, type: uint32, value: uint32): uint32 {
     const position = project.builder.rows.moduleConstants.count();
-    const definition = new Definition(origin(node), moduleAt(module), name);
     project.builder.rows.moduleConstants.append(new ModuleConstant(definition, null, typeAt(type), new Id<Constant>(value)));
     return position;
 }
@@ -256,7 +255,8 @@ export function reads(draft: mut<Draft>, node: uint32, result: uint32, constant:
     add(draft, node, new Copy(slotAt(result), source, false));
 }
 // Builds an arrow that owns the value in `slot`.
-export function closes(draft: mut<Draft>, node: uint32, result: uint32, closure: uint32, slot: uint32, type: uint32): void {
+export function closes(draft: mut<Draft>, node: uint32, result: uint32, closure: uint32, slot: uint32): void {
+    const type = draft.code.slots.at(slotAt(slot)).type.position;
     const source = place(draft, slot, type, false);
     draft.captured.append(draft.code.captures.add(new Capture(slotAt(slot), source, origin(slot))));
     const captures = draft.code.pool.run(draft.captured);

@@ -158,10 +158,10 @@ const ways = {
     "a module constant": (project, code, need) => code.read(project.constant(0, "table", project.arrow, project.functionValue(need())), project.arrow),
     "a closure": (project, code, need) => {
         const needed = need();
-        code.close(project.closure(0, project.number, inner => inner.call(needed)), code.local(project.number), project.number);
+        code.close(project.closure(0, project.number, inner => inner.call(needed)), code.local(project.number));
     },
     "a release": (project, code, need) => { const type = file(project, need); code.release(code.local(type), type); },
-    "a captured owner": (project, code, need) => { const type = file(project, need); code.close(project.closure(0, type), code.local(type), type); },
+    "a captured owner": (project, code, need) => { const type = file(project, need); code.close(project.closure(0, type), code.local(type)); },
     "an interface member": (project, code, need) => {
         const type = project.owner("File"), seen = project.face();
         code.show(project.shown(type, seen, need(type)), code.local(type), seen);
@@ -356,7 +356,7 @@ test("a diagnostic of emit ends the emission", () => {
     for (let depth = 0; depth < 300; depth += 1) type = project.owns(type);
     // A closure needs the release of its capture. A task hands its result to the caller.
     project.publish(main, "deep", project.function(main, "deep", code => {
-        code.close(project.closure(main, type), code.input(type), type);
+        code.close(project.closure(main, type), code.input(type));
     }));
     assert.equal(project.refused(), "JS_LIMIT Types are nested too deep at main.ts@200");
 });
