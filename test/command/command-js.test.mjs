@@ -175,3 +175,73 @@ test("a checked kernel supplies no JavaScript callable, while a shared helper st
     for (const [name, contents] of Object.entries(output)) if (name.endsWith(".mjs")) assert.doesNotMatch(contents, /deviceOnly/);
     assert.deepEqual(await execute("out/js/start.mjs", [], at), { code: 0, output: "1\n6\n", errors: "" });
 });
+
+async function sourceProject(name, source) {
+    const at = join(folder, name);
+    await mkdir(join(at, "src"), { recursive: true });
+    await writeFile(join(at, "tsonic.json"), '{ "main": "src/main.ts", "targets": ["js"] }');
+    await writeFile(join(at, "src/main.ts"), source.join("\n"));
+    return at;
+}
+
+test("deprecated declarations keep their name and parameter position and cannot end a comment", async () => {
+    const at = await sourceProject("attributes", [
+        'const note: string = "old */ name\\u2028second line";',
+        'attr(deprecated("old type"), { x: deprecated("old field") });',
+        "type Row = { x: int32 };",
+        'attr(align(64), deprecated("old class"));',
+        'attr({ value: deprecated(note), constructor: deprecated("old init"), get: [inline, deprecated(note)] });',
+        "class Box {",
+        "    value: int32;",
+        "    constructor(x: int32) { this.value = x; }",
+        "    get(): int32 { return this.value; }",
+        "}",
+        'attr(inline, deprecated(note), { i: deprecated("old input") });',
+        "function sum(row: Row, i: int32): int32 { return row.x + i; }",
+        "export function main(): void {",
+        "    const row: Row = { x: new Box(7).get() };",
+        '    if (sum(row, 5) !== 12) throw new Error("attributes changed the result");',
+        "}",
+    ]);
+    const result = await command(at, ["build"]);
+    assert.equal(result.code, 0, result.errors);
+    const text = await readFile(join(at, "out/js/module0.mjs"), "utf8");
+    const escaped = "old \\u002a/ name\\u2028second line";
+    for (const [name, message] of [["Box", "old class"], ["Box.value", escaped], ["Row", "old type"], ["Row.x", "old field"]]) {
+        assert.ok(text.includes("/** @name " + name + "\n * @deprecated " + message + " */"), text);
+    }
+    for (const [name, message] of [["constructor", "old init"], ["get", escaped], ["sum", escaped]]) {
+        assert.ok(text.includes("/** @deprecated " + message + " */\nfunction " + name + "("), text);
+    }
+    assert.match(text, /function sum\(row, \/\*\* @deprecated old input \*\/ i\)/);
+    assert.deepEqual(await execute("out/js/start.mjs", [], at), { code: 0, output: "", errors: "" });
+});
+
+test("JavaScript refuses a requested C symbol at its marker", async () => {
+    const at = await sourceProject("cname", ['attr(cname("run_application"));', "export function main(): void {}"]);
+    const result = await command(at, ["build"]);
+    assert.notEqual(result.code, 0);
+    assert.match(result.errors, /JS_ATTR/);
+    assert.match(result.errors, /JavaScript does not support attribute cname/);
+    assert.match(result.errors, /main\.ts:1:6/);
+});
+
+test("an acknowledged read leaves the next read checked and test mode checks both", async () => {
+    const at = await sourceProject("bounds", [
+        "function twice(values: int32[], i: uint32): int32 {",
+        "    const a = unsafe(() => values[i]);",
+        "    return a + values[i];",
+        "}",
+        "export function main(): void {",
+        "    const input: int32[] = [7];",
+        '    if (twice(input, 0) !== 14) throw new Error("bad read");',
+        "}",
+    ]);
+    for (const [args, expected] of [[["build"], 1], [["build", "--test"], 2]]) {
+        const result = await command(at, args);
+        assert.equal(result.code, 0, result.errors);
+        const text = await readFile(join(at, "out/js/module0.mjs"), "utf8");
+        assert.equal(text.match(/throw bounds\("Index"/g)?.length, expected);
+        assert.deepEqual(await execute("out/js/start.mjs", [], at), { code: 0, output: "", errors: "" });
+    }
+});

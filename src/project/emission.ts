@@ -2,7 +2,7 @@ import { appendRow, createList, type List, rowAt } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { Refusal } from "@program/targets/refusal";
 import { type ImplicitlyCopyable, is, move, type mut, type owned, type uint32 } from "@platform/core";
-import { emitModule } from "../emit/module.js";
+import { checkAttributes, emitModule } from "../emit/module.js";
 import { libraryTask } from "@names/declarations/standard";
 import { LibraryType } from "@types/rows/type-rows";
 import { Layout } from "../layout/layout.js";
@@ -91,8 +91,10 @@ function translate(program: Program, layout: Layout, links: Links, runtime: mut<
 export function emitProject(program: Program, options: JavaScriptOptions): JavaScriptEmission {
     const publications = selectExports(program, options);
     if (is<Refusal>(publications)) return refused(publications);
+    const attribute = checkAttributes(program);
+    if (attribute !== null) return refused(attribute);
     const reach = new Reach(program, publications.rows);
-    const layout = new Layout(program, options.profile.same(profileWorker));
+    const layout = new Layout(program, options.profile.same(profileWorker), options.test);
     const functions = selectLinks(program, layout.shapes, reach.externals, reach.origins, options.links);
     if (is<Refusal>(functions)) return refused(functions);
     const owner = checkOwners(program, layout);

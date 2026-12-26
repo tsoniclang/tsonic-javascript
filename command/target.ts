@@ -47,6 +47,7 @@ export class JavaScript implements Target {
 
     emit(this: mut<JavaScript>, program: Program, plan: Plan, output: mut<Output>): void {
         let options = createOptions(this.worker);
+        options.test = plan.test;
         for (const entry of plan.entries) {
             const root = rootOf(program, entry.module);
             selectName(options, root, entry.name);

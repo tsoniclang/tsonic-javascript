@@ -17,6 +17,7 @@ import type { List } from "@platform/list";
 import { Inputs } from "@core/bodies/inputs";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { runtimeErrorFrom } from "../runtime/catalog.js";
+import { inputNote } from "./attributes.js";
 import { Binding, type Label } from "../tree/binding.js";
 import { Arrow, Element, type FieldValue } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
@@ -85,6 +86,7 @@ class Writer {
             const slot = this.source.code.body.rows.pool.at(rows, position);
             const name = this.source.name(slot);
             const binding = this.frame.link.tree.bindings.add(new Binding(name));
+            inputNote(this.frame.link.tree, this.source, position, binding);
             result.append(binding);
             if (!this.homes.written(slot)) this.frame.settle(binding);
             const value = reference(this.frame.link.tree, binding);

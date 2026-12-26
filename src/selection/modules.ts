@@ -1,6 +1,7 @@
 import { Id } from "@base/identity/id";
-import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
-import { appendRow, createList, type List, rowAt, rowCount } from "@platform/list";
+import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
+import { appendRow, createList, editRow, type List, rowAt, rowCount } from "@platform/list";
+import { attrClass, attrDeprecated, attrField, attrRecord } from "@program/rows/attributes";
 import type { Entry } from "@program/rows/boundary";
 import type { Program } from "@program/rows/program";
 import type { ModuleId, ModuleKey } from "@source/project";
@@ -13,11 +14,13 @@ export class OutputModule {
     readonly module: ModuleId;
     readonly path: string;
     readonly members: ModuleMembers;
+    notes: Uint32Vector;
 
     constructor(module: ModuleId, position: uint32, members: owned<ModuleMembers>) {
         this.module = module;
         this.path = concat(concat("module", decimal(position)), ".mjs");
         this.members = move(members);
+        this.notes = new Uint32Vector(0xffff_ffff);
     }
 }
 
@@ -41,6 +44,13 @@ export class OutputModules {
             const file = rowCount(this.rows);
             appendRow(this.rows, new OutputModule(new Id<ModuleKey>(position), file, move(members)));
             this.positions.replace(position, file + 1);
+        }
+        for (let index: uint32 = 0; index < program.attributes.count(); index += 1) {
+            const row = program.attributes.at(index);
+            if (row.core === null || !row.core.same(attrDeprecated)) continue;
+            if (!row.place.same(attrClass) && !row.place.same(attrRecord) && !row.place.same(attrField)) continue;
+            const file = this.positions.at(program.site(row.subject).module.position);
+            if (file !== 0) editRow(this.rows, file - 1).notes.append(index);
         }
     }
 

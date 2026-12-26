@@ -313,7 +313,7 @@ How releases run beside handlers is in [part 3](03-loans-and-releases.md#8-relea
 A conversion from a float to an integer up to 32 bits uses the same comparison, which also finds NaN and the infinities. For 64 bits the truncated number is compared with the limits of the type.
 
 `Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (part 8 of the specification, section 2). If they cannot, there is no test, and the exact result needs no comparison. For `Bound`, use the shared decision `check(test)` from
-[part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/28-access.md).
+[part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md).
 The command copies `plan.test` through the options and layout. It is false
 by default. An acknowledged access can omit the test only outside test mode.
 Each operation decides for itself, even on the same array and index. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.

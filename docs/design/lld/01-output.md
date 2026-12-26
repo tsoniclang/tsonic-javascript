@@ -148,7 +148,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 
 ### Attributes
 
-Read the checked requests of [part 27](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/27-attributes.md)
+Read the checked requests of [part 27](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/27-attributes.md)
 before selecting native links. Accept `inline` and `align` without output.
 Refuse `cname` and markers of other targets at the request, naming the marker.
 A deprecation is JSDoc. Put it above the corresponding function, method

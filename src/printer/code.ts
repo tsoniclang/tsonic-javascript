@@ -21,7 +21,7 @@ import { Names } from "./names.js";
 import { floatText, wideText } from "./numbers.js";
 import { Kept, Repeats } from "./repeats.js";
 import { leftStrength, objectStrength, rightStrength, strength } from "./strength.js";
-import { memberName, quote } from "./words.js";
+import { deprecation, memberName, quote } from "./words.js";
 import { Writer } from "./writer.js";
 
 // Expressions, statements and functions contain each other, so one class prints them.
@@ -45,6 +45,14 @@ export class Code {
 
     declare(this: mut<Code>, binding: Id<Binding>): void { this.names.give(binding, this.tree.bindings); }
     name(this: mut<Code>, binding: Id<Binding>): void { this.out.text(this.names.of(binding)); }
+
+    note(this: mut<Code>, binding: Id<Binding>, line: boolean): void {
+        const message = this.tree.deprecation(binding);
+        if (message === null) return;
+        deprecation(this.out, null, message);
+        if (line) this.out.line();
+        else this.out.text(" ");
+    }
 
     // The text that follows comes from this row.
     private fromExpression(this: mut<Code>, id: Id<Expression>): void {
@@ -262,6 +270,7 @@ export class Code {
         for (let position: uint32 = 0; position < routine.parameters.count; position += 1) {
             if (position !== 0) this.out.text(", ");
             const binding = this.tree.bindings.item(routine.parameters, position);
+            this.note(binding, false);
             if (rest && position + 1 === routine.parameters.count) this.out.text("...");
             this.declare(binding);
             this.name(binding);

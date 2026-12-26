@@ -62,8 +62,7 @@ function copyUnits(out: mut<Writer>, text: string, start: uint32, end: uint32): 
     out.text(part);
 }
 
-export function quote(out: mut<Writer>, text: string): void {
-    out.text("\"");
+function escapedText(out: mut<Writer>, text: string, comment: boolean): void {
     const length = unitLength(text);
     let start: uint32 = 0;
     let offset: uint32 = 0;
@@ -71,7 +70,8 @@ export function quote(out: mut<Writer>, text: string): void {
         const scalar = scalarAt(text, offset);
         if (scalar === null) throw new Error("Unpaired surrogate in the output");
         const next = offset + unitWidth(scalar);
-        const escaped = escape(scalar);
+        const closes = comment && scalar === 42 && (scalarAt(text, next) ?? 0) === 47;
+        const escaped: string | null = closes ? "\\u002a" : comment && scalar === 0x22 ? null : escape(scalar);
         if (escaped !== null) {
             copyUnits(out, text, start, offset);
             out.text(escaped);
@@ -81,5 +81,23 @@ export function quote(out: mut<Writer>, text: string): void {
         offset = next;
     }
     copyUnits(out, text, start, length);
+}
+
+export function quote(out: mut<Writer>, text: string): void {
     out.text("\"");
+    escapedText(out, text, false);
+    out.text("\"");
+}
+
+export function deprecation(out: mut<Writer>, name: string | null, message: string): void {
+    out.text("/** ");
+    if (name !== null) {
+        out.text("@name ");
+        escapedText(out, name, true);
+        out.line();
+        out.text(" * ");
+    }
+    out.text("@deprecated ");
+    escapedText(out, message, true);
+    out.text(" */");
 }
