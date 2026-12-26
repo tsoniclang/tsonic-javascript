@@ -4,7 +4,7 @@
 
 The backend turns a checked `Program` of the shared compiler into modules of JavaScript, which Node loads as they are. `Program` is closed: no open type, no choice of an overload, no decision about ownership is left. The backend decides how a value is represented in JavaScript and how each operation is written. It never decides whether a program is right, when something is released, or whether something is copied, moved or lent.
 
-The shared compiler evaluates static arguments and fixed extents, including calculations that depend on generic arguments. The target sees closed values. It never evaluates a size expression or fits its integer type.
+The shared compiler evaluates static arguments and fixed extents, including calculations that depend on generic arguments. The target sees closed values. This includes the constants of each class application used in fields and method signatures. It never evaluates a size expression or fits its integer type.
 
 **First condition: native first.** The backend uses the types, the memory, the scheduling, the threads, the errors and the calls of the platform. Nothing stands above native correctness and performance. It does not imitate another target. Where the platforms differ and the specification does not fix the result, the result of this platform is right, and a program must not rely on it. A form of our own exists only where the platform cannot give what the specification fixes, or for a technical reason that section 3 names.
 
