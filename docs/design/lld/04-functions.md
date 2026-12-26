@@ -187,7 +187,15 @@ An object with a constructor is the ordinary form of JavaScript, and Node recogn
 
 **A `switch` of the language** is a chain of `Choose` in the core, and the output is `if … else if`. V8 makes the same jump of such a chain as of a `switch` of JavaScript: with 4, 8, 16 and 64 numbers, tags or texts both take the same time (J20). So the output has no `switch`.
 
-**Loops.** `Loop` is a `for (;;)`.
+**Loops.** The general form of a `Loop` is a `for (;;)`.
+
+For a shared loan of a whole list or fixed array represented directly by
+a JavaScript array or typed array, use `for (const item of source)` when
+the loop has the private traversal slots, starts at zero, tests against
+its length, steps by one and binds the indexed element directly. The loan
+excludes a change in length. Keep the body, labels and releases. An
+address, a view, a packed list with extra capacity, a different step or
+any intervening work keeps the general form.
 
 - The step is translated before the body. If it has only expressions, it goes into the head. If it needs a statement, the body gets a label, `ContinueExit` is a `break` of that label, and the step follows the body.
 - If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.

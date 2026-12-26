@@ -14,7 +14,7 @@ import { accessStrength, assignmentStrength, coalesceStrength, sequenceStrength,
     primaryStrength } from "../tree/precedence.js";
 import type { Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
-import { Break, Caught, Constant, Continue, DoWhile, Evaluate, type Finalized, ForAwait, Group, If, Protect, Raise, Repeat,
+import { Break, Caught, Constant, Continue, DoWhile, Evaluate, type Finalized, ForOf, Group, If, Protect, Raise, Repeat,
     Return, Tail, Variable, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { Names } from "./names.js";
@@ -340,7 +340,7 @@ export class Code {
         if (is<If>(row)) return this.branch(row);
         if (is<Return>(row)) return this.simple("return", row.value);
         if (is<Raise>(row)) return this.simple("throw", row.value);
-        if (is<ForAwait>(row)) return this.forAwait(row);
+        if (is<ForOf>(row)) return this.forOf(row);
         if (is<Repeat>(row)) return this.repeat(row);
         if (is<DoWhile>(row)) return this.doWhile(row);
         if (is<Break>(row)) return this.jump("break", row.label);
@@ -444,11 +444,11 @@ export class Code {
         }
     }
 
-    private forAwait(this: mut<Code>, row: ForAwait): void {
+    private forOf(this: mut<Code>, row: ForOf): void {
         this.marked(row.label);
         const mark = this.names.enter();
         this.declare(row.item);
-        this.out.text("for await (const ");
+        this.out.text(row.waits ? "for await (const " : "for (const ");
         this.name(row.item);
         this.out.text(" of ");
         this.expression(row.sequence, assignmentStrength);
