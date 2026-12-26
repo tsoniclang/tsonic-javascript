@@ -173,9 +173,13 @@ Hand-built programs for the target follow the storage rules of lowering. A read 
 
 ## 3. Shared cases
 
+A shared case has one expected result for every target. Never branch, skip a case or keep exceptions by target. [The case table](../async-cases.md) names the tests of immediate close on Mojo, the corresponding JavaScript tests and the calls affected by background transfer. Target quirks are tested locally where useful.
+
+Check JS_ASYNC01 through JS_ASYNC03, including a closed generic, callable `then` and an unstarted owner. Count observers in the output. There are none for an immediate await or a bare background call. Exercise two early rejections, a later await, a lost result and a failed late release under Node's strict rejection mode. Run an uncaught background failure in a child process. Check the awaited return of an iterator, the original body error on double failure and ordinary synchronous generator cleanup.
+
 The [shared adapter contract](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#the-adapter-of-a-target) applies to all four forms. `test/support/adapter.mjs` owns the following operations.
 
-- Select the named entries of a checked library in its root module. Write the actual JavaScript output and its runtime. Use the shared call runner for modules that Node loads. Receive the single outcome of a task with `take`, including a failed outcome. The same operation serves generated bodies and source tests.
+- Select the named entries of a checked library in its root module. Write the actual JavaScript output and its runtime. Use the shared call runner for modules that Node loads. Await the native promise once, including a failed outcome. The same operation serves generated bodies and source tests.
 - Link the declaration `later` of the fixture to a queued completion. It cannot finish in the call. There is no test of the order of two independent completions. An application runs in a fresh Node process with the given arguments. The runner gets the exit code and both streams.
 - Link the used operations of the shared boundary module as native functions, overloads, a constructor and an instance method. Each output has its own module state. Use the ordinary location convention for a mutable receiver. A borrowed callback stays with its owner. Take the retained callback out of the module before calling it, and release it in `finally`.
 - The same operation ids also work in a case with its own library description. Resolve the symbol from the id after `boundary#`. A constructor uses its class, a method uses the receiver, and all other operations use named exports. The two `abs` overloads keep their separate links. The `first` operation returns its first input and leaves the borrowed second input untouched. Mutable inputs arrive as locations. Native code keeps no state across outputs. Use the real host representations of slices, callbacks, owners and unknown values from [part 6](06-libraries.md).
@@ -207,6 +211,8 @@ Each test belongs in its subject folder, never directly in `test/`. The structur
 - The frontend structure rules resolve relative imports, re-exports and literal dynamic imports of the test files. The target contributes its declared platform module from `formats()`. Tests that exercise the installed runtime name the files in the build. The chain measurement reads each generated entry from the output manifest. The compiler assigns module numbers and a measurement must not predict them.
 
 ## 6. Cost
+
+Compare chains of 2 and 12 calls with plain native async under the same Node, inputs, warmup and samples. The median time at each depth must be at most 1.2 times native. Compare Tsumo and the self build with the previous build under the same conditions. Neither may regress. Verify self-built output byte for byte.
 
 `test/cost/cost.test.mjs` runs the loops of [test/cost](../../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 

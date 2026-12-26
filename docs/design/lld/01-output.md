@@ -263,7 +263,6 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
 | power.mjs | `power`, `powerWide`, `exactPower`, `exactPowerWide` `(base, exponent)`: `**` of an integer up to 32 bits and of one with 64 bits, wrapping and exact | |
 | array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. `gaps(list, positions)`: a new array with the elements at these positions, as far as the list has them. `leaveOut(list, positions)`: closes the gaps of these elements in the list itself, in one pass, and returns it. | |
-| task.mjs | `startTask(frame, release)`: a task with `take(consumer)` and `close()` | |
 | atomic.mjs | `createAtomic(Kind, value)` | |
 | mutex.mjs | `createMutex(value)`, `lock(mutex, operation, site, start, end)`, `unlock(guard)`: a mutex that stays in one thread | fault |
 | mutex-worker.mjs | `createMutexAcross(size, store, value)`, `lockAcross(mutex, load, operation, site, start, end)`, `unlockAcross(guard, store)`: a mutex in shared memory | fault |
@@ -278,10 +277,9 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | reader.mjs | `readPattern(text)`, `readMistake(flags)`: the reader of the frontend. Each gives a mistake or null. It is made when this repository is built ([part 4](04-functions.md#13-regular-expressions)). | |
 | text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
-| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat`; for a converted function `keepRelease(made, value)` | |
-| promise.mjs | `awaitPromise(promise, receive, release)`, `promiseOf(start, give)` | library |
-| iterable.mjs | `sequenceFrom(iterable, receive, release)`, `sequenceTo(sequence, give)`, `itemsOf(sequence, change)` | promise, sequence |
-| sequence.mjs | `startSequence(frame, release)`, `Item` | |
+| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat`; for a converted function `keepRelease(made, value)`, observation and release of promised results as in [part 5](05-tasks-and-threads.md) | |
+| iterable.mjs | Convert the items of an async iterable only where their representation changes. | |
+
 
 `…` stands for `operation, site, start, end`, as in `fault.mjs`. `emit/values/unknown` uses the readers for an `Unknown` ([part 5](05-tasks-and-threads.md#8-async-sequences)).
 

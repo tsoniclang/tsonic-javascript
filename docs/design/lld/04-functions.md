@@ -56,7 +56,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Widen` | nothing if the form is the same, else the value with a tag or without it | union | [2.4](02-values.md#4-absence-and-unions) |
 | `Join` | `a + b + c` | text | [2.7](02-values.md#7-text-and-positions) |
 | `Call` | section 5; operations of the language in part 2, patterns in section 13 | call, list, map, text, shared, unknown, pattern | 5 |
-| `Start`, `Await`, `Yield`, `Advance` | a `yield`, or the next item | suspend, body | [part 5](05-tasks-and-threads.md) |
+| `Start`, `Await`, `Yield`, `Advance`, `Background` | native await, yield, iteration or transfer to the thread | suspend, body | [part 5](05-tasks-and-threads.md) |
 | `Scope` | nothing, or a `try` if something has to be released after an error | scope | 8 |
 | `Choose` | `if`, `? :`, `&&`, `\|\|` | control | 8 |
 | `Loop` | `for (;;)` | control | 8 |

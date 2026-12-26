@@ -234,7 +234,7 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 | union | the active arm |
 | `Shared` | `if (leave(value))`, then the payload |
 | map | `clearMap(value, release)`, if the values have something to release |
-| task, async sequence, sequence | `value.close()`, `value.close()`, `value.return()` |
+| task, async sequence, sequence | observe and release a late result, request iterator return, call synchronous `value.return()` respectively ([part 5](05-tasks-and-threads.md#6-closing)) |
 | function | `value.release()`, if the closure has one |
 | interface | `value.release(object)`, if the class has something to release. `object` is `value.value`, or what the address in it names. |
 | guard | `unlock(value, store)` |
@@ -243,9 +243,9 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 
 **A known function.** `Releases.fails(step)` of the [shared compiler](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#the-releases-of-a-body) decides whether later releases need protection. A function with a known nonthrowing release still runs its cleanup. A different function of that type that can throw changes nothing at this step. The writer records a statement and whether it needs protection together. The last group of a handler already protects its own releases and has no later group to protect.
 
-**A release that can throw.** Closing a task or a sequence can throw: a written `finally` in it can, and so can a task that the platform supplies. A hook can throw if it closes such a value itself: `fails` of its body says so. `Releasing` marks the types that contain one of these. If such a release is not the last of its list, the rest is in a `finally`, in lists and in type functions:
+**A release that can throw.** Closing a synchronous sequence can throw from a written finalizer. A late task outcome has no synchronous caller. The verified list still governs the order of the remaining releases.
 
-    try { task.close(); } finally { close(file); }
+    try { sequence.return(); } finally { close(file); }
 
 The error of a close is passed on, and a written handler catches it like any other error. It replaces an error that was on its way. A hook that has thrown does not run again: an operation that replaces or removes a value leaves the place without the old one, as described below. Every other release cannot throw and is written without protection.
 
@@ -258,7 +258,7 @@ The error of a close is passed on, and a written handler catches it like any oth
               state = 1;
               return result;
           } finally {
-              try { if (state > 0) close(task); }     // can throw
+              try { if (state > 0) sequence.return(); }     // can throw
               finally { close(file); }
           }
       } catch (error) {
@@ -312,7 +312,7 @@ A chain of any length is released: the release of a type whose values can own ea
 
 A closure of such a type has `release` as well, because a native file that keeps one may call it. It is the same function of the runtime for all, `unwindClosure`, and starts the loop with the closure itself.
 
-A task and a sequence are not in a group through what they contain. Closing one runs its body, so a chain of tasks in which each waits for the next is closed by nested calls. JavaScript ends such a chain with a `RangeError` when the native stack is full: 10,000 tasks are closed, and of 100,000 only the outer 11,000 or so (J17). The specification leaves this to the platform.
+A task or sequence does not join a recursive release group through its result. The promise delivers its value later. The platform stack bounds nested calls of synchronous generator return.
 
 **Cost.** `test/cost/chain` releases chains of nodes with one hook each. If the hook runs before the next node, a node takes 7 to 8 ns, as long as with a call for each node. If the hook of a node has to wait for the whole rest of the chain, it takes 20 ns, and 36 with 1,000,000 nodes, because then the list is as long as the chain (J16). A type without a group pays nothing.
 

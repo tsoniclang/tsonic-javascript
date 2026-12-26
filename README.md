@@ -4,6 +4,10 @@ This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to JavaScri
 
 Tsonic is a language with the syntax of TypeScript, fixed-width numbers and ownership. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/README.md) describes it.
 
+## Tasks
+
+Async functions return native promises. Await a result once. A [call as a statement](docs/design/lld/05-tasks-and-threads.md#4-await) hands its task to the background. A known ordinary loss of an owned task is an error. See [the limits of cancellation](docs/design/lld/05-tasks-and-threads.md#6-closing) and [async iteration](docs/design/lld/05-tasks-and-threads.md#8-async-sequences).
+
 ## Compile a function
 
 Version 0.3.0 supports only Node 26, starting with 26.13.1. Node 22 and 24 are no longer supported.

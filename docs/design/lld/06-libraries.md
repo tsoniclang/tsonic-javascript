@@ -271,8 +271,8 @@ A link has the native module, how the export is reached, the kind (`function`, `
 | spread (of) | the elements as inputs of their own. The array of the program is spread itself if it has only these elements and none of them changes. | |
 | data (id) | a new object with the fields that are not `null`, and the fixed ones | |
 | function (inputs, result, rest) | a function that converts its inputs from the library and its result to it | the opposite |
-| promise (of) | a `Promise` that the task settles | |
-| task (of) | | an object that a task can wait for |
+| promise (of) | native promise, convert only a changed payload | |
+| task (of) | | native promise, convert only a changed payload |
 | sequence (of) | the sequence itself, which `for await` of JavaScript takes | an async sequence |
 | view | bytes without a copy ([section 8](#values-of-a-native-file)) | the same |
 | record (type) | a new object, made by a function of the module | the same |
@@ -291,7 +291,7 @@ The conversion of a type argument follows from the type that the program has the
 - A handle is the object itself. A copy of it is the same object, two handles are compared with `===`, and it never goes to another thread. In `layout/model/shape` it has a form of its own and not that of a class, because the program sees no field in it.
 - Options and other plain data are a class of the category `value`. In the program such a value is an object with all fields of the class, like any other class. For the library it is a new object with the fields that are not `null` and with the fixed ones. A result of this kind is a handle, and its fields are read when the program asks.
 - An array that a library returns is copied into a list, because the library may keep it. The other direction is copied too ([section 5](#5-forms)). For bytes, the visible part is copied into a new plain `Uint8Array`. The `slice` of a `Buffer` would share the memory, and that of `Uint8Array` would give a `Buffer` again, so the list would have two kinds of storage.
-- A `Promise` becomes an object with `take` and `close`, for which a task can wait. `close` ends the waiting and not the work of the library. An error that comes later is ignored then. A task that a library gets becomes a `Promise`.
+- A task is a native promise on both sides. Selection still checks transfers of ownership. An identity conversion does not add a turn.
 
 **Conversions and types.** A conversion is applied together with the type that the program has at this place. The type says what the conversion does not say again: whether the value is a list or a slice of one, whether a union has tags and which number each of its types has, and which class plain data has. So a link has no second description of these forms that could differ from the first.
 
@@ -302,8 +302,8 @@ The conversion of a type argument follows from the type that the program has the
 | value of type `T` | the value itself, in both directions. The library got it from the program and knows nothing about it. | |
 | bytes | `bytesFrom(value)`, a list of `uint8` with a copy | `copyPart(v.data, 0, v.count)`, for a slice `copyPart(v.data, v.start, v.start + v.count)` |
 | plain data | does not occur | a function of the module for each class, below |
-| task | `awaitPromise(value, receive, release)` | `promiseOf(() => value, give)`. `receive` and `give` are arrows that convert the result, or `null`. `release` releases a result that nobody gets, or is `null` if its type has no release. |
-| async sequence | `sequenceFrom(value, receive, release)` | the sequence. An item that has to be converted is converted by `give` in `sequenceTo(value, give)`. |
+| task | the promise, or `value.then(receive)` | the promise, or `value.then(give)` |
+| async sequence | the iterable, mapping only a changed item | the same in the other direction |
 | plain sequence, if its items change | `itemsOf(value, receive)` | `itemsOf(value, give)` |
 | bytes of a native file | `takeBytes(value)`, for a slice `partOf(plainBytes(value))` | `viewOf(value.data, 0, value.count)`, for a slice with its start and end |
 | error | `errorFrom(value)` | the error |
@@ -415,7 +415,7 @@ A native file is ordinary JavaScript. It knows nothing of the runtime of the out
 
 **A class of the program is passed on as it is,** also if it contains bytes or a task. Its form is not promised. So a function of the library that wants to give such an object to its native file gives it the fields as inputs, or a record type.
 
-**What is converted.** Four rows differ from what the program has: bytes, a task, an async sequence, and a function in whose inputs or result one of them is. They are converted where they stand by themselves, behind `| null`, as a member of another union, as an element of a list, a field of a record type, the result of a task or an item of a sequence. A place is never converted, because it is the storage itself. A slice for change is no place, also not in a function type: its elements can be written, but nothing puts another slice there ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)). The type decides everything, so the rules of a native file say nothing about it. A function without such a type is called directly, as before, and costs nothing.
+**What is converted.** Convert bytes and other differing values, including inside a promised result, iterator item or function signature. They are converted where they stand by themselves, behind `| null`, as a member of another union, as an element of a list, a field of a record type, the result of a task or an item of a sequence. A place is never converted, because it is the storage itself. A slice for change is no place, also not in a function type: its elements can be written, but nothing puts another slice there ([part 3](03-loans-and-releases.md#3-which-form-a-loan-gets)). The type decides everything, so the rules of a native file say nothing about it. A function without such a type is called directly, as before, and costs nothing.
 
 `selection/native` finds the types that change and makes the conversion of each one, in the form of [section 7](#7-links-and-calls). `emit/adapters/library` writes the function of the module with them, as for a described library. A record type with something to convert has one function of the module for each direction, like plain data, so it can contain itself. Each record field goes through its own conversion. A loan can be a field of a class, never of a record (compiler part 20). A slice can be passed directly, never as an arm of a union (compiler part 17). There are two differences from a described library:
 
@@ -436,11 +436,9 @@ Reading a file or a socket makes one small object for each piece, whatever its l
 - A buffer that the file fills again, such as one buffer for every `read`, is given as a copy of the part that was read: `new Uint8Array(buffer.subarray(0, count))`.
 - A small `Buffer` from `Buffer.from` or `Buffer.allocUnsafe` lies in the common pool of Node. Node gives a part of the pool to nobody else, so it can be given away without a copy. It keeps the whole pool in memory as long as it lives. For small pieces that live long, `Buffer.allocUnsafeSlow` or a `new Uint8Array` has memory of its own.
 
-**A task from a native file.** `awaitPromise` makes it, for a value that is no `Promise` as well. It listens from the beginning. So an error that arrives before the program waits, or after the task is closed, is no unhandled rejection. A result that arrives after the task is closed is converted and released, if its type has a release, such as an async sequence.
+**Tasks on either side.** A native function that gives a promise needs no protocol adapter. Keep rejection handling at the consumer in [part 5](05-tasks-and-threads.md#4-await). Convert a rejection to a language error where the program receives it. A function can only hand over a task it owns. Lending a task, also through a containing value, remains JS_PROVIDER at the declaration. The check is independent of payload conversion.
 
-**A task for a native file.** `promiseOf(start, give)` makes the `Promise`. `start` is the call of the function of the program, so an error that it throws by itself rejects too. The file owns the result. If nobody handles the rejection, Node ends the program with this error, as for every `Promise`. A task is waited for once, so a file gets only one that it owns. An input that lends a task, or something with a task in it, is `JS_PROVIDER` at the declaration.
-
-**An async sequence from a native file.** `sequenceFrom(iterable, receive, release)` asks for one piece at a time, and only when the program wants it. That is the back pressure: a stream of Node reads no further than its buffer. The end, an item and an error arrive as from a sequence of the program. If the loop ends early, or nobody asks for an item, `close` calls `return()` of the iterator once. For a generator that has begun, this runs its `finally`. A stream of Node destroys itself if a piece was asked for. Before that, `return()` does nothing to it, so a library that must end a stream nobody read uses the value with `@drop` below. If a piece is awaited at this moment, both do so only when it has arrived. Nobody can wait for what `return()` gives, so its error is ignored.
+**An async sequence from a native file.** Use the iterable's own iterator. Request one piece at a time. A premature loop exit awaits its return when present. An outstanding request can delay it. Before the first request a generator has no active cleanup. If the library must stop a stream that nobody reads, keep an independently owned handle with an explicit operation to stop it.
 
     // body.ts
     export declare function pieces(head: Head): AsyncSequence<uint8[]>;
@@ -455,7 +453,7 @@ Reading a file or a socket makes one small object for each piece, whatever its l
 
 **A callback kept by a native file.** The file owns the function. On the program thread call `callback.release?.()` exactly once after the last invocation or detachment, including cancellation, removal of a listener and the final event or release of its source. Detach first. If the function is running, finish its call before release, also on failure. A release error follows the same path as a callback error. Preserve the declared effects of the operation that detaches it. JavaScript does not guarantee release of a listener still attached at process exit. See [part 14 of the specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#7-one-form-for-each-kind-of-thing).
 
-**Stopping the work.** Closing a task ends the waiting. The backend does not tell the native file, and there is no hidden input for it: the language has the means already. When a task is closed, everything that its body owns is released. So the function around the call owns a value with a `@drop` method, and this method stops the work. An answer that arrives in pieces is still work after the function has returned, so the value goes with the answer:
+**Stopping the work.** Dropping a promise cannot abort the underlying operation. A library can expose a stop handle independently. A value owned by the running body is released when that body actually unwinds. A response that can outlive its function keeps its handle while the caller reads it.
 
     // fetch.ts, in a library
     declare class Head implements ImplicitlyCopyable {}
@@ -497,10 +495,10 @@ Reading a file or a socket makes one small object for each piece, whatever its l
     export const get = (address, stop) => fetch(address, { signal: stop.signal });
     export const pieces = head => head.body;
 
-| The task is closed, or the object is released | What happens |
+| Stage | What happens |
 | --- | --- |
-| before the head has arrived | the body of `fetch` owns `open`, and its release stops the request |
-| while a piece is awaited | the body of `size` owns the response, and with it `open`. The release stops the stream at once, without waiting for the piece. |
+| before the head has arrived | the running function still owns the handle. Aborting now requires a separate operation. |
+| while a piece is awaited | the response remains live until the request finishes or the library aborts it |
 | after the last piece | `now` is called too, and `abort` does nothing for a request that is over |
 
 The library makes the `AbortSignal` and decides what stopping means. If `open` stayed in `fetch`, its release at the `return` would stop the answer that is still to come.

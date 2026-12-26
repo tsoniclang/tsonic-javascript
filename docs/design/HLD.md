@@ -6,6 +6,8 @@ The backend turns a checked `Program` of the shared compiler into modules of Jav
 
 **First condition: native first.** The backend uses the types, the memory, the scheduling, the threads, the errors and the calls of the platform. Nothing stands above native correctness and performance. It does not imitate another target. Where the platforms differ and the specification does not fix the result, the result of this platform is right, and a program must not rely on it. A form of our own exists only where the platform cannot give what the specification fixes, or for a technical reason that section 3 names.
 
+Use a native form where it exists. Diagnose a known incompatible use during selection. Describe differences that depend on runtime information. Never add a second protocol solely to imitate another platform. Number operations use native results within the declared widths. The compatibility libraries share rounding decisions only.
+
 For JavaScript this means:
 
 | | Native |
@@ -67,6 +69,8 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 | releases that a program can see | the plan of `Program`, with `finally` where an error can pass | the engine has no release at a fixed point | [3](lld/03-loans-and-releases.md#7-releases) |
 | all other values | freed by the garbage collector | nobody can see when | [3](lld/03-loans-and-releases.md#10-what-the-platform-releases-by-itself) |
 | a loan | the value or the object itself; a base and a key only if the place itself gets another value | objects are passed by reference already | [3](lld/03-loans-and-releases.md#2-the-forms-of-a-loan) |
+| tasks | `async`, `await`, `Promise` | Node schedules continuations and reports background rejections | [5](lld/05-tasks-and-threads.md) |
+| async sequences | `async function*`, `for await` | native iteration, including its closing order | [5](lld/05-tasks-and-threads.md#8-async-sequences) |
 | function values | arrows | native | [4](lld/04-functions.md#6-function-values) |
 | tests of the language | written in place, only the failure is a call | faster than a helper function (J10) | [4](lld/04-functions.md#11-errors) |
 | patterns | `RegExp` | native; its text is checked by the rules of the language before | [4](lld/04-functions.md#13-regular-expressions) |
@@ -76,8 +80,6 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 
 | Own form | Native type not used | Reason |
 | --- | --- | --- |
-| a task as a generator with an object of the runtime | `async` functions | A task can be closed. `return()` of a generator runs its `finally` blocks, and nothing ends an `async` function from outside. |
-| an async sequence as an object of the runtime | async generators | The same, and part 15 of the specification fixes that a second request while one is open fails. An async generator puts it in a queue. |
 | a list of `uint8` as `{ data, count }` | `Uint8Array` | a typed array cannot grow |
 | a slice as `{ data, start, count }` | `subarray`, `slice` | an ordinary array has no view of a part |
 | an entry of a map as `{ key, value }` | the value in the `Map` | a loan of the value for change needs a place (J8) |
@@ -93,7 +95,7 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 | --- | --- | --- |
 | **No integers of a fixed width.** `a + b` of two `int32` can leave the range. | the wrapping of the type, or a test if the operation can fail | `emit/values/number` |
 | **No reference to a variable.** | a variable whose place is lent for a new value is an array with one element | `layout/loans/addresses`, `emit/frame/storage` |
-| **A handler further out catches an error of a close.** The specification says that it passes. | the handler begins with a test | `emit/control/closing` |
+| **An error while closing a synchronous generator passes the surrounding handlers.** | mark only affected synchronous yields and handlers | `emit/control/closing` |
 | **Threads share only bytes.** | a `Mutex` that can come to another thread is in shared memory if its value has a fixed size. Any other one is an ordinary object that cannot be posted. | `layout/counts`, `layout/model/memory`, `emit/adapters/memory` |
 | **A text can contain half of a surrogate pair.** | it is refused where it comes in | `runtime/library` |
 | **The letters depend on the version of Node.** | emit the native case methods and require Unicode 17.0 in the platform tests | `emit/values/text`, `test/runtime/text/letters.test.mjs` |
@@ -103,6 +105,8 @@ The [tests](lld/08-tests.md) are part 8, and the [source maps](lld/09-source-map
 | **An error names places of the output.** | each module has a source map, and the start file switches them on | `printer/mapping`, `project/start` |
 
 ## 5. Limits and refusals
+
+[Part 5](lld/05-tasks-and-threads.md#6-closing) specifies JS_ASYNC01 for an ordinary release of an unconsumed task, JS_ASYNC02 for a value that promise resolution would assimilate, and JS_ASYNC03 for an unstarted async generator with input cleanup. Selection reads the common ownership facts. A background transfer is explicit in core.
 
 What the backend cannot translate ends with a code, a message and the place in the source. An internal error is a defect of the compiler and never the answer to a correct program.
 
@@ -135,7 +139,7 @@ An expression has no limit, because a part of it gets a name.
 
 | Limit | Behaviour |
 | --- | --- |
-| the native stack ends at some depth | a `RangeError` of JavaScript, for calls, for the copy of a long chain, and for closing a chain of tasks in which each one waits for the next. The specification leaves both to the platform. A release does not depend on the stack ([part 3](lld/03-loans-and-releases.md#9-deep-structures)). |
+| the native stack ends at some depth | a `RangeError` of JavaScript, for calls, for the copy of a long chain, and for nested synchronous generator closes. The specification leaves both to the platform. A release does not depend on the stack ([part 3](lld/03-loans-and-releases.md#9-deep-structures)). |
 | a number cannot hold every `int64` | bigint, which is slower |
 | a library does not say whether it keeps or changes a list | lists and bytes are copied in both directions ([part 6](lld/06-libraries.md#5-forms)) |
 
