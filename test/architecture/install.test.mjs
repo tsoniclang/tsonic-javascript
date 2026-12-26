@@ -60,7 +60,11 @@ before(() => {
 test("the installed command makes, checks and builds a program with a library that has a native file", () => {
     const at = installed("user", { "package.json": { name: "user", version: "1.0.0", type: "module" } }, command, counting, ...needed);
     assert.equal(npm(at, "npx", "tsonic-js", "--version"), "tsonic-js " + JSON.parse(readFileSync("package.json", "utf8")).version + "\n");
-    assert.equal(npm(at, "npx", "tsonic-js", "new"), "Wrote tsonic.json\nWrote src/main.ts\nWrote tsconfig.json\nLeft package.json as it is\n");
+    const before = readFileSync(join(at, "package.json"), "utf8");
+    const help = npm(at, "npx", "tsonic-js", "help");
+    assert.match(help, /https:\/\/tsonic\.org\/handbook\/javascript\/build\//);
+    assert.equal(npm(at, "npx", "tsonic-js", "new"), "Wrote tsonic.json\nWrote src/main.ts\nWrote tsconfig.json\n" + help);
+    assert.equal(readFileSync(join(at, "package.json"), "utf8"), before);
     assert.equal(npm(at, "npx", "tsonic-js", "check"), "Checked 1 modules\n");
     writeFileSync(join(at, "src/main.ts"), 'import { twice } from "count";\nimport { stdout } from "node:process";\nexport function main(): void { twice(4); stdout().write("end\\n"); }\n');
     assert.equal(npm(at, "npx", "tsonic-js", "build"), "Wrote out/js\nnode out/js/start.mjs\n");
