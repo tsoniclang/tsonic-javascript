@@ -43,7 +43,7 @@ A path identifies one module and the files directly in its folder. A layer is th
 | `command` | target options, command execution and package reader bindings | — | `main.ts`, `reader.mjs`, `steps.mjs`, `support.mjs` | 7 | `test/command` |
 | `compiler` | JavaScript caller declarations for the compiler package | — | `target.d.ts` | 1 | `test/project` |
 | `runtime` | approved platform file identities for the self build | — | `node.json` | 1 | `test/architecture` |
-| `scripts/platform` | source discovery and checks on native platform inputs | — | `files.mjs`, `inputs.mjs`, `target-sources.mjs`, `verify.mjs` | 1 | `test/architecture` |
+| `scripts/platform` | source discovery and checks on native platform inputs | — | `files.mjs`, `inputs.mjs`, `verify.mjs` | 1 | `test/architecture` |
 | `scripts` | bootstrap, command, reader, project writing and release archives | `scripts/platform` | `build.mjs`, `check-dist.mjs`, `project.mjs`, `release.mjs` | 1 | `test/architecture` |
 | `scripts/compiler` | self compilation, loading and independent reproduction | `scripts`, `scripts/platform` | `build-frontend.mjs`, `check-frontend.mjs`, `generate.mjs`, `load-compiler.mjs` | 1 | `test/architecture` |
 | `examples/audio` | audio operations and re-exported entry points | — | `audio.ts`, `levels.ts`, `mix.ts`, `ramp.ts`, `selector.ts` | 8 | `test/examples` |
@@ -58,7 +58,7 @@ Each file has at most 600 lines, preferably 500. Each folder has at most 20 dire
 
 ### Files by module
 
-This is the complete inventory of source, command, build and example files, including private ones. [Part 8](08-tests.md#1-files) lists the tests. The compiler supplies `src/platform/format.ts` in memory from `scripts/platform/target-sources.mjs`.
+This is the complete inventory of source, command, build and example files, including private ones. [Part 8](08-tests.md#1-files) lists the tests. The compiler supplies `src/platform/format.ts` in memory through `@tsonic/host/build`.
 
 | Module folder | Files in this folder |
 | --- | --- |
@@ -73,7 +73,7 @@ This is the complete inventory of source, command, build and example files, incl
 | `runtime` | `runtime/node.json` |
 | `scripts` | `scripts/build.mjs`, `scripts/check-dist.mjs`, `scripts/command-package.mjs`, `scripts/first-command.mjs`, `scripts/join.mjs`, `scripts/pattern-reader.mjs`, `scripts/project.mjs`, `scripts/release.mjs`, `scripts/target.mjs` |
 | `scripts/compiler` | `scripts/compiler/build-frontend.mjs`, `scripts/compiler/check-frontend.mjs`, `scripts/compiler/compiler-project.mjs`, `scripts/compiler/generate.mjs`, `scripts/compiler/load-compiler.mjs` |
-| `scripts/platform` | `scripts/platform/files.mjs`, `scripts/platform/inputs.mjs`, `scripts/platform/target-sources.mjs`, `scripts/platform/verify.mjs` |
+| `scripts/platform` | `scripts/platform/files.mjs`, `scripts/platform/inputs.mjs`, `scripts/platform/verify.mjs` |
 | `src` | `src/index.ts` |
 | `src/emit` | `src/emit/body.ts`, `src/emit/module.ts` |
 | `src/emit/adapters` | `src/emit/adapters/convert.ts`, `src/emit/adapters/helper.ts`, `src/emit/adapters/library.ts`, `src/emit/adapters/memory.ts`, `src/emit/adapters/table.ts` |

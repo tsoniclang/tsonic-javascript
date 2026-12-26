@@ -91,10 +91,9 @@ The compiler as a project selects the functions of `index.ts` of the frontend an
 
 | File | Owns |
 | --- | --- |
-| scripts/build.mjs, target.mjs | building the package with the two builds of [section 6](#6-how-the-command-is-built): `dist` has the compiled files in `dist/compiler`, the runtime files in `dist/runtime` and the files with a fixed form. Only `target.mjs` has the form in which that compiler takes the functions on text. |
+| scripts/build.mjs, target.mjs | building the package with the two builds of [section 6](#6-how-the-command-is-built): `dist` has the compiled files in `dist/compiler`, the runtime files in `dist/runtime` and the files with a fixed form. `target.mjs` supplies this repository root to `targetInputs` from `@tsonic/host/build`. The released compiler gets the explicit `uint32` import. The current compiler uses the same declarations without that header. |
 | scripts/command-package.mjs, first-command.mjs | the sources of the command, and its first build ([section 6](#6-how-the-command-is-built)) |
 | scripts/project.mjs | a project of files that a script knows, its check, and writing an output |
-| scripts/platform/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text with their rules, and the files of the frontend that they import as `@folder/name` |
 | scripts/compiler/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted. All files are roots. |
 | scripts/compiler/generate.mjs | emitting the compiler with its platform |
 | scripts/compiler/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../../rebuild.md): the first uses the installed package, the second an emitted compiler |
