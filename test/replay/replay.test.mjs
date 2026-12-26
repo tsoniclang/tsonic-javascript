@@ -26,18 +26,29 @@ const result = (source, runs = []) => outcome({
 const accepting = `
     import { mkdirSync, writeFileSync } from "node:fs";
     mkdirSync("out");
-    writeFileSync("out/manifest.json", JSON.stringify({ profile: "Node", launcher: null, exports: [], bindings: [] }));
+    writeFileSync("out/manifest.json", JSON.stringify({ target: "js", program: "example", profile: "Node", start: null, exports: [], bindings: [] }));
     writeFileSync("out/module0.mjs", "export const answer = 42;");
     writeFileSync("run1.mjs", 'import { answer } from "./out/module0.mjs"; console.log(answer, process.env.EXTRA);');
     writeFileSync("run2.mjs", 'throw new RangeError("Bounds");');
 `;
 const refusing = (...lines) => "process.exitCode = 1; console.error(" + JSON.stringify(lines.join("\n")) + ");";
 
+test("current replay translates the old manifest and the client that reads it", async () => {
+    const original = await readCase("examples/transform");
+    const { recorded, files } = translated(original);
+    assert.equal(recorded.manifest.target, "js");
+    assert.match(recorded.manifest.program, /^tsonic-js /);
+    assert.equal(recorded.manifest.start, original.recorded.manifest.launcher);
+    assert.deepEqual(recorded.manifest.exports, original.recorded.manifest.entries);
+    assert.match(files["run1.mjs"], /manifest\.json.*\.exports/);
+    assert.match(original.files["run1.mjs"], /manifest\.json.*\.entries/);
+});
+
 test("an accepted program has its manifest and the output of every run", async () => {
     assert.deepEqual(await result(accepting, [
         { arguments: ["run1.mjs"], environment: { EXTRA: "7" } }, { arguments: ["run2.mjs"], environment: {} },
     ]), {
-        result: "accepted", manifest: { profile: "Node", launcher: null, exports: [], bindings: [] },
+        result: "accepted", manifest: { target: "js", program: "example", profile: "Node", start: null, exports: [], bindings: [] },
         runs: [{ status: 0, output: "42 7\n", error: null }, { status: 1, output: "", error: "RangeError: Bounds" }],
     });
 });
@@ -49,7 +60,7 @@ test("a script finds the module of the first entry, and the names of the modules
         mkdirSync("out");
         const entry = (module, name) => ({ module, name, parameters: [], result: "Direct" });
         const entries = [entry("module2.mjs", "answer"), entry("module0.mjs", "other"), entry("module2.mjs", "again")];
-        writeFileSync("out/manifest.json", JSON.stringify({ profile: "Node", launcher: null, exports: entries, bindings: [] }));
+        writeFileSync("out/manifest.json", JSON.stringify({ target: "js", program: "example", profile: "Node", start: null, exports: entries, bindings: [] }));
         writeFileSync("out/module2.mjs", "export const answer = 42;");
     `;
     const found = await outcome({ arguments: ["--out", "out", "main.mjs"], files: { "main.mjs": source, "run.mjs": script },
@@ -89,7 +100,7 @@ test("a compiler that ends in another way has failed", async () => {
 
 const accepted = {
     result: "accepted",
-    manifest: { profile: "Node", launcher: null, exports: [{ module: "module0.mjs", name: "go", parameters: ["Cell", "Direct"], result: "Direct" }], bindings: [] },
+    manifest: { target: "js", program: "example", profile: "Node", start: null, exports: [{ module: "module0.mjs", name: "go", parameters: ["Cell", "Direct"], result: "Direct" }], bindings: [] },
     runs: [{ status: 0, output: "1\n", error: null }, { status: 1, output: "", error: "Error: x" }],
 };
 const refused = { result: "refused", diagnostics: [{ code: "SYN11", place: "main.ts:2:5" }, { code: "BODY02", place: null }] };

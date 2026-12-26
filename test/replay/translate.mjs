@@ -1,4 +1,5 @@
 // A case of 0.2.0 as the command takes it now. The files of the cases stay as they were recorded.
+import { program } from "../../command/reader.mjs";
 import { settingsOf } from "../support/project.mjs";
 import { respelled, respelledScript } from "./spelling.mjs";
 
@@ -43,8 +44,8 @@ export function translated({ arguments: words, files, runs, recorded }) {
     const { "contracts.json": _, "providers.json": __, ...others } = files;
     let result = recorded;
     if (recorded?.manifest !== undefined) {
-        const { entries, bindings, ...header } = recorded.manifest;
-        result = { ...recorded, manifest: { ...header, exports: entries, bindings: bindings.map(bindingOf) } };
+        const { entries, bindings, launcher, ...header } = recorded.manifest;
+        result = { ...recorded, manifest: { target: "js", program: program(), ...header, start: launcher, exports: entries, bindings: bindings.map(bindingOf) } };
     }
     if (recorded?.diagnostics !== undefined) result = { ...recorded, diagnostics: recorded.diagnostics.map(row => placed(row, files)) };
     // Without providers a module has no native file, also if the case has a file with that name.

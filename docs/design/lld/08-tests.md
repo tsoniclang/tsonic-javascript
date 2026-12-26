@@ -350,7 +350,7 @@ What a contract or a provider says beyond that, such as a revision or evidence, 
 | `limited` | status 1, and the error output begins with a limit of the frontend that is exceeded | `dimension` |
 | `failed` | everything else: another status, a signal, the time limit, or a text that is not a diagnostic | `error` |
 
-- `manifest` is the content of `manifest.json`. Number the modules in the order in which `exports` names them. For current comparisons translate the 0.2.0 list `entries` and the three former export codes. Exact replay retains their original names.
+- `manifest` is the content of `manifest.json`. Number the modules in the order in which `exports` names them. For current comparisons translate the 0.2.0 fields `entries` and `launcher`, supply the current target and compiler identity and translate the three former export codes. Exact replay retains their original names.
 - A row of `runs` is `{ status, output, error }`. `error` is the first line of the error output that names an error, or null. The other lines contain paths and positions in the output, which are not compared.
 - A row of `diagnostics` is `{ code, place }` in the order of the command. `place` is `path:line:column` for a diagnostic of the frontend, `path@offset` for one of the emission, or null. The explanation is not part of it, because its wording is free. Related places are not part of it either.
 

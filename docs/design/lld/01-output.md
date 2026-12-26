@@ -307,7 +307,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | selection/native.ts | the conversions of a native file, from the types of the program ([part 6](06-libraries.md#values-of-a-native-file)) | what a conversion does |
 | selection/async.ts | what native promises and async generators cannot do, with the codes JS_ASYNC01 to JS_ASYNC03 ([part 5](05-tasks-and-threads.md#6-closing)) | ownership: the frontend |
 | selection/library.ts | a function without a body and the export that implements it, with the form of the call; the fields of plain data; code JS_PROVIDER | loading or running it, and which state the library has |
-| selection/modules.ts | which source module becomes which output file, and what is defined in it | |
+| selection/modules.ts | file numbers and paths for the groups from `ReachedModules`, including publication roots | |
 | selection/owners.ts | whether JavaScript can do what a class of the category `owner` asks for ([part 6](06-libraries.md#8-native-files)); code JS_PROVIDER | whether the class is stated correctly: the frontend |
 | selection/links.ts | the names under which modules export to each other and to the caller | names inside a module, which the printer chooses |
 
@@ -419,7 +419,7 @@ Every step before `emit` is finished for the whole program first. If one of them
 
 **Result.** `JavaScriptEmission { project, diagnostic, internal }`, where the project or the diagnostic is null. `internal { diagnostic, cause }` is there for a mistake in this repository. The caller adds the text of `cause`, because Tsonic 0.2.0 cannot read it. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only. `Refusal { code, message, site }` of the shared compiler has as its `site` the package, the name of the module and the offset there, or null if the options are the cause.
 
-The manifest is `{ profile, launcher, exports, bindings }`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. What a caller passes for each is in [part 3](03-loans-and-releases.md#a-caller-outside-of-the-program). A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
+The manifest is `{ target, program, profile, start, exports, bindings }`. The target is `js`. The command supplies its name and version in `program`. The project supplies `start` from its launcher, null for a library. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. What a caller passes for each is in [part 3](03-loans-and-releases.md#a-caller-outside-of-the-program). A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
 
 **One output module**
 
