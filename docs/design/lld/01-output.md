@@ -129,6 +129,7 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | --- | --- | --- |
 | functions, closures, their inputs, results, slots | `instances`, `closures`, signatures | `emit/body`, `emit/frame/source` |
 | operations and blocks, in their order | core, `written`, `Outline` | `emit` |
+| operations that can run, in row order or at a given position | `Verified.nextReached(start)`, `Verified.reached(id)` | `selection`, `emit` |
 | one number for each body and slot | `BodyList`, `SlotSpace` | `layout`, `emit/frame/source` |
 | fields of a class or a record, arms of a union, elements | `classLayout`, `recordLayout`, `fields`, types | `layout/model/shape`, `layout/model/union`, `emit/adapters/helper` |
 | whether a value can be copied | `copies` | `emit/adapters/helper` |
