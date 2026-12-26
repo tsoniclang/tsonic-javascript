@@ -260,7 +260,8 @@ export class Walks {
     constructor(source: Source, homes: Homes) {
         const rows: borrow<BodyRows> = source.code.body.rows;
         const count = rows.loops.count();
-        this.skip = zeros(count === 0 ? 0 : rows.operations.count());
+        const allOperations = rows.operations.count();
+        this.skip = zeros(count === 0 ? 0 : allOperations);
         this.lists = zeros(count);
         this.items = zeros(count);
         if (count === 0) return;
