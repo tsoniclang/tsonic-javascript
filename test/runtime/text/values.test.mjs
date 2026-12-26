@@ -137,6 +137,16 @@ test("a pattern from a text follows the reader of the language", () => {
 const characters = ["a", "Z", "0", " ", "é", "\u0085", "\ufeff", "\u2003", "\ud7ff", "\ue000", "\uffff", "\u{10000}", "\u{1f600}", "\u{10ffff}"];
 const write = next => Array.from({ length: next(7) }, () => characters[next(characters.length)]).join("");
 
+test("both byte counting paths agree with encoded UTF-8 at the length boundary", () => {
+    const encoder = new TextEncoder();
+    for (const length of [14, 15, 16, 17, 18, 100_000]) {
+        for (const tail of ["a", "é", "水", "🙂", "é水🙂"]) {
+            const value = "a".repeat(length - tail.length) + tail;
+            assert.equal(text.countBytes(value), encoder.encode(value).length);
+        }
+    }
+});
+
 test("texts are compared, counted and cut by characters", () => {
     const next = numbers(11), codes = value => Array.from(value, one => one.codePointAt(0));
     const compare = (a, b) => { for (const [index, code] of a.entries()) if (code !== b[index]) return b[index] === undefined || code > b[index] ? 1 : -1; return a.length === b.length ? 0 : -1; };

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { expandBFloat, packBFloat, roundBFloat } from "./round.mjs";
 import { separator as noSeparator } from "./fault.mjs";
 
@@ -23,6 +24,7 @@ export function countCharacters(text) {
 }
 
 export function countBytes(text) {
+    if (text.length >= 16) return Buffer.byteLength(text);
     let count = text.length;
     for (let index = 0; index < text.length; index += 1) {
         const unit = text.charCodeAt(index);
