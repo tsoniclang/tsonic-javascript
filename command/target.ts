@@ -12,12 +12,11 @@ import { Plan } from "@command/project/plan";
 import { Question } from "@command/project/question";
 import { Fields } from "@command/settings/fields";
 import { installed } from "@command/package/npm";
-import { Installed, NewFile, Target } from "@command/target";
+import { Installed, Target } from "@command/target";
 import { join } from "node:path";
 import { createOptions, emitJavaScript, selectName } from "../src/index";
 import { JavaScriptProject } from "../src/project/emission";
 import type { InternalError } from "../src/selection/diagnostic";
-import { created } from "./create";
 import { describe } from "./describe";
 import { link } from "./links";
 import { manifestText } from "./manifest";
@@ -75,7 +74,7 @@ export class JavaScript implements Target {
         if (project !== null) write(project, output, plan.output);
     }
 
-    created(folder: string, library: boolean, output: string): NewFile[] { return created(); }
+    handbook(): string { return "javascript"; }
 }
 
 function write(project: JavaScriptProject, output: mut<Output>, folder: string): void {

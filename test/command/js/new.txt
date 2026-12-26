@@ -1,4 +1,4 @@
-== the files of this target are added to a package
+== new adds only editor settings to a package
 -- package.json
 { "name": "mine", "type": "module" }
 -- tsonic.json
@@ -7,7 +7,7 @@
 export function main(): void {}
 $ new
 > Wrote tsconfig.json
-> Left package.json as it is
+> Set up the platform project yourself. See https://tsonic.org/handbook/javascript/build/
 = 0
 + package.json
 { "name": "mine", "type": "module" }
@@ -15,3 +15,22 @@ $ build
 > Wrote out/js
 > node out/js/start.mjs
 = 0
+
+== new leaves npm initialization to the author
+$ new
+> Wrote tsonic.json
+> Wrote src/main.ts
+> Wrote tsconfig.json
+> Set up the platform project yourself. See https://tsonic.org/handbook/javascript/build/
+= 0
+- package.json
++ tsconfig.json
+{
+    "compilerOptions": {
+        "module": "nodenext",
+        "moduleSuffixes": [".js", ""],
+        "allowImportingTsExtensions": true,
+        "noEmit": true
+    },
+    "include": ["src"]
+}

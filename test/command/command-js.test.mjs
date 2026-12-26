@@ -25,9 +25,8 @@ const { version } = JSON.parse(await readFile("package.json", "utf8"));
 
 const { checkPackages } = await shared("packages.mjs");
 checkPackages(folder, {
-    name: "js", version, command, platform: "package.json", next: "node out/js/start.mjs",
-    created: '+ package.json\n{\n    "private": true,\n    "type": "module"\n}\n',
-    files: '-- package.json\n{ "type": "module" }\n',
+    name: "js", version, command, handbook: "javascript", next: "node out/js/start.mjs",
+    prepare: cwd => writeFile(join(cwd, "package.json"), '{"type":"module"}'),
     start: cwd => execute("out/js/start.mjs", [], cwd),
 });
 

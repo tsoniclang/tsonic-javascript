@@ -19,7 +19,6 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | `reader-process.mjs` | requests and answers for the existing reader on Node | its decisions |
 | `steps.mjs` | the order of the steps, and the comparison of a library with the one that was described | reading types |
 | `support.mjs` | what is left out with the reason `not supported yet` | the steps |
-| `create` | the files of `new` | |
 
 For a fixed field of a data class the reader reports the form of the value as `text`, `number`, `truth` or `null`. The command adds the corresponding field to the link. A required field whose value is `null` has a name and no input from the program. It is present on the object that the package receives.
 
@@ -35,7 +34,11 @@ For a fixed field of a data class the reader reports the form of the value as `t
 
 ## 3. New packages
 
-`tsonic-js new` makes a package of its own or adds the files of this target to one. The common files come from the shared command. The output folder supplied to `created` does not affect the package or editor files of JavaScript. `create` gives `package.json`, which says that the package is a module of JavaScript, and `tsconfig.json`, with which an editor opens a file for this target (`render.js.ts`) before the common one.
+The shared command creates `tsonic.json`, one source and a missing
+`tsconfig.json`. The editor opens `render.js.ts` before `render.ts`.
+The target gives `javascript` as the handbook folder for the setup link.
+The author creates the npm project separately. `new` never calls npm
+or writes `package.json`.
 
 ## 4. Check and build
 
