@@ -22,13 +22,13 @@ A path identifies one module and the files directly in its folder. A layer is th
 | `src/runtime/text` | text operations, positions and matching against a parsed pattern | `src/runtime` | `pattern-text.mjs`, `pattern.mjs`, `position.mjs`, `text.mjs` | 2 | `test/runtime/text` |
 | `src/runtime/sharing` | synchronization and atomic owner counts across threads | `src/runtime` | `atomic.mjs`, `mutex-worker.mjs`, `mutex.mjs`, `shared-worker.mjs`, `shared.mjs` | 5 | `test/runtime/sharing` |
 | `src/runtime/numbers` | target rounding and exponentiation | — | `power.mjs`, `round.mjs` | 2 | `test/runtime/numbers` |
-| `src/runtime/async` | library failures crossing promises, iteration and task execution | — | `iterable.mjs`, `library.mjs`, `promise.mjs`, `sequence.mjs`, `task.mjs` | 5 | `test/runtime/async` |
+| `src/runtime/async` | library conversions, iteration and promise observation | — | `iterable.mjs`, `library.mjs` | 5 | `test/runtime/async` |
 | `src/runtime` | the runtime dependency closure and the common release and fault protocol | — | `catalog.ts`, `fault.mjs`, `files.ts`, `release.mjs` | 1 | `test/runtime` |
 | `src/printer` | rendering JavaScript and recording source positions | — | `module.ts` | 1, 9 | `test/printer` |
 | `src/layout/model` | shapes, places and memory offsets of values | — | `memory.ts`, `place.ts`, `shape.ts`, `union.ts`, `view.ts` | 2 | `test/layout/model` |
 | `src/layout/loans` | JavaScript addresses and keys for loans of the checked program | `src/layout/model` | `addresses.ts`, `place.ts` | 3 | `test/layout/loans` |
 | `src/layout` | constant identity, shared owner counts and the combined layout | `src/layout/loans`, `src/layout/model` | `counts.ts`, `layout.ts` | 2, 3 | `test/layout` |
-| `src/selection` | entry visibility, reach, module names and native links | — | `conversion.ts`, `diagnostic.ts`, `entries.ts`, `exports.ts`, `library.ts`, `links.ts`, `modules.ts`, `options.ts`, `owners.ts` | 1 | `test/selection` |
+| `src/selection` | entry visibility, reach, module names and native links | — | `async.ts`, `conversion.ts`, `diagnostic.ts`, `entries.ts`, `exports.ts`, `library.ts`, `links.ts`, `modules.ts`, `native.ts`, `options.ts`, `owners.ts` | 1 | `test/selection` |
 | `src/emit/frame` | tree construction state and bindings of referenced modules | — | `closed.ts`, `expression.ts`, `frame.ts`, `link.ts`, `source.ts` | 4 | `test/emit/frame` |
 | `src/emit/values` | the expression for each concrete operand and access to its representation | `src/emit/frame` | `array.ts`, `constant.ts`, `lock.ts`, `number.ts`, `pattern.ts`, `place.ts`, `shared.ts`, `slice.ts`, `text.ts`, `union.ts`, `unknown.ts`, `view.ts` | 2 | `test/emit/values` |
 | `src/emit/releases` | release lists, flags, handlers and recursive unwinding | `src/emit/frame`, `src/emit/values` | `flags.ts`, `handler.ts`, `release.ts`, `unwind.ts` | 3 | `test/emit/releases` |
@@ -89,12 +89,12 @@ This is the complete inventory of source, command, build and example files, incl
 | `src/printer` | `src/printer/code.ts`, `src/printer/mapping.ts`, `src/printer/module.ts`, `src/printer/names.ts`, `src/printer/numbers.ts`, `src/printer/repeats.ts`, `src/printer/strength.ts`, `src/printer/words.ts`, `src/printer/writer.ts` |
 | `src/project` | `src/project/emission.ts`, `src/project/files.ts`, `src/project/manifest.ts`, `src/project/start.ts` |
 | `src/runtime` | `src/runtime/catalog.ts`, `src/runtime/fault.mjs`, `src/runtime/files.ts`, `src/runtime/release.mjs` |
-| `src/runtime/async` | `src/runtime/async/iterable.mjs`, `src/runtime/async/library.mjs`, `src/runtime/async/promise.mjs`, `src/runtime/async/sequence.mjs`, `src/runtime/async/task.mjs` |
+| `src/runtime/async` | `src/runtime/async/iterable.mjs`, `src/runtime/async/library.mjs` |
 | `src/runtime/collections` | `src/runtime/collections/array.mjs`, `src/runtime/collections/bytes.mjs`, `src/runtime/collections/map.mjs`, `src/runtime/collections/slice.mjs` |
 | `src/runtime/numbers` | `src/runtime/numbers/power.mjs`, `src/runtime/numbers/round.mjs` |
 | `src/runtime/sharing` | `src/runtime/sharing/atomic.mjs`, `src/runtime/sharing/mutex-worker.mjs`, `src/runtime/sharing/mutex.mjs`, `src/runtime/sharing/shared-worker.mjs`, `src/runtime/sharing/shared.mjs` |
 | `src/runtime/text` | `src/runtime/text/pattern-text.mjs`, `src/runtime/text/pattern.mjs`, `src/runtime/text/position.mjs`, `src/runtime/text/text.mjs` |
-| `src/selection` | `src/selection/conversion.ts`, `src/selection/diagnostic.ts`, `src/selection/entries.ts`, `src/selection/exports.ts`, `src/selection/library.ts`, `src/selection/links.ts`, `src/selection/modules.ts`, `src/selection/native.ts`, `src/selection/options.ts`, `src/selection/owners.ts` |
+| `src/selection` | `src/selection/async.ts`, `src/selection/conversion.ts`, `src/selection/diagnostic.ts`, `src/selection/entries.ts`, `src/selection/exports.ts`, `src/selection/library.ts`, `src/selection/links.ts`, `src/selection/modules.ts`, `src/selection/native.ts`, `src/selection/options.ts`, `src/selection/owners.ts` |
 | `src/tree` | `src/tree/binding.ts`, `src/tree/block.ts`, `src/tree/expression.ts`, `src/tree/intrinsic.ts`, `src/tree/literal.ts`, `src/tree/mark.ts`, `src/tree/module.ts`, `src/tree/operator.ts`, `src/tree/precedence.ts`, `src/tree/routine.ts`, `src/tree/rows.ts`, `src/tree/run.ts`, `src/tree/statement.ts`, `src/tree/tree.ts` |
 
 ## 2. Imports

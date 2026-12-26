@@ -60,7 +60,7 @@ Each test lives with its subject. The observations below describe the test entri
 | Module folder | Files in this folder |
 | --- | --- |
 | `test/architecture` | `test/architecture/declarations.test.mjs`, `test/architecture/dist.test.mjs`, `test/architecture/install.test.mjs`, `test/architecture/structure.test.mjs` |
-| `test/cases` | `test/cases/cases.test.mjs`, `test/cases/generic-forms.test.mjs`, `test/cases/written.test.mjs` |
+| `test/cases` | `test/cases/async.test.mjs`, `test/cases/cases.test.mjs`, `test/cases/generic-forms.test.mjs`, `test/cases/written.test.mjs` |
 | `test/command` | `test/command/command-js.test.mjs`, `test/command/command.test.mjs`, `test/command/main.ts` |
 | `test/command/js` | `test/command/js/new.txt`, `test/command/js/output.txt`, `test/command/js/packages.txt` |
 | `test/cost` | `test/cost/README.md`, `test/cost/cases.mjs`, `test/cost/compiler.mjs`, `test/cost/control.mjs`, `test/cost/cost.test.mjs`, `test/cost/loops.ts`, `test/cost/maps.ts`, `test/cost/measure.mjs`, `test/cost/run.mjs`, `test/cost/shared.ts`, `test/cost/worker.ts` |
