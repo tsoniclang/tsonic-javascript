@@ -241,9 +241,10 @@ Use the same integer widths, checked failures, UTF-8 byte counts and inputs on b
 
 `test/cost/pairs.test.mjs` compares results on small inputs. Run `node test/cost/pairs.mjs` for timing, with
 an optional group name to restrict the run. Do not time compilation, module loading, input construction or
-checking the answer. Warm both functions, alternate the first one measured, and compare medians under the same
-Node process. Check the result after every pair. Print the elapsed times, their ratio and the limit for every
-pair before failing the run if any ratio exceeds its limit.
+checking the answer. Run eight warmups and measure seven rounds per function. Rotate the function that
+runs first each round and compare medians in the same Node process. In particular, heapsort can take seven
+calls to reach its steady time on Node 26.13.1. Check every result, including the warmups. Print all the
+samples, the medians, ratios and the limit for every pair before failing the run if any ratio exceeds its limit.
 
 Where ordinary JavaScript omits a check or an ownership count, measure a second handwritten function without it.
 Report both times and both ratios. Only the handwritten function with the same checks sets the limit.
