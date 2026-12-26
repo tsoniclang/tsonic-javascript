@@ -245,7 +245,7 @@ test("a function without such a type is used directly, and one that owns somethi
         { declaration: "add(value: int32): int32", rules: { inputs: [lent] } },
         { declaration: "keep(make: owned<() => uint8[]>): void", rules: { inputs: [{ ...lent, ...keeps, calls: ["later", "repeated"], accepts: "native" }] } },
     ], { native: "export let sum = 0, kept; export const add = value => sum += value; export const keep = make => { kept = make; };" });
-    assert.doesNotMatch(text(output, output.manifest.entries[0].module), /function add/);
+    assert.doesNotMatch(text(output, output.manifest.exports[0].module), /function add/);
     exercise(output, `
         import { sum, kept } from "./foreign.mjs";
         assert.equal(api.sum(), 2);

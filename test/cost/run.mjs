@@ -29,7 +29,7 @@ for (const [root, worker, ...names] of [
     await copyFile(new URL(root, import.meta.url), join(folder, root));
     await writeFile(join(folder, "tsonic.json"), JSON.stringify(settingsOf({ root, names, worker })));
     execFileSync(process.execPath, [resolve(command), "build"], { cwd: folder });
-    const { entries } = JSON.parse(await readFile(join(folder, "out/manifest.json"), "utf8"));
+    const { exports: entries } = JSON.parse(await readFile(join(folder, "out/manifest.json"), "utf8"));
     groups.push({ label, names, url: pathToFileURL(join(folder, "out", entries[0].module)).href, bytes: await size(join(folder, "out")) });
 }
 groups.sort((a, b) => a.label.localeCompare(b.label));

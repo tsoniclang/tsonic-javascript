@@ -10,7 +10,7 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | --- | --- | --- |
 | `main` | the start | everything else |
 | `target` | which file answers which question of the command | the answers |
-| `settings` | `worker`, `exports` | `output`, which every target has |
+| `settings` | `worker` and the call to the shared `readExports` | `output`, which every target has |
 | `describe`, `links` | one call for each word of a step | the form of the answer in JavaScript |
 | `maps` | the text of a source map ([part 9](09-source-maps.md#3-files-of-the-output)) | the mappings |
 | `manifest` | the fields of `manifest.json` and texts in it | what is exported |
@@ -28,7 +28,7 @@ For a fixed field of a data class the reader reports the form of the value as `t
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `worker` | `false` | values can be posted to other threads ([part 5](05-tasks-and-threads.md#10-threads)) |
-| `exports` | none | functions that JavaScript calls: for each file a list of names. The path is that of the module, so it is `src/greet.ts` also if `src/greet.js.ts` is in force. Only a package without `main` can have it. |
+| `exports` | none | `readExports` from the shared `settings/exports` reads one or more source files, each with a nonempty list of function names. Only a package without `main` may select them. Use the logical path `src/greet.ts` also when `src/greet.js.ts` is in force. |
 | `output` | see part 13 | |
 
     { "targets": { "js": { "exports": { "src/greet.ts": ["greet", "leave"] } } } }
@@ -42,13 +42,13 @@ For a fixed field of a data class the reader reports the form of the value as `t
 - `check` finds everything that `build` finds, and writes nothing.
 - The rounds in which sources are found, the comparison of a folder with what would be written, and the exchange of the output folder are in part 21 of the specification.
 - `target` asks the backend with `emitJavaScript`. When the emission has an internal error, the adapter calls `output.fail` with its message and cause, then returns so the command reports a compiler defect and exits with 3. A refusal of the program has a code of [section 5 of the high-level design](../HLD.md#5-limits-and-refusals) and is printed like one of the frontend. Nothing is written then.
-- `build` does not run the output. It ends with the command that starts it: `node out/js/start.mjs`.
+- `build` does not run the output. An application ends with `node out/js/start.mjs`, using the shared `output/line` formatter with the actual path of the launcher. A library has no next command.
 
 ## 5. Manifest
 
 `manifest.json` lists what a caller has to know: the exported functions with their modules and the conventions of their inputs, and the functions of libraries and native files that the output uses. `project/manifest` has the data ([part 1](01-output.md#9-files-of-a-build)), and `command/manifest` writes the text.
 
-Every text in the manifest follows JSON string rules. Prefix quotes and backslashes with a backslash. Write each control code from 0 through 31 as `\u00` and two hexadecimal digits. A single table of the sixteen digits serves all escapes. Preserve all other characters, including those outside the basic multilingual plane.
+Write `target` (`js`), `program` (the command name and version), `profile`, `start` (the launcher path or `null`), `exports` and `bindings` in that order. Use the shared `output/json` functions `quoted`, `texts` and `listed` for strings, lists of strings and lists of written objects.
 
 ## 6. How the command is built
 
@@ -91,10 +91,9 @@ The compiler as a project selects the functions of `index.ts` of the frontend an
 
 | File | Owns |
 | --- | --- |
-| scripts/build.mjs, target.mjs | building the package with the two builds of [section 6](#6-how-the-command-is-built): `dist` has the compiled files in `dist/compiler`, the runtime files in `dist/runtime` and the files with a fixed form. Only `target.mjs` has the form in which that compiler takes the functions on text. |
+| scripts/build.mjs, target.mjs | building the package with the two builds of [section 6](#6-how-the-command-is-built): `dist` has the compiled files in `dist/compiler`, the runtime files in `dist/runtime` and the files with a fixed form. `target.mjs` supplies this repository root to `targetInputs` from `@tsonic/host/build`. The released compiler gets the explicit `uint32` import. The current compiler uses the same declarations without that header. |
 | scripts/command-package.mjs, first-command.mjs | the sources of the command, and its first build ([section 6](#6-how-the-command-is-built)) |
 | scripts/project.mjs | a project of files that a script knows, its check, and writing an output |
-| scripts/platform/target-sources.mjs | the files of this repository as input of a compiler: every `.ts` file in `src` in the order of its path, the external functions on text with their rules, and the files of the frontend that they import as `@folder/name` |
 | scripts/compiler/compiler-project.mjs | the compiler as a project: the exported frontend, and this repository if it is wanted. All files are roots. |
 | scripts/compiler/generate.mjs | emitting the compiler with its platform |
 | scripts/compiler/build-frontend.mjs, check-frontend.mjs | the commands of [rebuild.md](../../rebuild.md): the first uses the installed package, the second an emitted compiler |

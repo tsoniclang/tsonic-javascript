@@ -4,7 +4,7 @@ import { input as bytes } from "@mojo/bytes";
 import { jsonOf, ListValue, ObjectValue, TextValue, Value, WordValue } from "@mojo/json";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { quoted } from "./manifest";
+import { quoted } from "@command/output/json";
 
 export function input(content: owned<uint8[]>): InputBytes { return bytes(move(content)); }
 export declare function program(): string;

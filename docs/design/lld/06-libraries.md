@@ -367,7 +367,7 @@ A path or a name has the form of a URL. A native file is loaded when the output 
 
     export class Point { constructor(x, y) { this.x = x; this.y = y; } static sum(point) { return point.x + point.y; } }
 
-`point.sum()` is `Point.sum(point)` in the output. If the file has only an ordinary method, the class has no such function, and the command ends with `JS_PROVIDER` at the declaration.
+`point.sum()` is `Point.sum(point)` in the output. If the file has only an ordinary method, the class has no such function, and the command ends with `JS_PROVIDER` at the declaration. Resolve a local export such as `export { Local as Point }` to its declaration before indexing methods. Check the methods of `Local` under the exported name `Point`, even if the declaration follows its export. An unrelated unexported class contributes no methods. A re-export from another module supplies no local declaration.
 
 **Owners.** An object of a class with the category `owner` is what the file made as well, with one owner in the program. The private fields in the text say what the object contains, and the output never reads them. The rules state `release`:
 

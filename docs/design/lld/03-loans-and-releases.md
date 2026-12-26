@@ -217,6 +217,8 @@ Measured with two owners, a normal run (J11): `finally` in two levels 6.1 ns, on
 
 So a finalizer that contains an exit of the scope gives the number back at its end. If all edges that wait (`OperationFacts.continuations`) have the same number, this is an assignment of the constant. Otherwise the variable is saved at the beginning of the finalizer.
 
+The shared `ReleaseFlags` in `program/targets/flags` lists which flags are needed per scope, which changes occur at an operation and which guards can be read again after a release. JavaScript omits the release steps for its dedicated iterators, which it closes itself. The backend chooses names and writes the declarations and assignments.
+
 **Conditions inside a list.** `ByFlag` and `Either` use a boolean variable that is assigned on the edges of the flag. An assignment on the edge of a failure is made before the operation. After it the variable gets back the value it had, from a constant. The variable of a flag is declared with its start value where the scope of the flag begins, before the `try` of this scope. In the body of a loop this happens in each round, so a flag never keeps the value of the round before. The flags of the root scope are declared at the beginning of the function.
 
 If the release of an exit depends on a flag, it clears the flag, because the flag can be read again: a `break` in a finalizer abandons a result, and a later `return` stores another one. The assignment is left out if the exit belongs to the scope of the flag, because nothing reads the flag afterwards. The release before a write does not clear the flag; the edge of the write sets it.

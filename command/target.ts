@@ -4,6 +4,7 @@ import { rowAt, rowCount } from "@platform/list";
 import type { Program } from "@program/rows/program";
 import { programModules } from "@index";
 import type { ModuleRow } from "@public/program";
+import { commandLine, pathArgument } from "@command/output/line";
 import { Output } from "@command/output/output";
 import { realFolder, shown } from "@command/package/sources";
 import { Answer } from "@command/project/answer";
@@ -96,9 +97,9 @@ function write(project: JavaScriptProject, output: mut<Output>, folder: string):
         const name = rowAt(project.runtime, position);
         output.copy(`runtime/${name}`, join(runtime(), name));
     }
-    output.text("manifest.json", manifestText(project));
+    output.text("manifest.json", manifestText(project, program()));
     const launcher = project.launcher;
-    if (launcher !== null) output.next(`Start it with: node ${shown(folder)}/${launcher}`);
+    if (launcher !== null) output.next(commandLine(["node", pathArgument(shown(folder) + "/" + launcher)]));
 }
 
 // The position in the program of a module of the package itself.

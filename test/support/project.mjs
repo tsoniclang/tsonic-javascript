@@ -1,3 +1,4 @@
+import { program } from "../../command/reader.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -80,7 +81,9 @@ export function compile(files, options = {}) {
     }
     const manifest = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
     assert.equal(manifest.profile, worker ? "NodeWorker" : "Node");
-    assert.equal(manifest.launcher, names ? null : "start.mjs");
+    assert.equal(manifest.target, "js");
+    assert.equal(manifest.program, program());
+    assert.equal(manifest.start, names ? null : "start.mjs");
     const modules = readdirSync(out).filter(file => /^module\d+\.mjs$/.test(file));
     assert.ok(modules.length > 0);
     const launchers = names ? [] : ["start.mjs"];
@@ -89,7 +92,7 @@ export function compile(files, options = {}) {
     assert.deepEqual(readdirSync(out).sort(), top.sort());
     const used = [...imported(out, [...modules, ...launchers])].filter(file => file.startsWith("runtime"));
     assert.deepEqual(used.map(file => basename(file)).sort(), runtime);
-    assert.equal(stdout, "Wrote out\n" + (names ? "" : "Start it with: node out/start.mjs\n"));
+    assert.equal(stdout, "Wrote out\n" + (names ? "" : "node out/start.mjs\n"));
     return { cwd, modules, manifest, worker, runtime };
 }
 
@@ -106,7 +109,7 @@ export function inert({ cwd, modules, worker }) {
 export function text({ cwd }, file) { return readFileSync(join(cwd, "out", file), "utf8"); }
 
 export function exercise({ cwd, manifest, worker }, body, options) {
-    const path = "./out/" + manifest.entries[0].module;
+    const path = "./out/" + manifest.exports[0].module;
     const script = 'import assert from "node:assert/strict";\nimport * as api from "' + path + '";\n' + body;
     assert.equal(execute(cwd, script, worker, options).stdout, "");
 }

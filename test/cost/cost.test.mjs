@@ -158,7 +158,7 @@ test("a repeated async call takes at most 1.2 times native async", context => {
     const code = text(output, output.modules[0]);
     assert.equal(code.match(/^async function /gm)?.length, 2, code);
     assert.doesNotMatch(code, /observed|startTask|function\*/);
-    const path = "./out/" + output.manifest.entries[0].module;
+    const path = "./out/" + output.manifest.exports[0].module;
     const { stdout } = execute(output.cwd, `
         import assert from "node:assert/strict";
         import { run } from "${path}";
