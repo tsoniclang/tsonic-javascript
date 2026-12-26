@@ -426,8 +426,8 @@ A module that uses such a function imports it itself. The module that declares i
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 | emit/frame/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
 | emit/adapters/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
-| emit/attributes | requests from Program.attributes, the rejection of unsupported requests and the deprecation messages for each declaration | escaping a comment |
-| emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
+| emit/attributes | deprecation messages on functions, parameter bindings and named declarations from Program.attributes | escaping a comment |
+| emit/module | rejection of unsupported attributes, the tree of one output module and the runtime files it uses | file names and link names |
 
     options -> exports -> reach -> layout -> library links -> owners -> async -> modules -> links -> entries -> emit, printer -> files, manifest
 

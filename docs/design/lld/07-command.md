@@ -24,6 +24,11 @@ For a fixed field of a data class the reader reports the form of the value as `t
 
 ## 2. Settings
 
+The command option `--test` sets `Plan.test` for the build. The target
+passes that value to the JavaScript emitter. Acknowledged array accesses
+keep their bounds checks in this mode, as described in
+[part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md).
+
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `worker` | `false` | values can be posted to other threads ([part 5](05-tasks-and-threads.md#10-threads)) |

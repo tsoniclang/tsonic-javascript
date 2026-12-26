@@ -6,6 +6,31 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 
 [Tsonic libraries](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/13-modules.md), such as `@tsonic/node-js`, are source and need no reader.
 
+The declarations under `types` in a Tsonic package are for editors.
+[Part 21](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md)
+describes how to generate them. The compiler reads that package's Tsonic
+sources and rules. The TypeScript reader above handles external JavaScript
+packages.
+
+A `requires` rule can apply to a function, constructor or method with
+a Tsonic body, including a call through an interface or type bound.
+[Part 14](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md)
+specifies the check at the call and the restriction on adding a condition
+in an implementation. Acknowledgement introduces no JavaScript wrapper.
+
+For [CPU vectors](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/29-simd.md),
+`@tsonic/simd` uses typed arrays selected by a numeric kind. A load copies
+the requested lanes. Stores respect the offset of the caller's slice.
+The JavaScript implementation rounds the product to lane width before
+adding. The shared code handles bfloat16 rounding.
+
+[Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
+gives the caller's obligation to initialize `@tsonic/memory` storage before
+reading it. Bytes use `Uint8Array`, fixed float16 arrays use `Float16Array`
+and the other forms use `Array`. JavaScript has no native address type
+for the allocator contract. The installed `@tsonic/pointers` package
+declares only Mojo and package resolution rejects the import on JavaScript.
+
 ## 1. Files
 
 | File | Owns | Excludes |
