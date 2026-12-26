@@ -40,7 +40,7 @@ The JavaScript engine owns frame storage. The verified scope exits still govern 
 
 `Await` is `await`. A fulfilled promise also resumes in a later microtask. Do not add a scheduling step. A single direct call immediately consumed by the await needs no rejection observer. There must be no intervening failure, suspension or alternate consumer.
 
-A promise stored for later can reject before the program awaits it. Observe the rejection at creation with `task.catch(ignore)` and keep the original promise. The callback returns normally. A later await still sees exactly the original value or failure. Do this on a transfer into storage too when the producer is external. Direct return to a caller hands on the responsibility.
+Storage includes an owned argument, field, element, captured value, conditional result or named local. In `await both(fails(), waits(20));` both arguments are stored even though the outer result is immediately awaited. The first may reject while the callee awaits the second. A promise stored for later can reject before the program awaits it. Observe the rejection at creation with `task.catch(ignore)` and keep the original promise. The callback returns normally. A later await still sees exactly the original value or failure. Do this on a transfer into storage too when the producer is external. Direct return to a caller hands on the responsibility.
 
 `Background` gives the task to Node. Emit a bare call when there is no result cleanup. Give it no rejection observer. If the result needs release, attach only a success continuation with that release. Its rejection, including a failure of release, has no receiver. A stand-alone `move(t);` is an ordinary release. It is subject to JS_ASYNC01. The statement does not wait. The common compiler has checked persistence and completion.
 
@@ -90,7 +90,7 @@ What may change its thread is decided by the shared compiler. A task stays on it
 
 ## 12. Tests
 
-1. `test/emit/control/suspension.test.mjs` and `test/runtime/async` exercise the target checks, native output, synchronous closing, stored early rejection, a late release that fails, background rejection, a return queued behind a request and failure priority in a loop. The [case table](../async-cases.md) locates the immediate-close tests.
+1. `test/emit/control/suspension.test.mjs` and `test/runtime/async` exercise the target checks, native output, synchronous closing, stored early rejection, a late release that fails, background rejection, a return queued behind a request and failure priority in a loop. See [part 8](08-tests.md#3-shared-cases) for ownership of the tests.
 2. `test/project/start.test.mjs` runs programs with each form of `main`.
 3. `test/runtime/sharing/worker-locks.test.mjs` and `test/runtime/sharing/shared.test.mjs` use several threads. `test/runtime/sharing/mutex.test.mjs` has several owners of a list, a map and functions in one thread, with and without `worker`.
 4. 100,000 items and tasks that are ready do not grow the stack.

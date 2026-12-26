@@ -173,7 +173,7 @@ Hand-built programs for the target follow the storage rules of lowering. A read 
 
 ## 3. Shared cases
 
-A shared case has one expected result for every target. Never branch, skip a case or keep exceptions by target. [The case table](../async-cases.md) names the tests of immediate close on Mojo, the corresponding JavaScript tests and the calls affected by background transfer. Target quirks are tested locally where useful.
+A shared case has one expected result for every target. Never branch, skip a case or keep exceptions by target. Immediate close belongs to Mojo. JavaScript owns the target refusals and tests of native promise resolution and iterator return. Background calls have common tests. Target quirks are tested locally where useful.
 
 Check JS_ASYNC01 through JS_ASYNC03, including a closed generic, callable `then` and an unstarted owner. Count observers in the output. There are none for an immediate await or a bare background call. Exercise two early rejections, a later await, a lost result and a failed late release under Node's strict rejection mode. Run an uncaught background failure in a child process. Check the awaited return of an iterator, the original body error on double failure and ordinary synchronous generator cleanup.
 
