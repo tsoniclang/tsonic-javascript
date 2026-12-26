@@ -39,6 +39,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/emit/releases/known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions | |
 | test/emit/values/number-bounds.test.mjs | functions with a bound such as `int32 \| float64`: every operation with every pair of numeric types, and generated bodies, against the same body with the type written into it. EVERY=1 takes all pairs, COUNT and FROM choose the generated bodies | |
 | test/examples/examples.test.mjs, test/examples/recorder.test.mjs, with `examples/recorder/` | the programs of `examples`, and one larger program | |
+| test/cost/pairs.test.mjs | compare the five shared cost groups with their JavaScript implementations | section 6 |
 | test/cost/cost.test.mjs, with `cost/` | size and speed | |
 | test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
 | test/command/command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
@@ -65,9 +66,14 @@ Each test lives with its subject. The observations below describe the test entri
 | `test/cases` | `test/cases/async.test.mjs`, `test/cases/cases.test.mjs`, `test/cases/generic-forms.test.mjs`, `test/cases/static.test.mjs`, `test/cases/written.test.mjs` |
 | `test/command` | `test/command/command-js.test.mjs`, `test/command/command.test.mjs`, `test/command/main.ts` |
 | `test/command/js` | `test/command/js/new.txt`, `test/command/js/output.txt`, `test/command/js/packages.txt` |
-| `test/cost` | `test/cost/README.md`, `test/cost/cases.mjs`, `test/cost/compiler.mjs`, `test/cost/control.mjs`, `test/cost/cost.test.mjs`, `test/cost/loops.ts`, `test/cost/maps.ts`, `test/cost/measure.mjs`, `test/cost/run.mjs`, `test/cost/shared.ts`, `test/cost/worker.ts` |
+| `test/cost` | `test/cost/README.md`, `test/cost/cases.mjs`, `test/cost/compiler.mjs`, `test/cost/control.mjs`, `test/cost/cost.test.mjs`, `test/cost/loops.ts`, `test/cost/maps.ts`, `test/cost/measure.mjs`, `test/cost/pairs.mjs`, `test/cost/pairs.test.mjs`, `test/cost/run.mjs`, `test/cost/shared.ts`, `test/cost/worker.ts` |
+| `test/cost/basics` | `test/cost/basics/hand.js` |
 | `test/cost/chain` | `test/cost/chain/call.mjs`, `test/cost/chain/tsonic.json` |
 | `test/cost/chain/src` | `test/cost/chain/src/index.mjs`, `test/cost/chain/src/index.rules.json`, `test/cost/chain/src/index.ts` |
+| `test/cost/growth` | `test/cost/growth/hand.js` |
+| `test/cost/lists` | `test/cost/lists/hand.js` |
+| `test/cost/operations` | `test/cost/operations/hand.js` |
+| `test/cost/waits` | `test/cost/waits/hand.js` |
 | `test/emit` | `test/emit/body.test.mjs`, `test/emit/module.test.mjs` |
 | `test/emit/adapters` | `test/emit/adapters/dispatch.test.mjs`, `test/emit/adapters/library-links.test.mjs`, `test/emit/adapters/native-values.test.mjs` |
 | `test/emit/control` | `test/emit/control/cleanup.test.mjs`, `test/emit/control/combinations.test.mjs`, `test/emit/control/conditions.test.mjs`, `test/emit/control/pairs.test.mjs`, `test/emit/control/scope.test.mjs`, `test/emit/control/suspension.test.mjs` |
@@ -219,6 +225,25 @@ Compare chains of 2 and 12 calls with plain native async under the same Node, in
 `test/cost/cost.test.mjs` runs the loops of [test/cost](../../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
 
 `test/cost/compiler.mjs` asks the frontend comparison catalog for the backend project in the form of the compiler being timed. This includes the frontend and the same target sources for both. The bindings of 0.2.0 use its contract declarations. A sample checks, emits and writes the project, one process per sample. The compilers alternate first place by round.
+
+### Time against JavaScript written by hand
+
+For every target the goal is at most 1.1 times the time of the same function written by hand with the same checks.
+A higher limit needs a reason beside that limit and can never exceed 1.5. Any higher ratio is a defect. Keep the
+language rules and the clarity of both implementations.
+
+`test/cost/pairs.mjs` builds the five [shared cost inputs](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#cost-on-each-target)
+as libraries with the installed JavaScript command. For each group the file `hand.js` implements the same
+algorithms in JavaScript. The basic operations include 64-bit chains, the list group includes heapsort and
+matrix multiplication, and the growth group appends text to a local or a field. The other operations include
+map removal, a caught exception and shared references. The waits compare a generator and five nested calls.
+Use the same integer widths, checked failures, UTF-8 byte counts and inputs on both sides.
+
+`test/cost/pairs.test.mjs` compares results on small inputs. Run `node test/cost/pairs.mjs` for timing, with
+an optional group name to restrict the run. Do not time compilation, module loading, input construction or
+checking the answer. Warm both functions, alternate the first one measured, and compare medians under the same
+Node process. Check the result after every pair. Print the elapsed times, their ratio and the limit for every
+pair before failing the run if any ratio exceeds its limit.
 
 ### Compiler baseline for 0.3.0
 
