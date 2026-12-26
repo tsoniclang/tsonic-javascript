@@ -94,6 +94,8 @@ The native command finds `share/tsonic-js` beside the directory of its executabl
 
 At the first request for exports of a JavaScript file, a named import, or a description of an npm module, start `node <command>/reader-process.mjs`. Keep one process for the build. It inherits the full environment so that a launcher for Node finds the same toolchain and settings as on the command line. Each request and reply occupies one line of JSON. Retry interrupted transfers using the error reported by Mojo’s standard `get_errno` immediately after the call. A description carries the uses, names and members collected so far. Linking supplies the sites to the same reader. The reply contains the steps of `reader.mjs` in order, with the same strings, numbers, booleans and nulls. Export and name queries return the names in order. Loading TypeScript happens in this process. A missing tool or failed start names the requesting file or module in one diagnostic. Closing the command closes the connection, ends and reaps the process. The child also exits on end of input.
 
+The command gives Node only its end of a Unix socket pair. Linux sets close-on-exec on creation and suppresses SIGPIPE per send. macOS sets close-on-exec on both descriptors before starting Node and suppresses SIGPIPE on the command’s socket. Both clear close-on-exec only on the end passed to Node.
+
 Run the command cases of this target with both executables. Check a package without Node on the search path and a native file that needs Node. For the command’s own sources compare generated files, including maps, with the command on Node through two generations.
 
 ### The compiler as a project
