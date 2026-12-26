@@ -231,13 +231,15 @@ The block of the end is written inside the `if`. It leaves in every case, so wha
 
 **The loop.** An entry of a loop is a cursor: an object `{ rest, done, value }` with an iterator of the platform. `first(m)` makes it, and `following(c)` moves it on and gives it back, so one object serves the whole loop. The question whether there is an entry is `!c.done`. The key is `c.value.key`, the value `c.value.value`, and the key of a set is `c.value`. `emit/frame/source` knows which slots hold a cursor: the results of `first` and `following`, the slot of the loop, and copies of it. Every other entry comes from a `Find`.
 
-**Steps of a sequence.** `Advance` asks for the next item and has a block for the end:
+**Steps of a synchronous sequence.** `Advance` asks for the next item and has a block for the end:
 
     const next = numbers.next();
     if (next.done) break;
     const item = next.value;
 
 It is written like an operation that can fail: the numbers and flags of its `failed` edge come before the call and are taken back after it. The block follows inside the `if`, with the flags of the edge `ended`. It always leaves, so the numbers of the regions are afterwards those from before it. The result is never an open expression.
+
+**Steps of an async sequence.** Native `for await` requests an item before entering its body. In `emit/control/scope`, associate the loop with its waiting `Advance`. Select the failure and close edges before the first request and on every back edge, including a continue to this loop. A break selects the release edge of the loop before JavaScript calls the iterator's return method. A return from the function or a jump to an outer loop has its own releases. A flag used only to decide whether to close this iterator needs no variable. JavaScript closes it once and preserves an error already leaving the body. This keeps the language's order of releases without spelling out the iterator protocol.
 
 ## 10. Taking values apart
 

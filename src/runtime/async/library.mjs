@@ -66,6 +66,8 @@ export function abandon(task, release) {
     else task.then(release, ignore).catch(ignore);
 }
 
-export function returnIterator(sequence) {
-    sequence.return?.()?.catch(ignore);
+export function returnIterator(sequence, wait = false) {
+    const result = sequence.return?.();
+    if (wait) return result;
+    if (result !== undefined) Promise.resolve(result).catch(ignore);
 }

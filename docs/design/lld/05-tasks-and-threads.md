@@ -74,7 +74,7 @@ A close passes the handlers surrounding a synchronous yield. Mark a yield only w
 
 A yield is a native yield. Use `for await` when the verified loop maps to it. Each round owns exactly one item. End that item before the next request. A continue to this loop does not close it. Break, return and escaping failure trigger iterator return once. The loop waits for it. When both the body and the return throw, the body's error wins.
 
-Only a distinct exit plan that cannot be expressed by this syntax can require an explicit `await iterator.next()` and one `await iterator.return()`. Never add a second close or spell out iteration to reverse JavaScript's error priority. Outside a waiting body observe a returned promise without waiting. An export is an async iterable. Requests from JavaScript queue, including return behind a pending next. They may wait indefinitely. This target does not synthesize a busy error or cancel the pending operation.
+Only a distinct exit plan that cannot be expressed by this syntax can require an explicit `await iterator.next()` and one `await iterator.return()`. Never add a second close or spell out iteration to reverse JavaScript's error priority. For a sequence released outside iteration, `returnIterator` calls the optional return method once. A waiting body awaits its result and receives any failure. Elsewhere observe a returned promise without waiting. An export is an async iterable. Requests from JavaScript queue, including return behind a pending next. They may wait indefinitely. This target does not synthesize a busy error or cancel the pending operation.
 
 ## 9. Results from other threads
 

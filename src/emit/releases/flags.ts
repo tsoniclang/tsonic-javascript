@@ -128,6 +128,8 @@ export class Flags {
             this.mark(source, step.flag);
             return;
         }
+        // JavaScript closes the dedicated iterator. No generated release reads its guard.
+        if (source.iterator(step.place)) return;
         const condition = step.when;
         if (is<ByFlag>(condition)) this.mark(source, condition.flag);
     }

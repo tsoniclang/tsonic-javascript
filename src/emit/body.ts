@@ -229,7 +229,6 @@ class Writer {
         if (operation.waits) {
             const item = this.frame.link.tree.bindings.add(new Binding("item"));
             this.iteration = new Constant(item, sequence);
-            this.scopes.flags.restore(this.frame);
             const value = reference(this.frame.link.tree, item);
             give(this.frame, this.source, this.homes, operation.result, new Stored(value, null));
             return;
@@ -344,6 +343,7 @@ class Writer {
 
     private loop(this: mut<Writer>, id: OperationId, loop: Loop): void {
         this.loops.enter(loop.mark);
+        this.scopes.loop(this.frame, id, loop);
         const before = this.scopes.numbersHere();
         // The step comes after any `continue`, and the body after any step.
         this.scopes.meet(id, before);
@@ -359,7 +359,10 @@ class Writer {
         this.scopes.meet(id, before);
         const outer = this.iteration;
         this.iteration = null;
-        const whole = this.statements(loop.body);
+        this.frame.enter();
+        this.block(loop.body);
+        if (this.completes(loop.body)) this.scopes.again(this.frame, loop.mark);
+        const whole = this.frame.leave();
         const iteration = this.iteration;
         this.iteration = outer;
         this.scopes.meet(id, before);

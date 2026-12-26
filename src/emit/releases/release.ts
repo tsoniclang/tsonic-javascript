@@ -141,7 +141,10 @@ function release(frame: mut<Frame>, source: Source, flags: Flags, step: Release,
     const shape = source.layout.shapes.at(step.type);
     let call: ExpressionId;
     if (source.form.waits && is<ResourceShape>(shape) && shape.library.same(libraryAsyncSequence)) {
-        const end = method(frame.link.tree, value, "return");
+        let inputs = new IdList<Expression>();
+        inputs.append(value);
+        inputs.append(frame.link.tree.expressions.add(new TruthLiteral(true)));
+        const end = frame.link.invoke(runtimeReturnIterator, inputs);
         call = frame.link.tree.expressions.add(new Unary(operatorAwait, end));
     } else call = released(frame.link, source.program, source.layout, step.type, value);
     const condition = step.when;

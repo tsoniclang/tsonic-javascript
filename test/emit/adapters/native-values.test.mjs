@@ -143,6 +143,38 @@ test("an async sequence is an async iterable, and leaving the loop ends it", () 
     `);
 });
 
+test("release of an unread async iterable awaits only a return method that exists", () => {
+    const output = foreign(`
+        import { counts } from "./foreign.js";
+        export async function run(kind: int32, skip: boolean): Task<int32> {
+            const all = counts(kind);
+            if (skip) return 0;
+            let sum: int32 = 0;
+            for await (const n of move(all)) sum += n;
+            return sum;
+        }
+    `, ["run"], [{ declaration: "counts(kind: int32): AsyncSequence<int32>", rules: { ...fails, inputs: [{}] } }], { native: `
+        import { Readable } from "node:stream";
+        export const log = [];
+        export function counts(kind) {
+            if (kind === 0) return Readable.from([1, 2, 3]);
+            return {
+                [Symbol.asyncIterator]() { throw new Error("opened"); },
+                async return() { await null; log.push(kind); if (kind === 2) throw new Error("close"); }
+            };
+        }
+    ` });
+    exercise(output, `
+        import { log } from "./foreign.mjs";
+        assert.equal(await api.run(0, false), 6);
+        assert.equal(await api.run(0, true), 0);
+        assert.equal(await api.run(1, true), 0);
+        assert.deepEqual(log, [1]);
+        await assert.rejects(api.run(2, true), /close/);
+        assert.deepEqual(log, [1, 2]);
+    `);
+});
+
 test("a task releases its stop handle after the last piece of the answer", () => {
     const output = foreign(`
         import { Stop, get, pieces } from "./foreign.js";

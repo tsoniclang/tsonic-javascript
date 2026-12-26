@@ -402,7 +402,7 @@ A native file is ordinary JavaScript. It knows nothing of the runtime of the out
 | a function | a function |
 | `Task<T>` | a `Promise` |
 | `Sequence<T>` | a generator: an iterator with `next` and `return` |
-| `AsyncSequence<T>` | an async iterable: what `for await` takes, such as an async generator or a readable stream of Node |
+| `AsyncSequence<T>` | an async iterable: what `for await` takes, such as an async generator or a readable stream of Node. Releasing an unread iterable never opens an iterator and calls `return` only if present. |
 | a class without a body, of the category `handle` or `owner` | the object that the file made |
 | a class without a body, of the category `value` | an object with the declared fields |
 | an error | an `Error` |
