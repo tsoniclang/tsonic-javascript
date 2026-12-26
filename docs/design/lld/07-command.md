@@ -36,7 +36,9 @@ For a fixed field of a data class the reader reports the form of the value as `t
 
 The shared command creates `tsonic.json`, one source and a missing
 `tsconfig.json`. The editor opens `render.js.ts` before `render.ts`.
-The target gives `javascript` as the handbook folder for the setup link.
+The target gives `javascript` as the handbook folder and the npm setup
+steps for `new` and `help`. They match the platform and Tsonic commands
+in the JavaScript build chapter.
 The author creates the npm project separately. `new` never calls npm
 or writes `package.json`.
 

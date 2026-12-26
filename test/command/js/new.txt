@@ -7,7 +7,13 @@
 export function main(): void {}
 $ new
 > Wrote tsconfig.json
-> Set up the platform project yourself. See https://tsonic.org/handbook/javascript/build/
+> Set up the platform project yourself.
+> npm init -y
+> npm install --save-dev tsonic @tsonic/javascript
+> npm install @tsonic/globals-js @tsonic/node-js
+> npx tsonic new js
+> In tsonic.json use "targets": ["js"]
+> https://tsonic.org/handbook/javascript/build/
 = 0
 + package.json
 { "name": "mine", "type": "module" }
@@ -21,7 +27,13 @@ $ new
 > Wrote tsonic.json
 > Wrote src/main.ts
 > Wrote tsconfig.json
-> Set up the platform project yourself. See https://tsonic.org/handbook/javascript/build/
+> Set up the platform project yourself.
+> npm init -y
+> npm install --save-dev tsonic @tsonic/javascript
+> npm install @tsonic/globals-js @tsonic/node-js
+> npx tsonic new js
+> In tsonic.json use "targets": ["js"]
+> https://tsonic.org/handbook/javascript/build/
 = 0
 - package.json
 + tsconfig.json

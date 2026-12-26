@@ -74,6 +74,12 @@ export class JavaScript implements Target {
         if (project !== null) write(project, output, plan.output);
     }
 
+    setup(): string {
+        return `npm init -y
+npm install --save-dev tsonic @tsonic/javascript
+npm install @tsonic/globals-js @tsonic/node-js
+npx tsonic new js`;
+    }
     handbook(): string { return "javascript"; }
 }
 
