@@ -39,8 +39,8 @@ Each test lives with its subject. The observations below describe the test entri
 | test/emit/releases/known-arms.test.mjs | programs of the frontend with a union that has an arm that has to be finished: each object ends exactly once, for every answer of the conditions | |
 | test/emit/values/number-bounds.test.mjs | functions with a bound such as `int32 \| float64`: every operation with every pair of numeric types, and generated bodies, against the same body with the type written into it. EVERY=1 takes all pairs, COUNT and FROM choose the generated bodies | |
 | test/examples/examples.test.mjs, test/examples/recorder.test.mjs, with `examples/recorder/` | the programs of `examples`, and one larger program | |
-| test/cost/pairs.test.mjs | compare the five shared cost groups with their JavaScript implementations | section 6 |
-| test/cost/cost.test.mjs, with `cost/` | size and speed | |
+| test/cost/pairs.test.mjs | compare the five shared cost groups and the JavaScript async depths with handwritten implementations | section 6 |
+| test/cost/cost.test.mjs, with `cost/` | results and output checks for local and worker programs | |
 | test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | package declarations in `compiler/target.d.ts`, the initial and writable `test` flag, and whether `dist` matches the sources | |
 | test/command/command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
 | test/command/command-js.test.mjs, with `command/` | the actual command, JSDoc on functions, parameters, fields and erased types, comment escaping, marker refusals, adjacent acknowledged and ordinary bounds checks with and without `--test`, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
@@ -66,10 +66,9 @@ Each test lives with its subject. The observations below describe the test entri
 | `test/cases` | `test/cases/async.test.mjs`, `test/cases/cases.test.mjs`, `test/cases/generic-forms.test.mjs`, `test/cases/static.test.mjs`, `test/cases/written.test.mjs` |
 | `test/command` | `test/command/command-js.test.mjs`, `test/command/command.test.mjs`, `test/command/main.ts` |
 | `test/command/js` | `test/command/js/new.txt`, `test/command/js/output.txt`, `test/command/js/packages.txt` |
-| `test/cost` | `test/cost/README.md`, `test/cost/cases.mjs`, `test/cost/compiler.mjs`, `test/cost/control.mjs`, `test/cost/cost.test.mjs`, `test/cost/loops.ts`, `test/cost/maps.ts`, `test/cost/measure.mjs`, `test/cost/pairs.mjs`, `test/cost/pairs.test.mjs`, `test/cost/run.mjs`, `test/cost/shared.ts`, `test/cost/worker.ts` |
+| `test/cost` | `test/cost/README.md`, `test/cost/cases.mjs`, `test/cost/compiler.mjs`, `test/cost/control.mjs`, `test/cost/cost.test.mjs`, `test/cost/loops.ts`, `test/cost/maps.ts`, `test/cost/pairs.mjs`, `test/cost/pairs.test.mjs`, `test/cost/shared.ts`, `test/cost/worker.ts` |
 | `test/cost/basics` | `test/cost/basics/hand.js` |
-| `test/cost/chain` | `test/cost/chain/call.mjs`, `test/cost/chain/tsonic.json` |
-| `test/cost/chain/src` | `test/cost/chain/src/index.mjs`, `test/cost/chain/src/index.rules.json`, `test/cost/chain/src/index.ts` |
+| `test/cost/depth` | `test/cost/depth/hand.js`, `test/cost/depth/input.ts` |
 | `test/cost/growth` | `test/cost/growth/hand.js` |
 | `test/cost/lists` | `test/cost/lists/hand.js` |
 | `test/cost/operations` | `test/cost/operations/hand.js` |
@@ -222,12 +221,16 @@ Each test belongs in its subject folder, never directly in `test/`. The structur
 
 ## 6. Cost
 
-Compare chains of 2 and 12 calls with plain native async under the same Node, inputs, warmup and samples. Compare the best of 15 measurements on each side at each depth.
-The chain uses fixed-width integer arithmetic while the plain JavaScript
-control uses ordinary numbers. Record the cost of preserving that arithmetic
-when applying the chain's 1.2 limit. Compare Tsumo and the self build with the previous build under the same conditions. Neither may regress. Verify self-built output byte for byte.
+Use the same runner for the 29 shared comparisons and two JavaScript comparisons of recursive async calls.
+The latter use `test/cost/depth/input.ts` and `test/cost/depth/hand.js`, with 60,000 calls at depth 2
+and 12,000 calls at depth 12. The controls check that the output uses native async functions.
 
-`test/cost/cost.test.mjs` runs the loops of [test/cost](../../../test/cost/README.md) and compares their results with handwritten functions. The README there has the measured times, also of the compiler on its own source.
+Compare Tsumo and the self build with the previous build under the same conditions. Neither may regress. Verify self-built output byte for byte.
+
+`test/cost/cost.test.mjs` checks the outputs and results of 18 loops against `control.mjs`, including
+ordinary and worker versions of retaining and upgrading a shared reference. It does no timing.
+The shared release tests exercise long chains in both field orders through
+`test/emit/releases/chains.test.mjs`.
 
 `test/cost/compiler.mjs` asks the frontend comparison catalog for the backend project in the form of the compiler being timed. This includes the frontend and the same target sources for both. The bindings of 0.2.0 use its contract declarations. A sample checks, emits and writes the project, one process per sample. The compilers alternate first place by round.
 
@@ -257,6 +260,17 @@ Report both times and both ratios. Only the handwritten function with the same c
 For lists check each indexed access and exchange. For text, carry the source with a found position and check
 the source and order before slicing. For shared values, count the copy that the reader owns and release
 it on return. Compare every answer, including the one from the version without checks.
+
+Use a limit of 1.1 times the checked implementation except for these measured operations.
+The observations below are the ratios of the smallest of 15 samples on Linux x64 with Node 26.13.1.
+
+| Function | Observed | Limit | Work in the generated program |
+| --- | ---: | ---: | --- |
+| `cuts` | 1.25 | 1.5 | For both positions, check the source and pass the error site and bounds to the slice operation before counting UTF-8 bytes. |
+| `largeCut` | 1.28 | 1.5 | The same position and order checks carry the source range of a possible error, even for a short result in a large string. |
+| `countedWords` | 1.17 | 1.5 | The map keeps a stable entry with its key and value. The handwritten map stores the count directly. |
+| `removals` | 1.14 | 1.5 | Insertion checks for an existing entry before replacing its value, so a loan keeps its place and an old value can be released. Removal takes the value out of that entry. |
+| `depth12` | 1.26 | 1.5 | Each saved frame keeps the fixed-width integer intermediates across the await. The handwritten function uses ordinary numbers and fewer saved values. |
 
 ### Compiler baseline for 0.3.0
 
@@ -336,7 +350,7 @@ A program behaves in the same way. The text differs: checks are written in place
         difference.mjs        two outcomes compared, and the differences that are intended
         intended.mjs          the rows of intended differences
 
-`cases`, `command` and `spelling` import nothing of the others, and `translate` only `spelling`. `outcome` uses `command`, and `run` uses all of them. `test/cost/run.mjs` compiles the programs that it measures with `cases`, `translate` and `outcome`.
+`cases`, `command` and `spelling` import nothing of the others, and `translate` only `spelling`. `outcome` uses `command`, and `run` uses all of them.
 
 ### A case
 

@@ -323,7 +323,9 @@ A closure of such a type has `release` as well, because a native file that keeps
 
 A task or sequence does not join a recursive release group through its result. The promise delivers its value later. The platform stack bounds nested calls of synchronous generator return.
 
-**Cost.** `test/cost/chain` releases chains of nodes with one hook each. If the hook runs before the next node, a node takes 7 to 8 ns, as long as with a call for each node. If the hook of a node has to wait for the whole rest of the chain, it takes 20 ns, and 36 with 1,000,000 nodes, because then the list is as long as the chain (J16). A type without a group pays nothing.
+**Long chains.** `test/emit/releases/chains.test.mjs` exercises chains up to one million nodes
+with a hook before or after the rest. The earlier measurements are recorded in
+[the measurement log](../measurements.md#2-results).
 
 ## 10. What the platform releases by itself
 

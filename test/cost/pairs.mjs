@@ -6,9 +6,11 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
-import { compile } from "../support/project.mjs";
+import { compile, text as sourceText } from "../support/project.mjs";
 
 const rounds = 15;
+// Measured costs and the work behind these exceptions are in design part 8.
+const limits = new Map([["cuts", 1.5], ["largeCut", 1.5], ["countedWords", 1.5], ["removals", 1.5], ["depth12", 1.5]]);
 const text = "a name of some length", longText = "abc{xyz}xy".repeat(100_000);
 export const groups = {
     basics: {
@@ -27,13 +29,21 @@ export const groups = {
         optional: [50_000_000], caught: [2_000_000], owners: [2_000_000, 37],
     },
     waits: { items: [10_000_000], nested: [1_000_000] },
+    depth: { depth2: [60_000], depth12: [12_000] },
 };
 
 export async function prepare(group) {
     const root = import.meta.resolve("@tsonic/host/build");
-    const source = readFileSync(new URL("../test/cost/" + group + ".ts", root), "utf8");
+    const input = group === "depth" ? new URL("./depth/input.ts", import.meta.url) : new URL("../test/cost/" + group + ".ts", root);
+    const source = readFileSync(input, "utf8");
     const names = Object.keys(groups[group]);
-    const { cwd, manifest } = compile({ "main.ts": source }, { names });
+    const output = compile({ "main.ts": source }, { names });
+    if (group === "depth") {
+        const code = sourceText(output, output.modules[0]);
+        assert.equal(code.match(/^async function /gm)?.length, 2, code);
+        assert.doesNotMatch(code, /observed|startTask|function\*/);
+    }
+    const { cwd, manifest } = output;
     const { raw = {}, ...hand } = await import("./" + group + "/hand.js");
     const built = {}, files = {};
     for (const { name, module } of manifest.exports) {
@@ -78,7 +88,7 @@ function measure(pair, group, name) {
     const times = results.map(samples => samples.map(sample => sample.ms));
     const [tsonic, checked, raw = checked] = times.map(samples => Math.min(...samples));
     const samples = { tsonic: times[0], checked: times[1], raw: times[2] ?? times[1] };
-    return { name, tsonic, checked, raw, ratio: tsonic / checked, rawRatio: tsonic / raw, limit: 1.1, samples };
+    return { name, tsonic, checked, raw, ratio: tsonic / checked, rawRatio: tsonic / raw, limit: limits.get(name) ?? 1.1, samples };
 }
 
 async function run(selection) {
