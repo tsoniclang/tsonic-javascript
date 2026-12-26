@@ -135,7 +135,7 @@ class Writer {
         const mark = this.frame.link.tree.current;
         for (let position = first; position < end; position += 1) {
             const id = this.source.code.body.rows.operation(block, position);
-            if (!this.source.code.facts.operations.at(id).reached) {
+            if (!this.source.code.reached(id)) {
                 this.drop();
                 break;
             }

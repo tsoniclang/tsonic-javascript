@@ -7,7 +7,7 @@ import { wholeSlot } from "@core/bodies/fillers";
 import { ClosureBuild } from "@core/operations/build";
 import { BuiltInTarget, Call } from "@core/operations/call";
 import { Copy, Pin, Write } from "@core/operations/transfer";
-import type { Operation, OperationId, OperationRow } from "@core/operations/operation";
+import type { Operation, OperationId } from "@core/operations/operation";
 import { type Place, type PlaceId, selector } from "@core/storage/place";
 import type { Slot, SlotId } from "@core/storage/slot";
 import type { Verified } from "@core/bodies/verified";
@@ -60,9 +60,7 @@ export class Source {
             if (named !== null) this.keep(code.body.rows, named);
         }
         for (let position: uint32 = 0; position < code.body.rows.places.count(); position += 1) this.slices(code.body.rows, new Id<Place>(position));
-        for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const id = new Id<OperationRow>(position);
-            if (!code.facts.operations.at(id).reached) continue;
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             const operation = code.body.rows.operations.at(id).operation;
             if (is<ClosureBuild>(operation)) this.captures(code.body.rows, operation);
             else if (is<Advance>(operation) && operation.waits) this.iterators.replace(operation.sequence.position, 1);

@@ -58,9 +58,7 @@ function delayed(code: Verified, outline: Outline, literals: Literals): Uint32Ve
         const value = code.facts.continuations.at(new Id<Continuation>(position)).value;
         if (value !== null) result.replace(value.position, 1);
     }
-    for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-        const id = new Id<OperationRow>(position);
-        if (!code.facts.operations.at(id).reached) continue;
+    for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
         const operation = rows.operations.at(id).operation;
         if (literals.has(id)) {
             const built = builtObject(code.body, operation);
@@ -268,9 +266,8 @@ export class Homes {
         const code: borrow<Verified> = source.code;
         const rows: borrow<BodyRows> = code.body.rows;
         let inputs = new Inputs();
-        for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
-            const id = new Id<OperationRow>(position);
-            if (!code.facts.operations.at(id).reached || source.spared(id)) continue;
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
+            if (source.spared(id)) continue;
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
             inputs.read(rows, operation);
@@ -297,7 +294,7 @@ export class Homes {
                 const target = assigned(source, operation.place);
                 if (target !== null) this.write(target, levels, id);
                 const value = operation.value;
-                if (is<Id<Slot>>(value)) this.takers.replace(value.position, position + 1);
+                if (is<Id<Slot>>(value)) this.takers.replace(value.position, id.position + 1);
                 uses.add(levels, source.releases.of(code.facts.operations.at(id).previous), spot);
             }
         }

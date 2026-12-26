@@ -6,7 +6,7 @@ import { wayClosed } from "@core/bodies/edge";
 import type { LoopId } from "@core/storage/marks";
 import type { OperationId, OperationRow } from "@core/operations/operation";
 import type { Verified } from "@core/bodies/verified";
-import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/core";
+import { type borrow, Error, is, move, type mut } from "@platform/core";
 import { Binding } from "../../tree/binding.js";
 import { Assign, YieldValue } from "../../tree/expression.js";
 import { TruthLiteral } from "../../tree/literal.js";
@@ -33,15 +33,14 @@ export class Closing {
 
     constructor(source: Source, outline: Outline, exits: Exits) {
         const code: borrow<Verified> = source.code;
-        const count = code.body.rows.operations.count();
-        this.handlers = zeros(count);
-        this.waits = zeros(count);
+        const allOperations = code.body.rows.operations.count();
+        this.handlers = zeros(allOperations);
+        this.waits = zeros(allOperations);
         this.needed = false;
         this.left = zeros(code.body.rows.loops.count());
         this.continued = zeros(code.body.rows.loops.count());
         this.closing = null;
-        for (let position: uint32 = 0; position < count; position += 1) {
-            const id = new Id<OperationRow>(position);
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             const operation = code.body.rows.operations.at(id).operation;
             if (!source.form.waits && is<Yield>(operation)) this.outward(code, source.releases, outline, exits, id);
         }
@@ -50,13 +49,12 @@ export class Closing {
 
     // A finalizer that runs because of the closing can leave to a loop outside of it. That ends the closing.
     private transfers(this: mut<Closing>, code: Verified, outline: Outline): void {
-        const count = code.body.rows.operations.count();
-        let finalizers = zeros(count);
-        for (let position: uint32 = 0; position < count; position += 1) {
-            if (this.waits.at(position) !== 0) findFinalizers(code, outline, new Id<OperationRow>(position), finalizers);
+        const allOperations = code.body.rows.operations.count();
+        let finalizers = zeros(allOperations);
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
+            if (this.waits.at(id.position) !== 0) findFinalizers(code, outline, id, finalizers);
         }
-        for (let position: uint32 = 0; position < count; position += 1) {
-            const id = new Id<OperationRow>(position);
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             const operation = code.body.rows.operations.at(id).operation;
             if (!is<Leave>(operation)) continue;
             const exit = operation.exit;

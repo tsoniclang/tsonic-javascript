@@ -44,9 +44,9 @@ export class Literals {
     constructor(source: Source, outline: Outline, exits: Exits, levels: Levels) {
         const code: borrow<Verified> = source.code;
         const slots = code.body.rows.slots.count();
-        const operations = code.body.rows.operations.count();
-        this.parts = zeros(operations);
-        this.prior = zeros(operations);
+        const allOperations = code.body.rows.operations.count();
+        this.parts = zeros(allOperations);
+        this.prior = zeros(allOperations);
         this.last = zeros(slots);
         this.done = zeros(slots);
         this.fields = zeros(slots);

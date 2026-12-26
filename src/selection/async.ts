@@ -7,7 +7,7 @@ import { Release, type ReleaseList, type ReleaseListId, type ReleaseStep, type S
 import type { Verified } from "@core/bodies/verified";
 import { Call } from "@core/operations/call";
 import { Advance, Await, Start, Yield } from "@core/operations/control";
-import type { OperationId, OperationRow } from "@core/operations/operation";
+import type { OperationId } from "@core/operations/operation";
 import type { Slot } from "@core/storage/slot";
 import { type borrow, is, type origins, type uint32 } from "@platform/core";
 import type { Program } from "@program/rows/program";
@@ -72,9 +72,7 @@ class Owners {
         this.code = code;
         this.fillers = new Fillers(code.body.rows);
         let advanced = zeros(code.body.rows.slots.count());
-        for (let i: uint32 = 0; i < code.body.rows.operations.count(); i += 1) {
-            const id = new Id<OperationRow>(i);
-            if (!code.facts.operations.at(id).reached) continue;
+        for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
             const op = code.body.rows.operations.at(id).operation;
             if (is<Advance>(op)) advanced.replace(op.sequence.position, 1);
         }
@@ -135,9 +133,7 @@ function bodyOf(program: Program, layout: Layout, body: uint32): Refusal | null 
     const result = code.body.result;
     const bad = form.waits && !form.yields && result !== null && thenable(program, layout, result.type);
     const owners = new Owners(program, layout, code);
-    for (let i: uint32 = 0; i < code.body.rows.operations.count(); i += 1) {
-        const id = new Id<OperationRow>(i);
-        if (!code.facts.operations.at(id).reached) continue;
+    for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
         const row = code.body.rows.operations.at(id);
         const operation = row.operation;
         let type: TypeId | null = null;

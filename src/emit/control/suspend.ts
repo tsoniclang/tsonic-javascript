@@ -1,10 +1,9 @@
-import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Await, Background, type Control, Start, Yield } from "@core/operations/control";
 import { wayClosed } from "@core/bodies/edge";
-import type { OperationId, OperationRow } from "@core/operations/operation";
+import type { OperationId } from "@core/operations/operation";
 import { asyncSequenceForm, type BodyForm, sequenceForm, taskForm } from "@core/bodies/function";
-import { Error, type ImplicitlyCopyable, is, type mut, type uint32 } from "@platform/core";
+import { Error, type ImplicitlyCopyable, is, type mut } from "@platform/core";
 import { operatorAwait } from "../../tree/operator.js";
 import { Binding } from "../../tree/binding.js";
 import type { Block } from "../../tree/block.js";
@@ -35,8 +34,7 @@ export class Written implements ImplicitlyCopyable {
 
 // Whether a sequence that is closed before its first request has something to release. Then its body begins with a `yield`.
 function prepared(source: Source, exits: Exits): boolean {
-    for (let position: uint32 = 0; position < source.code.body.rows.operations.count(); position += 1) {
-        const id = new Id<OperationRow>(position);
+    for (let id = source.code.nextReached(0); id !== null; id = source.code.nextReached(id.position + 1)) {
         if (is<Start>(source.code.body.rows.operations.at(id).operation)) return starts(source, exits, id);
     }
     return false;
