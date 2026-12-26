@@ -4,6 +4,10 @@ This package compiles [Tsonic](https://github.com/tsoniclang/tsonic) to JavaScri
 
 Tsonic is a language with the syntax of TypeScript, fixed-width numbers and ownership. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/README.md) describes it.
 
+## Fixed sizes
+
+The compiler works out [array sizes and static arguments](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/compile-time/static.md) before emission. A construction can use an expression such as `new int32[twice(4)]()`. In a type or between angle brackets give the calculation a name.
+
 ## Tasks
 
 Async functions return native promises. Await a result once. A [call as a statement](docs/design/lld/05-tasks-and-threads.md#4-await) hands its task to the background. A known ordinary loss of an owned task is an error. See [the limits of cancellation](docs/design/lld/05-tasks-and-threads.md#6-closing) and [async iteration](docs/design/lld/05-tasks-and-threads.md#8-async-sequences).
