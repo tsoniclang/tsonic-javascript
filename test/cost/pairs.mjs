@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { deserialize, serialize } from "node:v8";
 import { readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
@@ -6,7 +8,7 @@ import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { compile } from "../support/project.mjs";
 
-const warmups = 8, rounds = 7;
+const rounds = 15;
 const text = "a name of some length", longText = "abc{xyz}xy".repeat(100_000);
 export const groups = {
     basics: {
@@ -33,15 +35,16 @@ export async function prepare(group) {
     const names = Object.keys(groups[group]);
     const { cwd, manifest } = compile({ "main.ts": source }, { names });
     const { raw = {}, ...hand } = await import("./" + group + "/hand.js");
-    const built = {};
+    const built = {}, files = {};
     for (const { name, module } of manifest.exports) {
         const file = pathToFileURL(join(cwd, "out", module));
+        files[name] = file.href;
         built[name] = (await import(file.href))[name];
     }
     assert.deepEqual(Object.keys(hand).sort(), names.toSorted());
     assert.deepEqual(Object.keys(built).sort(), names.toSorted());
     for (const key of Object.keys(raw)) assert.ok(Object.hasOwn(hand, key), key);
-    return { built, hand, raw };
+    return { built, hand, raw, files };
 }
 
 async function sample(fn, args) {
@@ -51,37 +54,41 @@ async function sample(fn, args) {
     return { value, ms: performance.now() - start };
 }
 
-function median(times) {
-    return times.slice(warmups).sort((a, b) => a - b)[rounds >> 1];
+async function collect(group, name, side, file) {
+    const module = await import(file);
+    const fn = (side === "raw" ? module.raw : module)[name];
+    const results = [];
+    for (let i = 0; i < rounds; i++) results.push(await sample(fn, groups[group][name]));
+    process.stdout.write(serialize(results));
 }
 
-async function measure(pair, name, args) {
-    const functions = [pair.built[name], pair.hand[name]];
-    if (pair.raw[name]) functions.push(pair.raw[name]);
-    const times = functions.map(() => []);
-    for (let round = 0; round < warmups + rounds; round++) {
-        let answer;
-        for (let step = 0; step < functions.length; step++) {
-            const i = (step + round) % functions.length;
-            const { value, ms } = await sample(functions[i], args);
-            if (step === 0) answer = value;
-            else assert.equal(value, answer, name);
-            times[i].push(ms);
-        }
+function measure(pair, group, name) {
+    const hand = new URL("./" + group + "/hand.js", import.meta.url).href;
+    const sides = pair.raw[name] ? ["built", "checked", "raw"] : ["built", "checked"];
+    const results = sides.map(side => {
+        const file = side === "built" ? pair.files[name] : hand;
+        const args = ["--expose-gc", import.meta.filename, "sample", group, name, side, file];
+        return deserialize(execFileSync(process.execPath, args));
+    });
+    const answer = results[0][0].value;
+    for (const samples of results) {
+        assert.equal(samples.length, rounds);
+        for (const { value } of samples) assert.equal(value, answer, name);
     }
-    const [tsonic, checked, raw = checked] = times.map(median);
+    const times = results.map(samples => samples.map(sample => sample.ms));
+    const [tsonic, checked, raw = checked] = times.map(samples => Math.min(...samples));
     const samples = { tsonic: times[0], checked: times[1], raw: times[2] ?? times[1] };
     return { name, tsonic, checked, raw, ratio: tsonic / checked, rawRatio: tsonic / raw, limit: 1.1, samples };
 }
 
 async function run(selection) {
     const failures = [];
-    console.log(JSON.stringify({ node: process.version, cpu: cpus()[0].model, warmups, rounds }));
+    console.log(JSON.stringify({ node: process.version, cpu: cpus()[0].model, rounds, statistic: "minimum" }));
     for (const group of selection) {
         assert.ok(Object.hasOwn(groups, group), "Unknown group " + group);
         const pair = await prepare(group);
-        for (const [name, args] of Object.entries(groups[group])) {
-            const row = await measure(pair, name, args);
+        for (const name of Object.keys(groups[group])) {
+            const row = measure(pair, group, name);
             console.log(JSON.stringify({ group, ...row }));
             if (row.ratio > row.limit) failures.push(name);
         }
@@ -89,4 +96,8 @@ async function run(selection) {
     assert.deepEqual(failures, [], "Over the time limit: " + failures.join(", "));
 }
 
-if (import.meta.main) await run(process.argv.length > 2 ? process.argv.slice(2) : Object.keys(groups));
+if (import.meta.main) {
+    const selection = process.argv.slice(2);
+    if (selection[0] === "sample") await collect(...selection.slice(1));
+    else await run(selection.length ? selection : Object.keys(groups));
+}
