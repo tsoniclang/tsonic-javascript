@@ -197,6 +197,13 @@ excludes a change in length. Keep the body, labels and releases. An
 address, a view, a packed list with extra capacity, a different step or
 any intervening work keeps the general form.
 
+For a local `int32` or `uint32` counter in `i < n` with a step of one, drop the
+step's final `| 0` or `>>> 0` when the only writes are initialization and
+the step. The comparison uses the same integer domain for both operands.
+On entry to an iteration, `i + 1` is at most the value of `n` at that point.
+Exclude captures, indirect storage and mutable loans. Keep the narrowing
+for other tests and steps, including `i <= n` and larger increments.
+
 - The step is translated before the body. If it has only expressions, it goes into the head. If it needs a statement, the body gets a label, `ContinueExit` is a `break` of that label, and the step follows the body.
 - If the body begins with an `if` that does nothing but leave this loop, its test moves into the head, also if the body has a label.
 - If the step is only such an `if`, the loop is `do { … } while (test);`. This is what the frontend makes of a `do` of the language. `continue` goes to the test in both. A test that needs statements, for example one that waits, is a step like any other.

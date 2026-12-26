@@ -13,6 +13,7 @@ import { type ConstantId, ScalarConstant } from "@core/storage/constant";
 import { opAdd } from "@syntax/tokens/operators";
 import { relationLess } from "@types/domains/operators";
 import { ElementStep, type Operand, type Place, TargetStep } from "@core/storage/place";
+import { domainInt32, domainUInt32 } from "@names/declarations/standard";
 import { isLoop, type Slot, type SlotId } from "@core/storage/slot";
 import { builtCount } from "@types/builtins/operations";
 import { ArrayShape, ListShape } from "../../layout/model/shape.js";
@@ -22,9 +23,9 @@ import type { Homes } from "../slots/homes.js";
 import { Binding } from "../../tree/binding.js";
 import { type borrow, type ImplicitlyCopyable, is, move, type mut, type uint32 } from "@platform/core";
 import { Label } from "../../tree/binding.js";
-import { Binary, Choice, type Expression, Sequence, Unary } from "../../tree/expression.js";
-import { TruthLiteral } from "../../tree/literal.js";
-import { operatorAnd, operatorEqual, operatorNot, operatorNotEqual, operatorOr } from "../../tree/operator.js";
+import { Assign, Binary, Choice, type Expression, Reference, Sequence, Unary } from "../../tree/expression.js";
+import { IntegerLiteral, TruthLiteral } from "../../tree/literal.js";
+import { operatorAdd, operatorAnd, operatorBitOr, operatorEqual, operatorLess, operatorNot, operatorNotEqual, operatorOr, operatorShiftUnsigned } from "../../tree/operator.js";
 import { Break, Constant, Continue, DoWhile, Evaluate, Group, If, Repeat, type Statement } from "../../tree/statement.js";
 import type { Tree } from "../../tree/tree.js";
 import { binary, type ExpressionId, reference, unary } from "../frame/expression.js";
@@ -201,6 +202,41 @@ function unitStep(source: Source, loop: Loop, index: SlotId): boolean {
     if (!is<Write>(write) || !uses(rows, write.place, index)) return false;
     const result = write.value;
     return is<Id<Slot>>(result) && result.same(add.result);
+}
+
+// The local needs an initial write before its first test. The second write is the step.
+export function unitCounter(source: Source, homes: Homes, loop: Loop): boolean {
+    if (loop.step.count !== 1) return false;
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    const scope = rows.operations.at(rows.operation(loop.step, 0)).operation;
+    if (!is<Scope>(scope) || scope.body.count < 2) return false;
+    const last = scope.body.count - 1;
+    const write = rows.operations.at(rows.operation(scope.body, last)).operation;
+    const add = rows.operations.at(rows.operation(scope.body, last - 1)).operation;
+    if (!is<Write>(write) || !is<Arithmetic>(add) || !add.operator.same(opAdd) || add.fails) return false;
+    if (!add.domain.same(domainInt32) && !add.domain.same(domainUInt32)) return false;
+    const value = write.value;
+    if (!is<Id<Slot>>(value) || !value.same(add.result)) return false;
+    return homes.counter(source, write.place);
+}
+
+// Both operands of a numeric comparison have the same domain. After i < n, i + 1 fits.
+export function countedStep(tree: mut<Tree>, test: ExpressionId, step: ExpressionId): ExpressionId {
+    const condition = tree.expressions.at(test);
+    const write = tree.expressions.at(step);
+    if (!is<Binary>(condition) || !condition.operator.same(operatorLess) || !is<Assign>(write)) return step;
+    const checked = tree.expressions.at(condition.left);
+    const target = tree.expressions.at(write.target);
+    if (!is<Reference>(checked) || !is<Reference>(target) || !checked.binding.same(target.binding)) return step;
+    const mask = tree.expressions.at(write.value);
+    if (!is<Binary>(mask) || !(mask.operator.same(operatorBitOr) || mask.operator.same(operatorShiftUnsigned))) return step;
+    const zero = tree.expressions.at(mask.right);
+    if (!is<IntegerLiteral>(zero) || zero.magnitude !== 0) return step;
+    const sum = tree.expressions.at(mask.left);
+    if (!is<Binary>(sum) || !sum.operator.same(operatorAdd) || !sum.left.same(write.target)) return step;
+    const one = tree.expressions.at(sum.right);
+    if (!is<IntegerLiteral>(one) || one.negative || one.magnitude !== 1) return step;
+    return tree.expressions.add(new Assign(write.target, mask.left));
 }
 
 function traversal(source: Source, homes: Homes, block: Block, loop: Loop): Walk | null {

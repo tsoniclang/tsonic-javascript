@@ -27,7 +27,7 @@ import { call, reusesInput } from "./operations/call.js";
 import { Closing } from "./control/closing.js";
 import { type Captured, captured, install, owns, setRelease } from "./operations/closure.js";
 import { compute } from "./operations/compute.js";
-import { afterTest, doWhile, headTest, Loops, Walks, repeat, separated, stepValue } from "./control/control.js";
+import { afterTest, countedStep, doWhile, headTest, Loops, Walks, repeat, separated, stepValue, unitCounter } from "./control/control.js";
 import type { Exits } from "@program/targets/exits";
 import { type ExpressionId, integer, member, object, reference } from "./frame/expression.js";
 import { Frame } from "./frame/frame.js";
@@ -388,7 +388,9 @@ class Writer {
         } else if (late !== null) {
             doWhile(this.frame, label, body, late);
         } else if (inner === null) {
-            repeat(this.frame, label, test, value, body);
+            const stepValueHere = test !== null && value !== null && unitCounter(this.source, this.homes, loop)
+                ? countedStep(this.frame.link.tree, test, value) : value;
+            repeat(this.frame, label, test, stepValueHere, body);
         } else {
             const both = separated(this.frame.link.tree, inner, body, step);
             repeat(this.frame, label, test, null, both);

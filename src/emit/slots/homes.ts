@@ -8,7 +8,7 @@ import type { Operation, OperationId, OperationRow } from "@core/operations/oper
 import type { Parts } from "@core/operations/parts";
 import { type Place, type PlaceId, selector, TargetStep } from "@core/storage/place";
 import { type Continuation, Release, type ScopeExit } from "@core/bodies/release";
-import { isResult, type Slot, type SlotId } from "@core/storage/slot";
+import { isLocal, isResult, type Slot, type SlotId } from "@core/storage/slot";
 import { Borrow, Copy, Move, Write } from "@core/operations/transfer";
 import type { Verified } from "@core/bodies/verified";
 import { Inputs, partSlots, resultOf } from "@core/bodies/inputs";
@@ -211,6 +211,14 @@ export class Homes {
 
     // Whether an operation writes the slot. An input has its value before.
     written(slot: SlotId): boolean { return this.writes.at(slot.position) !== 0; }
+
+    // For a local counter these must be initialization and the step.
+    counter(source: Source, place: PlaceId): boolean {
+        const slot = assigned(source, place);
+        if (slot === null || !isLocal(source.slot(slot)) || !source.slot(slot).content.owned()) return false;
+        if (source.addressed(slot) || source.boxed(slot) || source.lent(slot)) return false;
+        return this.writes.at(slot.position) === 2;
+    }
 
     // Null for a slot that no operation mentions.
     at(slot: SlotId): Home | null {
