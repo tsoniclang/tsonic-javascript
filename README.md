@@ -56,8 +56,8 @@ The folder `out/js` has the module and `manifest.json`, which names the exported
 import { readFileSync } from "node:fs";
 
 const url = new URL("./out/js/manifest.json", import.meta.url);
-const { entries } = JSON.parse(readFileSync(url, "utf8"));
-const { module, name } = entries.find(entry => entry.name === "tick");
+const { exports } = JSON.parse(readFileSync(url, "utf8"));
+const { module, name } = exports.find(entry => entry.name === "tick");
 const library = await import(new URL(module, url));
 const pixel = { red: 41 };
 console.log(library[name](pixel), pixel.red);   // 42 42

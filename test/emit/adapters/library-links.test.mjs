@@ -141,7 +141,7 @@ test("the link distinguishes absence from a present Unknown holding null", async
     `;
     const cwd = sandbox(), output = emitted(api, program, options);
     await write(join(cwd, "out"), output, { runtime: "dist/runtime", extra: new Map([["values.mjs", native]]) });
-    exercise({ cwd, manifest: { entries: output.exports } }, `
+    exercise({ cwd, manifest: { exports: output.exports } }, `
         assert.equal(api.run0(false), "undefined/null");
         assert.equal(api.run0(true), "null/string");
         assert.equal(api.run1(false), "undefined/null");

@@ -33,5 +33,5 @@ test("a list of bytes shows only what it contains, and a part of a part counts f
 test("an entry that is missing is not one with an empty value", () => {
     const output = compile({ "main.ts": cases["map-missing-entry"].source }, { names: ["found"] });
     exercise(output, 'assert.deepEqual(["empty", "text", "none"].map(api.found), ["empty", "a", "missing"]);');
-    assert.doesNotMatch(text(output, output.manifest.entries[0].module), /undefined/);
+    assert.doesNotMatch(text(output, output.manifest.exports[0].module), /undefined/);
 });

@@ -301,8 +301,8 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | --- | --- | --- |
 | selection/options.ts | what the caller selects, one choice after the other: exports, links, main thread or worker | whether the selection is valid |
 | selection/diagnostic.ts | the codes, and `InternalError`. The form of a refusal and its place are `Refusal` and `siteOf` of the shared compiler ([part 24](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/24-native-targets.md#13-a-refusal-of-a-target)). | |
-| selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
-| selection/entries.ts | whether the types of an exported function can be used from outside; code JS_ENTRY | which functions are exported |
+| selection/exports.ts | the functions that the caller can use and their exported names; code JS_EXPORT | names between modules |
+| selection/entries.ts | whether the types of an exported function can be used from outside; code JS_EXPORT | which functions are exported |
 | selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
 | selection/native.ts | the conversions of a native file, from the types of the program ([part 6](06-libraries.md#values-of-a-native-file)) | what a conversion does |
 | selection/async.ts | what native promises and async generators cannot do, with the codes JS_ASYNC01 to JS_ASYNC03 ([part 5](05-tasks-and-threads.md#6-closing)) | ownership: the frontend |
@@ -316,15 +316,15 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | Code | Message | Case |
 | --- | --- | --- |
 | JS_ASYNC01, JS_ASYNC02, JS_ASYNC03 | the texts are in [part 5](05-tasks-and-threads.md#6-closing) | what native promises and async generators cannot do |
-| JS_ROOT | Application emission uses the selected main entry | an application with a list of exports |
-| JS_ROOT | Select concrete exported library entries | a library without one |
-| JS_ROOT | Selected module is not a library root | no such module |
-| JS_ROOT | Missing concrete function export N in M | the root exports no closed function N |
-| JS_ROOT | Entry belongs to another checked program | no such entry |
-| JS_NAME | Several concrete entries for export N | the name matches several functions |
-| JS_NAME | Several selected entries export N | one module would export N twice |
-| JS_NAME | Export then under a different name for safe dynamic import | the result of `import()` is a module object, and a promise calls its `then` |
-| JS_ENTRY | Code outside cannot tell the members of T apart | an input or the result has a union whose members look the same, such as `int32 \| float64` or two record types |
+| JS_EXPORT | Application emission uses the selected main entry | an application with a list of exports |
+| JS_EXPORT | Select concrete exported library entries | a library without one |
+| JS_EXPORT | Selected module is not a library root | no such module |
+| JS_EXPORT | Missing concrete function export N in M | the root exports no closed function N |
+| JS_EXPORT | Entry belongs to another checked program | no such entry |
+| JS_EXPORT | Several concrete entries for export N | the name matches several functions |
+| JS_EXPORT | Several selected entries export N | one module would export N twice |
+| JS_EXPORT | Export then under a different name for safe dynamic import | the result of `import()` is a module object, and a promise calls its `then` |
+| JS_EXPORT | Code outside cannot tell the members of T apart | an input or the result has a union whose members look the same, such as `int32 \| float64` or two record types |
 
 The last three name the declaration of the function as the place. The others come from the options and have no place.
 
@@ -419,7 +419,7 @@ Every step before `emit` is finished for the whole program first. If one of them
 
 **Result.** `JavaScriptEmission { project, diagnostic, internal }`, where the project or the diagnostic is null. `internal { diagnostic, cause }` is there for a mistake in this repository. The caller adds the text of `cause`, because Tsonic 0.2.0 cannot read it. The caller is JavaScript and cannot test the class of a value, so this is not a union. `JavaScriptProject { files, runtime, profile, launcher, exports, bindings }` contains texts, numbers and lists only. `Refusal { code, message, site }` of the shared compiler has as its `site` the package, the name of the module and the offset there, or null if the options are the cause.
 
-The manifest is `{ profile, launcher, entries, bindings }` with `entries` from `exports`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. What a caller passes for each is in [part 3](03-loans-and-releases.md#a-caller-outside-of-the-program). A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
+The manifest is `{ profile, launcher, exports, bindings }`. The rows of both lists have the fields of the file in its order. An export has `module`, `name`, `parameters` and `result`. A parameter or result is `Location` if it is a loan with an address, otherwise `Direct`. What a caller passes for each is in [part 3](03-loans-and-releases.md#a-caller-outside-of-the-program). A row of `bindings` is `{ id, name, specifier }`: a function without a body that the output uses, the name of its declaration, and the module that the output loads for it. They are in the order of their first use. A member that is reached by its object, and what the output makes itself, load nothing and have no row.
 
 **One output module**
 

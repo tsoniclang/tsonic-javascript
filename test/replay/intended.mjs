@@ -8,7 +8,7 @@ const refused = (code, ...places) => () => ({ result: "refused", diagnostics: pl
 
 // 0.2.0 refused these programs only because of what a file said about a provider.
 const accepted = (profile, launcher, entries, source, names) => () => ({ result: "accepted", runs: [], manifest: {
-    profile, launcher, entries: entries.map(([name, ...parameters]) => ({ module: "module0.mjs", name, parameters, result: "Direct" })),
+    profile, launcher, exports: entries.map(([name, ...parameters]) => ({ module: "module0.mjs", name, parameters, result: "Direct" })),
     bindings: names.map(name => ({ id: "project/" + source + ".ts#" + name, name, specifier: "../" + source + ".mjs" })),
 } });
 const events = profile => accepted(profile, "start.mjs", [["main"]], "events", ["observe", "closed"]);
@@ -70,7 +70,7 @@ export const intended = [
         name: "language/generic-requirement-that-becomes-nullable", reason: frontend("A class can implement a generic requirement"),
         expected: () => ({ result: "accepted", manifest: {
             profile: "Node", launcher: null, bindings: [],
-            entries: [{ module: "module0.mjs", name: "read", parameters: ["Direct"], result: "Direct" }],
+            exports: [{ module: "module0.mjs", name: "read", parameters: ["Direct"], result: "Direct" }],
         }, ...output("42") }),
     },
     {

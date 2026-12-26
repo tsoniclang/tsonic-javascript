@@ -26,10 +26,10 @@ function texts(rows: List<string>): string {
 function listed(rows: Slice<string>): string { return rows.count === 0 ? "[]" : `[\n    ${rows.join(",\n    ")}\n  ]`; }
 
 export function manifestText(project: JavaScriptProject): string {
-    let entries: string[] = [];
+    let exports: string[] = [];
     for (let position: uint32 = 0; position < rowCount(project.exports); position += 1) {
         const row: borrow<JavaScriptExport> = rowAt(project.exports, position);
-        entries.add(`{ "module": ${quoted(row.module)}, "name": ${quoted(row.name)}, "parameters": ${texts(row.parameters)}, "result": ${quoted(row.result)} }`);
+        exports.add(`{ "module": ${quoted(row.module)}, "name": ${quoted(row.name)}, "parameters": ${texts(row.parameters)}, "result": ${quoted(row.result)} }`);
     }
     let bindings: string[] = [];
     for (let position: uint32 = 0; position < rowCount(project.bindings); position += 1) {
@@ -41,7 +41,7 @@ export function manifestText(project: JavaScriptProject): string {
     return `{
   "profile": ${quoted(project.profile)},
   "launcher": ${start},
-  "entries": ${listed(entries)},
+  "exports": ${listed(exports)},
   "bindings": ${listed(bindings)}
 }
 `;

@@ -31,7 +31,7 @@ test("a case with a text added gives the same results", () => {
 });
 
 test("every function of the accepted cases has an output that can be parsed", async () => {
-    const refused = /^(?:JS_NAME|JS_ROOT)/;
+    const refused = /^JS_EXPORT/;
     const { emitted, wrong } = await everyOutput(api, await readCases(), {
         emit(program, positions) {
             const options = api.createOptions(false);
@@ -39,7 +39,7 @@ test("every function of the accepted cases has an output that can be parsed", as
             links(program, options);
             return api.emitJavaScript(program, options);
         },
-        single: ({ diagnostic }) => diagnostic?.code === "JS_ENTRY",
+        single: ({ diagnostic }) => diagnostic?.code === "JS_EXPORT",
         check({ project, diagnostic }) {
             if (diagnostic !== null) return refused.test(diagnostic.code + " " + diagnostic.message) ? null : diagnostic.message;
             for (const file of project.files) parsed(file.text);

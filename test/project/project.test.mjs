@@ -49,7 +49,7 @@ test("an application emits its main and selects nothing", () => {
     assert.equal(launcher, "start.mjs");
     assert.deepEqual(exports, [{ module: "module0.mjs", name: "main", parameters: [], result: "Direct" }]);
     assert.deepEqual(files.map(file => file.path), ["module0.mjs", "start.mjs"]);
-    const refused = "JS_ROOT Application emission uses the selected main entry";
+    const refused = "JS_EXPORT Application emission uses the selected main entry";
     assert.equal(start((project, main) => project.choose(main, "main")).refused(), refused);
     assert.equal(start(project => project.chooseEntry(0)).refused(), refused);
 });
@@ -62,12 +62,12 @@ test("a library needs a selection that its roots export", () => {
         choose?.(project, main, other);
         return project.refused();
     };
-    assert.equal(start(), "JS_ROOT Select concrete exported library entries");
-    assert.equal(start((project, main) => project.choose(main, "absent")), "JS_ROOT Missing concrete function export absent in main.ts");
-    assert.equal(start((project, main) => project.choose(main, "run", "absent")), "JS_ROOT Missing concrete function export absent in main.ts");
-    assert.equal(start((project, main, other) => project.choose(other, "inner")), "JS_ROOT Missing concrete function export inner in other.ts");
-    assert.equal(start(project => project.choose(2, "run")), "JS_ROOT Selected module is not a library root");
-    assert.equal(start(project => project.chooseEntry(1)), "JS_ROOT Entry belongs to another checked program");
+    assert.equal(start(), "JS_EXPORT Select concrete exported library entries");
+    assert.equal(start((project, main) => project.choose(main, "absent")), "JS_EXPORT Missing concrete function export absent in main.ts");
+    assert.equal(start((project, main) => project.choose(main, "run", "absent")), "JS_EXPORT Missing concrete function export absent in main.ts");
+    assert.equal(start((project, main, other) => project.choose(other, "inner")), "JS_EXPORT Missing concrete function export inner in other.ts");
+    assert.equal(start(project => project.choose(2, "run")), "JS_EXPORT Selected module is not a library root");
+    assert.equal(start(project => project.chooseEntry(1)), "JS_EXPORT Entry belongs to another checked program");
 });
 
 // R459
@@ -79,14 +79,14 @@ test("an exported name must select one function", () => {
     };
     const several = start();
     several.project.choose(several.main, "size");
-    assert.equal(several.project.refused(), "JS_NAME Several concrete entries for export size");
+    assert.equal(several.project.refused(), "JS_EXPORT Several concrete entries for export size");
     const one = start();
     one.project.chooseEntry(one.second);
     assert.deepEqual(one.project.done().exports.map(row => row.name), ["size"]);
     const both = start();
     both.project.chooseEntry(both.first);
     both.project.chooseEntry(both.second);
-    assert.equal(both.project.refused(), "JS_NAME Several selected entries export size at main.ts@200");
+    assert.equal(both.project.refused(), "JS_EXPORT Several selected entries export size at main.ts@200");
 });
 
 test("the same function under one name is one entry, but can be exported only once", () => {
@@ -97,11 +97,11 @@ test("the same function under one name is one entry, but can be exported only on
     const twice = library(), again = twice.project.function(twice.main, "run");
     twice.project.publish(twice.main, "run", again);
     twice.project.choose(twice.main, "run");
-    assert.equal(twice.project.refused(), "JS_NAME Several selected entries export run at main.ts@100");
+    assert.equal(twice.project.refused(), "JS_EXPORT Several selected entries export run at main.ts@100");
 });
 
 test("nothing is exported to the caller as then", () => {
-    const refused = "JS_NAME Export then under a different name for safe dynamic import at ";
+    const refused = "JS_EXPORT Export then under a different name for safe dynamic import at ";
     const own = library();
     own.project.publish(own.main, "then", own.project.function(own.main, "then"));
     assert.equal(own.project.refused(), refused + "main.ts@100");

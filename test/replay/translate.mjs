@@ -12,7 +12,8 @@ function settingsFrom(words) {
 }
 
 // 0.2.0 gave the backend's places as offsets, and the command gives lines and columns.
-function placed(row, files) {
+function placed(diagnostic, files) {
+    const row = ["JS_ROOT", "JS_NAME", "JS_ENTRY"].includes(diagnostic.code) ? { ...diagnostic, code: "JS_EXPORT" } : diagnostic;
     const [, path, start] = /^(.*)@(\d+)$/.exec(row.place ?? "") ?? [];
     if (path === undefined) return row;
     const lines = files[path].slice(0, Number(start)).split("\n");
@@ -41,7 +42,10 @@ export function translated({ arguments: words, files, runs, recorded }) {
     const modules = rowsOf(files, "contracts.json", "modules"), bindings = rowsOf(files, "providers.json", "bindings");
     const { "contracts.json": _, "providers.json": __, ...others } = files;
     let result = recorded;
-    if (recorded?.manifest !== undefined) result = { ...recorded, manifest: { ...recorded.manifest, bindings: recorded.manifest.bindings.map(bindingOf) } };
+    if (recorded?.manifest !== undefined) {
+        const { entries, bindings, ...header } = recorded.manifest;
+        result = { ...recorded, manifest: { ...header, exports: entries, bindings: bindings.map(bindingOf) } };
+    }
     if (recorded?.diagnostics !== undefined) result = { ...recorded, diagnostics: recorded.diagnostics.map(row => placed(row, files)) };
     // Without providers a module has no native file, also if the case has a file with that name.
     for (const { source } of modules) if (!bindings.some(row => row.source === source)) delete others[stem(source) + ".mjs"];

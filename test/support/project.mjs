@@ -106,7 +106,7 @@ export function inert({ cwd, modules, worker }) {
 export function text({ cwd }, file) { return readFileSync(join(cwd, "out", file), "utf8"); }
 
 export function exercise({ cwd, manifest, worker }, body, options) {
-    const path = "./out/" + manifest.entries[0].module;
+    const path = "./out/" + manifest.exports[0].module;
     const script = 'import assert from "node:assert/strict";\nimport * as api from "' + path + '";\n' + body;
     assert.equal(execute(cwd, script, worker, options).stdout, "");
 }

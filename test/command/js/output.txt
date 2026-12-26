@@ -62,7 +62,7 @@ export function greet(name: string): string { return `Hello ${name}`; }
 export function other(): void {}
 -- use.mjs
 import { readFileSync } from "node:fs";
-const { launcher, entries } = JSON.parse(readFileSync("out/js/manifest.json", "utf8"));
+const { launcher, exports: entries } = JSON.parse(readFileSync("out/js/manifest.json", "utf8"));
 console.log(launcher, entries.map(row => row.name + "(" + row.parameters + "): " + row.result).join(" "));
 const { add, greet } = await import("./out/js/" + entries[0].module);
 console.log(add(2, 3), greet("Ada"));
@@ -83,7 +83,7 @@ $ node use.mjs
 export function greet(): int32 { return 1; }
 -- use.mjs
 import { readFileSync } from "node:fs";
-const { entries } = JSON.parse(readFileSync("out/js/manifest.json", "utf8"));
+const { exports: entries } = JSON.parse(readFileSync("out/js/manifest.json", "utf8"));
 console.log((await import("./out/js/" + entries[0].module)).greet());
 $ build
 > Wrote out/js
@@ -146,17 +146,17 @@ $ node out/js/start.mjs
 export function either(value: int32 | float64): void {}
 export function every<T>(value: T): void {}
 $ check
-! src/index.ts:1:1 JS_ENTRY Code outside cannot tell the members of float64 | int32 apart
+! src/index.ts:1:1 JS_EXPORT Code outside cannot tell the members of float64 | int32 apart
 = 1
 -- tsonic.json
 { "targets": { "js": { "exports": { "src/index.ts": ["none"] } } } }
 $ check
-! tsonic.json JS_ROOT Missing concrete function export none in index.ts
+! tsonic.json JS_EXPORT Missing concrete function export none in index.ts
 = 1
 -- tsonic.json
 { "targets": { "js": { "exports": { "src/index.ts": ["every"] } } } }
 $ check
-! tsonic.json JS_ROOT Missing concrete function export every in index.ts
+! tsonic.json JS_EXPORT Missing concrete function export every in index.ts
 = 1
 -- tsonic.json
 { "targets": { "js": { "exports": { "src/index.ts": [] }, "worker": 1, "color": "red" } } }

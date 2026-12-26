@@ -28,7 +28,7 @@ test("signed minimum is guarded before C abs and the acknowledged call has no ru
     `;
     const output = foreign(program, ["magnitude"], functions, { native, prepare });
     inert(output);
-    assert.doesNotMatch(text(output, output.manifest.entries[0].module), /unsafe|=>|function\s*\(/);
+    assert.doesNotMatch(text(output, output.manifest.exports[0].module), /unsafe|=>|function\s*\(/);
     exercise(output, `
         import { calls } from "./foreign.mjs";
         assert.equal(api.magnitude(-2147483648), null);
@@ -106,7 +106,7 @@ test("every form of an export is found without running the file", () => {
             export * from "./more.mjs"; console.log("loaded");`.replace("export class f { }", ""),
         prepare: cwd => write(cwd, "more.mjs", "export const e = () => 5, f = () => 6, g = () => 7;"),
     });
-    assert.equal(execute(output.cwd, `const { sum } = await import("./out/${output.manifest.entries[0].module}"); console.log(sum());`).stdout, "loaded\n28\n");
+    assert.equal(execute(output.cwd, `const { sum } = await import("./out/${output.manifest.exports[0].module}"); console.log(sum());`).stdout, "loaded\n28\n");
 });
 
 test("overloads share one export, and their rules have the types of the inputs", () => {
@@ -242,7 +242,7 @@ test("a native file is loaded when the output is loaded, and works when a functi
         native: 'export { init } from "./child.mjs";',
     });
     inert(output);
-    const path = "./out/" + output.manifest.entries[0].module;
+    const path = "./out/" + output.manifest.exports[0].module;
     const call = `const api = await import("${path}"); if (api.plain() !== 42) throw Error();`;
     assert.equal(execute(output.cwd, call).stdout, "");
     assert.equal(execute(output.cwd, call + "api.run();").stdout, "ready\n");

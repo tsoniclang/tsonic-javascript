@@ -110,8 +110,8 @@ export async function runtimeFiles(root = fileURLToPath(new URL("../src/runtime/
 
 // Writes an output into a new folder. `runtime` is the folder with the runtime files, and `extra` has further files by their path.
 export async function write(folder, project, { runtime, extra = new Map() } = {}) {
-    const { profile, launcher, exports: entries, bindings } = project;
-    const files = [...project.files.map(({ path, text }) => [path, text]), ...extra, ["manifest.json", JSON.stringify({ profile, launcher, entries, bindings }, null, 2) + "\n"]];
+    const { profile, launcher, exports, bindings } = project;
+    const files = [...project.files.map(({ path, text }) => [path, text]), ...extra, ["manifest.json", JSON.stringify({ profile, launcher, exports, bindings }, null, 2) + "\n"]];
     await mkdir(dirname(folder), { recursive: true });
     await mkdir(folder);
     for (const [path, content] of files) {

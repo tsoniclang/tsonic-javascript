@@ -56,7 +56,7 @@ test("the command builds itself, and the result builds the same", async () => {
     }
     // The output has relative paths, so the first result moves to a folder at the same depth.
     await rename(made, join(whole, "out/first"));
-    const { entries } = JSON.parse(await readFile(join(whole, "out/first/manifest.json"), "utf8"));
+    const { exports: entries } = JSON.parse(await readFile(join(whole, "out/first/manifest.json"), "utf8"));
     await writeFile(join(whole, "out/start.mjs"), startText(entries, "./first"));
     assert.deepEqual(await build(process.execPath, join(whole, "out/start.mjs")), written);
     const first = await treeOf(join(whole, "out/first")), second = await treeOf(made);

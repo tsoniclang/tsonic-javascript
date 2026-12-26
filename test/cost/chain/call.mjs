@@ -4,7 +4,7 @@ import * as native from "./src/index.mjs";
 
 const manifest = new URL("./out/js/manifest.json", import.meta.url);
 const built = {};
-for (const { name, module } of JSON.parse(readFileSync(manifest, "utf8")).entries) {
+for (const { name, module } of JSON.parse(readFileSync(manifest, "utf8")).exports) {
     built[name] = (await import(new URL(module, manifest)))[name];
 }
 

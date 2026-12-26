@@ -100,7 +100,7 @@ test("options, objects, lists and bytes of Node", () => {
         assert.equal(api.random(), 12); assert.equal(api.inputs(), true);
         assert.equal(api.remove("one"), false);
     `);
-    const file = text(output, output.manifest.entries[0].module);
+    const file = text(output, output.manifest.exports[0].module);
     assert.equal(file.match(/^function give/gm).length, 2);
 });
 
@@ -385,7 +385,7 @@ test("a function is a value, and the function that calls the library is written 
         export function twice(value: string): string { return use(show, show(value) ?? "none"); }
     `, ["twice"]);
     exercise(output, 'assert.equal(api.twice("a"), "a");');
-    const file = text(output, output.manifest.entries[0].module);
+    const file = text(output, output.manifest.exports[0].module);
     assert.equal(file.match(/^function show/gm).length, 1);
     assert.equal(file.match(/^import .*"words"/gm).length, 1);
 });
