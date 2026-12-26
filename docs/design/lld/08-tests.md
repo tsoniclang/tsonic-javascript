@@ -245,6 +245,12 @@ checking the answer. Warm both functions, alternate the first one measured, and 
 Node process. Check the result after every pair. Print the elapsed times, their ratio and the limit for every
 pair before failing the run if any ratio exceeds its limit.
 
+Where ordinary JavaScript omits a check or an ownership count, measure a second handwritten function without it.
+Report both times and both ratios. Only the handwritten function with the same checks sets the limit.
+For lists check each indexed access and exchange. For text, carry the source with a found position and check
+the source and order before slicing. For shared values, count the copy that the reader owns and release
+it on return. Compare every answer, including the one from the version without checks.
+
 ### Compiler baseline for 0.3.0
 
 Linux x64, Node 26.13.1. Each pair uses the same combined compiler sources, tsonic `ae56dc4bb` and tsonic-js `f6e3375`. Each time is the median in milliseconds. Peak is the high-water resident set of the process through emission in MiB. The load on this machine changed between series. Compare times within each pair of rows.
