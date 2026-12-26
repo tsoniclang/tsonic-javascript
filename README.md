@@ -66,8 +66,8 @@ console.log(library[name](pixel), pixel.red);   // 42 42
 | Chapter | Contents |
 | --- | --- |
 | [Installing and running](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md) | the command, programs, functions for JavaScript |
-| [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/embedding.md) | how values are passed, tasks, sequences, errors, workers |
-| [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/external.md) | using functions of the platform in Tsonic |
+| [Calling Tsonic from JavaScript](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/modules/embedding.md) | how values are passed, tasks, sequences, errors, workers |
+| [External functions](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/modules/external.md) | using functions of the platform in Tsonic |
 | [Compiler errors](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/reference/errors.md) | all codes |
 
 [`examples/`](examples/) has 19 small programs.
@@ -125,7 +125,7 @@ A checked program belongs to the compiler that made it. Use one copy of this pac
 
 ## Build and test
 
-Put the repositories [`tsonic`](https://github.com/tsoniclang/tsonic) and [`node-js`](https://github.com/tsoniclang/node-js) beside this one and build `tsonic` first. Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
+Put the repositories [`tsonic`](https://github.com/tsoniclang/tsonic) and [`node-js`](https://github.com/tsoniclang/node-js) beside this one and build `tsonic` first. The archive installation was tested with [tsonic `f7b831b2eb`](https://github.com/tsoniclang/tsonic/tree/f7b831b2eb6148515f61e49ceabfcee1bd98af31) and [node-js `245eb5ce70`](https://github.com/tsoniclang/node-js/tree/245eb5ce70285f685961a0cc22002376f298de7f). Linux x64 and Node 26.13.1 are needed. The tests also need a C compiler named `cc`.
 
 ```sh
 (cd ../node-js && npm ci --ignore-scripts)
