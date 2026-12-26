@@ -9,7 +9,7 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | File | Owns | Excludes |
 | --- | --- | --- |
 | `main` | the start | everything else |
-| `target` | which file answers which question of the command | the answers |
+| `target` | dispatch of command questions, including delegation of installed Tsonic packages to the shared `command/package/npm.ts` | the answers |
 | `settings` | `worker` and the call to the shared `readExports` | `output`, which every target has |
 | `describe`, `links` | one call for each word of a step | the form of the answer in JavaScript |
 | `maps` | the text of a source map ([part 9](09-source-maps.md#3-files-of-the-output)) | the mappings |

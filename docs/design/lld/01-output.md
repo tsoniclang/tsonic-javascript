@@ -19,7 +19,7 @@ A path identifies one module and the files directly in its folder. A layer is th
 | --- | --- | --- | --- | --- | --- |
 | `src/tree` | JavaScript data, names, marks and precedence | — | `binding.ts`, `block.ts`, `expression.ts`, `intrinsic.ts`, `literal.ts`, `mark.ts`, `module.ts`, `operator.ts`, `precedence.ts`, `routine.ts`, `rows.ts`, `run.ts`, `statement.ts`, `tree.ts` | 1 | `test/printer` |
 | `src/runtime/collections` | storage and element access in collections | `src/runtime` | `array.mjs`, `bytes.mjs`, `map.mjs`, `slice.mjs` | 2 | `test/runtime/collections` |
-| `src/runtime/text` | text operations, positions and matching against a parsed pattern | `src/runtime` | `pattern-text.mjs`, `pattern.mjs`, `position.mjs`, `text.mjs` | 2 | `test/runtime/text` |
+| `src/runtime/text` | text operations, positions and matching against a parsed pattern | `src/runtime`, `src/runtime/numbers` | `pattern-text.mjs`, `pattern.mjs`, `position.mjs`, `text.mjs` | 2 | `test/runtime/text` |
 | `src/runtime/sharing` | synchronization and atomic owner counts across threads | `src/runtime` | `atomic.mjs`, `mutex-worker.mjs`, `mutex.mjs`, `shared-worker.mjs`, `shared.mjs` | 5 | `test/runtime/sharing` |
 | `src/runtime/numbers` | target rounding and exponentiation | — | `power.mjs`, `round.mjs` | 2 | `test/runtime/numbers` |
 | `src/runtime/async` | library conversions, iteration and promise observation | — | `iterable.mjs`, `library.mjs` | 5 | `test/runtime/async` |

@@ -44,8 +44,16 @@ The command makes the inputs of `describe` and turns its answer into calls of th
 4. **The types of Node in a package.** A package can use `Buffer`, `NodeJS` or a module of Node in its types and not say so with a reference. The same holds for `URL`, `Response` and the other names that Node has in common with a browser. So the types of Node are always there: those of a used module of Node, else those that a package finds, else those of the project. If there are none, the reason for a type that was not found says so.
 5. **Content:** a digest of `package.json` and of all files with types of this package that were read. `contentOf(origin)` computes it again from the disk, so that the command sees whether a package was changed after it was described.
 
-- The `dependencies`, `optionalDependencies` and `peerDependencies` in the `package.json` of the package that asks are looked up in the folders `node_modules` from the package upwards, as Node does it. For the package of the command, `devDependencies` count too. No folder is searched.
-- The instance of a package is its name in npm, its version and its place from the folder of the command. So two copies are two instances. The reader for npm makes the same text for its packages.
+The shared command in `tsonic/command/package/npm.ts` finds installed
+Tsonic packages on both hosts. It reads `dependencies`,
+`optionalDependencies` and `peerDependencies` through `package/metadata.ts`
+and includes `devDependencies` only for the project. For each name it uses
+the first `node_modules/<name>` at the requesting package or an ancestor.
+It resolves the real path and deduplicates by installed name, version
+and slash-separated location relative to the project. A hoisted dependency
+is visible only to requesters that declare it. JavaScript still owns
+TypeScript declarations, Node imports, package exports and the check
+that a generated runtime import resolves to the intended file.
 
 ## 3. Reading
 
@@ -520,7 +528,7 @@ The words of [section 3](#3-reading) are the calls of `Answer`, and `command/des
 
 | Question of the shared command | Answered by |
 | --- | --- |
-| which packages can a package see | `installed` of `command/reader` |
+| which packages can a package see | `command/target` delegates to the shared `command/package/npm.ts` |
 | what does a library contain | `describe` of `libraries/describe`, through `command/describe` |
 | how is a function of a library reached | `command/links`, for the functions of `externals(program)` |
 | has the library changed since it was described | `contentOf` of `libraries/homes` |
