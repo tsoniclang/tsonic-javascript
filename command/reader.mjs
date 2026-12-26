@@ -48,21 +48,31 @@ function ordinary(ts, { members }) {
 export function exported(path) {
     const ts = load("typescript");
     const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS), names = new Set();
+    const classes = new Map();
+    for (const row of file.statements) {
+        if (ts.isClassDeclaration(row) && row.name) classes.set(row.name.text, ordinary(ts, row));
+    }
+    const expose = (name, local) => {
+        names.add(name);
+        for (const method of classes.get(local) ?? []) names.add(`${name}#${method}`);
+    };
     const bound = name => {
         if (ts.isIdentifier(name)) names.add(name.text);
         else for (const element of name.elements) if (!ts.isOmittedExpression(element)) bound(element.name);
     };
     const marked = (statement, kind) => statement.modifiers?.some(row => row.kind === kind) ?? false;
     for (const statement of file.statements) {
-        if (ts.isClassDeclaration(statement) && statement.name !== undefined) for (const name of ordinary(ts, statement)) names.add(`${statement.name.text}#${name}`);
         if (ts.isExportDeclaration(statement)) {
             const clause = statement.exportClause;
             if (clause === undefined) names.add("*");
             else if (ts.isNamespaceExport(clause)) names.add(clause.name.text);
-            else for (const element of clause.elements) names.add(element.name.text);
+            else for (const element of clause.elements) {
+                const local = statement.moduleSpecifier ? undefined : (element.propertyName ?? element.name).text;
+                expose(element.name.text, local);
+            }
         } else if (marked(statement, ts.SyntaxKind.ExportKeyword) && !marked(statement, ts.SyntaxKind.DefaultKeyword)) {
             if (ts.isVariableStatement(statement)) for (const row of statement.declarationList.declarations) bound(row.name);
-            else if (statement.name !== undefined) names.add(statement.name.text);
+            else if (statement.name !== undefined) expose(statement.name.text, statement.name.text);
         }
     }
     return [...names];
