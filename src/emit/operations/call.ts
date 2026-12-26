@@ -15,11 +15,12 @@ import { appends, type BuiltIn, builtAtomic, builtError, builtErrorText, builtLo
     builtSet, builtShared, builtStore, builtUpgrade, builtWeaken, familyList, familyMap, familyText } from "@types/builtins/operations";
 import type { Types } from "@types/formation/formation";
 import { type borrow, Error, is, type mut, type uint32 } from "@platform/core";
+import { rowCount } from "@platform/list";
 import type { Loans } from "../../layout/loans/addresses.js";
 import { MapShape, replaceable } from "../../layout/model/shape.js";
-import type { Expression } from "../../tree/expression.js";
+import { type Expression, Sequence } from "../../tree/expression.js";
 import { intrinsicError } from "../../tree/intrinsic.js";
-import { create1, type ExpressionId, invoke, member, reference } from "../frame/expression.js";
+import { create1, type ExpressionId, invoke, member, nothing, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Homes } from "../slots/homes.js";
 import { append, listCall, reusesList } from "./list.js";
@@ -122,6 +123,12 @@ function method(frame: mut<Frame>, source: Source, operation: Call, target: Slot
     return member(frame.link.tree, value, memberName(source.layout, seen, target.position));
 }
 
+// Static inputs can also have ordinary uses. Only the native operation loses its callable.
+function kernel(source: Source, target: Target, position: uint32): boolean {
+    if (!is<Id<ExternalKey>>(target) || rowCount(source.program.kernels.launches) === 0) return false;
+    return source.program.rows.externals.at(target).rules.input(position).calls.kernel;
+}
+
 function invocation(frame: mut<Frame>, source: Source, operation: Call): ExpressionId {
     const target = operation.target;
     let inputs = new IdList<Expression>();
@@ -129,7 +136,13 @@ function invocation(frame: mut<Frame>, source: Source, operation: Call): Express
     const called = is<SlotTarget>(target) ? method(frame, source, operation, target, inputs) : callee(frame, source, target);
     for (let position = start; position < operation.inputs.count; position += 1) {
         const value = incoming(frame, source, inputAt(source, operation, position), inputNode(source, operation, position));
-        add(inputs, value);
+        if (kernel(source, target, position)) {
+            let parts = new IdList<Expression>();
+            parts.append(value.value);
+            parts.append(nothing(frame.link.tree));
+            const run = frame.link.tree.expressions.run(parts);
+            inputs.append(frame.link.tree.expressions.add(new Sequence(run)));
+        } else add(inputs, value);
     }
     const node = resultNode(source, operation);
     if (node !== null && source.layout.loans.addressed(node) && source.layout.loans.key(node) === null) {

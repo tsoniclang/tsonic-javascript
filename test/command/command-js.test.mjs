@@ -120,3 +120,44 @@ if (native) test("the native host needs Node only for JavaScript and identifies 
     const installed = await launch(native, [], at, ["build"], { env: toolchain });
     assert.equal(installed.code, 0, installed.errors);
 });
+
+test("a checked kernel supplies no JavaScript callable, while a shared helper still runs on the host", async () => {
+    const at = join(folder, "kernels");
+    await mkdir(join(at, "src"), { recursive: true });
+    await writeFile(join(at, "tsonic.json"), '{ "main": "src/main.ts", "targets": ["js"] }');
+    await writeFile(join(at, "src/kernel.ts"), [
+        "export declare class At implements ImplicitlyCopyable { readonly index: uint32; }",
+        "export declare function launch(n: uint32, fn: (at: At) => void): void;",
+        "export declare function deviceOnly(value: uint32): void;",
+    ].join("\n"));
+    await writeFile(join(at, "src/kernel.rules.json"), JSON.stringify({
+        At: { category: "value", device: true },
+        launch: { thread: "program", requires: "nothing", fails: true, reenters: false, inputs: [
+            {}, { escapes: "no", calls: ["during", "repeated"], accepts: "kernel" },
+        ] },
+        deviceOnly: { thread: "any", requires: "nothing", fails: false, reenters: false, inputs: [{}], device: true },
+    }));
+    // There is deliberately no host implementation of deviceOnly.
+    await writeFile(join(at, "src/kernel.mjs"), [
+        "export function launch(n, fn) {",
+        "    if (fn !== null) throw new Error('kernel escaped');",
+        "    console.log(n);",
+        "}",
+    ].join("\n"));
+    await writeFile(join(at, "src/main.ts"), [
+        'import { type At, launch, deviceOnly } from "./kernel";',
+        "function double(n: uint32): uint32 { return n * 2; }",
+        "function named(at: At): void { deviceOnly(double(at.index)); }",
+        "function forward(fn: (at: At) => void): void { launch(1, fn); }",
+        "export function main(): void {",
+        "    const offset: uint32 = double(3);",
+        "    forward(named);",
+        "    launch(offset, at => { deviceOnly(double(at.index) + offset); });",
+        "}",
+    ].join("\n"));
+    const result = await command(at, ["build"]);
+    assert.equal(result.code, 0, result.errors);
+    const output = await treeOf(join(at, "out/js"));
+    for (const [name, contents] of Object.entries(output)) if (name.endsWith(".mjs")) assert.doesNotMatch(contents, /deviceOnly/);
+    assert.deepEqual(await execute("out/js/start.mjs", [], at), { code: 0, output: "1\n6\n", errors: "" });
+});

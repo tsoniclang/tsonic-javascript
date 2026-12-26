@@ -18,7 +18,7 @@ import { Inputs } from "@core/bodies/inputs";
 import { type borrow, Error, is, move, type mut, type origins, type uint32 } from "@platform/core";
 import { runtimeErrorFrom } from "../runtime/catalog.js";
 import { Binding, type Label } from "../tree/binding.js";
-import { Arrow, Element } from "../tree/expression.js";
+import { Arrow, Element, type FieldValue } from "../tree/expression.js";
 import { Routine } from "../tree/routine.js";
 import { Caught, Constant, Finalized, ForAwait, If, Protect as Guarded, Raise, Return, type Statement } from "../tree/statement.js";
 import { build, finish, reusesValue } from "./operations/build.js";
@@ -28,7 +28,7 @@ import { type Captured, captured, install, owns, setRelease } from "./operations
 import { compute } from "./operations/compute.js";
 import { afterTest, doWhile, headTest, Loops, repeat, separated, stepValue } from "./control/control.js";
 import type { Exits } from "@program/targets/exits";
-import { type ExpressionId, integer, member, reference } from "./frame/expression.js";
+import { type ExpressionId, integer, member, object, reference } from "./frame/expression.js";
 import { Frame } from "./frame/frame.js";
 import type { Homes } from "./slots/homes.js";
 import type { Outline } from "@program/rows/outline";
@@ -253,10 +253,16 @@ class Writer {
         const inside = new Source(source.program, source.layout, code, source.layout.bodies.closure(operation.body), source.program.rows.closures.at(operation.body).form);
         const plan = new Plan(inside);
         const captures = captured(this.frame, source, inside, plan.homes, operation);
-        const written = arrow(this.frame, inside, plan, captures);
-        const made = this.frame.link.tree.expressions.add(new Arrow(written.routine, false, written.form.waits));
-        const value = owns(captures) ? this.frame.keep(made, source.name(operation.result)) : made;
-        if (owns(captures)) setRelease(this.frame, inside, captures, source.slot(operation.result).type, value);
+        const releasing = owns(captures);
+        let made: ExpressionId;
+        if (source.program.kernels.deviceOnly(inside.body)) {
+            made = releasing ? object(this.frame.link.tree, new IdList<FieldValue>()) : integer(this.frame.link.tree, 0);
+        } else {
+            const written = arrow(this.frame, inside, plan, captures);
+            made = this.frame.link.tree.expressions.add(new Arrow(written.routine, false, written.form.waits));
+        }
+        const value = releasing ? this.frame.keep(made, source.name(operation.result)) : made;
+        if (releasing) setRelease(this.frame, inside, captures, source.slot(operation.result).type, value);
         give(this.frame, source, this.homes, operation.result, new Stored(value, null));
     }
 

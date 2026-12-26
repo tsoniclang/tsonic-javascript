@@ -542,3 +542,7 @@ The files are in [part 8](08-tests.md#1-files).
 ## Kernels
 
 A native operation may take a kernel as described in shared part 25. Host reach excludes its device-only body. The JavaScript output supplies no executable device function and never simulates a launch. Check the same refusals as the native command, the empty device list and ordinary CPU uses of the same helpers.
+
+Use `Program.kernels.deviceOnly` for both named functions and arrows. An arrow keeps its host capture evaluation and cleanup. Its value is an inert scalar, or an object with a release method if the captures need one. Skip the device body in the output depth check too. Evaluate every argument once in order. In a native call replace only the argument marked `accepts: kernel` by `null` after evaluation, even when the function also has a host use. Input rules exclude the receiver. The package handles unavailable devices.
+
+For a program with launches the pre-emission site list tests device operations against host reach from the application or all library entries. A device-only native function has no JavaScript provider. Ordinary native declarations and a device operation also reached on the host keep their existing checks.
