@@ -45,7 +45,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Arithmetic`, `Unary`, `Convert` | the operator and the wrapping of the type, with a check in place if it can fail | number | 12 |
 | `Compare` | `===`, `<` and so on; for texts `compareText`; for objects of a `@reference` class `===` | compute, number | 12 |
 | `Not` | `!x` | compute | |
-| `Bound` | `if (i >= n) bounds(…);` | compute | 11 |
+| `Bound` | `if (i >= n) throw bounds(…);` | compute | 11 |
 | `Find` | `m.get(k)`, `m.has(k)`, or `entry(m, k, …)` if it fails without an entry | map | [2.8](02-values.md#8-maps-and-sets) |
 | `Test` | a comparison with `null`, a `typeof`, or a comparison of the tag | union | [2.4](02-values.md#4-absence-and-unions) |
 | `Begin`, `Complete` | one object literal, or an object whose fields are assigned | build, literal | [2.3](02-values.md#3-classes-and-records) |
@@ -272,9 +272,14 @@ An error is an `Error` of JavaScript, and `throw` is `throw`.
 
 **Names of the errors.** The categories of `fault.mjs` are the names of the faults of the frontend (`@types/domains/operators`), and the messages are its texts. `test/runtime/runtime.test.mjs` reads both from that file and compares them with every function here, so neither side has one more. `Foreign` is a position that belongs to another text, `Order` a part whose end is before its start, `Separator` an empty separator of `split`. An end of a part of an array or a list that is not inside of it is `Bounds`. `LockReentry` is a lock that its own thread holds. `Key` is `m[k]` without an entry, and `Group` a group that a pattern does not have.
 
-**Checks are written in place.** Generated code tests, and only the failure is a call:
+**Checks are written in place.** `Frame.fault` emits a conditional throw. Only a failed check calls the runtime.
 
-    if (index >= row.length) bounds("Index", site, 599, 616);
+    if (index >= row.length) throw bounds("Index", site, 599, 616);
+
+The helpers in `fault.mjs` already throw, including when the runtime calls them directly. The explicit
+`throw` at the check shows that the failure branch cannot reach the next operation even when the engine
+does not inline the helper. It preserves the original error and source position. The same rule applies to
+arithmetic, conversions and comparisons of text positions.
 
 Measured with Node 26.13.1 (J10) on a loop with one division, one index and one checked addition:
 
