@@ -25,7 +25,7 @@ const { version } = JSON.parse(await readFile("package.json", "utf8"));
 
 const { checkPackages } = await shared("packages.mjs");
 checkPackages(folder, {
-    name: "js", version, command, platform: "package.json", next: "Start it with: node out/js/start.mjs",
+    name: "js", version, command, platform: "package.json", next: "node out/js/start.mjs",
     created: '+ package.json\n{\n    "private": true,\n    "type": "module"\n}\n',
     files: '-- package.json\n{ "type": "module" }\n',
     start: cwd => execute("out/js/start.mjs", [], cwd),
@@ -38,6 +38,21 @@ for (const file of (await readdir(contract)).sort()) {
             exercise(command, row, join(folder, file + "-" + number)))));
     });
 }
+
+test("the printed command runs with a quoted output path", async () => {
+    const at = join(folder, "quoted");
+    await mkdir(join(at, "src"), { recursive: true });
+    const output = "-my team's build/{target}";
+    await writeFile(join(at, "package.json"), '{"type":"module"}');
+    await writeFile(join(at, "src/main.ts"), "export function main(): void {}\n");
+    await writeFile(join(at, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["js"], output }));
+    const built = await command(at, ["build"]);
+    assert.equal(built.code, 0, built.errors);
+    const line = built.output.trimEnd().split("\n").at(-1);
+    assert.equal(line, "node './-my team'\\''s build/js/start.mjs'");
+    const result = await launch("sh", ["-c"], at, [line]);
+    assert.equal(result.code, 0, result.errors);
+});
 
 test("the command builds itself, and the result builds the same", async () => {
     const whole = join(folder, "whole"), made = join(whole, "out/js");

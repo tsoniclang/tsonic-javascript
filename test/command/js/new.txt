@@ -13,5 +13,5 @@ $ new
 { "name": "mine", "type": "module" }
 $ build
 > Wrote out/js
-> Start it with: node out/js/start.mjs
+> node out/js/start.mjs
 = 0

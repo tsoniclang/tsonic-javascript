@@ -42,7 +42,7 @@ For a fixed field of a data class the reader reports the form of the value as `t
 - `check` finds everything that `build` finds, and writes nothing.
 - The rounds in which sources are found, the comparison of a folder with what would be written, and the exchange of the output folder are in part 21 of the specification.
 - `target` asks the backend with `emitJavaScript`. When the emission has an internal error, the adapter calls `output.fail` with its message and cause, then returns so the command reports a compiler defect and exits with 3. A refusal of the program has a code of [section 5 of the high-level design](../HLD.md#5-limits-and-refusals) and is printed like one of the frontend. Nothing is written then.
-- `build` does not run the output. It ends with the command that starts it: `node out/js/start.mjs`.
+- `build` does not run the output. An application ends with `node out/js/start.mjs`, using the shared `output/line` formatter with the actual path of the launcher. A library has no next command.
 
 ## 5. Manifest
 
