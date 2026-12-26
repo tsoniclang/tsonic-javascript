@@ -118,6 +118,7 @@ What the backend cannot translate ends with a code, a message and the place in t
 | JS_NAME | two functions would have one name, or the name is `then` | `selection/exports` |
 | JS_ENTRY | code outside could not tell the members of a union apart | `selection/entries` |
 | JS_PROVIDER | a function without a body has no link, two links, or one that does not fit; its library has changed; a native file does not export it; a class of the category `owner` would hold a value with a release, or is `Copyable` | `selection/library`, `selection/owners`, `command/links` |
+| JS_ASYNC01, JS_ASYNC02, JS_ASYNC03 | a task, a value or an async sequence that native promises and async generators cannot carry | `selection/async` |
 | JS_LIMIT | something is nested too deep | `emit/control/depth`, `emit/frame/link`, `emit/values/constant` |
 | JS_INTERNAL | a mistake in this repository. The message has the function or the constant that was written, and the type if it was a function for a type. | `emit/module` |
 

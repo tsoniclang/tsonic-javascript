@@ -28,6 +28,8 @@ Each test lives with its subject. The observations below describe the test entri
 | test/emit/control/suspension.test.mjs, test/runtime/async/waiting.test.mjs, test/runtime/async/async.test.mjs, test/project/start.test.mjs | tasks and sequences, and the start of a program | |
 | test/runtime/sharing/shared.test.mjs, test/runtime/sharing/thread.test.mjs, test/runtime/sharing/mutex.test.mjs, test/runtime/sharing/worker-locks.test.mjs | `Shared`, threads, both signs at each of the four integer widths and the boolean representation of a shared `Atomic`, `Mutex` in one thread and in several, the bytes between locks for empty and nonempty fixed arrays and a four-byte `Index` | |
 | test/emit/module.test.mjs, test/selection/exports.test.mjs, test/selection/loading.test.mjs | the modules of the output, what they export, loading them | |
+| test/cases/async.test.mjs | tasks and async sequences as native promises and generators: what is refused, what is observed, and the order of releases | |
+| test/cases/static.test.mjs | sizes and static arguments arrive as numbers, without a call at run time | |
 | test/cases/cases.test.mjs, test/cases/written.test.mjs, test/evaluate/evaluate.test.mjs, with `evaluate/` | the cases of the frontend, generic functions against written types, the interpreter against the output | |
 | test/emit/control/combinations.test.mjs | the complete product of holders and control paths of part 12. A worker receives paths and inputs, loads the emitted synchronous entries of the thread column, and returns the calls in order | rules of ownership and calculation of the expected traces |
 | test/emit/control/pairs.test.mjs | programs of the frontend in which a failed release, or the error of a type parameter, leads to a handler or a finalizer, and bodies with several results that nobody gets: each gives what the model of the language in the frontend gives, and the same as its twin | |
@@ -269,10 +271,10 @@ The tests in `test/**/*.test.mjs` describe the new compiler. They do not know th
 
 Differences from 0.2.0 that are intended. The comparison of both compilers names them, and any other difference is a defect.
 
-1. If a release or a finalizer fails while a task or a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
+1. If a release or a finalizer fails while a sequence is closed, no handler around the suspension catches the error. In 0.2.0 the handler ran, the body went on to its next `await`, and what it still owned was not released.
 2. The numbers of the output modules follow the order of the modules in the program, which is the order of their names. 0.2.0 had another order. A caller finds the module of a function in the manifest.
 3. 0.2.0 had a third convention for a `mut` parameter, `Cell`: an array with one element. Such a parameter is `Location` now, or `Direct` if the function changes the object and never puts another one in its place.
-4. An object that is fixed by the rules for a copy ([part 2](02-values.md#10-copies)) can be shared with the caller instead of copied, also if it comes from a module constant. A `readonly` field with a changeable object in it does not make an object fixed. So two results can be the same object. If the caller changes a `readonly` field of it, the program sees that. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/embedding.md#ownership) says that a caller must not.
+4. An object that is fixed by the rules for a copy ([part 2](02-values.md#10-copies)) can be shared with the caller instead of copied, also if it comes from a module constant. A `readonly` field with a changeable object in it does not make an object fixed. So two results can be the same object. If the caller changes a `readonly` field of it, the program sees that. The [handbook](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/modules/embedding.md#match-the-arguments) says that a caller must not.
 5. 0.2.0 took contracts by the offset of a declaration, with a revision, and providers with evidence that loading them does nothing. Now a function without a body has an id. Its rules are in a file beside the declaration and its code in a native file beside both ([part 6](06-libraries.md#8-native-files)), or it belongs to a library. There is no revision, no evidence, no profile of a provider and no choice of a convention, so no program is refused because of them, and a row of `bindings` in the manifest has other fields.
 6. An array of numbers is an ordinary array for a native file and for a caller, and no longer an `Int32Array` or another typed array. Only an array of `uint8` is a `Uint8Array`. The reasons are in [part 2](02-values.md#6-lists-and-slices).
 7. The message of a failure of the language is a text, such as `Division by zero`. 0.2.0 had the name of the failure there. The name is still in `category`.
@@ -284,8 +286,8 @@ A program behaves in the same way. The text differs: checks are written in place
 ### Files
 
     test/
-      replay.test.mjs         tests of the comparison itself
       replay/
+        replay.test.mjs       tests of the comparison itself
         README.md             how to use the command
         run.mjs               the command: compare or record
         cases.mjs             reading and writing the corpus

@@ -385,7 +385,7 @@ JavaScript has no release that a library could run for the values it holds, and 
 
 ### Values of a native file
 
-A native file is ordinary JavaScript. It knows nothing of the runtime of the output, imports nothing from it, and its authors work by this table. It is not the table for a caller in JavaScript that uses an exported function of the program. Such a caller gets the values as the program has them ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/libraries/embedding.md)).
+A native file is ordinary JavaScript. It knows nothing of the runtime of the output, imports nothing from it, and its authors work by this table. It is not the table for a caller in JavaScript that uses an exported function of the program. Such a caller gets the values as the program has them ([embedding](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/modules/embedding.md)).
 
 | Type | On the side of JavaScript |
 | --- | --- |

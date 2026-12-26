@@ -111,7 +111,7 @@ The folders have one order, and a folder imports only from earlier ones. No file
 | emit | `Program` |
 | project | `Program` |
 
-`Program` stands for the folders `program` and `core`, and for what their rows refer to: `types`, `names/standard`, `source/project`, `source/external`, `source/facts` and `syntax/operators`. `base` and `platform` come with it. `index.ts` is after all folders. `test/architecture/structure.test.mjs` checks the order, the circles, the length and the inputs of functions, and that nothing is declared without a use. It gets the rules from the frontend, so another backend uses the same ones.
+`Program` stands for the folders `program` and `core`, and for what their rows refer to: `types`, `names/declarations/standard`, `source/project`, `source/external`, `source/facts` and `syntax/tokens/operators`. `base` and `platform` come with it. `index.ts` is after all folders. `test/architecture/structure.test.mjs` checks the order, the circles, the length and the inputs of functions, and that nothing is declared without a use. It gets the rules from the frontend, so another backend uses the same ones.
 
 `tree` and `printer` do not know the language Tsonic. They could print any JavaScript that the tree can express.
 
@@ -160,10 +160,10 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | operator.ts | `UnaryOperator`, `BinaryOperator`: named constants with text and strength |
 | precedence.ts | the binding strength of every kind of expression |
 | intrinsic.ts | `Intrinsic`: the closed list of JavaScript globals that generated code uses, such as `Math.imul`, `Atomics.load`, `BigUint64Array` |
-| literal.ts | `TextLiteral`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null`, `void 0` and `this` |
+| literal.ts | `TextLiteral`, `PatternLiteral { text, flags }`, `TruthLiteral`, `IntegerLiteral { negative, magnitude }`, `WideLiteral { high, low, signed }`, `FloatLiteral { high, low, single }`, `Keyword` with the constants for `null`, `void 0` and `this` |
 | expression.ts | the union `Expression` |
 | statement.ts | the union `Statement` |
-| routine.ts | `Routine { parameters, body }`, `RoutineForm` with the constants plain and generator |
+| routine.ts | `Routine { parameters, body }`, `RoutineForm { star, waits }` with the constants plain, generator, async and async generator |
 | module.ts | `ModuleItem`: `Import`, `Export`, `Reexport`, `FunctionItem { binding, form, routine }`, `ConstantItem`, `StartItem { value }` for what runs when the module is loaded: the prototype of a constructor |
 | mark.ts | `Mark { line, column }`, the place in the source of a statement or an expression, and `RowMarks`, the marks of all rows of a table ([part 9](09-source-maps.md#2-marks)) |
 | tree.ts | `Tree`: the rows of every type |
@@ -186,7 +186,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Sequence` | items |
 | `ArrayBuild` | items |
 | `ObjectBuild` | fields as a run of `FieldValue { name, value }` |
-| `Arrow` | routine, and whether its last parameter takes the rest of the inputs. It has no form, so a generator arrow cannot be expressed. |
+| `Arrow` | routine, whether its last parameter takes the rest of the inputs, and whether it is `async`. An arrow cannot be a generator. |
 | `Anonymous` | form, routine: a function expression, used to start a generator in place |
 | `YieldValue` | value or null |
 | `Spread` | value: its elements as inputs of a call |
@@ -201,6 +201,7 @@ One `Tree` per output module. It owns all rows of that module and is dropped aft
 | `Return` | value or null |
 | `Raise` | value |
 | `If` | test, yes, no or null |
+| `ForAwait` | label or null, item, sequence, body |
 | `Repeat` | label or null, test or null, step or null, body |
 | `DoWhile` | label or null, body, test |
 | `Break`, `Continue` | label or null |
@@ -263,23 +264,23 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | fault.mjs | `divisor`, `overflow`, `shift`, `conversion`, `bounds`, `foreign`, `order`, `separator`, `missing`, `group`, `reentry` `(operation, site, start, end)`, and `uncopied()` for a mistake in the output: the failures of the language. A language failure throws an `Error` with the specified message, `category`, operation and source span. Node reports an uncaught one with the line `Error: <text>` and exits with status 1. Platform errors keep their own names. | |
 | round.mjs | `round32(value)`: exact `bigint` to `float32` | |
 | power.mjs | `power`, `powerWide`, `exactPower`, `exactPowerWide` `(base, exponent)`: `**` of an integer up to 32 bits and of one with 64 bits, wrapping and exact | |
-| array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `resizeList(list, count, value, copy, release)`. `gaps(list, positions)`: a new array with the elements at these positions, as far as the list has them. `leaveOut(list, positions)`: closes the gaps of these elements in the list itself, in one pass, and returns it. | |
+| array.mjs | `change(array, positions, values)`: puts the values into the array and returns it, for a constant array that is mostly zero. `cutList(list, count, release)`: releases the elements from `count` on, the last one first, also after an error. `appendAll(list, data, start, count, copy)`: puts `count` elements of `data`, from `start` on, behind the last one. `resizeList(list, count, value, copy, release)`. `gaps(list, positions)`: a new array with the elements at these positions, as far as the list has them. `leaveOut(list, positions)`: closes the gaps of these elements in the list itself, in one pass, and returns it. | |
 | atomic.mjs | `createAtomic(Kind, value)` | |
 | mutex.mjs | `createMutex(value)`, `lock(mutex, operation, site, start, end)`, `unlock(guard)`: a mutex that stays in one thread | fault |
 | mutex-worker.mjs | `createMutexAcross(size, store, value)`, `lockAcross(mutex, load, operation, site, start, end)`, `unlockAcross(guard, store)`: a mutex in shared memory | fault |
 | shared.mjs | `share(value)`, `retain(handle)`, `upgrade(handle)`, `leave(handle)`: owners on one thread, counted by a number | |
 | shared-worker.mjs | `shareAcross`, `retainAcross`, `upgradeAcross`, `leaveAcross`: owners in several threads, counted by a `bigint` in shared memory. `keepLocal(handle)` marks a handle that cannot be posted. | |
 | release.mjs | `unwind(step, value)`: releases a value whose parts can own values of its type; `unwindClosure()`: the function `release` of a closure of such a type ([part 3](03-loans-and-releases.md#9-deep-structures)) | |
-| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `clearBytes`, `dropBytes(list, count)` for the first bytes, `reserveBytes`, `resizeBytes`, and for a library `copyPart(data, start, end)` and `bytesFrom(data)`, and `copyNumbers(data, start, end)` and `bytesOfNumbers(list)` where it has a list of a type parameter. For a native file `plainBytes(data)`, `takeBytes(data)` and `viewOf(data, start, end)`, which copy nothing. | |
+| bytes.mjs | a list of `uint8` as `{ data, count }`: `makeBytes(data)`, `addByte`, `popByte`, `removeByte`, `insertByte`, `appendBytes`, `clearBytes`, `dropBytes(list, count)` for the first bytes, `reserveBytes`, `resizeBytes`, and for a library `copyPart(data, start, end)` and `bytesFrom(data)`, and `copyNumbers(data, start, end)` and `bytesOfNumbers(list)` where it has a list of a type parameter. For a native file `plainBytes(data)`, `takeBytes(data)` and `viewOf(data, start, end)`, which copy nothing. | |
 | slice.mjs | `checkPart(count, from, to, …)`, `exchange(data, start, count, first, second, …)`: two elements of a part change places, `elementsOf(part)`: an array with them, which is the array itself if the part has all of them, `joinPart(part, separator)`, `partOf(data)`: the part with all elements | fault |
 | map.mjs | `entry(map, key, …)`, `get(map, key)`, `put(map, key, value, release)`, `replace(map, key, value)`, `take(map, key)`, `include(set, key)`, `clearMap(map, release)`, `spreadMap(map, step, work)`, and for a loop `first(map)`, `following(cursor)` | fault |
 | pattern.mjs | `test(pattern, text)`, `search(pattern, text, from)`, `matches(pattern, text)`, `swap`, `swapAll`, `rewrite`, `rewriteAll` `(text, pattern, by)`, `divide(text, pattern)`, `matchStart(match)`, `matchEnd(match)`, `groupText`, `groupStart`, `groupEnd` `(match, number, …)`, `namedText`, `namedStart`, `namedEnd` `(match, name, …)` | position |
 | pattern-text.mjs | `createPattern(text, flags)` | reader |
 | reader.mjs | `readPattern(text)`, `readMistake(flags)`: the reader of the frontend. Each gives a mistake or null. It is made when this repository is built ([part 4](04-functions.md#13-regular-expressions)). | |
-| text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
+| text.mjs | `compareText`, `countCharacters`, `countBytes`, `trimText`, `splitText`, `replaceText`, `encodeText`, `decodeText`, `textOfCode`, `showDouble`, `showSingle`, `readInteger`, `readWide`, `readDouble`, `readSingle` | fault |
 | position.mjs | `startOf`, `endOf`, `placeIn`, `placeAt`, `findText`, `findLast`, `afterText`, `codeAt`, `nextPlace`, `previousPlace`, `sliceText` | fault |
-| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat`; for a converted function `keepRelease(made, value)`, observation and release of promised results as in [part 5](05-tasks-and-threads.md) | |
-| iterable.mjs | Convert the items of an async iterable only where their representation changes. | |
+| library.mjs | `textFrom(value)`, `errorFrom(value)`; for an `Unknown`: `foundUnknown(value, tag)`, `readText`, `readTruth`, `readWhole`, `readWideWhole`, `readFloat`; for a converted function `keepRelease(made, value)`, `rejected`, `observed`, `abandon` and `returnIterator` as in [part 5](05-tasks-and-threads.md) | |
+| iterable.mjs | `asyncItems(sequence, change)` and `itemsOf(sequence, change)`: an async or a plain sequence whose items change | |
 
 
 `…` stands for `operation, site, start, end`, as in `fault.mjs`. `emit/values/unknown` uses the readers for an `Unknown` ([part 5](05-tasks-and-threads.md#8-async-sequences)).
@@ -303,6 +304,8 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | selection/exports.ts | the functions that the caller can use and their exported names; codes JS_ROOT and JS_NAME | names between modules |
 | selection/entries.ts | whether the types of an exported function can be used from outside; code JS_ENTRY | which functions are exported |
 | selection/conversion.ts | the conversions, and where each one ends | what they do in the output |
+| selection/native.ts | the conversions of a native file, from the types of the program ([part 6](06-libraries.md#values-of-a-native-file)) | what a conversion does |
+| selection/async.ts | what native promises and async generators cannot do, with the codes JS_ASYNC01 to JS_ASYNC03 ([part 5](05-tasks-and-threads.md#6-closing)) | ownership: the frontend |
 | selection/library.ts | a function without a body and the export that implements it, with the form of the call; the fields of plain data; code JS_PROVIDER | loading or running it, and which state the library has |
 | selection/modules.ts | which source module becomes which output file, and what is defined in it | |
 | selection/owners.ts | whether JavaScript can do what a class of the category `owner` asks for ([part 6](06-libraries.md#8-native-files)); code JS_PROVIDER | whether the class is stated correctly: the frontend |
@@ -312,6 +315,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 
 | Code | Message | Case |
 | --- | --- | --- |
+| JS_ASYNC01, JS_ASYNC02, JS_ASYNC03 | the texts are in [part 5](05-tasks-and-threads.md#6-closing) | what native promises and async generators cannot do |
 | JS_ROOT | Application emission uses the selected main entry | an application with a list of exports |
 | JS_ROOT | Select concrete exported library entries | a library without one |
 | JS_ROOT | Selected module is not a library root | no such module |
@@ -402,14 +406,14 @@ A module that uses such a function imports it itself. The module that declares i
 | --- | --- | --- |
 | runtime/files.ts | `RuntimeFiles`: the runtime files that the output uses and everything those need | copying them |
 | project/files.ts | `JavaScriptFile`: the path and the text of a generated file, and its source with the mappings | the text of a map: `command/maps` |
-| project/start.ts | the text of `start.mjs`. It begins with `#!/usr/bin/env node`, so a package can name it as its command: npm makes the file of `bin` executable, and the first line says what runs it. It switches the source maps on, loads the module with `main` and calls it ([part 9](09-source-maps.md#4-who-switches-them-on)). If the signature of `main` says `Task<void>`, the module waits for `promiseOf(main, null)`, so its end and its error are those of the program. If nothing can end the wait, Node ends the program with code 13. | |
+| project/start.ts | the text of `start.mjs`. It begins with `#!/usr/bin/env node`, so a package can name it as its command: npm makes the file of `bin` executable, and the first line says what runs it. It switches the source maps on, loads the module with `main` and calls it ([part 9](09-source-maps.md#4-who-switches-them-on)). If the signature of `main` says `Task<void>`, the module writes `await main();`, so its end and its error are those of the program. If nothing can end the wait, Node ends the program with code 13. | |
 | project/manifest.ts | the data of `manifest.json` | writing it |
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 | emit/frame/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
 | emit/adapters/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
 | emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
 
-    options -> exports -> reach -> layout -> library links -> owners -> modules -> links -> entries -> emit, printer -> files, manifest
+    options -> exports -> reach -> layout -> library links -> owners -> async -> modules -> links -> entries -> emit, printer -> files, manifest
 
 Every step before `emit` is finished for the whole program first. If one of them finds an error, nothing is emitted.
 

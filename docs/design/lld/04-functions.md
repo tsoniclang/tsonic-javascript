@@ -72,7 +72,7 @@ An operation that `spares` names has no output.
 - **`Quoted` and `OpenCompute`** belong to `ast` and to generic definitions. No closed program has one, so each is an internal error.
 - No function has a type as an input, and none looks at types while it runs.
 
-`writeBody(frame, source, plan)` gives the function of the output with its form: plain, a task or a sequence. Functions and closures use it in the same way.
+`writeBody(frame, source, plan)` gives the function of the output with its form: plain, generator, async or async generator. Functions and closures use it in the same way.
 
 ## 4. Order of reading
 
@@ -111,11 +111,9 @@ A check needs its value twice, so the value gets a name:
 | instance, function without a body | the binding from `emit/frame/link` |
 | function value | the value |
 | position of an interface | `shape.draw(shape.value, …)`. The interface value is used twice, so it gets a name first. |
-
 | create `Error` | `new Error(text)` |
-
 | `message` of an error | `error.message` |
-| of a list or a text | [part 2](02-values.md#6-lists-and-slices), sections 6 and 7 |
+| operation of a list or a text | [part 2](02-values.md#6-lists-and-slices), sections 6 and 7 |
 
 If the function returns a loan with a passed key, it gets the array for the key also if the result is not used.
 

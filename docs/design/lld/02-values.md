@@ -29,7 +29,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | emit/values/lock | the operations of an `Atomic`, a `Mutex` and a guard, including the typed array of a shared atomic | which values can go to another thread |
 | emit/adapters/memory | the functions that load and store a type in shared memory | the lock, which is in the runtime |
 | emit/values/constant | constants as expressions, and constants of a module | |
-| runtime/array.mjs | `change` for a constant, `cutList` and `resizeList` | |
+| runtime/array.mjs | `change` for a constant, `cutList`, `appendAll`, `resizeList`, `gaps`, `leaveOut` | |
 | runtime/bytes.mjs | a list of `uint8`: make, add, take away, change the size, copy from and to a library | |
 | runtime/slice.mjs | the check of the two ends of a part, and `join` of a slice | |
 | runtime/text.mjs | what JavaScript does not have: order by characters, counts, `trim` by the rules of Unicode, numbers of `float32`, reading numbers, UTF-8 | |
@@ -60,7 +60,7 @@ Numbers with an id such as J1 are in the [measurements](../measurements.md).
 | interface | an object with the field `value`, made by a constructor. There is one constructor for each class and interface. Its prototype is the **table**, with a function for each member and `release`, which is a function or `null`. | the object itself, with its methods |
 | `Shared`, `Weak`, `Atomic`, `Mutex`, guard, task | the objects of [section 9](#9-shared-weak-atomic-and-mutex) and of the runtime files | the object itself; `Atomics` on shared memory; a `Promise` |
 | sequence | a generator object | the same |
-| async sequence | an object of the runtime ([part 5](05-tasks-and-threads.md#8-async-sequences)) | an async generator |
+| async sequence | an async generator, or the async iterable of a native file ([part 5](05-tasks-and-threads.md#8-async-sequences)) | an async generator |
 | `Unknown` | the value itself ([part 6](06-libraries.md#10-unknown)) | the same |
 
 `void 0` is never a value of the language. It marks storage that is empty.
@@ -187,11 +187,11 @@ A `Slice<T>` is one object `{ data, start, count }` in every place: as an input,
 | --- | --- |
 | `isEmpty`, `contains`, `startsWith`, `endsWith` | `x === ""`, `x.includes(y)`, `x.startsWith(y)`, `x.endsWith(y)` |
 | `byteCount`, `characterCount`, `compare`, `trim` | `countBytes(x)`, `countCharacters(x)`, `compareText(x, y)`, `trimText(x)` |
-| `upper`, `lower` | `upperText(x)`, `lowerText(x)` |
+| `upper`, `lower` | `x.toUpperCase()`, `x.toLowerCase()` |
 | `split(y)` | `x.split(y)` if `y` is a constant that is not empty, else `splitText(x, y, …)` |
 | `replaceAll(y, z)` | `x.replaceAll(y, z)` if `y` is a constant that is not empty and `z` a constant without `$`, else `replaceText(x, y, z, …)`. It fails for an empty `y` as `split` does, and gives `z` as the result of a function, because `$` has a meaning in a text there. |
 | `join` of a list | `x.join(y)` |
-| `toBytes`, `fromBytes` | `encodeText(x)`, `decodeText(b.data, 0, b.count)` |
+| `toBytes`, `fromBytes` | `encodeText(x)`, `decodeText(part)` |
 | `start`, `end`, `find`, `findLast` | `startOf(x)`, `endOf(x)`, `findText(x, y, 0)`, `findLast(x, y)` |
 | `find` from `p` | `findText(x, y, placeIn(x, p, …))` |
 | `slice(p)`, `slice(p, q)` | `x.slice(placeIn(x, p, …))`, `sliceText(x, placeIn(x, p, …), placeIn(x, q, …), …)` |

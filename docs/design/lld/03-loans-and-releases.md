@@ -10,7 +10,7 @@ How loans and releases look in JavaScript. The rules are in [part 3](https://git
 | layout/loans/edges | which edges of `LoanFlow` JavaScript follows, and the key and the slot of each loan that begins at a place | where loans go: `LoanFlow` of the frontend |
 | layout/loans/forms | what follows from these edges: which nodes need an address, which keys reach them, which variable a closure assigns | |
 | layout/loans/key | what is known about a key: nothing, one constant, different ones | |
-| layout/loans/place | what a slot of a body stands for: a loan that only names a place, a capture that is never assigned, a temporary | what an operation reads: `core/inputs` of the frontend |
+| layout/loans/place | what a slot of a body stands for: a loan that only names a place, a capture that is never assigned, a temporary | what an operation reads: `core/bodies/inputs` of the frontend |
 | layout/model/place | the storage of a place, the type after each step, the type of a function or an interface value | expressions |
 | emit/operations/transfer | `Move`, `Copy`, `Borrow`, `Write` | |
 | emit/values/place | a place as an expression, or as base and key | |
@@ -66,7 +66,7 @@ A loan with an address in a field takes two fields. The second has the name of t
 
 - one of its nodes is a slot or a field with a loan for reading, a slice, or a value while it is released. The first two are the value: nothing puts another slice in the place of a `mut<Slice<T>>`, so it is never an address. For the last `emit/releases/release` puts the object into an array if the hook needs an address.
 - it lends a part of a list, an array or a slice. The part is an object of its own, and nothing replaces what a loan of it refers to.
-- it lends a place that has a storage of its own after the last loan on the way to it (table "Where a place is" below). Then the new loan has another base and another key. Only the referent of a loan, absence, and an arm without a storage of its own leave the loan as it is.
+- it lends a place that has a storage of its own after the last loan on the way to it (table "Where a place is" above). Then the new loan has another base and another key. Only the referent of a loan, absence, and an arm without a storage of its own leave the loan as it is.
 
 **Address.** A node needs an address if
 
