@@ -75,7 +75,7 @@ This is the complete inventory of source, command, build and example files, incl
 | `scripts/compiler` | `scripts/compiler/build-frontend.mjs`, `scripts/compiler/check-frontend.mjs`, `scripts/compiler/compiler-project.mjs`, `scripts/compiler/generate.mjs`, `scripts/compiler/load-compiler.mjs` |
 | `scripts/platform` | `scripts/platform/files.mjs`, `scripts/platform/inputs.mjs`, `scripts/platform/verify.mjs` |
 | `src` | `src/index.ts` |
-| `src/emit` | `src/emit/body.ts`, `src/emit/module.ts` |
+| `src/emit` | `src/emit/attributes.ts`, `src/emit/body.ts`, `src/emit/module.ts` |
 | `src/emit/adapters` | `src/emit/adapters/convert.ts`, `src/emit/adapters/helper.ts`, `src/emit/adapters/library.ts`, `src/emit/adapters/memory.ts`, `src/emit/adapters/table.ts` |
 | `src/emit/control` | `src/emit/control/closing.ts`, `src/emit/control/control.ts`, `src/emit/control/depth.ts`, `src/emit/control/part.ts`, `src/emit/control/scope.ts`, `src/emit/control/suspend.ts` |
 | `src/emit/frame` | `src/emit/frame/closed.ts`, `src/emit/frame/expression.ts`, `src/emit/frame/frame.ts`, `src/emit/frame/link.ts`, `src/emit/frame/source.ts`, `src/emit/frame/storage.ts` |
@@ -145,6 +145,20 @@ The frontend numbers all bodies and slots (`BodyList`, `SlotSpace`), lists the o
 | what an export needs | `Reach` | `project/emission` |
 | what the caller can select | `main`, `entries` | `selection/exports` |
 | places in the source | `siteOf`, `site` | wherever a program is refused, `emit/frame/source` |
+
+### Attributes
+
+Read the checked requests of [part 27](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/27-attributes.md)
+before selecting native links. Accept `inline` and `align` without output.
+Refuse `cname` and markers of other targets at the request, naming the marker.
+A deprecation is JSDoc. Put it above the corresponding function, method
+or constructor and just before the name of a deprecated parameter. Use
+its original input number, even if an earlier loan has a second argument.
+For a class, record or field with no separate JavaScript declaration use
+a named JSDoc item in the output module. Keep the original qualified name
+so that equal layouts can have different messages. The printer protects
+the end of a comment and all line separators. Comments create no bindings,
+statements or calls.
 
 ## 4. Tree
 
@@ -316,6 +330,7 @@ Real `.mjs` files with their own tests, copied into the output if they are used.
 | Code | Message | Case |
 | --- | --- | --- |
 | JS_ASYNC01, JS_ASYNC02, JS_ASYNC03 | the texts are in [part 5](05-tasks-and-threads.md#6-closing) | what native promises and async generators cannot do |
+| JS_ATTR | JavaScript does not support attribute M | a C symbol or a described marker |
 | JS_EXPORT | Application emission uses the selected main entry | an application with a list of exports |
 | JS_EXPORT | Select concrete exported library entries | a library without one |
 | JS_EXPORT | Selected module is not a library root | no such module |
@@ -411,6 +426,7 @@ A module that uses such a function imports it itself. The module that declares i
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 | emit/frame/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
 | emit/adapters/helper | functions for one type: copy and release. It also writes everything that `link` was asked for: these functions, those of `memory` and `library`, tables and shared constants. | |
+| emit/attributes | requests from Program.attributes, the rejection of unsupported requests and the deprecation messages for each declaration | escaping a comment |
 | emit/module | the tree of one output module: its functions, constants and exports, and the runtime files that it uses | file names and link names |
 
     options -> exports -> reach -> layout -> library links -> owners -> async -> modules -> links -> entries -> emit, printer -> files, manifest

@@ -45,7 +45,7 @@ Every operation of core has a row. An operation without a rule here is an intern
 | `Arithmetic`, `Unary`, `Convert` | the operator and the wrapping of the type, with a check in place if it can fail | number | 12 |
 | `Compare` | `===`, `<` and so on; for texts `compareText`; for objects of a `@reference` class `===` | compute, number | 12 |
 | `Not` | `!x` | compute | |
-| `Bound` | `if (i >= n) throw bounds(…);` | compute | 11 |
+| `Bound` | `if (i >= n) throw bounds(…);` when `check(test)` holds | compute | 11 |
 | `Find` | `m.get(k)`, `m.has(k)`, or `entry(m, k, …)` if it fails without an entry | map | [2.8](02-values.md#8-maps-and-sets) |
 | `Test` | a comparison with `null`, a `typeof`, or a comparison of the tag | union | [2.4](02-values.md#4-absence-and-unions) |
 | `Begin`, `Complete` | one object literal, or an object whose fields are assigned | build, literal | [2.3](02-values.md#3-classes-and-records) |
@@ -312,7 +312,11 @@ How releases run beside handlers is in [part 3](03-loans-and-releases.md#8-relea
 
 A conversion from a float to an integer up to 32 bits uses the same comparison, which also finds NaN and the infinities. For 64 bits the truncated number is compared with the limits of the type.
 
-`Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (part 8 of the specification, section 2). If they cannot, there is no test, and the exact result needs no comparison. Nothing is written for such a `Bound`. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
+`Arithmetic`, `Unary`, `Convert` and `Bound` say with `fails` whether they can fail (part 8 of the specification, section 2). If they cannot, there is no test, and the exact result needs no comparison. For `Bound`, use the shared decision `check(test)` from
+[part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/28-access.md).
+The command copies `plan.test` through the options and layout. It is false
+by default. An acknowledged access can omit the test only outside test mode.
+Each operation decides for itself, even on the same array and index. If they can, a part of the test can still be needless: a divisor that is a constant other than zero, or a count that is a constant and smaller than the width. `-0` never leaves an integer operation.
 
 The compiler widens both 16-bit encodings exactly for the literal printer. Conversions from an existing number round directly. For `bfloat16` the binary64 exponent gives the spacing, at least 2^-133. Divide by that power of two, take the nearest integer with ties to even, and restore the scale. The runtime rounds a `bigint` directly to eight significant bits for `bfloat16`. An integer too large to fit exactly in a JavaScript number is already beyond the finite range of `float16`.
 

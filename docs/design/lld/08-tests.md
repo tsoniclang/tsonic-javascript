@@ -43,7 +43,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/cost/cost.test.mjs, with `cost/` | size and speed | |
 | test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
 | test/command/command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
-| test/command/command-js.test.mjs, with `command/` | the actual command, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
+| test/command/command-js.test.mjs, with `command/` | the actual command, JSDoc on functions, parameters, fields and erased types, comment escaping, marker refusals, adjacent acknowledged and ordinary bounds checks with and without `--test`, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
 | test/architecture/install.test.mjs | checkout packages from `npm pack`, installed without network outside of the repository, and started there | |
 | test/libraries/describe.test.mjs | the steps for an answer and for the links, with a stand-in for the command | |
 | test/libraries/node-types.test.mjs | the description of every export and member of Node at once, checked by the frontend | |
