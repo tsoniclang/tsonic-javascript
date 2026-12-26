@@ -139,7 +139,7 @@ Use the closed extent in the program as the numeric length of the array. No help
 | `add(v)` | `x.push(v)` | `addByte(x, v)` |
 | `pop()` | `x.pop() ?? null`, for an `Unknown` `foundUnknown(x.pop(), tag)` | `popByte(x)` |
 | `remove(i)` | a test that calls `bounds`, then `x.splice(i, 1)[0]` | the same test, then `removeByte(x, i)` |
-| `exchange(i, j)` | `exchange(x, 0, x.length, i, j, …)`, as for an array and a slice | `exchange(x.data, 0, x.count, i, j, …)` |
+| `exchange(i, j)` | Check both indices before the first write, then exchange the elements with a temporary. Use this form for whole arrays and lists where the storage is a name and both indices are names or literals. Other inputs use `exchange(x, 0, x.length, i, j, …)` | `exchange(x.data, 0, x.count, i, j, …)` |
 | `insert(i, v)` | a test that calls `bounds` if `i` is greater than the count, then `x.splice(i, 0, v)`. If the test fails, `v` is released. | the same test, then `insertByte(x, i, v)` |
 | a part `...part` of a literal, `append` in the core | `appendAll(x, part.data, part.start, part.count, copy)`: one `push` for each element, with its copy. For a list or an array that is given away, its own elements, from 0 up to its count, and `copy` is `null`. How many places are needed after that is not used. | `appendBytes(x, part.data, part.start, part.count)`, with `set` |
 | `clear()` | `x.length = 0`, or the release of the list if the elements need one | `clearBytes(x)` |

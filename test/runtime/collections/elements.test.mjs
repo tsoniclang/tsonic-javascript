@@ -55,3 +55,24 @@ test("resize fills just the added range, keeps completed copies and releases fro
     assert.deepEqual(released, [12, 11, 7]);
     assert.deepEqual(list, [0, 0, 0, 7]);
 });
+
+test("a whole list exchanges named positions after both bounds checks", () => {
+    const output = compile({ "main.ts": `
+        export function swap(i:uint32,j:uint32):int32 {
+            let items:int32[] = [2,7];
+            try { items.exchange(i,j); }
+            catch (e) { return -(items[0]*10+items[1]); }
+            return items[0]*10+items[1];
+        }
+    ` }, { names: ["swap"] });
+    const code = text(output, output.manifest.exports[0].module);
+    assert.doesNotMatch(code, /\bexchange\(/);
+    assert.match(code, /\|\|[^\n]*>=/);
+    assert.match(code, /throw bounds\("Exchange"/);
+    exercise(output, `
+        assert.equal(api.swap(0, 1), 72);
+        assert.equal(api.swap(1, 1), 27);
+        assert.equal(api.swap(0, 2), -27);
+        assert.equal(api.swap(2, 0), -27);
+    `);
+});
