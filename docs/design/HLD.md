@@ -25,6 +25,9 @@ For JavaScript this means:
 
 **Libraries.** `node:` and `js:` name compatibility libraries with a provider for each target. They are separate from the language and compiler. On JavaScript the providers are `@tsonic/node-js` and `@tsonic/globals-js`. For example, `node:fs` names our library and `fs` names the module of Node ([part 6](lld/06-libraries.md#2-finding)).
 
+**Installation.** The [command](lld/07-command.md) emits modules on Linux x64 and macOS on Apple silicon.
+The launcher selects the native compiler. The host running the modules needs Node, independently of the compiler.
+
 **Version.** Node 26 is supported from 26.13.1. Each later LTS line, starting with Node 28, is added after it passes the tests. The package declares the minimum `>=26.13.1` in `engines.node`. A supported runtime must have Unicode 17.0 for text and patterns.
 
 The language is described in the [specification](https://github.com/tsoniclang/tsonic/blob/main/spec/current/README.md) of the shared compiler. "Part 14 of the specification" is its low-level design with this number, and "part 4" alone is a part of this design. The shared compiler is also called the frontend, in the names of files and in some sentences. Ids such as J9 are rows of the [measurements](measurements.md).
@@ -163,3 +166,19 @@ The other parts describe the finished backend. This table says what exists. `tes
 | `ast`, `code` ([22](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/22-ast.md), [23](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/23-code.md)) | everything. Nothing of `ast` reaches a backend. | |
 
 `export *`, the spread of a record and a loop that waits need nothing here, because the core has only operations that are there already. What is left to do is on the page [work](../work.md).
+
+## 7. Target access
+
+The shared compiler binds [attributes](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/27-attributes.md)
+and checks [conditions](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/14-descriptions.md#4-facts) on bodies and interface methods.
+For each [subscript](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md) use `Bound.check(test)`.
+`--test` applies to all modules. It restores checks for acknowledged subscripts and proves no bound.
+The packages own [CPU vectors](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/29-simd.md)
+and [storage and pointers](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md).
+
+JavaScript preserves source evaluation order when it writes [record keys in layout order](lld/02-values.md).
+The [loop emitter](lld/04-functions.md) can walk a whole borrowed list directly when the checked traversal
+has the required private slots. Neither choice changes which reads or effects occur.
+Use `JS_ATTR` for a marker that JavaScript cannot represent. Node provides no native vector operations
+for this API. Its typed arrays support portable vector code but a plain loop is faster.
+The target has no raw addresses or GPU provider.

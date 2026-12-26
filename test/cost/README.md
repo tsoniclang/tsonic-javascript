@@ -4,7 +4,14 @@ Two things are measured: small loops against the same loops written by hand in J
 
 Machine: Linux x64, AMD Ryzen 9 5900X, Node 26.13.1 with V8 14.6.202.34-node.40, 24 December 2026. Other programs used the machine at the same time: the load was between 3 and 5, with 24 hardware threads. The quotients say more than the times. With a load of 35 the quotient of `location` was 1.62, and that of `dispatch` 2.37.
 
-## How to repeat it
+## Comparing output with handwritten JavaScript
+
+Use the [current procedure](../../docs/design/lld/08-tests.md#time-against-javascript-written-by-hand)
+for new comparisons. Check the answers and divide the fastest of 15 measured
+times for the output by the fastest of 15 for the handwritten function.
+The tables below retain the sampling method used for the original measurements.
+
+## Repeating the earlier measurements
 
 Build this repository and the frontend beside it, as the [README](../../README.md) says. Then, in this repository:
 
@@ -18,11 +25,11 @@ This compiles the loops and measures them. To measure the compiler, unpack the p
 node test/cost/compiler.mjs .temp/released .temp/first
 ```
 
-A third argument is the number of rounds; without it there are nine. [cost.test.mjs](cost.test.mjs) checks the results of the loops, not their times.
+A third argument is the number of rounds; without it there are nine. [cost.test.mjs](cost.test.mjs) checks loop results and times the async chains separately.
 
 ## Loops
 
-[measure.mjs](measure.mjs) loads the output and the [handwritten functions](control.mjs) in one worker thread. It compares their results for the lengths 0, 1, 9, 111 and the full length and calls each twelve times before the measurement. Then it takes eleven pairs of samples and changes which side goes first. A sample is 32 calls with 262,144 steps for the first twelve loops, and 6 calls with 32,768 steps for the others. The table has the median of the eleven samples of one run, the smallest and the largest, and the median of the bytes that V8 allocated during a sample.
+[measure.mjs](measure.mjs) loads the output and the [handwritten functions](control.mjs) in one worker thread. It compares their results for the lengths 0, 1, 9, 111 and the full length and calls each twelve times before the measurement. The recorded run used eleven pairs of samples and alternated which side went first. A sample is 32 calls with 262,144 steps for the first twelve loops, and 6 calls with 32,768 steps for the others. The table has the median of the eleven samples of one run, the smallest and the largest, and the median of the bytes that V8 allocated during a sample.
 
 | Loop | Output, ms | By hand, ms | Quotient | Output, bytes | By hand, bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |

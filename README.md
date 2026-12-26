@@ -1,7 +1,9 @@
 # Tsonic for JavaScript
 
 This backend compiles [Tsonic](https://github.com/tsoniclang/tsonic) programs to ES modules for Node.
-The next release supports Linux x64 with glibc and Node 26 starting at 26.13.1.
+Use Node 26 from 26.13.1 on Linux x64 with glibc 2.38 or later, or on macOS 13.5 or later on Apple silicon.
+The [launcher](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md)
+starts the native JavaScript compiler. Node runs the emitted modules.
 
 ## Install and run a program
 

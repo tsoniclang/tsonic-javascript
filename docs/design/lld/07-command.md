@@ -85,7 +85,10 @@ The installation test packs the checkout with `dist`, `libraries` and three nati
 
 ### The command on a Mojo host
 
-The same frontend, backend and command can be built into `bin/tsonic-js` on Linux. The package builder of tsonic-mojo uses this target’s `commandSources` and substitutes its Mojo platform and `reader.mojo.ts` with the native operations in `reader.mojo`. The command on Node keeps calling `reader.mjs` directly.
+The launcher script `tsonic` starts the native compiler in `@tsonic/javascript-linux-x64`
+or `@tsonic/javascript-darwin-arm64`. The [shared launcher](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#12-installation-with-npm)
+owns selection, versions and host requirements. `bin/tsonic-js` is the private executable.
+The [compiler build](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/10-self-build.md#native-commands) currently uses Mojo. The package builder of tsonic-mojo uses this target’s `commandSources` and substitutes its Mojo platform and `reader.mojo.ts` with the native operations in `reader.mojo`. The command on Node keeps calling `reader.mjs` directly.
 
 The native command finds `share/tsonic-js` beside the directory of its executable in the same way as tsonic-mojo. It contains the version, runtime, reader and its JavaScript dependencies. Both commands built on Mojo use the same input conversion and JSON reader from tsonic-mojo. The native host looks for direct dependencies up the chain of `node_modules` folders, resolves links, reads package metadata and computes relative paths. A command that needs neither JavaScript files nor npm types works without Node.
 
