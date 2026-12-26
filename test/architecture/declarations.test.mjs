@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { before, test } from "node:test";
+import { createOptions } from "@tsonic/javascript";
 import { load, Project } from "../project/build.mjs";
 
 before(load);
@@ -24,6 +25,18 @@ test("the declarations have the functions of the package, with the same inputs",
     const [types, code] = await Promise.all(["compiler/target.d.ts", "src/index.ts"].map(path => readFile(path, "utf8")));
     assert.deepEqual(functions(types), functions(code));
     assert.ok(functions(code).length > 5);
+});
+
+test("the package exposes a writable test flag that defaults to false", async () => {
+    const types = await readFile("compiler/target.d.ts", "utf8");
+    assert.match(types, /export type JavaScriptOptions = Handle<"JavaScriptOptions"> & \{ test: boolean \};/);
+    for (const worker of [false, true]) {
+        const options = createOptions(worker);
+        assert.equal(options.test, false);
+        options.test = true;
+        assert.equal(options.test, true);
+        assert.equal(createOptions(worker).test, false);
+    }
 });
 
 test("the results have the fields that the declarations name", async () => {

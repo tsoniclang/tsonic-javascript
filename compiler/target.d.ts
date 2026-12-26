@@ -1,4 +1,4 @@
-export type JavaScriptOptions = Handle<"JavaScriptOptions">;
+export type JavaScriptOptions = Handle<"JavaScriptOptions"> & { test: boolean };
 
 export type TargetProfile = "Node" | "NodeWorker";
 export type TargetPassing = "Direct" | "Location";

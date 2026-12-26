@@ -25,6 +25,19 @@ test("the output of every case that the frontend accepts as written gives the re
 });
 
 // STEP=1 takes all cases, and FIRST other ones.
+test("JavaScript refuses the described marker at its alias and names the library item", async () => {
+    const { describedAttribute } = await load("attributes.mjs");
+    const { program } = describedAttribute(api);
+    assert.ok(program);
+    const options = api.createOptions(false);
+    api.selectEntry(options, 0);
+    const { diagnostic, project } = api.emitJavaScript(program, options);
+    assert.equal(project, null);
+    assert.equal(diagnostic.code, "JS_ATTR");
+    assert.equal(diagnostic.message, "JavaScript does not support attribute mapping.Table");
+    assert.deepEqual({ ...diagnostic.site }, { instance: "app", source: "entry", start: 48 });
+});
+
 test("a case with a text added gives the same results", () => {
     const step = Number(process.env.STEP ?? 9), first = Number(process.env.FIRST ?? 0);
     return agrees(addedTo(compiler(api, emit)), called.filter(({ content }) => takes(content)).filter((_, at) => at % step === first));

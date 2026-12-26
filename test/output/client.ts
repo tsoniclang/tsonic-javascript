@@ -6,7 +6,7 @@ import { appendRow, createList, rowAt, type List } from "@platform/list";
 import { JavaScriptFile } from "../../src/project/files.js";
 import { RuntimeFiles } from "../../src/runtime/files.js";
 import { JavaScriptExport } from "../../src/project/manifest.js";
-import { startFile } from "../../src/project/start.js";
+import { startModule } from "../../src/project/start.js";
 import { type PrintedModule, printModule } from "../../src/printer/module.js";
 import { Binding, Label } from "../../src/tree/binding.js";
 import type { Block } from "../../src/tree/block.js";
@@ -307,7 +307,7 @@ class Project {
 export function start(entry: string, name: string, waits: boolean): Project {
     let made = new Project();
     const main = new JavaScriptExport(entry, name, createList<string>(), "Direct");
-    const file = startFile(main, waits);
+    const file = startModule(main, waits);
     appendRow(made.files, file);
     return move(made);
 }

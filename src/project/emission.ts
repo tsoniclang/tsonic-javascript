@@ -20,7 +20,7 @@ import { type JavaScriptOptions, type Profile, profileWorker } from "../selectio
 import { Reach } from "@program/targets/reach";
 import { JavaScriptFile } from "./files.js";
 import { bindingRows, exportRows, type JavaScriptBinding, type JavaScriptExport } from "./manifest.js";
-import { startFile, startPath } from "./start.js";
+import { startModule, startPath } from "./start.js";
 
 // The thread that the output is for, and the file that starts an application.
 export class Startup implements ImplicitlyCopyable {
@@ -119,7 +119,7 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
         // The body of an `async` function has no result itself, so the signature says it.
         const result = program.types.at(program.rows.instances.at(main.instance).signature.result).shape;
         const waits = is<LibraryType>(result) && result.family.same(libraryTask);
-        appendRow(files, startFile(rowAt(exports, 0), waits));
+        appendRow(files, startModule(rowAt(exports, 0), waits));
     }
     const startup = new Startup(options.profile, application ? startPath : null);
     const bindings = bindingRows(program, reach.externals, links.functions.rows);

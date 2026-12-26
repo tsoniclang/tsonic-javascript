@@ -10,7 +10,7 @@ const head = "#!/usr/bin/env node\nimport { setSourceMapsSupport } from \"node:m
 const maps = "setSourceMapsSupport(true, { nodeModules: true });\n";
 
 // The file that loads the module with `main` and calls it. If `main` gives a task, the file waits for its outcome as a promise.
-export function startFile(main: JavaScriptExport, waits: boolean): JavaScriptFile {
+export function startModule(main: JavaScriptExport, waits: boolean): JavaScriptFile {
     const loads = concat(concat("const { ", main.name), concat(concat(" } = await import(\"./", main.module), "\");\n"));
     const call = concat(waits ? "await " : "", concat(main.name, "();\n"));
     return new JavaScriptFile(startPath, concat(concat(head, maps), concat(loads, call)), null, "");
