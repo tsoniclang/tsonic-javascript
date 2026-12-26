@@ -1,5 +1,7 @@
 import { Await, Background } from "@core/operations/control";
-import type { Slot, SlotId } from "@core/storage/slot";
+import { wholeSlot } from "@core/bodies/fillers";
+import { Write } from "@core/operations/transfer";
+import { isResult, type Slot, type SlotId } from "@core/storage/slot";
 import type { Outline } from "@program/rows/outline";
 import { kindTask } from "@types/domains/domains";
 import { runtimeObserved } from "../../runtime/catalog.js";
@@ -191,6 +193,12 @@ function storedTask(source: Source, outline: Outline, id: OperationId, slot: Slo
     if (next === null) return true;
     const operation = source.code.body.rows.operations.at(next).operation;
     if (is<Background>(operation)) return !operation.value.same(slot);
+    if (is<Write>(operation)) {
+        const value = operation.value;
+        const to = wholeSlot(source.code.body.rows, operation.place);
+        if (to === null || !is<Id<Slot>>(value) || !value.same(slot)) return true;
+        return !isResult(source.slot(to));
+    }
     if (!is<Await>(operation)) return true;
     const task = operation.task;
     return !is<Id<Slot>>(task) || !task.same(slot);

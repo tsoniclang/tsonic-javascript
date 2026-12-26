@@ -4,7 +4,7 @@ import type { Block } from "@core/storage/block";
 import { type Build, ClosureBuild } from "@core/operations/build";
 import { Call } from "@core/operations/call";
 import type { Compute } from "@core/operations/compute";
-import { Advance, BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start } from "@core/operations/control";
+import { Advance, Background, BreakExit, Choose, ContinueExit, type Control, Leave, Loop, Protect, ReturnExit, Scope, Start } from "@core/operations/control";
 import { type EdgeWay, wayEnded, wayNo, wayYes } from "@core/bodies/edge";
 import { rootScope, type ScopeId } from "@core/storage/marks";
 import type { Operation, OperationId } from "@core/operations/operation";
@@ -39,7 +39,7 @@ import { finallyForm } from "@program/targets/regions";
 import { assign, give, hold, keyName } from "./slots/result.js";
 import { Scopes } from "./control/scope.js";
 import { Source } from "./frame/source.js";
-import { around, request, start, suspend, waits, type Written } from "./control/suspend.js";
+import { around, background, request, start, suspend, waits, type Written } from "./control/suspend.js";
 import { replace, Replacement, reusesObject, transfer, writtenValue } from "./operations/transfer.js";
 import { Declarations } from "./slots/variable.js";
 import { delivered, ended, merge, type Part } from "./control/part.js";
@@ -219,6 +219,7 @@ class Writer {
         else if (is<Call>(operation)) call(this.frame, this.source, this.homes, id, this.outline);
         else if (is<Advance>(operation)) this.advance(id, operation);
         else if (is<Start>(operation)) start(this.frame, this.source, this.exits, id);
+        else if (is<Background>(operation)) background(this.frame, this.source, this.outline, id, operation);
         else suspend(this.frame, this.source, this.homes, this.closing, id);
     }
 

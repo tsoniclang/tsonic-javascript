@@ -1,9 +1,13 @@
 import { IdList } from "@base/identity/list";
+import type { BodyRows } from "@core/bodies/body";
+import { Call } from "@core/operations/call";
+import { type Outline, Spot } from "@program/rows/outline";
+import { frameBody } from "@program/targets/frames";
 import { Await, Background, type Control, Start, Yield } from "@core/operations/control";
 import { wayClosed } from "@core/bodies/edge";
 import type { OperationId } from "@core/operations/operation";
 import { asyncSequenceForm, type BodyForm, sequenceForm, taskForm } from "@core/bodies/function";
-import { Error, type ImplicitlyCopyable, is, type mut } from "@platform/core";
+import { type borrow, Error, type ImplicitlyCopyable, is, type mut } from "@platform/core";
 import { operatorAwait } from "../../tree/operator.js";
 import { Binding } from "../../tree/binding.js";
 import type { Block } from "../../tree/block.js";
@@ -12,7 +16,7 @@ import { asyncGeneratorRoutine, asyncRoutine, generatorRoutine, plainRoutine, Ro
 import { Constant, Evaluate, Return, type Statement } from "../../tree/statement.js";
 import type { Closing } from "./closing.js";
 import type { Exits } from "@program/targets/exits";
-import { type ExpressionId, invoke, invoke1, member, reference } from "../frame/expression.js";
+import { type ExpressionId, invoke, member, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
 import type { Homes } from "../slots/homes.js";
 import type { Link } from "../frame/link.js";
@@ -68,17 +72,34 @@ export function suspend(frame: mut<Frame>, source: Source, homes: Homes, closing
         const result = operation.result;
         if (result !== null && homes.read(result)) give(frame, source, homes, result, new Stored(value, null));
         else frame.effect(value);
-    } else if (is<Background>(operation)) {
-        const task = incoming(frame, source, operation.value, null).value;
-        const type = source.program.types.argument(source.slot(operation.value).type, 0);
-        if (!source.layout.releasing.has(type)) frame.effect(task);
-        else {
-            const release = releaser(frame.link, source.program, source.layout, type);
-            const then = member(frame.link.tree, task, "then");
-            const delivery = invoke1(frame.link.tree, then, release);
-            frame.effect(delivery);
-        }
-    } else throw new Error("Expected a task or a generator operation");
+    } else throw new Error("Expected an await or a yield");
+}
+
+// Only a direct async call is certain to make a fresh promise.
+function fresh(source: Source, outline: Outline, id: OperationId, transfer: Background): boolean {
+    const here = outline.spot(id);
+    if (here.position === 0) return false;
+    const rows: borrow<BodyRows> = source.code.body.rows;
+    const previous = outline.operation(rows, new Spot(here.block, here.position - 1));
+    const call = rows.operations.at(previous).operation;
+    if (!is<Call>(call) || call.result === null || !call.result.same(transfer.value)) return false;
+    return frameBody(source.program, source.layout.bodies, call) !== null;
+}
+
+export function background(frame: mut<Frame>, source: Source, outline: Outline, id: OperationId, operation: Background): void {
+    const task = incoming(frame, source, operation.value, null).value;
+    const type = source.program.types.argument(source.slot(operation.value).type, 0);
+    const cleanup = source.layout.releasing.has(type);
+    if (!cleanup && fresh(source, outline, id, operation)) {
+        frame.effect(task);
+        return;
+    }
+    // An earlier owner may have observed this promise. The continuation has no rejection handler.
+    let inputs = new IdList<Expression>();
+    if (cleanup) inputs.append(releaser(frame.link, source.program, source.layout, type));
+    const then = member(frame.link.tree, task, "then");
+    const delivery = invoke(frame.link.tree, then, inputs);
+    frame.effect(delivery);
 }
 
 export function request(frame: mut<Frame>, sequence: ExpressionId): ExpressionId {

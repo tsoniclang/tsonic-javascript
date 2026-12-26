@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compile, exercise, run, text } from "../support/project.mjs";
+import { examples } from "../support/run-text.mjs";
+import { foreign } from "../support/foreign.mjs";
 import { traced } from "../support/trace.mjs";
 
 const build = (source, options) => compile({ "main.ts": source }, { names: ["run"], ...options });
@@ -114,4 +116,70 @@ test("an unreachable operation creates no async diagnostic, observer or suspensi
     `);
     assert.doesNotMatch(sourceOf(output), /\b(?:slow|nested|stream|observed)\(|\bawait\b/);
     exercise(output, 'assert.equal(await api.run(), 1);');
+});
+
+function reports(output, expected) {
+    const { stderr } = run(output.cwd, ["--unhandled-rejections=strict", "out/start.mjs"], { status: expected });
+    assert.equal(stderr.match(/^Error: forwarded failure$/gm)?.length ?? 0, expected, stderr);
+}
+
+test("a forwarded background task reports each failure exactly once", async () => {
+    const cases = await examples("concurrency/async/background");
+    const programs = Object.entries(cases).filter(([name]) => name.startsWith("forward-"));
+    assert.equal(programs.length, 6);
+    for (const [name, { source }] of programs) {
+        const output = compile({ "main.ts": source });
+        if (name === "forward-return") assert.doesNotMatch(sourceOf(output), /observed\(/);
+        if (name === "forward-storage") assert.match(sourceOf(output), /observed\(/);
+        reports(output, name === "forward-success" ? 0 : 1);
+    }
+});
+
+test("a background call can return an observed promise from another owner", () => {
+    const fail = 'async function fail(): Task<void> { throw new Error("forwarded failure"); }';
+    const pass = 'function pass(t: owned<Task<void>>): Task<void> { return move(t); }';
+    for (const [declarations, body] of [
+        ['class Box { give(): Task<void> { return pass(fail()); } }', 'new Box().give();'],
+        ['interface Give { give(): Task<void>; } class Box implements Give { give(): Task<void> { return pass(fail()); } }',
+            'const box: Give = new Box(); box.give();'],
+        ['function apply(f: (t: owned<Task<void>>) => Task<void>): void { f(fail()); }', 'apply(pass);'],
+        ['function start(yes: boolean): void { yes ? pass(fail()) : fail(); }', 'start(true);'],
+        ['function start(yes: boolean): void { yes ? pass(fail()) : fail(); }', 'start(false);'],
+        ['class Box { t: Task<void> | null; constructor() { this.t = fail(); } }', 'let box = new Box(); const t = replace(box.t, null); if (t !== null) pass(move(t));'],
+        ['', 'let a: Task<void>[] = [fail()]; const t = a.pop(); if (t !== null) pass(move(t));'],
+        ['', 'let m = new Map<string, Task<void>>(); m.set("t", fail()); const t = m.remove("t"); if (t !== null) pass(move(t));'],
+    ]) {
+        reports(compile({ "main.ts": [fail, pass, declarations, "export function main(): void { " + body + " }"].join("\n") }), 1);
+    }
+});
+
+test("a native call can return a promise already observed by the library", () => {
+    const output = foreign('import { send } from "./foreign.js"; export function main(): void { send(); }', undefined,
+        [{ declaration: "send(): Task<void>", rules: { fails: true } }], { native: `
+            export function send() {
+                const task = Promise.reject(new Error("forwarded failure"));
+                task.catch(() => {});
+                return task;
+            }
+        ` });
+    reports(output, 1);
+});
+
+test("later awaits still see both early failures of forwarded tasks", () => {
+    const output = build(`
+        async function fail(n: owned<int32>): Task<int32> { throw new Error(\`failed \${n}\`); }
+        function pass(n: int32): Task<int32> { return fail(n); }
+        async function tick(): Task<void> {}
+        export async function run(): Task<string> {
+            const a = pass(1);
+            const b = pass(2);
+            let message = "";
+            await tick();
+            try { await move(a); } catch (e) { message = e.message; }
+            try { await move(b); } catch (e) { message += e.message; }
+            return message;
+        }
+    `);
+    assert.equal(sourceOf(output).match(/observed\(/g)?.length, 2);
+    exercise(output, 'assert.equal(await api.run(), "failed 1failed 2");', { env: { NODE_OPTIONS: "--unhandled-rejections=strict" } });
 });
