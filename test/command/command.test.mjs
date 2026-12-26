@@ -14,7 +14,7 @@ const { checkContract, write } = await shared("contract.mjs");
 const { launch } = await shared("cases.mjs");
 await mkdir(".temp", { recursive: true });
 const folder = await mkdtemp(resolve(".temp/command-")), program = join(folder, "program/start.mjs");
-const parts = { exports: { "frontend/index.ts": ["checkSource"], "backend/test/command/main.ts": ["main"], "backend/command/manifest.ts": ["quoted"] }, further: ["test/command/main.ts"] };
+const parts = { exports: { "frontend/index.ts": ["checkSource"], "backend/test/command/main.ts": ["main"], "command/output/json.ts": ["quoted"] }, further: ["test/command/main.ts"] };
 const entries = await firstCommand(api, join(folder, "program"), join(folder, "program"), parts);
 await writeFile(program, startText(entries, "."));
 
