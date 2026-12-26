@@ -6,6 +6,7 @@ import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { compile } from "../support/project.mjs";
 
+const warmups = 8, rounds = 7;
 const text = "a name of some length", longText = "abc{xyz}xy".repeat(100_000);
 export const groups = {
     basics: {
@@ -51,30 +52,31 @@ async function sample(fn, args) {
 }
 
 function median(times) {
-    return times.sort((a, b) => a - b)[times.length >> 1];
+    return times.slice(warmups).sort((a, b) => a - b)[rounds >> 1];
 }
 
 async function measure(pair, name, args) {
     const functions = [pair.built[name], pair.hand[name]];
     if (pair.raw[name]) functions.push(pair.raw[name]);
     const times = functions.map(() => []);
-    for (let round = 0; round < 9; round++) {
+    for (let round = 0; round < warmups + rounds; round++) {
         let answer;
         for (let step = 0; step < functions.length; step++) {
             const i = (step + round) % functions.length;
             const { value, ms } = await sample(functions[i], args);
             if (step === 0) answer = value;
             else assert.equal(value, answer, name);
-            if (round >= 2) times[i].push(ms);
+            times[i].push(ms);
         }
     }
     const [tsonic, checked, raw = checked] = times.map(median);
-    return { name, tsonic, checked, raw, ratio: tsonic / checked, rawRatio: tsonic / raw, limit: 1.1 };
+    const samples = { tsonic: times[0], checked: times[1], raw: times[2] ?? times[1] };
+    return { name, tsonic, checked, raw, ratio: tsonic / checked, rawRatio: tsonic / raw, limit: 1.1, samples };
 }
 
 async function run(selection) {
     const failures = [];
-    console.log(JSON.stringify({ node: process.version, cpu: cpus()[0].model, rounds: 7 }));
+    console.log(JSON.stringify({ node: process.version, cpu: cpus()[0].model, warmups, rounds }));
     for (const group of selection) {
         assert.ok(Object.hasOwn(groups, group), "Unknown group " + group);
         const pair = await prepare(group);
