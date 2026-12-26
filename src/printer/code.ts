@@ -14,7 +14,7 @@ import { accessStrength, assignmentStrength, coalesceStrength, sequenceStrength,
     primaryStrength } from "../tree/precedence.js";
 import type { Routine } from "../tree/routine.js";
 import type { Run } from "../tree/run.js";
-import { Break, Caught, Constant, Continue, DoWhile, Evaluate, type Finalized, Group, If, Protect, Raise, Repeat,
+import { Break, Caught, Constant, Continue, DoWhile, Evaluate, type Finalized, ForAwait, Group, If, Protect, Raise, Repeat,
     Return, Tail, Variable, type Statement } from "../tree/statement.js";
 import type { Tree } from "../tree/tree.js";
 import { Names } from "./names.js";
@@ -201,6 +201,7 @@ export class Code {
         if (is<ObjectBuild>(row)) return this.object(row);
         if (is<Arrow>(row)) return this.arrow(row);
         if (is<Anonymous>(row)) {
+            if (row.form.waits) this.out.text("async ");
             this.out.text(row.form.star ? "function* " : "function ");
             return this.routine(row.routine);
         }
@@ -279,6 +280,7 @@ export class Code {
     private arrow(this: mut<Code>, row: Arrow): void {
         const routine = row.routine;
         const mark = this.names.enter();
+        if (row.waits) this.out.text("async ");
         this.parameters(routine, row.rest);
         this.out.text(" => ");
         const value = this.result(routine.body);
@@ -338,6 +340,7 @@ export class Code {
         if (is<If>(row)) return this.branch(row);
         if (is<Return>(row)) return this.simple("return", row.value);
         if (is<Raise>(row)) return this.simple("throw", row.value);
+        if (is<ForAwait>(row)) return this.forAwait(row);
         if (is<Repeat>(row)) return this.repeat(row);
         if (is<DoWhile>(row)) return this.doWhile(row);
         if (is<Break>(row)) return this.jump("break", row.label);
@@ -439,6 +442,19 @@ export class Code {
             if (only === null || !is<If>(only)) return this.block(no);
             row = only;
         }
+    }
+
+    private forAwait(this: mut<Code>, row: ForAwait): void {
+        this.marked(row.label);
+        const mark = this.names.enter();
+        this.declare(row.item);
+        this.out.text("for await (const ");
+        this.name(row.item);
+        this.out.text(" of ");
+        this.expression(row.sequence, assignmentStrength);
+        this.out.text(") ");
+        this.block(row.body);
+        this.names.leave(mark);
     }
 
     private repeat(this: mut<Code>, row: Repeat): void {

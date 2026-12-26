@@ -1,6 +1,9 @@
 import type { Refusal } from "@program/targets/refusal";
 import { type Error, move, type owned } from "@platform/core";
 
+export const codeTask = "JS_ASYNC01";
+export const codeThen = "JS_ASYNC02";
+export const codeUnstarted = "JS_ASYNC03";
 export const codeRoot = "JS_ROOT";
 export const codeName = "JS_NAME";
 export const codeEntry = "JS_ENTRY";

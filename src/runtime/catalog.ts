@@ -29,7 +29,6 @@ const faultFile = new RuntimeFile("fault.mjs", null, null);
 const roundFile = new RuntimeFile("round.mjs", null, null);
 const powerFile = new RuntimeFile("power.mjs", null, null);
 const arrayFile = new RuntimeFile("array.mjs", null, null);
-const taskFile = new RuntimeFile("task.mjs", null, null);
 const releaseFile = new RuntimeFile("release.mjs", null, null);
 const atomicFile = new RuntimeFile("atomic.mjs", null, null);
 const mutexFile = new RuntimeFile("mutex.mjs", faultFile.name, null);
@@ -42,9 +41,7 @@ const mapFile = new RuntimeFile("map.mjs", faultFile.name, null);
 const textFile = new RuntimeFile("text.mjs", faultFile.name, null);
 const positionFile = new RuntimeFile("position.mjs", faultFile.name, null);
 const libraryFile = new RuntimeFile("library.mjs", null, null);
-const promiseFile = new RuntimeFile("promise.mjs", libraryFile.name, null);
-const sequenceFile = new RuntimeFile("sequence.mjs", null, null);
-const iterableFile = new RuntimeFile("iterable.mjs", promiseFile.name, sequenceFile.name);
+const iterableFile = new RuntimeFile("iterable.mjs", null, null);
 const patternFile = new RuntimeFile("pattern.mjs", positionFile.name, null);
 // `scripts/pattern-reader.mjs` makes it from the frontend.
 const readerFile = new RuntimeFile("reader.mjs", null, null);
@@ -52,7 +49,6 @@ const patternTextFile = new RuntimeFile("pattern-text.mjs", readerFile.name, nul
 
 // What a file needs that another one needs.
 export function needsOf(name: string): string | null {
-    if (name === promiseFile.name) return promiseFile.needs;
     return name === positionFile.name ? positionFile.needs : null;
 }
 
@@ -74,7 +70,6 @@ export const runtimeResizeList = new RuntimeFunction(arrayFile, "resizeList");
 export const runtimeAppendAll = new RuntimeFunction(arrayFile, "appendAll");
 export const runtimeGaps = new RuntimeFunction(arrayFile, "gaps");
 export const runtimeLeaveOut = new RuntimeFunction(arrayFile, "leaveOut");
-export const runtimeStartTask = new RuntimeFunction(taskFile, "startTask");
 export const runtimeUnwind = new RuntimeFunction(releaseFile, "unwind");
 export const runtimeUnwindClosure = new RuntimeFunction(releaseFile, "unwindClosure");
 export const runtimeCreateAtomic = new RuntimeFunction(atomicFile, "createAtomic");
@@ -160,13 +155,12 @@ export const runtimeReadWhole = new RuntimeFunction(libraryFile, "readWhole");
 export const runtimeReadWideWhole = new RuntimeFunction(libraryFile, "readWideWhole");
 export const runtimeReadFloat = new RuntimeFunction(libraryFile, "readFloat");
 export const runtimeKeepRelease = new RuntimeFunction(libraryFile, "keepRelease");
-export const runtimeAwaitPromise = new RuntimeFunction(promiseFile, "awaitPromise");
-export const runtimePromiseOf = new RuntimeFunction(promiseFile, "promiseOf");
-export const runtimeItem = new RuntimeFunction(sequenceFile, "Item");
-export const runtimeStartSequence = new RuntimeFunction(sequenceFile, "startSequence");
+export const runtimeRejected = new RuntimeFunction(libraryFile, "rejected");
+export const runtimeObserved = new RuntimeFunction(libraryFile, "observed");
+export const runtimeAbandon = new RuntimeFunction(libraryFile, "abandon");
+export const runtimeReturnIterator = new RuntimeFunction(libraryFile, "returnIterator");
+export const runtimeAsyncItems = new RuntimeFunction(iterableFile, "asyncItems");
 export const runtimeItemsOf = new RuntimeFunction(iterableFile, "itemsOf");
-export const runtimeSequenceFrom = new RuntimeFunction(iterableFile, "sequenceFrom");
-export const runtimeSequenceTo = new RuntimeFunction(iterableFile, "sequenceTo");
 export const runtimeTest = new RuntimeFunction(patternFile, "test");
 export const runtimeSearch = new RuntimeFunction(patternFile, "search");
 export const runtimeMatches = new RuntimeFunction(patternFile, "matches");

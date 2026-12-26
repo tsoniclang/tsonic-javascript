@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compile, exercise, text } from "../support/project.mjs";
+import { compile, execute, exercise, text } from "../support/project.mjs";
 
 function fixture(root, names, worker) {
     const source = readFileSync(new URL("./" + root, import.meta.url), "utf8");
@@ -135,4 +135,58 @@ test("private constants stay inside field comparisons even when other uses escap
         assert.equal(api.fresh().code, 42);
         assert.equal(api.through(x).code, 42);
     `);
+});
+
+test("a repeated async call takes at most 1.2 times native async", context => {
+    const output = compile({"main.ts": `
+        async function chain(depth: int32, n: int32): Task<int32> {
+            const a = n * 3;
+            const b = n ^ depth;
+            if (depth === 0) return n;
+            const v = await chain(depth - 1, n + 1);
+            return (v + a % 1000 + b + n) % 100000;
+        }
+        export async function run(depth: int32, count: int32): Task<float64> {
+            let sum = 0.0;
+            for (let i: int32 = 0; i < count; i += 1) {
+                const item = await chain(depth, i % 1000);
+                sum += float64(item);
+            }
+            return sum;
+        }
+    `}, { names: ["run"] });
+    const code = text(output, output.modules[0]);
+    assert.equal(code.match(/^async function /gm)?.length, 2, code);
+    assert.doesNotMatch(code, /observed|startTask|function\*/);
+    const path = "./out/" + output.manifest.entries[0].module;
+    const { stdout } = execute(output.cwd, `
+        import assert from "node:assert/strict";
+        import { run } from "${path}";
+        async function chain(depth, n) {
+            const a = n * 3, b = n ^ depth;
+            if (depth === 0) return n;
+            const v = await chain(depth - 1, n + 1);
+            return (v + a % 1000 + b + n) % 100000;
+        }
+        async function direct(depth, count) {
+            let sum = 0;
+            for (let i = 0; i < count; i++) sum += await chain(depth, i % 1000);
+            return sum;
+        }
+        for (const depth of [1, 11]) {
+            const count = depth === 1 ? 60000 : 12000;
+            const expected = await direct(depth, count);
+            const times = [[], []];
+            for (let i = 0; i < 11; i++) for (const j of [i % 2, 1 - i % 2]) {
+                const start = performance.now();
+                const sum = await (j ? run(depth, count) : direct(depth, count));
+                if (i >= 2) times[j].push((performance.now() - start) * 1e6 / count);
+                assert.equal(sum, expected);
+            }
+            const [plain, ours] = times.map(rows => rows.sort((a,b) => a-b)[4]);
+            console.log(depth + 1, "levels in ns", ours, "native", plain);
+            assert.ok(ours <= 1.2 * plain, JSON.stringify(times));
+        }
+    `);
+    context.diagnostic(stdout.trim());
 });

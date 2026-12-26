@@ -9,6 +9,7 @@ import { Layout } from "../layout/layout.js";
 import { printModule } from "../printer/module.js";
 import { RuntimeFiles } from "../runtime/files.js";
 import { InternalError } from "../selection/diagnostic.js";
+import { checkAsync } from "../selection/async.js";
 import { checkEntries } from "../selection/entries.js";
 import { selectExports } from "../selection/exports.js";
 import { selectLinks } from "../selection/library.js";
@@ -96,6 +97,8 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
     if (is<Refusal>(functions)) return refused(functions);
     const owner = checkOwners(program, layout);
     if (owner !== null) return refused(owner);
+    const waiting = checkAsync(program, layout, reach);
+    if (waiting !== null) return refused(waiting);
     const modules = new OutputModules(program, publications.rows, reach);
     const links = new Links(program, publications.rows, reach, move(modules), move(functions));
     const entry = checkEntries(program, layout, publications.rows);
@@ -114,7 +117,7 @@ export function emitProject(program: Program, options: JavaScriptOptions): JavaS
         // The body of an `async` function has no result itself, so the signature says it.
         const result = program.types.at(program.rows.instances.at(main.instance).signature.result).shape;
         const waits = is<LibraryType>(result) && result.family.same(libraryTask);
-        appendRow(files, startFile(runtime, rowAt(exports, 0), waits));
+        appendRow(files, startFile(rowAt(exports, 0), waits));
     }
     const startup = new Startup(options.profile, application ? startPath : null);
     const bindings = bindingRows(program, reach.externals, links.functions.rows);

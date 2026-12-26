@@ -204,7 +204,7 @@ export function object(builder: mut<Builder>): uint32 {
 }
 export function arrow(builder: mut<Builder>, body: uint32): uint32 {
     const routine = takeRoutine(builder, body);
-    return builder.tree.expressions.add(new Arrow(routine, false)).position;
+    return builder.tree.expressions.add(new Arrow(routine, false, false)).position;
 }
 export function anonymous(builder: mut<Builder>, star: boolean, body: uint32): uint32 {
     const routine = takeRoutine(builder, body);
@@ -307,7 +307,7 @@ class Project {
 export function start(entry: string, name: string, waits: boolean): Project {
     let made = new Project();
     const main = new JavaScriptExport(entry, name, createList<string>(), "Direct");
-    const file = startFile(made.runtime, main, waits);
+    const file = startFile(main, waits);
     appendRow(made.files, file);
     return move(made);
 }

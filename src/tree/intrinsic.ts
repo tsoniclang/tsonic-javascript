@@ -13,6 +13,7 @@ class Intrinsic implements ImplicitlyCopyable {
 
 export type { Intrinsic };
 
+export const intrinsicResolve = new Intrinsic("Promise", "resolve");
 export const intrinsicImul = new Intrinsic("Math", "imul");
 export const intrinsicTrunc = new Intrinsic("Math", "trunc");
 export const intrinsicFround = new Intrinsic("Math", "fround");
@@ -38,7 +39,7 @@ export const intrinsicError = new Intrinsic("Error", null);
 
 // The names that no binding may take, because generated code reaches the global by them.
 export function intrinsicRoot(name: string): boolean {
-    return name === "Math" || name === "Number" || name === "BigInt" || name === "Array" || name === "Int8Array"
+    return name === "Promise" || name === "Math" || name === "Number" || name === "BigInt" || name === "Array" || name === "Int8Array"
         || name === "Uint8Array" || name === "Int16Array" || name === "Uint16Array" || name === "Int32Array"
         || name === "Uint32Array" || name === "BigInt64Array"
         || name === "BigUint64Array" || name === "Atomics"

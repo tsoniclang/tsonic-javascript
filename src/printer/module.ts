@@ -38,6 +38,7 @@ export class PrintedModule implements ImplicitlyCopyable {
 function printItem(code: mut<Code>, item: ModuleItem): void {
     code.out.mark(0, null);
     if (is<FunctionItem>(item)) {
+        if (item.form.waits) code.out.text("async ");
         code.out.text(item.form.star ? "function* " : "function ");
         code.name(item.binding);
         return code.routine(item.routine);

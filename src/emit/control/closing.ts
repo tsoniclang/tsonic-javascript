@@ -1,7 +1,7 @@
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { type Uint32Vector, zeros } from "@base/identity/uint32-vector";
-import { Advance, Await, BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/operations/control";
+import { BreakExit, ContinueExit, Leave, Loop, Protect, Scope, Yield } from "@core/operations/control";
 import { wayClosed } from "@core/bodies/edge";
 import type { LoopId } from "@core/storage/marks";
 import type { OperationId, OperationRow } from "@core/operations/operation";
@@ -10,7 +10,7 @@ import { type borrow, Error, is, move, type mut, type uint32 } from "@platform/c
 import { Binding } from "../../tree/binding.js";
 import { Assign, YieldValue } from "../../tree/expression.js";
 import { TruthLiteral } from "../../tree/literal.js";
-import { Caught, Evaluate, If, Protect as Guarded, Raise, type Statement, Variable } from "../../tree/statement.js";
+import { Evaluate, If, Raise, type Statement, Variable } from "../../tree/statement.js";
 import type { Exits } from "@program/targets/exits";
 import { type ExpressionId, reference } from "../frame/expression.js";
 import type { Frame } from "../frame/frame.js";
@@ -43,7 +43,7 @@ export class Closing {
         for (let position: uint32 = 0; position < count; position += 1) {
             const id = new Id<OperationRow>(position);
             const operation = code.body.rows.operations.at(id).operation;
-            if (is<Await>(operation) || is<Yield>(operation) || (is<Advance>(operation) && operation.waits)) this.outward(code, source.releases, outline, exits, id);
+            if (!source.form.waits && is<Yield>(operation)) this.outward(code, source.releases, outline, exits, id);
         }
         if (this.needed) this.transfers(code, outline);
     }
@@ -120,28 +120,6 @@ export class Closing {
         const row = frame.link.tree.expressions.add(new YieldValue(value));
         frame.statement(new Evaluate(row));
         this.set(frame, false);
-    }
-
-    // The value of a task that is awaited. If the task fails, the body is not closed.
-    receive(frame: mut<Frame>, task: ExpressionId): ExpressionId {
-        const result = frame.link.tree.bindings.add(new Binding(null));
-        frame.statement(new Variable(result, null));
-        frame.settle(result);
-        this.set(frame, true);
-        const target = reference(frame.link.tree, result);
-        const value = frame.link.tree.expressions.add(new YieldValue(task));
-        const store = frame.link.tree.expressions.add(new Assign(target, value));
-        const body = one(frame, new Evaluate(store));
-        const error = frame.link.tree.bindings.add(new Binding("error"));
-        const thrown = reference(frame.link.tree, error);
-        let caught = new IdList<Statement>();
-        caught.append(this.assignment(frame, false));
-        caught.append(frame.link.tree.addStatement(new Raise(thrown)));
-        const handler = frame.link.tree.block(caught);
-        const inside = frame.link.tree.block(body);
-        frame.statement(new Guarded(inside, new Caught(error, handler, null)));
-        this.set(frame, false);
-        return reference(frame.link.tree, result);
     }
 
     // The first statement of a handler: if (closing) throw error;

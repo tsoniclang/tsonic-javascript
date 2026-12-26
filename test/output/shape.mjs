@@ -182,6 +182,7 @@ export function parsed(text) {
             }
             case S.ArrowFunction: return ["arrow", ...routine(node, scope)];
             case S.FunctionExpression: return ["function", ...routine(node, scope)];
+            case S.AwaitExpression: return ["await", sub(node.expression)];
             case S.YieldExpression: return ["yield", maybe(node.expression)];
         }
         throw Error("Unexpected " + S[node.kind]);
@@ -213,6 +214,11 @@ export function parsed(text) {
             case S.IfStatement: return ["if", value(node.expression), inner(node.thenStatement), inner(node.elseStatement)];
             case S.DoStatement: return ["do", mark, inner(node.statement), value(node.expression)];
             case S.WhileStatement: return ["loop", mark, node.expression.kind === S.TrueKeyword ? null : value(node.expression), null, inner(node.statement)];
+            case S.ForOfStatement: {
+                const [{ name }] = node.initializer.declarations;
+                const local = child(scope, [name.text]);
+                return [node.awaitModifier ? "for await" : "for of", mark, local.find(name.text), value(node.expression), block(node.statement, local, labelled)];
+            }
             case S.ForStatement: return ["loop", mark, value(node.condition), value(node.incrementor), inner(node.statement)];
             case S.BreakStatement: return ["break", node.label ? labelled.get(node.label.text) : null];
             case S.ContinueStatement: return ["continue", node.label ? labelled.get(node.label.text) : null];

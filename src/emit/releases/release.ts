@@ -1,9 +1,12 @@
+import { runtimeAbandon, runtimeReturnIterator } from "../../runtime/catalog.js";
+import { Unary } from "../../tree/expression.js";
+import { operatorAwait } from "../../tree/operator.js";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Uint32Vector } from "@base/identity/uint32-vector";
 import type { InstanceId } from "@core/storage/key";
 import { ByFlag, Either, Release, type ReleaseStep } from "@core/bodies/release";
-import { libraryAsyncSequence, type Library, librarySequence, libraryTask } from "@names/declarations/standard";
+import { libraryAsyncSequence, librarySequence, libraryTask } from "@names/declarations/standard";
 import { type Cleanup, FieldPart } from "@core/storage/layout";
 import type { Program } from "@program/rows/program";
 import type { TypeId } from "@types/rows/type-rows";
@@ -12,7 +15,7 @@ import type { Layout } from "../../layout/layout.js";
 import { ObjectShape, ResourceShape } from "../../layout/model/shape.js";
 import { Assign, type Expression } from "../../tree/expression.js";
 import { TruthLiteral } from "../../tree/literal.js";
-import { Evaluate, Finalized, If, Protect, type Statement } from "../../tree/statement.js";
+import { Evaluate, Finalized, Group, If, Protect, type Statement } from "../../tree/statement.js";
 import type { Tree } from "../../tree/tree.js";
 import { type ExpressionId, invoke, invoke1, member, nothing, reference } from "../frame/expression.js";
 import type { Flags } from "./flags.js";
@@ -72,17 +75,19 @@ export function method(tree: mut<Tree>, value: ExpressionId, name: string): Expr
 }
 
 // The method that closes a task or a sequence, or null for another resource.
-export function closing(library: Library): string | null {
-    if (library.same(libraryTask) || library.same(libraryAsyncSequence)) return "close";
-    return library.same(librarySequence) ? "return" : null;
-}
-
 // The call that releases one value.
 export function released(link: mut<Link>, program: Program, layout: Layout, type: TypeId, value: ExpressionId): ExpressionId {
     const shape = layout.shapes.at(type);
     if (is<ResourceShape>(shape)) {
-        const name = closing(shape.library);
-        if (name !== null) return method(link.tree, value, name);
+        if (shape.library.same(librarySequence)) return method(link.tree, value, "return");
+        if (shape.library.same(libraryAsyncSequence)) return link.invoke1(runtimeReturnIterator, value);
+        if (shape.library.same(libraryTask)) {
+            const result = program.types.argument(type, 0);
+            let inputs = new IdList<Expression>();
+            inputs.append(value);
+            inputs.append(releaser(link, program, layout, result));
+            return link.invoke(runtimeAbandon, inputs);
+        }
     }
     const callee = releaser(link, program, layout, type);
     return invoke1(link.tree, callee, value);
@@ -131,8 +136,14 @@ function whether(tree: mut<Tree>, test: ExpressionId, inside: IdList<Statement>)
 
 // `clears` is true if the flag has to be cleared, because something can read it afterwards.
 function release(frame: mut<Frame>, source: Source, flags: Flags, step: Release, clears: boolean): Statement {
+    if (source.iterator(step.place)) return new Group(null, frame.link.tree.block(new IdList<Statement>()));
     const value = placeValue(frame, source, step.place);
-    const call = released(frame.link, source.program, source.layout, step.type, value);
+    const shape = source.layout.shapes.at(step.type);
+    let call: ExpressionId;
+    if (source.form.waits && is<ResourceShape>(shape) && shape.library.same(libraryAsyncSequence)) {
+        const end = method(frame.link.tree, value, "return");
+        call = frame.link.tree.expressions.add(new Unary(operatorAwait, end));
+    } else call = released(frame.link, source.program, source.layout, step.type, value);
     const condition = step.when;
     if (is<ByFlag>(condition)) {
         const test = flags.value(frame.link.tree, condition.flag);

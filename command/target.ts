@@ -66,7 +66,11 @@ export class JavaScript implements Target {
         if (refused !== null) {
             const site = refused.site;
             if (site === null) output.refuse(refused.code, refused.message);
-            else output.refuseAt(site.instance, site.source, site.start, refused.code, refused.message);
+            else {
+                output.refuseAt(site.instance, site.source, site.start, refused.code, refused.message);
+                const related = refused.related;
+                if (related !== null) output.relate(related.start);
+            }
             return;
         }
         const project: borrow<JavaScriptProject | null> = emission.project;

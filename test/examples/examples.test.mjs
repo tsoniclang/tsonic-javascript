@@ -118,9 +118,7 @@ client("measurements", "series", ["range","offset"], `
     assert.equal(seq.next().value, 0);
     assert.equal(seq.next().value, 1);
     assert.equal(seq.next().done, true);
-    const answer = await new Promise(resolve => offset(40, 2).take(resolve));
-    assert.ok(answer.ok);
-    assert.equal(answer.value, 42);
+    assert.equal(await offset(40, 2), 42);
 `);
 
 test("example application launches from its own directory", () => {

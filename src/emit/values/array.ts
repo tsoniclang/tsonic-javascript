@@ -40,7 +40,7 @@ function zero(tree: mut<Tree>, element: Shape): ExpressionId {
 function maker(tree: mut<Tree>, value: ExpressionId): ExpressionId {
     const body = returning(tree, value);
     const parameters = tree.bindings.run(new IdList<Binding>());
-    return tree.expressions.add(new Arrow(new Routine(parameters, body), false));
+    return tree.expressions.add(new Arrow(new Routine(parameters, body), false, false));
 }
 
 // An array with the zero value of its element type everywhere. Each array inside is an object of its own.

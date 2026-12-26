@@ -49,3 +49,23 @@ export function keepRelease(made, value) {
     if (value.release !== void 0) made.release = () => value.release();
     return made;
 }
+
+export function rejected(reason) { throw errorFrom(reason); }
+
+function ignore() {}
+
+// Observe an early rejection without changing what an eventual await receives.
+export function observed(task) {
+    task.catch(ignore);
+    return task;
+}
+
+// There is no receiver left for a late result or a failure of its cleanup.
+export function abandon(task, release) {
+    if (release === null) task.catch(ignore);
+    else task.then(release, ignore).catch(ignore);
+}
+
+export function returnIterator(sequence) {
+    sequence.return?.()?.catch(ignore);
+}

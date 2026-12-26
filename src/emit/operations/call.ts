@@ -1,3 +1,8 @@
+import { Await, Background } from "@core/operations/control";
+import type { Slot, SlotId } from "@core/storage/slot";
+import type { Outline } from "@program/rows/outline";
+import { kindTask } from "@types/domains/domains";
+import { runtimeObserved } from "../../runtime/catalog.js";
 import type { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { BuiltInTarget, type Call, SlotTarget, type Target, ValueTarget } from "@core/operations/call";
@@ -178,7 +183,22 @@ function replace(frame: mut<Frame>, source: Source, homes: Homes, operation: Cal
     assign(frame, place, value);
 }
 
-export function call(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, operation: Call): void {
+// The producer can omit an observer only for a direct transfer in this block.
+function storedTask(source: Source, outline: Outline, id: OperationId, slot: SlotId): boolean {
+    const row = source.slot(slot);
+    if (!row.content.owned() || !source.program.types.kind(row.type).same(kindTask)) return false;
+    const next = outline.following(source.code.body.rows, id);
+    if (next === null) return true;
+    const operation = source.code.body.rows.operations.at(next).operation;
+    if (is<Background>(operation)) return !operation.value.same(slot);
+    if (!is<Await>(operation)) return true;
+    const task = operation.task;
+    return !is<Id<Slot>>(task) || !task.same(slot);
+}
+
+export function call(frame: mut<Frame>, source: Source, homes: Homes, id: OperationId, outline: Outline): void {
+    const operation = source.code.body.rows.operations.at(id).operation;
+    if (!is<Call>(operation)) throw new Error("Expected a call");
     if (replacedBy(source.code.body.rows, operation) !== null) {
         replace(frame, source, homes, operation);
         return;
@@ -191,6 +211,7 @@ export function call(frame: mut<Frame>, source: Source, homes: Homes, id: Operat
         frame.effect(value);
         return;
     }
-    const stored = returned(frame, source, operation, value);
+    const kept = storedTask(source, outline, id, result) ? frame.link.invoke1(runtimeObserved, value) : value;
+    const stored = returned(frame, source, operation, kept);
     give(frame, source, homes, result, stored);
 }
