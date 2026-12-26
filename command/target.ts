@@ -97,7 +97,7 @@ function write(project: JavaScriptProject, output: mut<Output>, folder: string):
         const name = rowAt(project.runtime, position);
         output.copy(`runtime/${name}`, join(runtime(), name));
     }
-    output.text("manifest.json", manifestText(project));
+    output.text("manifest.json", manifestText(project, program()));
     const launcher = project.launcher;
     if (launcher !== null) output.next(commandLine(["node", pathArgument(shown(folder) + "/" + launcher)]));
 }

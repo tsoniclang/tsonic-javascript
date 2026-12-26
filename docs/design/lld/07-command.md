@@ -10,7 +10,7 @@ The command line is written in Tsonic in the folder `command` of the repository 
 | --- | --- | --- |
 | `main` | the start | everything else |
 | `target` | which file answers which question of the command | the answers |
-| `settings` | `worker`, `exports` | `output`, which every target has |
+| `settings` | `worker` and the call to the shared `readExports` | `output`, which every target has |
 | `describe`, `links` | one call for each word of a step | the form of the answer in JavaScript |
 | `maps` | the text of a source map ([part 9](09-source-maps.md#3-files-of-the-output)) | the mappings |
 | `manifest` | the fields of `manifest.json` and texts in it | what is exported |
@@ -28,7 +28,7 @@ For a fixed field of a data class the reader reports the form of the value as `t
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `worker` | `false` | values can be posted to other threads ([part 5](05-tasks-and-threads.md#10-threads)) |
-| `exports` | none | functions that JavaScript calls: for each file a list of names. The path is that of the module, so it is `src/greet.ts` also if `src/greet.js.ts` is in force. Only a package without `main` can have it. |
+| `exports` | none | `readExports` from the shared `settings/exports` reads one or more source files, each with a nonempty list of function names. Only a package without `main` may select them. Use the logical path `src/greet.ts` also when `src/greet.js.ts` is in force. |
 | `output` | see part 13 | |
 
     { "targets": { "js": { "exports": { "src/greet.ts": ["greet", "leave"] } } } }
@@ -48,7 +48,7 @@ For a fixed field of a data class the reader reports the form of the value as `t
 
 `manifest.json` lists what a caller has to know: the exported functions with their modules and the conventions of their inputs, and the functions of libraries and native files that the output uses. `project/manifest` has the data ([part 1](01-output.md#9-files-of-a-build)), and `command/manifest` writes the text.
 
-Every text in the manifest follows JSON string rules. Prefix quotes and backslashes with a backslash. Write each control code from 0 through 31 as `\u00` and two hexadecimal digits. A single table of the sixteen digits serves all escapes. Preserve all other characters, including those outside the basic multilingual plane.
+Write `target` (`js`), `program` (the command name and version), `profile`, `start` (the launcher path or `null`), `exports` and `bindings` in that order. Use the shared `output/json` functions `quoted`, `texts` and `listed` for strings, lists of strings and lists of written objects.
 
 ## 6. How the command is built
 
