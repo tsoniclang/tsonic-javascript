@@ -538,3 +538,7 @@ Use both public links for absence with `Unknown | null` and lists. Check the res
 The stand-in in `describe.test.mjs` keeps the rules of part 11 that the reader can break: an id is used once and declared before a fact names it, no kind comes twice, a member follows its class, every operation has `requires` and `thread`. It runs with these limits and with everything switched on.
 
 The files are in [part 8](08-tests.md#1-files).
+
+## Kernels
+
+A native operation may take a kernel as described in shared part 25. Host reach excludes its device-only body. The JavaScript output supplies no executable device function and never simulates a launch. Check the same refusals as the native command, the empty device list and ordinary CPU uses of the same helpers.

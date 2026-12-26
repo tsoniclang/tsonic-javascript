@@ -218,7 +218,7 @@ export function uncopied(builder: mut<Builder>, type: uint32): void { builder.ro
 export function layoutOf(builder: mut<Builder>, type: TypeId, name: string): void {
     const fields = builder.rows.pool.run(builder.fields);
     builder.fields.clear();
-    builder.rows.addClass(new ClassLayout(origin(), type, name, new ClassForm(builder.reference, null, builder.reference, null), fields));
+    builder.rows.addClass(new ClassLayout(origin(), type, name, new ClassForm(builder.reference, null, builder.reference, null, false, false, null), fields));
 }
 
 export function fieldPart(builder: mut<Builder>, position: uint32, type: uint32): void {
@@ -334,7 +334,7 @@ export function module(builder: mut<Builder>, name: string): void {
 // A function that a module of the platform supplies. The inputs of the draft are its inputs.
 export function external(builder: mut<Builder>, draft: Draft, name: string, specifier: string, type: uint32, mode: uint32): uint32 {
     const header = signature(builder, draft, type, mode);
-    const rules = new ExternalRules(name, false, new OperationRule(false, true, true, null, null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
+    const rules = new ExternalRules(name, false, new OperationRule(false, true, true, null, null, null), null, new InputRules(createList<ParameterRule>(), createList<PlaceRule>()));
     const position = builder.rows.externals.count();
     const named = definition(builder, name);
     builder.rows.externals.append(new External(named, new Application(null, new Run<TypeRow>(0, 0)), header, move(rules)));
