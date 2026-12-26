@@ -21,6 +21,17 @@ test("a live task must be awaited or given away before ordinary release", () => 
     }
 });
 
+test("ordinary exits must not discard a live task", () => {
+    for (const source of [
+        "export function run(): void { { const t = save(); return; } }",
+        "export function run(): void { while (true) { const t = save(); break; } }",
+        "export function run(n: int32): void { for (let i: int32 = 0; i < n; i += 1) { const t = save(); continue; } }",
+        "export function run(t: owned<Task<int32>>): void {}",
+        "function look<T>(x: T): void {} export function run(): void { look<Task<int32>>(save()); }",
+        "class Box { @drop end(this: mut<Box>): void { const t = save(); } } export function run(): void { const b = new Box(); }",
+    ]) build(plain + source, { reject: /JS_ASYNC01/ });
+});
+
 test("only a callable property of the emitted object participates in promise resolution", () => {
     for (const source of [
         plain + 'export async function run(): Task<Task<int32>> { return save(); }',
@@ -182,4 +193,42 @@ test("later awaits still see both early failures of forwarded tasks", () => {
     `);
     assert.equal(sourceOf(output).match(/observed\(/g)?.length, 2);
     exercise(output, 'assert.equal(await api.run(), "failed 1failed 2");', { env: { NODE_OPTIONS: "--unhandled-rejections=strict" } });
+});
+
+test("a required task field in a whole owner is lost at ordinary release", () => {
+    const item = "class Item {\n    job: Task<int32>;\n    constructor() { this.job = save(); }\n}\n";
+    const box = "class Box { item: Item; constructor() { this.item = new Item(); } }\n";
+    for (const type of ["Item", "Box"]) {
+        const { stderr } = build(plain + item + box + "export function run(): void {\n    const owner = new " + type + "();\n}", { reject: /JS_ASYNC01/ });
+        assert.match(stderr, /make field 'job' nullable, move the task out and restore null before awaiting it/);
+        assert.match(stderr, /main.ts:8:/);
+        assert.match(stderr, /related .*main.ts:3:/);
+    }
+    const record = build(plain + "export function run(): void { const r: { job: Task<int32> } = { job: save() }; }", { reject: /JS_ASYNC01/ });
+    assert.match(record.stderr, /field 'job'/);
+    const other = compile({ "other.ts": plain + "export " + item, "main.ts": 'import { Item } from "./other"; export function run(): void { const x = new Item(); }' },
+        { names: ["run"], reject: /JS_ASYNC01/ });
+    assert.match(other.stderr, /field 'job'/);
+    assert.doesNotMatch(other.stderr, /related/);
+});
+
+test("only a certain field release requires moving out the task", () => {
+    const item = "class Item { job: Task<int32>; constructor() { this.job = save(); } }\n";
+    const moved = build(plain + item + `
+        export async function run(): Task<int32> {
+            let x: { job: Task<int32> | null } = { job: save() };
+            const t = move(x.job);
+            x.job = null;
+            if (t === null) return 0;
+            return await move(t);
+        }`);
+    exercise(moved, "assert.equal(await api.run(), 3);");
+    for (const [type, value] of [
+        ["Task<int32> | null", "null"], ["Task<int32>[]", "[]"], ["Map<int32, Task<int32>>", "new Map<int32, Task<int32>>()"],
+        ["Item | int32", "3"], ["() => Task<int32>", "() => save()"],
+    ]) {
+        build(plain + item + "export function run(): void { const r: { job: " + type + " } = { job: " + value + " }; }");
+    }
+    build(plain + item.replace("class Item {", "class Item { @drop end(this: mut<Item>): void {}") + "export function run(): void { const x = new Item(); }");
+    build(plain + item + 'export function run(): void { const x = new Item(); throw new Error("early"); }');
 });

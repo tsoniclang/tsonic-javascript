@@ -69,7 +69,7 @@ export class JavaScript implements Target {
             else {
                 output.refuseAt(site.instance, site.source, site.start, refused.code, refused.message);
                 const related = refused.related;
-                if (related !== null) output.relate(related.start);
+                if (related !== null && related.instance === site.instance && related.source === site.source) output.relate(related.start);
             }
             return;
         }

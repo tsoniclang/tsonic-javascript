@@ -1,4 +1,5 @@
 import type { BodyRows } from "@core/bodies/body";
+import { Graph } from "@base/order/graph";
 import { Id } from "@base/identity/id";
 import { Uint32Vector, zeros } from "@base/identity/uint32-vector";
 import { wayClosed } from "@core/bodies/edge";
@@ -8,9 +9,10 @@ import type { Verified } from "@core/bodies/verified";
 import { Call } from "@core/operations/call";
 import { Advance, Await, Start, Yield } from "@core/operations/control";
 import type { OperationId } from "@core/operations/operation";
+import { type Cleanup, type Field, FieldPart } from "@core/storage/layout";
 import type { Slot } from "@core/storage/slot";
-import { type borrow, is, type origins, type uint32 } from "@platform/core";
-import type { Program } from "@program/rows/program";
+import { type borrow, is, move, type origins, type uint32 } from "@platform/core";
+import type { Program, ProgramRows } from "@program/rows/program";
 import { failure } from "@program/targets/exits";
 import { frameBody, makerOf } from "@program/targets/frames";
 import type { Reach } from "@program/targets/reach";
@@ -18,6 +20,7 @@ import { Refusal, siteOf } from "@program/targets/refusal";
 import { kindAsyncSequence, kindCallable, kindTask } from "@types/domains/domains";
 import type { TypeId } from "@types/rows/type-rows";
 import type { Layout } from "../layout/layout.js";
+import { concat } from "../platform/format.js";
 import { codeTask, codeThen, codeUnstarted } from "./diagnostic.js";
 
 // A class method is a separate function. Only a property on the result participates in promise resolution.
@@ -60,14 +63,56 @@ function needsStart(program: Program, layout: Layout, call: Call): boolean {
     return false;
 }
 
+// One plus the field that necessarily releases a task. Only owned fields of a whole
+// value without a hook propagate this fact. Arms, elements and hidden payloads do not.
+function taskFields(program: Program): Uint32Vector {
+    const rows: borrow<ProgramRows> = program.rows;
+    const count = program.types.count();
+    let fields = zeros(count);
+    let parents = new Graph(count);
+    let pending = new Uint32Vector(count);
+    for (let i: uint32 = 0; i < rows.cleanups.count(); i += 1) {
+        const cleanup = rows.cleanups.at(new Id<Cleanup>(i));
+        if (cleanup.hook !== null) continue;
+        const owner = cleanup.type.position;
+        for (let j: uint32 = 0; j < cleanup.parts.count; j += 1) {
+            const part = rows.parts.at(rows.pool.at(cleanup.parts, j));
+            if (!is<FieldPart>(part)) continue;
+            if (!program.types.kind(part.type).same(kindTask)) {
+                parents.connect(part.type.position, owner);
+                continue;
+            }
+            const members = rows.fieldsOf(cleanup.type);
+            if (members !== null) {
+                fields.replace(owner, rows.pool.at(members, part.position).position + 1);
+                pending.append(owner);
+            }
+            break;
+        }
+    }
+    while (pending.count() !== 0) {
+        const inner = pending.pop();
+        const field = fields.at(inner);
+        for (let edge = parents.first(inner); edge !== 0; edge = parents.next(edge)) {
+            const outer = parents.target(edge);
+            if (fields.at(outer) !== 0) continue;
+            fields.replace(outer, field);
+            pending.append(outer);
+        }
+    }
+    return move(fields);
+}
+
 // Shared tails and either arms are numbered before their parents. Inspect each list once.
 class Owners {
     private readonly program: borrow<Program, program>;
     private readonly code: borrow<Verified, code>;
     private readonly fillers: origins<Fillers, code>;
     private lists: Uint32Vector;
+    private readonly fields: borrow<Uint32Vector, fields>;
 
-    constructor(program: Program, layout: Layout, code: Verified) {
+    constructor(program: Program, layout: Layout, code: Verified, fields: Uint32Vector) {
+        this.fields = fields;
         this.program = program;
         this.code = code;
         this.fillers = new Fillers(code.body.rows);
@@ -94,7 +139,7 @@ class Owners {
 
     private unused(layout: Layout, advanced: Uint32Vector, step: Release): boolean {
         const kind = this.program.types.kind(step.type);
-        if (kind.same(kindTask)) return true;
+        if (kind.same(kindTask) || this.fields.at(step.type.position) !== 0) return true;
         if (!kind.same(kindAsyncSequence)) return false;
         const rows: borrow<BodyRows> = this.code.body.rows;
         const slot = rows.places.at(step.place).root;
@@ -112,11 +157,21 @@ class Owners {
         if (!is<Release>(release)) return null;
         const rows: borrow<BodyRows> = this.code.body.rows;
         const site = siteOf(this.program, rows.operations.at(id).origin);
+        const root = rows.places.at(release.place).root;
+        const field = this.fields.at(release.type.position);
+        if (field !== 0) {
+            const member = this.program.rows.fields.at(new Id<Field>(field - 1));
+            const text = concat(concat("Await the task before storing its result, or make field '", member.name), "' nullable, move the task out and restore null before awaiting it.");
+            const owner = is<Id<Slot>>(root) ? rows.slots.at(root).name : null;
+            let problem = new Refusal(codeTask, text, owner === null ? site : siteOf(this.program, owner.origin));
+            const origin = member.origin;
+            if (origin !== null) problem.related = siteOf(this.program, origin);
+            return problem;
+        }
         const task = this.program.types.kind(release.type).same(kindTask);
         const message = task ? "Await this task, hand it on, or call it as a statement to run it in the background."
             : "Consume this async sequence or pass it on before its inputs need cleanup.";
         let answer = new Refusal(task ? codeTask : codeUnstarted, message, site);
-        const root = rows.places.at(release.place).root;
         if (is<Id<Slot>>(root)) {
             const by = makerOf(rows, this.fillers, root);
             const name = rows.slots.at(root).name;
@@ -127,12 +182,12 @@ class Owners {
     }
 }
 
-function bodyOf(program: Program, layout: Layout, body: uint32): Refusal | null {
+function bodyOf(program: Program, layout: Layout, body: uint32, fields: Uint32Vector): Refusal | null {
     const code: borrow<Verified> = layout.bodies.code(program, body);
     const form = layout.bodies.form(program, body);
     const result = code.body.result;
     const bad = form.waits && !form.yields && result !== null && thenable(program, layout, result.type);
-    const owners = new Owners(program, layout, code);
+    const owners = new Owners(program, layout, code, fields);
     for (let id = code.nextReached(0); id !== null; id = code.nextReached(id.position + 1)) {
         const row = code.body.rows.operations.at(id);
         const operation = row.operation;
@@ -158,8 +213,9 @@ function bodyOf(program: Program, layout: Layout, body: uint32): Refusal | null 
 }
 
 export function checkAsync(program: Program, layout: Layout, reach: Reach): Refusal | null {
+    const fields = taskFields(program);
     for (let i: uint32 = 0; i < reach.bodies.count(); i += 1) {
-        const result = bodyOf(program, layout, reach.bodies.at(i));
+        const result = bodyOf(program, layout, reach.bodies.at(i), fields);
         if (result !== null) return result;
     }
     return null;
