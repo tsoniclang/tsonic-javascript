@@ -32,6 +32,16 @@ test("ordinary exits must not discard a live task", () => {
     ]) build(plain + source, { reject: /JS_ASYNC01/ });
 });
 
+test("a Promise alias does not make a nested task a JavaScript result", () => {
+    build(`async function inner(): Promise<int32> { return 7; }
+async function outer(): Task<Promise<int32>> { return inner(); }
+export async function run(): Task<int32> {
+    const pair: Task<Task<int32>> = outer();
+    const item: Promise<int32> = await move(pair);
+    return await move(item);
+}`, { reject: /JS_ASYNC02/ });
+});
+
 test("only a callable property of the emitted object participates in promise resolution", () => {
     for (const source of [
         plain + 'export async function run(): Task<Task<int32>> { return save(); }',
