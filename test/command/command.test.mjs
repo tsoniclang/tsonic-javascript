@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import * as api from "@tsonic/javascript";
-import { exported, installed, named, planned, Reader } from "../../command/reader.mjs";
+import { command } from "../support/project.mjs";
+import { exported, named, planned, Reader } from "../../command/reader.mjs";
 import { firstCommand, startText } from "../../scripts/first-command.mjs";
 
 const shared = path => import(new URL("../test/cases/command/" + path, import.meta.resolve("@tsonic/host/build")));
@@ -88,10 +89,21 @@ test("manifest text round trips every control character, quotes, backslashes and
     for (const ch of chars) assert.ok(!encoded.includes(ch));
 });
 
+test("the command has no package dependencies when there is no package.json", async () => {
+    const at = await mkdtemp(join(tmpdir(), "without-package-"));
+    await write(at, {
+        "tsonic.json": '{ "main": "src/main.ts", "targets": ["js"] }',
+        "src/main.ts": 'import { play } from "music";\nexport function main(): void { play(); }',
+    });
+    const result = await launch(process.execPath, [command], at, ["check"]);
+    assert.equal(result.code, 1);
+    assert.equal(result.output, "");
+    assert.match(result.errors, /^src\/main\.ts:1:22 LINK07 "music" No installed library and no library of the target has this name\./);
+});
+
 test("the reader keeps named namespace exports and escapes relative native paths without executing the module", async () => {
     const at = await mkdtemp(join(tmpdir(), "reader-")), file = join(at, "a?#.mjs");
     await write(at, { "a?#.mjs": 'export * as shapes from "./missing.mjs"; throw new Error("executed");' });
-    assert.deepEqual(installed(at, at, true), []);
     assert.deepEqual(exported(file), ["shapes"]);
     assert.equal(planned(at, file), "./a%3F%23.mjs");
     assert.deepEqual(named(at, [file]), ["./a%3F%23.mjs"]);
