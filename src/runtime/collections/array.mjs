@@ -48,7 +48,8 @@ export function resizeList(list, count, value, copy, release) {
         if (copy === null) {
             const start = list.length;
             list.length = count;
-            list.fill(value, start);
+            if (start === 0) list.fill(value);
+            else list.fill(value, start);
         } else {
             while (list.length < count) list.push(copy(value));
         }
