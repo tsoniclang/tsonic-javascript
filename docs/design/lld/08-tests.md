@@ -41,7 +41,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/examples/examples.test.mjs, test/examples/recorder.test.mjs, with `examples/recorder/` | the programs of `examples`, and one larger program | |
 | test/cost/pairs.test.mjs | compare the five shared cost groups with their JavaScript implementations | section 6 |
 | test/cost/cost.test.mjs, with `cost/` | size and speed | |
-| test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
+| test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | package declarations in `compiler/target.d.ts`, the initial and writable `test` flag, and whether `dist` matches the sources | |
 | test/command/command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
 | test/command/command-js.test.mjs, with `command/` | the actual command, JSDoc on functions, parameters, fields and erased types, comment escaping, marker refusals, adjacent acknowledged and ordinary bounds checks with and without `--test`, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
 | test/architecture/install.test.mjs | checkout packages from `npm pack`, installed without network outside of the repository, and started there | |
@@ -182,6 +182,8 @@ Hand-built programs for the target follow the storage rules of lowering. A read 
 ## 3. Shared cases
 
 A shared case has one expected result for every target. Never branch, skip a case or keep exceptions by target. Immediate close belongs to Mojo. JavaScript owns the target refusals and tests of native promise resolution and iterator return. Background calls have common tests. Target quirks are tested locally where useful.
+
+Use the shared described attribute project to check that JavaScript reports JS_ATTR at the marker. The diagnostic names the library item even when the source uses an alias.
 
 Check JS_ASYNC01 through JS_ASYNC03, including a closed generic, callable `then` and an unstarted owner. For ordinary loss, check a local, an overwrite, a moved temporary, a parameter, a jump, a return, a hook and a required field through one or more owners. Test dynamic payloads and exceptional exits separately. Count observers in the output. There are none for an immediate await or a bare background call. Exercise two early rejections, a later await, a lost result and a failed late release under Node's strict rejection mode. Run each shared background forwarding case in a child process. A direct return adds no observer. Require exactly one uncaught report for each failure through return, storage, an argument, a second forwarding call or cleanup, and none on success. Check a native iterable without a return method and a failing return on an unread iterator. Check the awaited return of an iterator, the original body error on double failure and ordinary synchronous generator cleanup.
 

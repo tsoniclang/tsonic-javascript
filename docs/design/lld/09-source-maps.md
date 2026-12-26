@@ -10,7 +10,7 @@ How an error and a debugger show the lines of the `.ts` files. The output has a 
 | emit/frame/link, emit/body | the mark of the function, the constant or the operation that is being translated | where a mark is printed |
 | printer/mapping | the field `mappings`: segments from the text of the output to marks, in the form of the standard | positions in the output: `printer/writer` |
 | project/files | `JavaScriptFile { path, text, source, mappings }`. `source` is the module of the program, or null for `start.mjs`. | |
-| project/start | the text of `start.mjs`, which switches the maps on | |
+| project/start | `startModule` writes `start.mjs` and enables source maps before the first import | |
 | command/maps | the text of `moduleN.mjs.map`, and the last line of the module that names it | |
 
 ## 2. Marks

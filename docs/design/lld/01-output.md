@@ -421,7 +421,7 @@ A module that uses such a function imports it itself. The module that declares i
 | --- | --- | --- |
 | runtime/files.ts | `RuntimeFiles`: the runtime files that the output uses and everything those need | copying them |
 | project/files.ts | `JavaScriptFile`: the path and the text of a generated file, and its source with the mappings | the text of a map: `command/maps` |
-| project/start.ts | the text of `start.mjs`. It begins with `#!/usr/bin/env node`, so a package can name it as its command: npm makes the file of `bin` executable, and the first line says what runs it. It switches the source maps on, loads the module with `main` and calls it ([part 9](09-source-maps.md#4-who-switches-them-on)). If the signature of `main` says `Task<void>`, the module writes `await main();`, so its end and its error are those of the program. If nothing can end the wait, Node ends the program with code 13. | |
+| project/start.ts | `startModule` writes `start.mjs`. The opening `#!/usr/bin/env node` identifies the interpreter when npm installs the file as a package command. It switches the source maps on, loads the module with `main` and calls it ([part 9](09-source-maps.md#4-who-switches-them-on)). If the signature of `main` says `Task<void>`, the module writes `await main();`, so its end and its error are those of the program. If nothing can end the wait, Node ends the program with code 13. | |
 | project/manifest.ts | the data of `manifest.json` | writing it |
 | project/emission.ts | the order of the steps, and the result: a project or one diagnostic | bodies, which `emit` translates |
 | emit/frame/link | the binding for an instance, a constant, a runtime function, an external function or a helper in the current module, with the imports this needs, and which helpers still have to be added, which bindings are never assigned again, and the first limit that is exceeded | names, which the printer chooses; how a helper is written |
@@ -459,7 +459,7 @@ The type functions of `emit/adapters/helper` are not exported. Each module has i
 
 | Function | Does |
 | --- | --- |
-| `createOptions(worker)` | `JavaScriptOptions` without a choice |
+| `createOptions(worker)` | returns `JavaScriptOptions` without a choice. Its mutable `test` flag defaults to `false`. Set it before `emitJavaScript` to retain checks for acknowledged accesses. |
 | `selectName(options, root, name)` | adds the function that this root exports under the name. `root` is the position of the module in the program. |
 | `selectEntry(options, entry)` | adds an entry of the program by its position |
 | `externals(program)` | the functions without a body that the program can reach: `ExternalSite { id, instance, source, start, name, method, locations, arity }`. `instance` and `source` are the package and the name of the module, `start` is the offset of the declaration there. `method` says that the first input is the object of the function. `locations` says that the function gets a base and a key for some input or result. `arity` is the number of arguments that it gets then: one for each input, one more for each loan for change that is a place, and one more if the result is one. |

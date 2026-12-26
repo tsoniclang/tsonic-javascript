@@ -25,7 +25,7 @@ For a fixed field of a data class the reader reports the form of the value as `t
 ## 2. Settings
 
 The command option `--test` sets `Plan.test` for the build. The target
-passes that value to the JavaScript emitter. Acknowledged array accesses
+passes that value to the JavaScript emitter as `JavaScriptOptions.test`. Acknowledged array accesses
 keep their bounds checks in this mode, as described in
 [part 28](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/28-access.md).
 
@@ -74,7 +74,7 @@ The names that are exported are in `compiler/target.d.ts` and in the declaration
 
 | File | Contents |
 | --- | --- |
-| `dist/start.mjs` | what `project/start` writes for a program: it switches the source maps on, imports `main` and calls it. `bin` in `package.json` names it. |
+| `dist/start.mjs` | `startModule` in `project/start` enables source maps, imports `main` and calls it. `bin` in `package.json` names it. |
 | `dist/index.js`, `index.d.ts` | the functions of the interface under their names, from the modules that `manifest.json` names |
 
 The native files are used in place. So `dist/compiler` refers to `../../command/reader.mjs` and to `./platform.mjs`, and `@tsonic/node-js` is a dependency of this package.
