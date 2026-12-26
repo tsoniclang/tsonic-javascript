@@ -76,7 +76,7 @@ The native files are used in place. So `dist/compiler` refers to `../../command/
 
 `scripts/project.mjs` is what the scripts need to compile sources that they know: a project from files in memory, the rounds of questions, the rules of functions, and writing the output. A finding ends the script. It gets the functions of the compiler as an input, so it works with any generation of it. It imports nothing from npm, because the compiler has to be built where there are no packages ([rebuild.md](../../rebuild.md)).
 
-The archive for npm has `dist`, `libraries` and the three native files of `command`. The sources and `scripts` are not in it.
+The installation test packs the checkout with `dist`, `libraries` and three native files of `command`. The exported compiler functions serve the bootstrap and tests in the checkout. The [release archives](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#release-archives) supply the backend entry and its matching platform executable. They expose no programmatic compiler interface.
 
 ### The command on a Mojo host
 
@@ -105,7 +105,6 @@ The compiler as a project selects the functions of `index.ts` of the frontend an
 | scripts/compiler/load-compiler.mjs | the functions of an emitted compiler, by its manifest |
 | scripts/pattern-reader.mjs, join.mjs | `runtime/reader.mjs`: the reader of patterns of the frontend, compiled by the compiler that was just built, and several modules joined into one file ([part 4](04-functions.md#13-regular-expressions)) |
 | scripts/platform/files.mjs, scripts/platform/verify.mjs | comparing the platform files with `runtime/node.json`, and showing that loading them does nothing |
-| scripts/release.mjs | the archives of a release and their check ([release.md](../../release.md)) |
 | scripts/platform/inputs.mjs | the files that the build reads, also those of the frontend and of `node-js` |
 | scripts/check-dist.mjs | that `dist` was built from these files, before packing |
 

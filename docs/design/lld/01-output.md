@@ -44,7 +44,7 @@ A path identifies one module and the files directly in its folder. A layer is th
 | `compiler` | JavaScript caller declarations for the compiler package | — | `target.d.ts` | 1 | `test/project` |
 | `runtime` | approved platform file identities for the self build | — | `node.json` | 1 | `test/architecture` |
 | `scripts/platform` | source discovery and checks on native platform inputs | — | `files.mjs`, `inputs.mjs`, `verify.mjs` | 1 | `test/architecture` |
-| `scripts` | bootstrap, command, reader, project writing and release archives | `scripts/platform` | `build.mjs`, `check-dist.mjs`, `project.mjs`, `release.mjs` | 1 | `test/architecture` |
+| `scripts` | bootstrap, command, reader and project writing | `scripts/platform` | `build.mjs`, `check-dist.mjs`, `project.mjs` | 1 | `test/architecture` |
 | `scripts/compiler` | self compilation, loading and independent reproduction | `scripts`, `scripts/platform` | `build-frontend.mjs`, `check-frontend.mjs`, `generate.mjs`, `load-compiler.mjs` | 1 | `test/architecture` |
 | `examples/audio` | audio operations and re-exported entry points | — | `audio.ts`, `levels.ts`, `mix.ts`, `ramp.ts`, `selector.ts` | 8 | `test/examples` |
 | `examples/geometry` | geometric values and transformations | — | `geometry.ts`, `points.ts`, `transform.ts` | 8 | `test/examples` |
@@ -71,7 +71,7 @@ This is the complete inventory of source, command, build and example files, incl
 | `examples/resources` | `examples/resources/account.ts`, `examples/resources/meter.ts`, `examples/resources/readings.ts`, `examples/resources/reservation.ts`, `examples/resources/session.ts` |
 | `libraries` | `libraries/choices.mjs`, `libraries/describe.mjs`, `libraries/find.mjs`, `libraries/forms.mjs`, `libraries/generics.mjs`, `libraries/homes.mjs`, `libraries/inputs.mjs`, `libraries/origins.mjs`, `libraries/package.mjs`, `libraries/program.mjs`, `libraries/signatures.mjs`, `libraries/types.mjs` |
 | `runtime` | `runtime/node.json` |
-| `scripts` | `scripts/build.mjs`, `scripts/check-dist.mjs`, `scripts/command-package.mjs`, `scripts/first-command.mjs`, `scripts/join.mjs`, `scripts/pattern-reader.mjs`, `scripts/project.mjs`, `scripts/release.mjs`, `scripts/target.mjs` |
+| `scripts` | `scripts/build.mjs`, `scripts/check-dist.mjs`, `scripts/command-package.mjs`, `scripts/first-command.mjs`, `scripts/join.mjs`, `scripts/pattern-reader.mjs`, `scripts/project.mjs`, `scripts/target.mjs` |
 | `scripts/compiler` | `scripts/compiler/build-frontend.mjs`, `scripts/compiler/check-frontend.mjs`, `scripts/compiler/compiler-project.mjs`, `scripts/compiler/generate.mjs`, `scripts/compiler/load-compiler.mjs` |
 | `scripts/platform` | `scripts/platform/files.mjs`, `scripts/platform/inputs.mjs`, `scripts/platform/verify.mjs` |
 | `src` | `src/index.ts` |

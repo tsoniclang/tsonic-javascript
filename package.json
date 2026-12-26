@@ -1,7 +1,7 @@
 {
   "name": "@tsonic/javascript",
   "version": "0.3.0",
-  "description": "The compiler of Tsonic for JavaScript: the command tsonic-js and a programming interface.",
+  "description": "The Tsonic compiler for JavaScript.",
   "license": "MIT",
   "type": "module",
   "repository": {

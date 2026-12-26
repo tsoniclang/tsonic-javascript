@@ -43,7 +43,7 @@ Each test lives with its subject. The observations below describe the test entri
 | test/architecture/declarations.test.mjs, test/architecture/dist.test.mjs | `compiler/target.d.ts`, and whether `dist` belongs to the sources | |
 | test/command/command.test.mjs | the cases in `command/contract` of `tsonic`, failures while writing, builds at the same time, limits of settings | |
 | test/command/command-js.test.mjs, with `command/` | the actual command, the JavaScript cases in `test/command/js` and the command that builds itself. The shared fault injector belongs to part 21 of the frontend. | |
-| test/architecture/install.test.mjs | packages from `npm pack`, installed without network outside of the repository, and started there | |
+| test/architecture/install.test.mjs | checkout packages from `npm pack`, installed without network outside of the repository, and started there | |
 | test/libraries/describe.test.mjs | the steps for an answer and for the links, with a stand-in for the command | |
 | test/libraries/node-types.test.mjs | the description of every export and member of Node at once, checked by the frontend | |
 | test/libraries/npm.test.mjs | programs that use functions of Node and of packages, compiled and run | |
@@ -200,7 +200,7 @@ Run every shared rule and the common check of the forms reached from calls in [p
 
 ## 4. Native runs
 
-Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. The [high-level design](../HLD.md) names the supported Node line. `scripts/release.mjs` takes only the new output folder and tests what a new user does on the release host: install the archives in an empty folder, `new`, `check`, `build`, run, an error of `check` with its place, and an error at run time with the line of the `.ts` file.
+Node runs the text of the output as it is, so there is one way to build a program and one to run it. A whole program is written by the command of `dist` and started in a process of its own. The [high-level design](../HLD.md) names the supported Node line. The [release trial](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/21-command.md#release-archives) checks the native packages in clean projects.
 
 ## 5. Structure
 

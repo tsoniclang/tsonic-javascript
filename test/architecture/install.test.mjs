@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 
-// What a user gets: packages from `npm pack`, installed without network. The folders are outside of this repository, so
+// Install the checkout packages offline. The folders are outside of this repository, so
 // nothing is found in a folder above them. This package is built from its sources in a new folder, without an older `dist`.
 const work = mkdtempSync(join(tmpdir(), "tsonic-install-")), packs = join(work, "packs"), sources = join(work, "sources");
 after(() => rmSync(work, { recursive: true }));
