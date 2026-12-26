@@ -232,7 +232,7 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 | Type | Release |
 | --- | --- |
 | class | the hook, then the fields |
-| array, list | the elements, the last one first, each taken out before its release: `while (value.length !== 0) release(value.pop());`. If the release of an element can throw, `cutList(value, 0, release)` of the runtime. |
+| array, list | the elements, the last one first. For the direct case below, read each element by index. Otherwise take each one out before its release: `while (value.length !== 0) release(value.pop());`. If the release of an element can throw, `cutList(value, 0, release)` of the runtime. |
 | union | the active arm |
 | `Shared` | `if (leave(value))`, then the payload |
 | map | `clearMap(value, release)`, if the values have something to release |
@@ -240,6 +240,13 @@ A change with `unless` becomes `pair = other ? pair : true`, or `false` for one 
 | function | `value.release()`, if the closure has one |
 | interface | `value.release(object)`, if the class has something to release. `object` is `value.value`, or what the address in it names. |
 | guard | `unlock(value, store)` |
+
+**Small local arrays.** At an unconditional exit release of a whole local fixed array
+with one to eight elements, the array is dead. For a nonthrowing element release,
+emit a call per index in descending order. No observer can see the length afterwards.
+Require an owned local with no captured or indirect storage. A write, a conditional
+release, a field, a list, a borrowed array or any possibility of a failing release
+keeps the general helper, including its removal of each element before the call.
 
 ## 8. Releases that fail
 

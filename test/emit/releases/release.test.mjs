@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { arm, field, Program, target } from "../../program/build.mjs";
 import { run } from "../../program/run.mjs";
+import { compile, exercise, text } from "../../support/project.mjs";
 
 // A class with a number, whose hook reports the number.
 function start() {
@@ -502,4 +503,48 @@ test("a result is released once, after the root scope, if a release fails while 
         assert.equal(result.number, 1);
         assert.deepEqual(go(true), [...before, 3, 2, 1, "closing 3"], label);
     }
+});
+
+test("small fixed arrays release their elements once in reverse order at every exit", () => {
+    const output = compile({ "main.ts": `
+        class Item {
+            log: Shared<Atomic<int32>>;
+            id: int32;
+            constructor(log: Shared<Atomic<int32>>, id: int32) {
+                this.log = copy(log);
+                this.id = id;
+            }
+            @drop end(this: mut<Item>): void {
+                this.log.value.store(this.log.value.load() * 10 + this.id);
+            }
+        }
+        function visit(log: Shared<Atomic<int32>>, mode: int32): void {
+            outer: for (let i = 0; i < 2; i += 1) {
+                const items = [new Item(log, 1), new Item(log, 2)];
+                if (mode === 1) return;
+                if (mode === 2) throw new Error("stop");
+                if (mode === 3) break outer;
+                if (mode === 4) continue outer;
+                log.value.store(log.value.load() * 10 + items[0].id);
+            }
+        }
+        export function run(mode: int32): int32 {
+            const log = new Shared<Atomic<int32>>(new Atomic<int32>(0));
+            try { visit(log, mode); }
+            catch (error) { if (error.message !== "stop") throw move(error); }
+            return log.value.load();
+        }
+        export function read(index: uint32): int32 {
+            const pair = [new Shared<int32>(2), new Shared<int32>(5)];
+            return pair[index].value;
+        }
+    ` }, { names: ["run", "read"] });
+    const code = text(output, output.manifest.exports[0].module);
+    assert.match(code, /release\w*\(pair\[1\]\);\s+release\w*\(pair\[0\]\);/);
+    exercise(output, `
+        assert.equal(api.read(0), 2);
+        assert.equal(api.read(1), 5);
+        assert.throws(() => api.read(2), error => error.category === "Bounds");
+        assert.deepEqual([0, 1, 2, 3, 4].map(api.run), [121121, 21, 21, 21, 2121]);
+    `);
 });

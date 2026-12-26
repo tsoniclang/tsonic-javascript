@@ -4,6 +4,7 @@ import { operatorAwait } from "../../tree/operator.js";
 import { Id } from "@base/identity/id";
 import { IdList } from "@base/identity/list";
 import { Uint32Vector } from "@base/identity/uint32-vector";
+import { isLocal } from "@core/storage/slot";
 import type { InstanceId } from "@core/storage/key";
 import { ByFlag, Either, Release, type ReleaseStep } from "@core/bodies/release";
 import { libraryAsyncSequence, librarySequence, libraryTask } from "@names/declarations/standard";
@@ -12,12 +13,13 @@ import type { Program } from "@program/rows/program";
 import type { TypeId } from "@types/rows/type-rows";
 import { Error, is, move, type mut, type uint32 } from "@platform/core";
 import type { Layout } from "../../layout/layout.js";
-import { ObjectShape, ResourceShape } from "../../layout/model/shape.js";
-import { Assign, type Expression } from "../../tree/expression.js";
+import { wholeSlot } from "../../layout/model/place.js";
+import { ArrayShape, ObjectShape, ResourceShape } from "../../layout/model/shape.js";
+import { Assign, Element, type Expression, Reference } from "../../tree/expression.js";
 import { TruthLiteral } from "../../tree/literal.js";
 import { Evaluate, Finalized, Group, If, Protect, type Statement } from "../../tree/statement.js";
 import type { Tree } from "../../tree/tree.js";
-import { type ExpressionId, invoke, invoke1, member, nothing, reference } from "../frame/expression.js";
+import { type ExpressionId, integer, invoke, invoke1, member, nothing, reference } from "../frame/expression.js";
 import type { Flags } from "./flags.js";
 import type { Frame } from "../frame/frame.js";
 import type { Link } from "../frame/link.js";
@@ -162,6 +164,26 @@ function release(frame: mut<Frame>, source: Source, flags: Flags, step: Release,
     return new Evaluate(call);
 }
 
+// This unconditional exit ends the whole local. No later release can reach the same array.
+function endArray(frame: mut<Frame>, source: Source, step: Release): Statement | null {
+    const shape = source.layout.shapes.at(step.type);
+    if (!is<ArrayShape>(shape) || shape.length === 0 || shape.length > 8 || is<ByFlag>(step.when)) return null;
+    const slot = wholeSlot(source.place(step.place));
+    if (slot === null || !isLocal(source.slot(slot)) || !source.slot(slot).content.owned()) return null;
+    if (source.addressed(slot) || source.lent(slot) || source.boxed(slot) || source.iterator(step.place)) return null;
+    if (source.layout.releasing.throws(shape.element)) return null;
+    const value = frame.storage.home(slot);
+    if (!is<Reference>(frame.link.tree.expressions.at(value))) return null;
+    let calls = new IdList<Statement>();
+    for (let count = shape.length; count > 0; count -= 1) {
+        const index = integer(frame.link.tree, count - 1);
+        const item = frame.link.tree.expressions.add(new Element(value, index));
+        const call = released(frame.link, source.program, source.layout, shape.element, item);
+        calls.append(frame.link.tree.addStatement(new Evaluate(call)));
+    }
+    return new Group(null, frame.link.tree.block(calls));
+}
+
 // One release of an exit as a statement.
 export function releaseStep(frame: mut<Frame>, source: Source, flags: Flags, id: Id<ReleaseStep>): Id<Statement> {
     const row = written(frame, source, flags, id, true);
@@ -170,7 +192,13 @@ export function releaseStep(frame: mut<Frame>, source: Source, flags: Flags, id:
 
 function written(frame: mut<Frame>, source: Source, flags: Flags, id: Id<ReleaseStep>, leaves: boolean): Statement {
     const step = source.code.facts.releases.at(id);
-    if (is<Release>(step)) return release(frame, source, flags, step, leaves && flags.readAgain(id));
+    if (is<Release>(step)) {
+        if (leaves && !source.releases.fails(id)) {
+            const direct = endArray(frame, source, step);
+            if (direct !== null) return direct;
+        }
+        return release(frame, source, flags, step, leaves && flags.readAgain(id));
+    }
     return either(frame, source, flags, step, leaves);
 }
 
