@@ -11,9 +11,9 @@ import { Answer } from "@command/project/answer";
 import { Plan } from "@command/project/plan";
 import { Question } from "@command/project/question";
 import { Fields } from "@command/settings/fields";
+import { installed } from "@command/package/npm";
 import { Installed, NewFile, Target } from "@command/target";
 import { join } from "node:path";
-import { cwd } from "node:process";
 import { createOptions, emitJavaScript, selectName } from "../src/index";
 import { JavaScriptProject } from "../src/project/emission";
 import type { InternalError } from "../src/selection/diagnostic";
@@ -22,7 +22,7 @@ import { describe } from "./describe";
 import { link } from "./links";
 import { manifestText } from "./manifest";
 import { mapComment, mapPath, mapText } from "./maps";
-import { Reader, input, installed, pathTo, program, runtime } from "./reader";
+import { Reader, input, pathTo, program, runtime } from "./reader";
 import { configure } from "./settings";
 
 export class JavaScript implements Target {
@@ -41,10 +41,7 @@ export class JavaScript implements Target {
     configure(this: mut<JavaScript>, own: mut<Fields>, plan: mut<Plan>): void { this.worker = configure(own, plan); }
 
     installed(folder: string, application: boolean): Installed[] {
-        const rows = installed(folder, cwd(), application);
-        let result: Installed[] = [];
-        for (let position: uint32 = 0; position < rows.count; position += 2) result.add(new Installed(rows[position], rows[position + 1]));
-        return move(result);
+        return installed(folder, application);
     }
 
     describe(this: mut<JavaScript>, question: Question, answer: mut<Answer>): void { describe(this.reader, question, answer); }

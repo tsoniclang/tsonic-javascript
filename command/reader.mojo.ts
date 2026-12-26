@@ -1,8 +1,8 @@
 // The command on a Mojo host. Files stay local. One process reads the JavaScript types (LLD 07).
 import { InputBytes } from "@platform/input";
 import { input as bytes } from "@mojo/bytes";
-import { jsonOf, ListValue, ObjectValue, TextValue, Value, WordValue } from "@mojo/json";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { jsonOf, ListValue, ObjectValue, TextValue, Value, WordValue } from "@command/package/metadata";
+import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { quoted } from "@command/output/json";
 
@@ -10,46 +10,6 @@ export function input(content: owned<uint8[]>): InputBytes { return bytes(move(c
 export declare function program(): string;
 export declare function runtime(): string;
 declare function exchange(file: string, request: string): string;
-
-function installedAt(name: string, folder: string): string | null {
-    let at = folder;
-    while (true) {
-        const path = join(at, "node_modules", name);
-        if (existsSync(path)) return realpathSync(path);
-        const parent = dirname(at);
-        if (parent === at) return null;
-        at = parent;
-    }
-}
-
-function dependencies(found: mut<Map<string, string>>, group: ObjectValue | null, folder: string, application: string): void {
-    if (group === null) return;
-    for (const name of group.names()) {
-        const path = installedAt(name, folder);
-        if (path === null) continue;
-        const file = jsonOf(readFileSync(join(path, "package.json"), "utf8"));
-        const place = relative(application, path).replaceAll("\\", "/");
-        const key = file.text("name") + "@" + file.text("version");
-        found.set(place.isEmpty ? key : key + ":" + place, path);
-    }
-}
-
-export function installed(folder: string, application: string, own: boolean): string[] {
-    const path = join(folder, "package.json");
-    if (!existsSync(path)) return [];
-    const file = jsonOf(readFileSync(path, "utf8"));
-    let found = new Map<string, string>();
-    dependencies(found, file.object("dependencies"), folder, application);
-    dependencies(found, file.object("optionalDependencies"), folder, application);
-    dependencies(found, file.object("peerDependencies"), folder, application);
-    if (own) dependencies(found, file.object("devDependencies"), folder, application);
-    let result: string[] = [];
-    for (const pair of found) {
-        result.add(pair.key);
-        result.add(pair.value);
-    }
-    return move(result);
-}
 
 // encodeURI on a relative file path, with question and fragment markers escaped.
 function escaped(path: string): string {

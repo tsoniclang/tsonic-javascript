@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { instanceOf, packageOf, placeOf } from "../libraries/package.mjs";
+import { packageOf } from "../libraries/package.mjs";
 import { answerSteps, linkSteps } from "./steps.mjs";
 import { support, supported } from "./support.mjs";
 
@@ -14,29 +14,6 @@ export function input(content) { return content; }
 export function program() { return "tsonic-js " + JSON.parse(readFileSync(new URL("package.json", root), "utf8")).version; }
 
 export function runtime() { return fileURLToPath(new URL("dist/runtime/", root)); }
-
-function installedAt(name, folder) {
-    for (let at = folder; ; at = dirname(at)) {
-        const path = join(at, "node_modules", name);
-        if (existsSync(path)) return realpathSync(path);
-        if (at === dirname(at)) return null;
-    }
-}
-
-export function installed(folder, application, own) {
-    const path = join(folder, "package.json"), found = new Map();
-    if (!existsSync(path)) return [];
-    const file = JSON.parse(readFileSync(path, "utf8"));
-    for (const kind of ["dependencies", "optionalDependencies", "peerDependencies", ...(own ? ["devDependencies"] : [])]) {
-        for (const name of Object.keys(file[kind] ?? {})) {
-            const place = installedAt(name, folder);
-            if (place === null) continue;
-            const { name: named, version } = JSON.parse(readFileSync(join(place, "package.json"), "utf8"));
-            found.set(instanceOf({ name: named, version, place: placeOf(place, application) }), place);
-        }
-    }
-    return [...found].flat();
-}
 
 // The methods of a class without a static function of the same name.
 function ordinary(ts, { members }) {
