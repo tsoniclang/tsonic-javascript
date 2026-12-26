@@ -354,7 +354,10 @@ test("a diagnostic of emit ends the emission", () => {
     // Every class releases the one inside it.
     let type = first;
     for (let depth = 0; depth < 300; depth += 1) type = project.owns(type);
-    project.publish(main, "deep", project.function(main, "deep", code => code.output(type), true));
+    // A closure needs the release of its capture. A task hands its result to the caller.
+    project.publish(main, "deep", project.function(main, "deep", code => {
+        code.close(project.closure(main, type), code.input(type), type);
+    }));
     assert.equal(project.refused(), "JS_LIMIT Types are nested too deep at main.ts@200");
 });
 

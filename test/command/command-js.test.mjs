@@ -43,11 +43,13 @@ test("the command builds itself, and the result builds the same", async () => {
     const whole = join(folder, "whole"), made = join(whole, "out/js");
     await commandPackage(whole);
     const written = { code: 0, output: "Wrote out/js\n", errors: "" };
-    assert.deepEqual(await execute(program, ["build"], whole), written);
+    // One generation alone took a minute under load. Keep the usual limit for ordinary projects.
+    const build = (executable, ...prefix) => launch(executable, prefix, whole, ["build"], { timeout: 5 * 60_000 });
+    assert.deepEqual(await build(process.execPath, program), written);
     if (native) {
         const reference = await treeOf(made);
         await rename(made, join(whole, "out/reference"));
-        assert.deepEqual(await command(whole, ["build"]), written);
+        assert.deepEqual(await build(native), written);
         const generated = await treeOf(made);
         assert.deepEqual(Object.keys(generated), Object.keys(reference));
         assert.deepEqual(Object.keys(reference).filter(file => reference[file] !== generated[file]), []);
@@ -56,7 +58,7 @@ test("the command builds itself, and the result builds the same", async () => {
     await rename(made, join(whole, "out/first"));
     const { entries } = JSON.parse(await readFile(join(whole, "out/first/manifest.json"), "utf8"));
     await writeFile(join(whole, "out/start.mjs"), startText(entries, "./first"));
-    assert.deepEqual(await execute(join(whole, "out/start.mjs"), ["build"], whole), written);
+    assert.deepEqual(await build(process.execPath, join(whole, "out/start.mjs")), written);
     const first = await treeOf(join(whole, "out/first")), second = await treeOf(made);
     assert.deepEqual(Object.keys(second), Object.keys(first));
     assert.ok(Object.keys(first).length > 500);

@@ -7,6 +7,7 @@ import { compileClient } from "@tsonic/host/build";
 import { target } from "../../scripts/target.mjs";
 import { random } from "../output/generate.mjs";
 import { printed } from "../output/lower.mjs";
+import { started } from "../support/boundary.mjs";
 import { moduleOf } from "../support/foreign.mjs";
 import { decoded, placeAt, sourceOf, unicodeError, unicodeSource } from "../support/mappings.mjs";
 import { compile, run, sandbox, write } from "../support/project.mjs";
@@ -145,10 +146,11 @@ export async function main(): Task<void> {
 });
 
 test("a release that several exits share has no line of the source", () => {
-    const { stack, stderr } = stackOf({ "main.ts": `async function none(): Task<void> {}
-async function fail(): Task<void> { try { await none(); } finally { throw new Error("own"); } }
+    const boundary = moduleOf("boundary", [{ declaration: "started(items: owned<Sequence<int32>>): Sequence<int32>", rules: { thread: "program" } }]);
+    const { stack, stderr } = stackOf({ ...boundary, "boundary.mjs": "export " + started, "main.ts": `import { started } from "./boundary";
+function* fail(): Sequence<int32> { try { yield 1; } finally { throw new Error("own"); } }
 function last(n: int32): void {
-    const held = fail();
+    const held = started(fail());
     if (n === 1) return;
     if (n === 2) return;
 }
