@@ -19,7 +19,7 @@ import { Borrow, Copy, Move, Pin, Unpin, Write } from "@core/operations/transfer
 import { always, ByFlag, type Continuation, Either, Flag, FlagChange, type LivePlace, Release, ReleaseList, type ReleaseListId,
     type ReleaseStep, ScopeExit } from "@core/bodies/release";
 import { Run } from "@core/storage/run";
-import { Facts, OperationFacts, Verified } from "@core/bodies/verified";
+import { Facts, OperationFacts, Outcome, Verified } from "@core/bodies/verified";
 import { Uint32Vector } from "@base/identity/uint32-vector";
 import { appendRow, createList, type List, popRow } from "@platform/list";
 import type { Node } from "@syntax/nodes/node";
@@ -447,7 +447,7 @@ export function plainFacts(facts: mut<Facts>, rows: BodyRows): void {
     const live = facts.pool.run(new IdList<LivePlace>());
     const continuations = facts.pool.run(new IdList<Continuation>());
     while (facts.operations.count() < rows.operations.count()) {
-        facts.operations.append(new OperationFacts(true, true, null, live, continuations));
+        facts.operations.append(new OperationFacts(new Outcome(true, true, true, false), null, live, continuations));
         facts.spare.append(false);
     }
     const exits = facts.pool.run(new IdList<ScopeExit>());
@@ -471,7 +471,7 @@ export function finish(draft: owned<Draft>, result: uint32): Verified {
     const continuations = facts.pool.run(new IdList<Continuation>());
     for (let position: uint32 = 0; position < draft.previous.count(); position += 1) {
         const previous = listAt(draft.previous.at(position));
-        facts.operations.append(new OperationFacts(true, true, previous, live, continuations));
+        facts.operations.append(new OperationFacts(new Outcome(true, true, true, false), previous, live, continuations));
         facts.spare.append(false);
     }
     plainFacts(facts, body.rows);

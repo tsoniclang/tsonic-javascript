@@ -73,7 +73,9 @@ class Owners {
         this.fillers = new Fillers(code.body.rows);
         let advanced = zeros(code.body.rows.slots.count());
         for (let i: uint32 = 0; i < code.body.rows.operations.count(); i += 1) {
-            const op = code.body.rows.operations.at(new Id<OperationRow>(i)).operation;
+            const id = new Id<OperationRow>(i);
+            if (!code.facts.operations.at(id).reached) continue;
+            const op = code.body.rows.operations.at(id).operation;
             if (is<Advance>(op)) advanced.replace(op.sequence.position, 1);
         }
         this.lists = new Uint32Vector(code.facts.lists.count());
@@ -135,6 +137,7 @@ function bodyOf(program: Program, layout: Layout, body: uint32): Refusal | null 
     const owners = new Owners(program, layout, code);
     for (let i: uint32 = 0; i < code.body.rows.operations.count(); i += 1) {
         const id = new Id<OperationRow>(i);
+        if (!code.facts.operations.at(id).reached) continue;
         const row = code.body.rows.operations.at(id);
         const operation = row.operation;
         let type: TypeId | null = null;

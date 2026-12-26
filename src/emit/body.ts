@@ -134,11 +134,11 @@ class Writer {
     private range(this: mut<Writer>, block: Block, first: uint32, end: uint32): void {
         const mark = this.frame.link.tree.current;
         for (let position = first; position < end; position += 1) {
-            if (position !== 0 && this.ends(block, position - 1) && !this.frame.gave) {
+            const id = this.source.code.body.rows.operation(block, position);
+            if (!this.source.code.facts.operations.at(id).reached) {
                 this.drop();
                 break;
             }
-            const id = this.source.code.body.rows.operation(block, position);
             this.declarations.before(this.frame, this.source, id);
             this.operation(id);
         }

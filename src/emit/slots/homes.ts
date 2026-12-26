@@ -60,6 +60,7 @@ function delayed(code: Verified, outline: Outline, literals: Literals): Uint32Ve
     }
     for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
         const id = new Id<OperationRow>(position);
+        if (!code.facts.operations.at(id).reached) continue;
         const operation = rows.operations.at(id).operation;
         if (literals.has(id)) {
             const built = builtObject(code.body, operation);
@@ -269,7 +270,7 @@ export class Homes {
         let inputs = new Inputs();
         for (let position: uint32 = 0; position < rows.operations.count(); position += 1) {
             const id = new Id<OperationRow>(position);
-            if (source.spared(id)) continue;
+            if (!code.facts.operations.at(id).reached || source.spared(id)) continue;
             const operation = rows.operations.at(id).operation;
             const spot = levels.operation(id);
             inputs.read(rows, operation);

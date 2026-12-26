@@ -95,3 +95,23 @@ test("a background error is uncaught even after main returned", () => {
     assert.doesNotMatch(sourceOf(output), /observed|\.catch\(/);
     assert.match(run(output.cwd, ["out/start.mjs"], { status: 1 }).stderr, /Error: background failed/);
 });
+
+test("an unreachable operation creates no async diagnostic, observer or suspension", () => {
+    const output = build(`
+        const SLOW: boolean = false;
+        async function slow(): Task<int32> { return 2; }
+        async function nested(): Task<Task<int32>> { return slow(); }
+        async function* stream(): AsyncSequence<int32> { yield 7; }
+        export async function run(): Task<int32> {
+            if (SLOW) {
+                slow();
+                const t = slow();
+                for await (const item of stream()) { await slow(); }
+                return await await nested();
+            }
+            return SLOW ? await slow() : 1;
+        }
+    `);
+    assert.doesNotMatch(sourceOf(output), /\b(?:slow|nested|stream|observed)\(|\bawait\b/);
+    exercise(output, 'assert.equal(await api.run(), 1);');
+});

@@ -61,7 +61,9 @@ export class Source {
         }
         for (let position: uint32 = 0; position < code.body.rows.places.count(); position += 1) this.slices(code.body.rows, new Id<Place>(position));
         for (let position: uint32 = 0; position < code.body.rows.operations.count(); position += 1) {
-            const operation = code.body.rows.operations.at(new Id<OperationRow>(position)).operation;
+            const id = new Id<OperationRow>(position);
+            if (!code.facts.operations.at(id).reached) continue;
+            const operation = code.body.rows.operations.at(id).operation;
             if (is<ClosureBuild>(operation)) this.captures(code.body.rows, operation);
             else if (is<Advance>(operation) && operation.waits) this.iterators.replace(operation.sequence.position, 1);
             else if (is<Pin>(operation)) this.pins.replace(operation.result.position, 1);
